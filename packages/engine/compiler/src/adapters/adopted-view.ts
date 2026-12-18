@@ -71,21 +71,19 @@ export function renderWithAdoptedView(
       const original = object[key]
       if (typeof original !== 'function' || original === defaults[key]) continue
       const descriptor = Object.getOwnPropertyDescriptor(object, key)
-      Object.defineProperty(object, key, {
-        configurable: true,
-        writable: true,
-        value: function (this: any, ...args: any[]) {
+      const wrapped = function (this: any, ...args: any[]) {
+        readFinal()
+        pass.read()
+        try {
+          return original.apply(this, args)
+        } finally {
           readFinal()
           pass.read()
-          try {
-            return original.apply(this, args)
-          } finally {
-            readFinal()
-            pass.read()
-          }
         }
-      })
+      }
+      Object.defineProperty(object, key, { configurable: true, writable: true, value: wrapped })
       restore.push(() => {
+        if (Object.getOwnPropertyDescriptor(object, key)?.value !== wrapped) return
         if (descriptor) Object.defineProperty(object, key, descriptor)
         else delete object[key]
       })

@@ -80,3 +80,29 @@ test('render hooks may prepare materials but cannot change the view before Three
   assert.equal(material.onBeforeRender, prepare)
   assert.equal(material.color.getHex(), 0xff0000)
 })
+
+test('a one-shot Three render hook stays removed after the pass', () => {
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera()
+  const mesh = new THREE.Mesh()
+  scene.add(mesh)
+  let count = 0
+  mesh.onBeforeRender = function (this: typeof mesh) {
+    count++
+    this.onBeforeRender = THREE.Object3D.prototype.onBeforeRender
+  }
+  const render = () =>
+    renderWithAdoptedView(
+      THREE,
+      scene,
+      camera,
+      'scene/one-shot',
+      () => {},
+      () => {
+        mesh.onBeforeRender(null!, scene, camera, mesh.geometry, mesh.material, null!)
+      }
+    )
+  render()
+  render()
+  assert.equal(count, 1)
+})

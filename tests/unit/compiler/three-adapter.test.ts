@@ -34,20 +34,6 @@ function fakeThree() {
       return this
     }
   }
-  class PerspectiveCamera {
-    position = new Vec()
-    fov: number
-    aspect: number
-    near: number
-    far: number
-    constructor(fov: number, aspect: number, near: number, far: number) {
-      this.fov = fov
-      this.aspect = aspect
-      this.near = near
-      this.far = far
-    }
-    lookAt() {}
-  }
   class OrthographicCamera {
     constructor(..._a: number[]) {}
   }
@@ -82,6 +68,10 @@ function fakeThree() {
     background: unknown = null
     add(o: unknown) {
       this.children.push(o)
+    }
+    traverse(visit: (item: unknown) => void) {
+      visit(this)
+      for (const child of this.children) visit(child)
     }
   }
   class Color {
@@ -156,7 +146,9 @@ function fakeThree() {
     WebGLRenderer: Renderer,
     Scene,
     Color,
-    PerspectiveCamera,
+    PerspectiveCamera: T.PerspectiveCamera,
+    Object3D: T.Object3D,
+    Material: T.Material,
     OrthographicCamera,
     DirectionalLight: DirLight,
     AmbientLight,
