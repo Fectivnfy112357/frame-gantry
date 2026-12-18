@@ -183,7 +183,7 @@ function installSightlineFixture() {
     },
     drawAt(ctx){const {el,frameIndex,slots,theme}=ctx; el.target.material.color.set(theme['color.accent']); el.axis.material.color.set(theme['color.surface']); el.leftRight.material.color.set(theme['color.surface']);
       el.leftRight.position.x=(frameIndex<6?1:-1)*(slots.label==='reverse'?-1:1)*0.55+el.target.position.x;
-      if(slots.label==='stable'||slots.label.startsWith('locked-framing'))el.leftRight.position.x=-0.55;
+      if(slots.label==='stable'||slots.label==='locked-framing-fulfilled'||slots.label==='locked-framing-mismatch')el.leftRight.position.x=-0.55;
       if(slots.label==='empty')el.target.visible=el.leftRight.visible=el.axis.visible=false;
       if(slots.label==='empty-draw')el.target.geometry.setDrawRange(0,0);
       if(slots.label==='unknown'){el.axis.material.transparent=true;el.axis.material.opacity=0.6;}
