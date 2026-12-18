@@ -72,6 +72,7 @@ export default {
 
     const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })
     if (!built.gameSpec) throw new Error('shot.game-race requires a game block in the scene doc')
+    opts.onBeforePaintFromView(({ position }) => built.sky.mesh.position.set(position.x, position.y, position.z))
     scene.add(built.root)
     if (built.root.userData.fog) scene.fog = built.root.userData.fog
 
@@ -126,7 +127,6 @@ export default {
     const pose = cam.kind === 'chase' ? { position: cam.position, lookAt: cam.lookAt } : built.camera.poseAt(f)
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])
     camera.lookAt(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])
-    built.sky.mesh.position.set(pose.position[0], pose.position[1], pose.position[2])
     if (built.camera.fov !== camera.fov) {
       camera.fov = built.camera.fov
       camera.updateProjectionMatrix()

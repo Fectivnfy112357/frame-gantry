@@ -58,6 +58,7 @@ export default {
           durationFrames: built.durationFrames
         })
     )
+    opts.onBeforePaintFromView(({ position }) => built.sky.mesh.position.set(position.x, position.y, position.z))
     el.__scene = built
   },
 
@@ -71,7 +72,6 @@ export default {
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])
     camera.lookAt(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])
     // 天空球跟随相机：球心不在相机上时，远离球心的那一侧会被远裁剪面切掉
-    built.sky.mesh.position.set(pose.position[0], pose.position[1], pose.position[2])
     if (built.camera.fov !== camera.fov) {
       camera.fov = built.camera.fov
       camera.updateProjectionMatrix()

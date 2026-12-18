@@ -28,7 +28,14 @@ const clockAt = (frame: number, frames = 5) => ({
   validFrames: frames
 })
 function host() {
+  const viewConsumers: Array<(view: { position: { x: number; y: number; z: number } }) => void> = []
   return {
+    onBeforePaintFromView(read: (view: { position: { x: number; y: number; z: number } }) => void) {
+      viewConsumers.push(read)
+    },
+    paintFrom(x: number, y: number, z: number) {
+      for (const consume of viewConsumers) consume({ position: { x, y, z } })
+    },
     scene: new T.Scene(),
     camera: new T.PerspectiveCamera(),
     fps: 24,
@@ -43,12 +50,15 @@ test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光�
   const scene = sdk.bind(theme)
   const water = { size: [10, 10], level: 0, color: 'color.accent', segments: 256 }
   const shot = scene.direct(o, { camera, sky, water })
+  const backdrop = o.scene.getObjectByName('sky')!
   const mesh = o.scene.getObjectByName('water') as InstanceType<typeof T.Mesh>
   assert.equal(mesh.geometry.attributes.position!.count, 257 * 257)
   assert.ok(mesh.material.uniforms.uSun!.value.distanceTo(new T.Vector3(Math.sqrt(0.75), 0.5, 0)) < 1e-6)
   for (const f of [4, 2.5, 0, 4]) {
     shot.setFrame(clockAt(f))
     assert.equal(o.camera.position.x, f / 4)
+    o.paintFrom(20 + f, 10, 40)
+    assert.deepEqual(backdrop.position.toArray(), [20 + f, 10, 40])
     assert.equal(mesh.material.uniforms.uPhase!.value, 0.06 * f)
   }
   assert.throws(() => shot.setFrame(clockAt(5)), /E_SHOT_FRAME/)

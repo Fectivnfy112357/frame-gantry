@@ -1,6 +1,7 @@
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
+import { adoptedView } from './adopted-view.ts'
 import { bindDirectionalShadows } from '@framegantry/scene3d/internal/shadow-binding'
 import { beginShaderChannelFrame, bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
@@ -619,6 +620,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     // 组件写候选机位；主视图、镜像与投影使用宿主提交的机位。
     const camera = makeCamera()
     const componentCamera = makeCamera()
+    const finalView = adoptedView(camera, cfg.instancePath)
 
     // 多趟后处理：场景 target + 半分辨率泛光两级缓冲 + 合成趟；关闭时直渲屏幕
     // 不传 minFilter/magFilter：three 的默认值就是 LinearFilter，而传字符串会让
@@ -878,7 +880,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       view && JSON.stringify([view.viewProjection, view.referenceUp, view.right, view.up])
     const api: ThreeAdapterApi = {
       scene,
-      camera,
+      get camera() {
+        return finalView.read()
+      },
       componentCamera,
       ownsOpaqueUpload: () => activeRenderer === renderer,
       onBeforePaintFromView(update) {
@@ -897,6 +901,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           camera.updateProjectionMatrix()
         }
         camera.updateMatrixWorld(true)
+        finalView.publish()
       },
       renderer,
       material(token, options) {
@@ -1239,6 +1244,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         exposureFrame = undefined
         cameraPaint = undefined
         ensureLive()
+        finalView.read()
         const frame = beginShaderChannelFrame()
         try {
           // A component's draft camera can be superseded by the assembly track at lockView.
@@ -1259,9 +1265,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             binding.useChannelFrame(frame)
           }
           entities.update(absolute)
+          finalView.read()
           frame.finish('entity-updated')
           shadows.update(camera, renderer.shadowMap.enabled === true)
           mirrors.render()
+          finalView.read()
           ensureLive()
           frame.finish('reflection-rendered')
           if (cfg.post.enabled) {
@@ -1271,7 +1279,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               compositeUniforms.uFar!.value = (camera as any).far
               // 趟 0：场景 → 场景 target（全分辨率）
               selectTarget(target, 'main')
-              renderer.render(scene, camera)
+              renderer.render(scene, finalView.read())
               if (bloom) {
                 // 趟 1：亮度提取（全分辨率 → 半分辨率 A）
                 selectTarget(bloomA, 'bloom-a')
@@ -1294,8 +1302,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             renderer.render(compositeScene, quadCamera)
           } else {
             renderer.setRenderTarget(null)
-            renderer.render(scene, camera)
+            renderer.render(scene, finalView.read())
           }
+          finalView.read()
           // WebGL may lose the context during a pass without throwing. Do not record that draw.
           ensureLive()
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1

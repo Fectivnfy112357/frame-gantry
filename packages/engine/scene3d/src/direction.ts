@@ -226,6 +226,8 @@ export function createDirection(
           )
         : null
       if (spray) scene.add(spray.root)
+      if (typeof o.onBeforePaintFromView !== 'function')
+        throw Error('E_DOMAIN_CAMERA_COMMIT: missing locked view consumer')
       const environment = k.buildScene(
         {
           terrain: null,
@@ -247,6 +249,9 @@ export function createDirection(
       key.shadow.normalBias = 0.018
       if (environment.root.userData.fog) scene.fog = environment.root.userData.fog
       scene.add(environment.root)
+      o.onBeforePaintFromView(({ position }: { position: { x: number; y: number; z: number } }) =>
+        environment.sky.mesh.position.set(position.x, position.y, position.z)
+      )
       if (s.camera.fov !== undefined) {
         camera.fov = s.camera.fov
         camera.updateProjectionMatrix()
@@ -274,7 +279,6 @@ export function createDirection(
         const { position, lookAt } = environment.camera.poseAt(frame)
         camera.position.set(...position)
         camera.lookAt(...lookAt)
-        environment.sky.mesh.position.copy(camera.position)
       }
 
       applyFrame = setFrame
