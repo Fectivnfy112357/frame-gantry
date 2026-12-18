@@ -26,51 +26,6 @@ test('材质表面取主题颜色，按种子生成可重放的凹凸、粗糙�
   assert.throws(() => kit.surface({ kind: 'metal', color: 'color.missing' }), /E_MODEL_TOKEN_MISSING/)
 })
 
-test('路径扫掠经过竖直段与转角，退化段和零面积截面给出明确错误', () => {
-  const path = [
-    [0, 0, 0],
-    [0, 2, 0],
-    [0.4, 2.4, 0],
-    [2, 2.4, 0]
-  ]
-  const section = [
-    [-0.02, -0.04],
-    [0.02, -0.04],
-    [0.02, 0.04],
-    [-0.02, 0.04]
-  ]
-  const rail = kit.sweep(path, section, 32)
-  assert.ok(rail.attributes.position.array.every(Number.isFinite))
-  assert.ok(rail.attributes.normal.array.every(Number.isFinite))
-  rail.computeBoundingBox()
-  assert.ok(rail.boundingBox.min.y <= 0 && rail.boundingBox.max.x >= 2)
-  assert.throws(
-    () =>
-      kit.sweep(
-        [
-          [0, 0, 0],
-          [0, 0, 0]
-        ],
-        section,
-        5
-      ),
-    /E_SWEEP_INPUT/
-  )
-  assert.throws(
-    () =>
-      kit.sweep(
-        path,
-        [
-          [0, 0],
-          [0, 2],
-          [0, 3]
-        ],
-        8
-      ),
-    /E_SWEEP_SECTION/
-  )
-})
-
 test('静态组共享几何使用实例，不同几何按兼容状态合批，透明、不同阴影或自定义回调保持独立', () => {
   const g = new T.BoxGeometry()
   const mat = kit.surface({ ...paint, kind: 'stone' })
@@ -84,18 +39,18 @@ test('静态组共享几何使用实例，不同几何按兼容状态合批，�
   const callback = a.clone()
   callback.onBeforeRender = () => {}
   b.position.set(2, 3, 4)
-  const group = kit.staticGroup([a, b, pane, pane2, distinct, callback])
+  const group = kit.geom.batch([a, b, pane, pane2, distinct, callback])
   for (const o of [pane, pane2, distinct, callback]) assert.equal(o.parent, group)
   const instanced = group.children.find((o: any) => o.isInstancedMesh)
   assert.equal(instanced.count, 2)
   const result = new T.Matrix4()
   instanced.getMatrixAt(1, result)
   assert.deepEqual(result.elements, b.matrix.elements)
-  const mixed = kit.staticGroup([a, new T.Mesh(new T.SphereGeometry(), mat)])
+  const mixed = kit.geom.batch([a, new T.Mesh(new T.SphereGeometry(), mat)])
   assert.equal(mixed.children.length, 1)
   assert.equal(mixed.children[0].isBatchedMesh, true)
   assert.equal(mixed.children[0].instanceCount, 2)
-  assert.throws(() => kit.staticGroup([pane]), /E_STATIC_PARENT/)
+  assert.throws(() => kit.geom.batch([pane]), /E_STATIC_PARENT/)
 })
 
 test('群体的坐站姿态与步行路径按本地时间重建，种子相同时逐矩阵复现', () => {

@@ -1,4 +1,5 @@
-import { attachPointSchema, type AttachPoint, type Vec3 } from '@framegantry/schema'
+import { attachPointSchema, type AttachPoint } from '@framegantry/schema/internal/results'
+import type { Vec3 } from '@framegantry/schema'
 import { unitDirection } from './unit-direction.ts'
 
 /** 几何侧登记的局部连接点是数据，不传可变场景对象。 */

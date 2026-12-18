@@ -7,7 +7,9 @@ import { createDirection } from './direction.ts'
 import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 import { createStaging } from './staging.ts'
 import { createScenery } from './scenery.ts'
-import { beamPose, waterTrack, routeSamples } from './motion.ts'
+import { waterTrack } from './motion.ts'
+import { geometryOperations } from './geometry/index.ts'
+import { staticGroup } from './geometry/batching.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { createModelDoc } from './model-doc.ts'
@@ -131,14 +133,8 @@ export function install(
           ...(tint.roughness !== undefined ? { roughness: tint.roughness } : {})
         }),
       bindings,
-      ...createStaging(THREE, scenery.staticGroup),
-      beamPose: (
-        from: Parameters<typeof beamPose>[1],
-        to: Parameters<typeof beamPose>[2],
-        section: Parameters<typeof beamPose>[3],
-        reference?: Parameters<typeof beamPose>[4]
-      ) => beamPose(THREE, from, to, section, reference),
-      routeSamples,
+      ...createStaging(THREE, (meshes) => staticGroup(THREE, meshes)),
+      geom: bindDomain(geometryOperations, THREE),
       observeOpaqueMesh(mesh: any) {
         let scene = mesh
         while (scene?.parent) scene = scene.parent

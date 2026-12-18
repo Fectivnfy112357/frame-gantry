@@ -13,7 +13,7 @@ import {
 } from '../../../packages/engine/det/src/index.ts'
 import { createSceneDoc } from '../../../packages/engine/scene3d/src/scene-doc.ts'
 import { createSurface } from '../../../packages/engine/scene3d/src/materials/surface.ts'
-import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
+import { staticGroup } from '../../../packages/engine/scene3d/src/geometry/batching.ts'
 import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
 import { createSetPieces } from '../../../packages/engine/scene3d/src/set-pieces.ts'
 
@@ -84,8 +84,7 @@ test('24、30、60、120 fps 与分数帧在同一秒得到同一水面相位（
 })
 
 test('同一秒的组转角与帧率无关，spin 是弧度/秒', () => {
-  const scenery = createScenery(T)
-  const staging = createStaging(T, scenery.staticGroup)
+  const staging = createStaging(T, (meshes) => staticGroup(T, meshes))
   const floor = createPlanarSurface(T, {
     planarReflection: () => {},
     shader: () => new T.ShaderMaterial()

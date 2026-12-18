@@ -1,0 +1,245 @@
+import { ModelDocError, type Vec3 } from '../model-doc.ts'
+import type { RouteSample } from '@framegantry/schema'
+import { unitDirection } from './unit-direction.ts'
+
+/** Exact local lengths through each vertex; a corner is not rounded or replaced by a chord. */
+function shapeRoute(path: readonly Vec3[], closed = false) {
+  if (path.length < 2 || path.some((p) => p.length !== 3 || !p.every(Number.isFinite)))
+    throw new ModelDocError('E_ROUTE_PATH', '/path', 'expected finite route vertices')
+  const spans: { a: Vec3; b: Vec3; start: number; end: number; length: number }[] = []
+  let total = 0
+  for (let n = 1; n < path.length + Number(closed); n++) {
+    const a = path[n - 1]!,
+      b = path[n % path.length]!
+    const len = Math.hypot(...b.map((v, i) => v - a[i]!))
+    if (!len) continue
+    const end = total + len
+    if (!Number.isFinite(end) || end <= total)
+      throw new ModelDocError('E_ROUTE_LENGTH', '/path/' + n, 'arc length is unrepresentable')
+    spans.push({ a: [...a], b: [...b], start: total, end, length: len })
+    total = end
+  }
+  if (!total) throw new ModelDocError('E_ROUTE_LENGTH', '/path', 'route has zero length')
+  return {
+    total,
+    vertices: spans.map((s) => s.start).concat(total),
+    at(distance: number) {
+      let lo = 0,
+        hi = spans.length - 1
+      while (lo < hi) {
+        const m = (lo + hi) >>> 1
+        if (spans[m]!.end <= distance) lo = m + 1
+        else hi = m
+      }
+      const { a, b, start, length } = spans[lo]!
+      const ratio = (distance - start) / length
+      return {
+        point:
+          ratio <= 0
+            ? ([...a] as Vec3)
+            : ratio >= 1
+              ? ([...b] as Vec3)
+              : (a.map((v, i) => v + (b[i]! - v) * ratio) as Vec3),
+        tangent: a.map((v, i) => (b[i]! - v) / length) as Vec3
+      }
+    }
+  }
+}
+
+export function routeSamples(path: Vec3[], spacing: number, closed = false): Vec3[] {
+  if (!Number.isFinite(spacing) || spacing <= 0)
+    throw new ModelDocError('E_ROUTE_PATH', '/spacing', 'expected positive spacing')
+  const route = shapeRoute(path, closed)
+  const count = Math.max(closed ? 3 : 1, Math.ceil(route.total / spacing))
+  if (!Number.isSafeInteger(count) || count + Number(!closed) > 2 ** 32 - 1)
+    throw new ModelDocError('E_ROUTE_PATH', '/spacing', 'sample count unrepresentable')
+  const sampled = Array.from({ length: count }, (_, i) => route.at(route.total * (i / count)).point)
+  if (!closed) sampled.push([...path.at(-1)!])
+  return sampled
+}
+
+export function createCurveQuery(T: any, path: readonly Vec3[], matrixAt: (seconds: number) => any) {
+  const local = shapeRoute(path)
+  const points = path.map((p) => [...p] as Vec3)
+  return {
+    sampleAt(fraction: number, seconds: number, metric: 'local' | 'world') {
+      if (
+        !Number.isFinite(fraction) ||
+        fraction < 0 ||
+        fraction > 1 ||
+        !Number.isFinite(seconds) ||
+        (metric !== 'local' && metric !== 'world')
+      )
+        throw new ModelDocError('E_ROUTE_RANGE', '/sample', 'expected fraction, finite time and metric')
+      const matrix = matrixAt(seconds)
+      const e = matrix?.elements
+      if (
+        !e?.every(Number.isFinite) ||
+        e[3] !== 0 ||
+        e[7] !== 0 ||
+        e[11] !== 0 ||
+        e[15] !== 1 ||
+        !Number.isFinite(matrix.determinant()) ||
+        matrix.determinant() === 0
+      )
+        throw new ModelDocError('E_ROUTE_TRANSFORM', '/transform', 'expected invertible affine transform')
+      const linear = new T.Matrix3().setFromMatrix4(matrix)
+      const toVector = (p: Vec3) => new T.Vector3(...p)
+      // Translation can be much larger than a span. Measure after only the
+      // linear part, otherwise nearby distinct points can round together.
+      const route =
+        metric === 'world' ? shapeRoute(points.map((p) => toVector(p).applyMatrix3(linear).toArray() as Vec3)) : local
+      const { point, tangent } = route.at(fraction * route.total)
+      const worldPoint =
+        metric === 'world'
+          ? toVector(point)
+              .add(new T.Vector3(e[12], e[13], e[14]))
+              .toArray()
+          : toVector(point).applyMatrix4(matrix).toArray()
+      const worldTangent =
+        metric === 'world' ? tangent : unitDirection(toVector(tangent).applyMatrix3(linear))?.toArray()
+      if (!worldPoint.every(Number.isFinite) || !worldTangent)
+        throw new ModelDocError('E_ROUTE_TRANSFORM', '/transform', 'world sample is not representable')
+      return { worldPoint: worldPoint as Vec3, worldTangent: worldTangent as Vec3 }
+    }
+  }
+}
+
+export interface RouteQuery {
+  at(seconds: number): RouteSample
+  arrivalAt(arcLength: number): number | null
+}
+
+/** Integrates a piecewise-constant speed plan in local metres, without frame quantization. */
+export function createRouteQuery(
+  path: readonly Vec3[],
+  initialMetres: number,
+  segments: readonly { fromSeconds: number; toSeconds: number; metresPerSecond: number }[]
+): RouteQuery {
+  if (!Number.isFinite(initialMetres) || initialMetres < 0 || !segments.length)
+    throw new ModelDocError('E_ROUTE_PLAN', '/segments', 'expected a finite forward plan')
+  let distance = initialMetres
+  const spans = segments.map(({ fromSeconds, toSeconds, metresPerSecond }, i) => {
+    if (
+      ![fromSeconds, toSeconds, metresPerSecond].every(Number.isFinite) ||
+      fromSeconds < 0 ||
+      toSeconds <= fromSeconds ||
+      metresPerSecond < 0 ||
+      (i > 0 && fromSeconds !== segments[i - 1]!.toSeconds)
+    )
+      throw new ModelDocError(
+        'E_ROUTE_PLAN',
+        '/segments/' + i,
+        'expected contiguous, ordered intervals and nonnegative speed'
+      )
+    const start = distance
+    distance += (toSeconds - fromSeconds) * metresPerSecond
+    if (!Number.isFinite(distance) || (metresPerSecond > 0 && distance <= start))
+      throw new ModelDocError('E_ROUTE_PLAN', '/segments/' + i, 'distance exceeds numeric precision')
+    return { fromSeconds, toSeconds, metresPerSecond, start, end: distance }
+  })
+  const route = shapeRoute(path)
+  if (distance > route.total) throw new ModelDocError('E_ROUTE_RANGE', '/segments', 'plan exceeds local route length')
+  const locate = (value: number, key: 'toSeconds' | 'end') => {
+    let lo = 0,
+      hi = spans.length - 1
+    while (lo < hi) {
+      const m = (lo + hi) >>> 1
+      if (spans[m]![key] < value) lo = m + 1
+      else hi = m
+    }
+    return spans[lo]!
+  }
+  const arrivalAt = (metres: number): number | null => {
+    if (!Number.isFinite(metres) || metres < initialMetres || metres > distance) return null
+    const s = locate(metres, 'end')
+    if (metres === s.start) return s.fromSeconds
+    if (metres === s.end) return s.toSeconds
+    return s.fromSeconds + (metres - s.start) / s.metresPerSecond
+  }
+  return {
+    at(seconds) {
+      if (!Number.isFinite(seconds) || seconds < spans[0]!.fromSeconds || seconds > spans.at(-1)!.toSeconds)
+        throw new ModelDocError('E_ROUTE_RANGE', '/seconds', 'time outside route plan')
+      const s = locate(seconds, 'toSeconds')
+      const arcLength = seconds === s.toSeconds ? s.end : s.start + (seconds - s.fromSeconds) * s.metresPerSecond
+      const { point: position, tangent } = route.at(arcLength)
+      return { seconds, arcLength, position, tangent, arrivalSeconds: arrivalAt(arcLength)! }
+    },
+    arrivalAt
+  }
+}
+
+export interface SweepSpec {
+  path: Vec3[]
+  profile: [number, number][]
+  steps: number
+  closed?: boolean
+}
+
+export function sweepProfile(T: any, { path, profile, steps, closed = false }: SweepSpec) {
+  if (
+    path.length < 2 ||
+    profile.length < 3 ||
+    !Number.isSafeInteger(steps) ||
+    steps < 1 ||
+    path.some(
+      (p, i) => p.length !== 3 || !p.every(Number.isFinite) || (i > 0 && p.every((v, k) => v === path[i - 1]![k]))
+    ) ||
+    profile.some((p) => p.length !== 2 || !p.every(Number.isFinite))
+  )
+    throw new ModelDocError('E_SWEEP_INPUT', '/sweep', 'invalid path, profile or sampling')
+  const section = new T.Shape(profile.map((p) => new T.Vector2(...p)))
+  const area = T.ShapeUtils.area(section.getPoints())
+  if (!Number.isFinite(area) || area === 0)
+    throw new ModelDocError('E_SWEEP_SECTION', '/profile', 'expected nonzero signed area')
+  const route = shapeRoute(path, closed)
+  const stations = [
+    ...new Set([...route.vertices, ...Array.from({ length: steps + 1 }, (_, i) => route.total * (i / steps))])
+  ].sort((a, b) => a - b)
+  const samples = stations.map((d) => route.at(d))
+  if (closed) samples[samples.length - 1] = samples[0]!
+  const tangents = samples.map((s) => new T.Vector3(...s.tangent))
+  const normals: any[] = [],
+    binormals: any[] = []
+  let normal = new T.Vector3()
+  const first = tangents[0]
+  const seed = Math.abs(first.z) < 0.8 ? new T.Vector3(0, 0, 1) : new T.Vector3(1, 0, 0)
+  normal.copy(seed).addScaledVector(first, -seed.dot(first)).normalize()
+  for (let i = 0; i < tangents.length; i++) {
+    const tangent = tangents[i]
+    if (i > 0) {
+      const prev = tangents[i - 1]
+      const axis = new T.Vector3().crossVectors(prev, tangent)
+      const sin = axis.length()
+      // Exactly reversed tangent can rotate about the transported normal (leaves that direction unchanged).
+      if (sin > Number.EPSILON) normal.applyAxisAngle(axis.multiplyScalar(1 / sin), Math.atan2(sin, prev.dot(tangent)))
+      normal = normal.clone().addScaledVector(tangent, -normal.dot(tangent)).normalize()
+    }
+    normals.push(normal.clone())
+  }
+  if (closed) {
+    const last = normals.at(-1)
+    const angle = Math.atan2(first.dot(new T.Vector3().crossVectors(last, normals[0])), last.dot(normals[0]))
+    for (let i = 1; i < normals.length; i++)
+      normals[i].applyAxisAngle(tangents[i], (angle * stations[i]!) / route.total)
+    normals[normals.length - 1] = normals[0].clone()
+  }
+  for (let i = 0; i < tangents.length; i++) binormals.push(new T.Vector3().crossVectors(tangents[i], normals[i]))
+  const extrudePath = new T.Curve()
+  extrudePath.getSpacedPoints = () => samples.map(({ point }) => new T.Vector3(...point))
+  extrudePath.computeFrenetFrames = () => ({ tangents, normals, binormals })
+  const geometry = new T.ExtrudeGeometry(section, { steps: stations.length - 1, extrudePath, bevelEnabled: false })
+  if (closed) {
+    const sides = geometry.groups[1]
+    geometry.groups.shift()
+    geometry.setDrawRange(sides.start, sides.count)
+  }
+  const frames = samples.map((s, i) => ({
+    origin: s.point,
+    x: binormals[i].clone().negate().toArray() as Vec3,
+    y: normals[i].toArray() as Vec3,
+    z: s.tangent
+  }))
+  return { geometry, length: route.total, frames }
+}

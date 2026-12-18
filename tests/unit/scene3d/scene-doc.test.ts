@@ -1,11 +1,11 @@
+import { beamPose } from '../../../packages/engine/scene3d/src/geometry/alignment.ts'
+import { routeSamples } from '../../../packages/engine/scene3d/src/geometry/route.ts'
 import { dropletAt } from '../../../packages/engine/scene3d/src/environment/spray.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE_CORE from 'three'
 import { firstLiveWaterWave } from '../../../packages/engine/scene3d/src/environment/wave-window.ts'
 import {
-  beamPose,
-  routeSamples,
   raySurface,
   waterTrack,
   createModelDoc,

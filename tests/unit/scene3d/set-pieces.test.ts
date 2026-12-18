@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createSurface } from '../../../packages/engine/scene3d/src/materials/surface.ts'
-import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
+import { staticGroup } from '../../../packages/engine/scene3d/src/geometry/batching.ts'
 import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
 import {
   createSetPieces,
@@ -16,9 +16,8 @@ import { preparePropPlayback } from '../../../packages/engine/scene3d/src/charac
 import { attachedRigidFrame, releaseFromLeft } from '../../../packages/engine/scene3d/src/character/rigid-attachment.ts'
 
 const resolve = (key: string) => (key === 'color.text' ? '#ffffff' : null)
-const scenery = createScenery(T)
 const mirrors: string[] = []
-const staging = createStaging(T, scenery.staticGroup)
+const staging = createStaging(T, (meshes) => staticGroup(T, meshes))
 const floor = createPlanarSurface(T, {
   planarReflection: ({ id }) => mirrors.push(id),
   shader: () => new T.ShaderMaterial()

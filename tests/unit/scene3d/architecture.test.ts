@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createArchitecture } from '../../../packages/engine/scene3d/src/architecture.ts'
 import { createSurface } from '../../../packages/engine/scene3d/src/materials/surface.ts'
-import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
+import { staticGroup } from '../../../packages/engine/scene3d/src/geometry/batching.ts'
 import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
 
-const kit = { ...createScenery(T), surface: createSurface(T, () => 'rgb(187,167,161)') }
-const { hall } = createArchitecture(T, { ...kit, ...createStaging(T, kit.staticGroup) })
+const kit = { surface: createSurface(T, () => 'rgb(187,167,161)') }
+const { hall } = createArchitecture(T, { ...kit, ...createStaging(T, (meshes) => staticGroup(T, meshes)) })
 const wide = { span: 24, depth: 60, back: -30, bays: 13, aisle: 6, eave: 10, rise: 4, gallery: 4.7 }
 function batches(root: any) {
   const meshes: any[] = []
