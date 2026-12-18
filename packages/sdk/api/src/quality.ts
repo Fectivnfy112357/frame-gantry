@@ -17,7 +17,14 @@ import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
 import type { AudioMeasurement, GateVerdict, RenderFingerprint } from '@framegantry/schema'
-import { admitCapture, buildHyperframesArgv, loadedModules, planSegments, prepareContactAudio, probePage } from '@framegantry/runtime'
+import {
+  admitCapture,
+  buildHyperframesArgv,
+  loadedModules,
+  planSegments,
+  prepareContactAudio,
+  probePage
+} from '@framegantry/runtime'
 import {
   regionSampleKey,
   projectColorSample,
