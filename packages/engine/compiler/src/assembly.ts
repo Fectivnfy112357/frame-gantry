@@ -922,6 +922,11 @@ export async function compileAssembly(
         cutFrames
       })
     : undefined
+  const requestedFocus = cameraPlan?.shots.filter((shot) => shot.dof !== undefined) ?? []
+  if (shotTrack && requestedFocus.length)
+    throw new Error(
+      'E_DOMAIN_CAMERA_TWO_SOURCES: authored focus from ' + cameraPlan!.id + ' competes with the scale/view shot track'
+    )
   // 镜绑定的既有提交不被装配计划静默覆盖。无竞争时才使用完整路径的同一预解。
   const hostCameraTrack =
     shotTrack?.hostTrack ??
@@ -929,6 +934,14 @@ export async function compileAssembly(
       ? hostPathTrack(doc.camera.plan, doc.camera.shots, preparedCameraPlan, resolved.plan.durationFrames)
       : undefined)
   const submittedPath = !shotTrack && hostCameraTrack ? cameraPlan : null
+  for (const { span } of requestedFocus) {
+    const hasView = resolved.plan.components.some(
+      (component) =>
+        component.capabilities.requiresThree &&
+        Math.max(0, component.startFrame, span[0]) < Math.min(resolved.plan.durationFrames, component.endFrame, span[1])
+    )
+    if (!hasView) throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: shot [' + span.join(',') + ') has no active Three view')
+  }
   if (opts[observeCamera] && !hostCameraTrack)
     throw new Error('E_CAMERA_WITNESS: no camera track was adopted by the normal host')
   // Only cuts from the adopted camera path constrain capture. A diagnostic-only

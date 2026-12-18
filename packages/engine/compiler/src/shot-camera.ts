@@ -132,25 +132,35 @@ export function solveShotTrack(
   }
 }
 
-/** 只接完整且可直接出片的位置轨。不借组件机位填空，也不替匹配、跟踪或景深伪造结果。 */
+/** Only adopt complete, directly solvable views; an authored focus may not silently disappear. */
 export function hostPathTrack(
   intents: NonNullable<NonNullable<AssemblyDoc['camera']>['plan']>,
   bindings: NonNullable<AssemblyDoc['camera']>['shots'],
   value: CameraTrackValue,
   duration: number
 ): ShotPose[] | undefined {
-  if (bindings.some((shot) => shot.scale !== undefined || shot.view !== undefined) || intents.matches?.length)
+  const hasFocus = intents.shots.some((shot) => shot.dof !== undefined)
+  function unavailable(reason: string): undefined {
+    if (hasFocus) throw new Error('E_DOMAIN_CAMERA_FOCUS_SOURCE: ' + intents.id + ': ' + reason)
     return undefined
+  }
+  if (bindings.some((shot) => shot.scale !== undefined || shot.view !== undefined))
+    return unavailable('scale/view bindings cannot share declared camera focus')
+  if (intents.matches?.length) return unavailable('camera match constraints are not adopted')
   let covered = 0
-  for (const shot of intents.shots) {
-    if (!shot.path || shot.lookAt?.kind !== 'point' || shot.span[0] !== covered || shot.span[1] <= covered)
-      return undefined
+  for (const [index, shot] of intents.shots.entries()) {
+    if (shot.span[0] !== covered || shot.span[1] <= covered)
+      return unavailable('shot ' + index + ' does not continue the active camera span')
+    if (shot.lookAt && shot.lookAt.kind !== 'point')
+      return unavailable('shot ' + index + ' requires an unadopted ' + shot.lookAt.kind + ' target')
     covered = shot.span[1]
   }
-  if (covered < duration || value.frames.length !== duration) return undefined
-  for (const { position, target, fov } of value.frames) {
+  if (covered < duration || value.frames.length !== duration)
+    return unavailable('camera span does not cover the composition')
+  for (const { frame, position, target, fov } of value.frames) {
     const length = Math.hypot(target[0] - position[0], target[1] - position[1], target[2] - position[2])
-    if (!Number.isFinite(length) || length === 0 || !Number.isFinite(fov)) return undefined
+    if (!Number.isFinite(length) || length === 0 || !Number.isFinite(fov))
+      return unavailable('camera view is invalid at frame ' + frame)
   }
   const depth = intents.shots.map((shot) => (shot.dof ? authoring['camera.dof'](shot.dof) : undefined))
   return value.frames.map(({ frame, shot, position, target, fov }) => ({

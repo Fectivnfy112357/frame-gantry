@@ -331,3 +331,61 @@ test('只有实际采用的路径为捕获登记作者硬切', async () => {
   assert.deepEqual(competing.plan.cuts, [])
   assert.equal(readStructureRecord(competing.artifact)!.camera.status, 'declared-unconfirmed')
 })
+
+test('fixed rig and mixed path adopt one host view for authored focus; unsupported focus does not degrade', async () => {
+  const { from, to, subject, reference } = doc().camera!.shots[0]!
+  const focus = { focus: 4, aperture: 1, range: 2 }
+  const camera = {
+    shots: [{ from, to, subject, reference }],
+    plan: {
+      id: 'fixed-focus',
+      unit: 'declared-scene-unit' as const,
+      shots: [
+        {
+          span: [0, 4] as [number, number],
+          rig: 'dolly' as const,
+          lookAt: { kind: 'point' as const, at: [0, 0, 0] as [number, number, number] },
+          dof: focus
+        },
+        {
+          span: [4, 12] as [number, number],
+          rig: 'dolly' as const,
+          path: {
+            points: [
+              [0, 2, 7],
+              [1, 2, 7]
+            ] as Array<[number, number, number]>
+          }
+        }
+      ]
+    }
+  }
+  const compiled = await compileInto('fixed-focus', doc({ camera }), true)
+  const html = readFileSync(compiled.artifact.entry, 'utf8')
+  const host = JSON.parse(/var CAMERA_TRACK = ([^;]+);/.exec(html)![1]!)
+  assert.deepEqual(host[0]!.position, [0, 0, 6])
+  assert.deepEqual(host[3]!.depthOfField, { near: 3, far: 5, cocScale: 0.25 })
+  assert.equal(host[4]!.depthOfField, undefined)
+  assert.deepEqual(compiled.plan.cuts, [{ frame: 4, kind: 'hard' }])
+  const noFocus = structuredClone(camera) as NonNullable<AssemblyDoc['camera']>
+  delete noFocus.plan!.shots[0]!.dof
+  const fixed = await compileInto('fixed-without-focus', doc({ camera: noFocus }))
+  assert.match(readFileSync(fixed.artifact.entry, 'utf8'), /var CAMERA_TRACK = \[/)
+  const competing = { ...camera, shots: doc().camera!.shots }
+  await assert.rejects(
+    compileInto('fixed-focus-competing', doc({ camera: competing })),
+    /E_DOMAIN_CAMERA_TWO_SOURCES:.*fixed-focus.*scale\/view/
+  )
+  const entity = structuredClone(camera) as NonNullable<AssemblyDoc['camera']>
+  entity.plan!.shots[0]!.lookAt!.kind = 'entity'
+  await assert.rejects(
+    compileInto('fixed-focus-target', doc({ camera: entity })),
+    /E_DOMAIN_CAMERA_FOCUS_SOURCE:.*entity target/
+  )
+  const gap = structuredClone(camera)
+  gap.plan.shots[1]!.span[0] = 5
+  await assert.rejects(
+    compileInto('fixed-focus-gap', doc({ camera: gap })),
+    /E_DOMAIN_CAMERA_FOCUS_SOURCE:.*camera span/
+  )
+})
