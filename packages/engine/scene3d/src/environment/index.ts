@@ -1,9 +1,11 @@
+import { sampleWake } from './wake.ts'
 import { waterPhaseAt } from './water.ts'
 import { createWindField } from './wind.ts'
 
 /** Operations mounted by one scene3d environment binding; no renderer or asset is allocated here. */
 export const environmentOperations = Object.freeze({
   waterPhaseAt,
+  sampleWake,
   wind: createWindField
 })
 

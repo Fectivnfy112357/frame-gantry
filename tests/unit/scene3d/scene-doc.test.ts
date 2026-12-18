@@ -1,3 +1,4 @@
+import { sampleWake } from '../../../packages/engine/scene3d/src/environment/wake.ts'
 import { beamPose } from '../../../packages/engine/scene3d/src/geometry/alignment.ts'
 import { routeSamples } from '../../../packages/engine/scene3d/src/geometry/route.ts'
 import { dropletAt } from '../../../packages/engine/scene3d/src/environment/spray.ts'
@@ -603,7 +604,10 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
   assert.equal(dropletAt(hit, 2, -0.1), null)
   assert.ok(dropletAt(hit, 2, 0.1)![1] > 0)
   assert.equal(dropletAt(hit, 2, 2), null)
-  assert.deepEqual(track.wake(2, 1).find((e) => e.seconds === 11.5 / fps)?.worldPoint, [11.5, 0, 0])
+  assert.deepEqual(
+    sampleWake(track.surfaceTimeline, 2 / fps, 1, () => true).find((e) => e.seconds === 11.5 / fps)?.worldPoint,
+    [11.5, 0, 0]
+  )
   const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
   const other = waterTrack('ball', 'body', 'pool', keys, 0, fps)
   const source = track.contactSource('shot')
@@ -637,7 +641,7 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
   assert.ok(Math.abs(waves[0].z - 0.5 / fps) < Number.EPSILON)
   const wakeWater = sceneApi.build(doc, {
     clock: clockAt(0, fps),
-    waveSources: [{ contacts: [], wakes: track.wake(2, 1), source }]
+    waveSources: [{ contacts: [], wakes: sampleWake(track.surfaceTimeline, 2 / fps, 1, () => true), source }]
   }).water!
   wakeWater.setFrame(clockAt(11.5, fps))
   const activeWakes = wakeWater.mesh.material.uniforms.uImpacts.value.filter((wave: any) => wave.z >= 0)

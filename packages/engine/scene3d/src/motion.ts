@@ -1,5 +1,6 @@
 import { binary64Units, roundBinary64Ratio } from '@framegantry/det'
 import type { DomainContact, RootSample } from '@framegantry/schema'
+import type { WakeTrack, WakeSample } from './environment/wake.ts'
 import type { Vec3 } from './model-doc.ts'
 
 /** 按身份而不是宿主地区设置给同刻事件稳定排序。 */
@@ -25,14 +26,6 @@ export interface SurfaceMotion {
   origin: Vec3
   linearVelocity: Vec3
   angularVelocity: Vec3
-}
-
-export interface WakeSample {
-  contact: DomainContact
-  emissionIndex: number
-  seconds: number
-  worldPoint: Vec3
-  relativeVelocity: Vec3
 }
 
 function interpolateMotionPoint(a: Vec3, b: Vec3, t: number): Vec3 {
@@ -418,54 +411,19 @@ export function waterTrack(
     contacts,
     initialOverlap ? initial : undefined
   )
-  /** 沿贴水游动段等时间间隔采样，不将尾迹计作入水。 */
-  function wake(intervalFrames: number, depth: number): WakeSample[] {
-    if (!Number.isFinite(intervalFrames) || intervalFrames <= 0 || !Number.isFinite(depth) || depth < 0)
-      throw new Error('E_WAKE_SAMPLE')
-    const events: WakeSample[] = []
-    for (let i = 0; i < contacts.length; i++) {
-      const start = contacts[i]!
-      if (start.kind === 'exit') continue
-      const end = contacts[i + 1]
-      const startFrame = start.seconds * fps
-      const endFrame = end ? end.seconds * fps : points.at(-1)!.frame
-      // 每次接触都有自己的发射时钟；离开边界属于下一段。
-      let previousFrame = startFrame
-      for (let index = 1; ; index++) {
-        if (!Number.isSafeInteger(index)) throw new Error('E_WAKE_SAMPLE: emission index exceeds numeric precision')
-        const frame = startFrame + index * intervalFrames
-        if (end ? frame >= endFrame : frame > endFrame) break
-        if (frame <= previousFrame) throw new Error('E_WAKE_SAMPLE: interval is below numeric precision')
-        previousFrame = frame
-        const p = at(frame),
-          // 起点使用求交时保存的位置，不从秒反推帧再作一次边界判定。
-          prev = index === 1 ? (start === initial ? points[0]!.position : start.worldPoint) : at(frame - intervalFrames)
-        const previousHeight = index === 1 ? start.worldPoint[1] : planeHeightAt(frame - intervalFrames)
-        const height = planeHeightAt(frame)
-        if (
-          ![height, previousHeight].every(Number.isFinite) ||
-          p[1] > height ||
-          height - p[1] > depth ||
-          prev[1] > previousHeight ||
-          previousHeight - prev[1] > depth
-        )
-          continue
-        const velocity = p.map((v, j) => ((v - prev[j]!) * fps) / intervalFrames) as Vec3
-        if (Math.hypot(velocity[0], velocity[2]) === 0) continue
-        const worldPoint: Vec3 = [p[0], height, p[2]]
-        events.push({
-          contact: start,
-          emissionIndex: index,
-          seconds: frame / fps,
-          worldPoint,
-          relativeVelocity: relativeVelocity(worldPoint, velocity)
-        })
-      }
-    }
-    return events
-  }
+  const surfaceTimeline: WakeTrack = Object.freeze({
+    fps,
+    lastFrame: points.at(-1)!.frame,
+    contacts: Object.freeze(contacts),
+    ...(initial
+      ? { initial: Object.freeze({ contact: initial, position: Object.freeze([...points[0]!.position] as Vec3) }) }
+      : {}),
+    at,
+    planeHeightAt,
+    relativeVelocity
+  })
   Object.freeze(entries)
-  return { at, trajectoryAt, entries, eventsIn, contactSource, bindContactSource, wake }
+  return { at, trajectoryAt, entries, eventsIn, contactSource, bindContactSource, surfaceTimeline }
 }
 
 /** 运动域按同一秒从轨迹与朝向生产根结果；不读取人物姿态。 */

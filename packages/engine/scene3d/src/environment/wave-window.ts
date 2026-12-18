@@ -1,5 +1,6 @@
+import type { WakeSample } from './wake.ts'
 import type { DomainContact } from '@framegantry/schema'
-import { compareWaterEmissions, waterEventLedger, type WakeSample, type WaterContactSource } from '../motion.ts'
+import { compareWaterEmissions, waterEventLedger, type WaterContactSource } from '../motion.ts'
 import { fail } from '../validate.ts'
 
 /** Existing water-shader life; this is not a new authoring budget. */

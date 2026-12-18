@@ -1,7 +1,8 @@
+import { sampleWake, type WakeSample } from '../environment/wake.ts'
 import { centeredWaterFootprint } from '../environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, rngStream, worldObjectStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from '../model-doc.ts'
-import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from '../motion.ts'
+import { compareDomainContacts, waterContactProvenance, waterTrack } from '../motion.ts'
 import { firstSurfaceEntry } from '../motion/surface-contact.ts'
 import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
 import { prepareDiveAction } from './dive-action.ts'
@@ -262,7 +263,7 @@ export function createPerformers(
       )
       const unboundedSource = path.contactSource(spec.instancePath)
       const entries = path.entries.filter((contact) => inWater(contact.worldPoint))
-      const trackWakes = path.wake(fps * WAKE_INTERVAL_SECONDS, 0.25).filter((wake) => inWater(wake.worldPoint))
+      const trackWakes = sampleWake(path.surfaceTimeline, WAKE_INTERVAL_SECONDS, 0.25, inWater)
       const accepted = [...new Set([...entries, ...trackWakes.map((wake) => wake.contact)])]
       const source = footprint
         ? waterContactProvenance(

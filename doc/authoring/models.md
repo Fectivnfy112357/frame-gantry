@@ -39,11 +39,11 @@
 
 ## 沿路径构造和采样
 
-组件的 `opts.scene3d` 提供 [路径和动作求解](../../packages/engine/scene3d/src/motion.ts)。`routeSamples(path, spacing, closed)` 按折线弧长均分，间距不超过 spacing，闭环不重复返回接头。对相邻端点使用 `beamPose(from, to, [width, depth], reference)` 可将中心在原点的单位盒沿局部 Y 轴伸展、定向，零长段会报错。
+组件的 `opts.scene3d.geom` 提供 [空间路径和定向](../../packages/engine/scene3d/src/geometry/index.ts)。`geom.route` 按源秒查询折线路程和首次到达时刻；`geom.align(from, to, [width, depth], reference)` 将中心在原点的单位盒沿局部 Y 轴伸展、定向，零长段会报错。
 
-使用 `waterTrack(subjectId, partId, surfaceId, keys, level, fps)` 传入接触点的递增帧序列，每项为 `{frame, position:[x,y,z]}`。用 `track.at(f)` 摆放主体，按分段线性轨迹与静水面求出 `track.entries`。从上方向下穿越或到达水面产生入水事件；已知两侧均在水面外的瞬时擦边不计作入水。事件包含主体、部位、表面、局部秒、世界位置、法线、相对速度和穿越序号。浅水移动时可用 `track.wake(intervalFrames, depth)` 另取尾迹。
+使用 `waterTrack(subjectId, partId, surfaceId, keys, level, fps)` 传入接触点的递增帧序列，每项为 `{frame, position:[x,y,z]}`。用 `track.at(f)` 摆放主体，按分段线性轨迹与静水面求出 `track.entries`。从上方向下穿越或到达水面产生入水事件；已知两侧均在水面外的瞬时擦边不计作入水。事件包含主体、部位、表面、局部秒、世界位置、法线、相对速度和穿越序号。浅水移动时用 `opts.scene3d.environment.sampleWake(track.surfaceTimeline, intervalSeconds, depth, contains)` 另取尾迹；`contains(worldPoint)` 读取实际采用的水域范围，域外不发射。
 
-以宿主提供的 `opts.instancePath` 创建 `source = track.contactSource(opts.instancePath)`，将每条轨迹的事件、尾迹和该来源一起传给 `buildScene(doc, {clock: ctx.clock, waveSources: [{contacts: track.entries, wakes: track.wake(intervalFrames, depth), source}]})`；不同轨迹分别放一组。每帧调用 `built.water.setFrame(ctx.clock)` 按绝对时间查取四秒寿命内的解析波纹，波源活跃区间不含右端；冷跳直接定位到仍活跃的波源。用 `spray([{contacts: track.entries, source}], fps, count, radius, material)` 生成水滴实例。水面和喷溅通过来源查询排除初始浸没的虚假冲击，缺来源或不匹配时拒绝；尾迹可持续产生。用 `dropletAt(event, index, f/fps-event.seconds)` 读取已确认的新冲击水滴位置，返回 null 时隐藏。事件序列化时须同时保存来源 `version`，恢复后对相同完整轨迹调用 `track.bindContactSource(instancePath, version)`；版本不符不得复用。同一实例、同一来源版本的相同事件重复到达，只生成一份波源和喷溅；同一事件身份对应不同版本或不同数值时拒绝。居中静止水平水面使用实际网格尺寸判定落点与尾迹，域外不会新增水面扰动或喷溅；这不等同于移动水面或侧界求交。
+以宿主提供的 `opts.instancePath` 创建 `source = track.contactSource(opts.instancePath)`，将每条轨迹的事件、尾迹和该来源一起传给 `buildScene(doc, {clock: ctx.clock, waveSources: [{contacts: track.entries, wakes: opts.scene3d.environment.sampleWake(track.surfaceTimeline, intervalSeconds, depth, contains), source}]})`；不同轨迹分别放一组。每帧调用 `built.water.setFrame(ctx.clock)` 按绝对时间查取四秒寿命内的解析波纹，波源活跃区间不含右端；冷跳直接定位到仍活跃的波源。镜头宿主从同一已采用事件生成水滴；尾迹不进入喷溅。水面和喷溅通过来源查询排除初始浸没的虚假冲击，缺来源或不匹配时拒绝；尾迹可持续产生。事件序列化时须同时保存来源 `version`，恢复后对相同完整轨迹调用 `track.bindContactSource(instancePath, version)`；版本不符不得复用。同一实例、同一来源版本的相同事件重复到达，只生成一份波源和喷溅；同一事件身份对应不同版本或不同数值时拒绝。居中静止水平水面使用实际网格尺寸判定落点与尾迹，域外不会新增水面扰动或喷溅；这不等同于移动水面或侧界求交。
 
 [水面着色器](../../packages/engine/scene3d/src/environment/water.ts) 在网格上计算长波、径向冲击和泡沫强度，在像素上计算短波坡度与视角相关的镜面反射。太阳高光使用第一个 `sun` 的方向、颜色和强度，未声明时按 `sky.sun` 方向使用白光。将 `amplitude` 设为零可关闭背景波动，独立的接触事件仍会扰动水面。波纹与水滴都支持倒序定位，未模拟流体耦合或水下折射。
 

@@ -1,3 +1,4 @@
+import { sampleWake } from '../../packages/engine/scene3d/src/environment/wake.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
@@ -348,12 +349,15 @@ test('尾迹从入水时刻起按周期发射，重入后重新计时', async ()
     0,
     20
   )
-  const wakes = track.wake(6, 1)
+  const wakes = sampleWake(track.surfaceTimeline, 6 / 20, 1, () => true)
   assert.deepEqual(
     wakes.map((event) => event.seconds * 20),
     [16, 22, 28, 56, 62, 68, 74, 80]
   )
-  assert.deepEqual(track.wake(6, 1), wakes)
+  assert.deepEqual(
+    sampleWake(track.surfaceTimeline, 6 / 20, 1, () => true),
+    wakes
+  )
   assert.deepEqual(
     wakes.map((sample) => sample.emissionIndex),
     [1, 2, 3, 1, 2, 3, 4, 5]
@@ -379,7 +383,7 @@ test('分数帧入水后首个尾迹不因浮点回算落到水面上方而丢�
       0,
       fps
     )
-    assert.equal(track.wake(end / 10, 1)[0]?.emissionIndex, 1, `fps ${fps}`)
+    assert.equal(sampleWake(track.surfaceTimeline, end / 10 / fps, 1, () => true)[0]?.emissionIndex, 1, `fps ${fps}`)
   }
 })
 
@@ -397,7 +401,7 @@ test('尾迹周期小于浮点时间分辨率时拒绝而不是无限循环', as
     0,
     24
   )
-  assert.throws(() => track.wake(Number.MIN_VALUE, 1), /E_WAKE_SAMPLE/)
+  assert.throws(() => sampleWake(track.surfaceTimeline, Number.MIN_VALUE, 1, () => true), /E_WAKE_SAMPLE/)
 })
 
 test('全轨迹前缀重算和序列化恢复在重叠窗口保留事件身份及时间', async () => {
@@ -431,7 +435,10 @@ test('全轨迹前缀重算和序列化恢复在重叠窗口保留事件身份�
       ['enter', 1, 2.5, false]
     ]
   )
-  assert.deepEqual(rebuilt.wake(12, 2), original.wake(12, 2))
+  assert.deepEqual(
+    sampleWake(rebuilt.surfaceTimeline, 12 / 24, 2, () => true),
+    sampleWake(original.surfaceTimeline, 12 / 24, 2, () => true)
+  )
 })
 
 test('起点恰在水面且向内穿越是新入水，不是初始重叠', async () => {
