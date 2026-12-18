@@ -671,14 +671,14 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
     // 角速度按弧度/秒：默认值等于旧口径在 24 fps 下的相位推进（0.06 × 24）
-    const speed = w.speed ?? 1.44
+    const angularSpeed = w.speed ?? 1.44
     const mesh = new THREE.Mesh(geo, null)
     mesh.name = 'water'
     mesh.position.y = w.level
     mesh.receiveShadow = true
     const surface = createWaterSurface({
       size: w.size,
-      angularSpeed: speed,
+      angularSpeed,
       poseAt() {
         const adopted = readWater()
         adopted.updateWorldMatrix(true, false)

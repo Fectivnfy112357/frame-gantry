@@ -193,21 +193,22 @@ test('UT-SCENE-03 水面相位按项目时钟求值：不累加、与帧率和�
     // 角速度按弧度/秒：0.07 × 24 与旧「每帧 0.07」在 24 fps 下等值
     water: { level: 0.4, size: [20, 20], color: 'color.accent', amplitude: 0.2, speed: 1.68 }
   })
-  const built = sceneApi.build(doc, { models: { rock: ROCK }, clock: clockAt(0) })
-  assert.ok(built.water, 'water must be built')
-  const w = built.water!
-  const at = (f: number) => {
-    w.setFrame(clockAt(f))
-    return (w.mesh.material.uniforms.uPhase as { value: number }).value
+  const angularSpeed = 1.68
+  for (const fps of [24, 30, 60, 120]) {
+    const built = sceneApi.build(doc, { models: { rock: ROCK }, clock: clockAt(0, fps) })
+    assert.ok(built.water, 'water must be built')
+    const water = built.water
+    const at = (seconds: number) => {
+      const clock = clockAt(seconds * fps, fps)
+      water.setFrame(clock)
+      const uniform = water.mesh.material.uniforms.uPhase.value
+      assert.equal(uniform, water.phaseAt(clock))
+      return uniform
+    }
+    for (const seconds of [5, 1 / 8, 0, 5, 2, 1 / 8]) {
+      assert.equal(at(seconds), seconds * angularSpeed, `phase at ${seconds}s / ${fps}fps`)
+    }
   }
-  const first = at(120)
-  at(3)
-  at(0)
-  const second = at(120)
-  assert.equal(first, second, 'phase must not depend on how many frames were drawn before')
-  assert.equal(first, (120 / 24) * 1.68, 'phase must be local seconds * angular speed with no accumulated dt')
-  assert.equal(w.phaseAt(clockAt(0)), 0)
-  assert.equal(w.phaseAt(clockAt(48)), (48 / 24) * 1.68)
 })
 
 test('水面按宿主提供的非零实例起点和分数帧时钟采样', () => {
