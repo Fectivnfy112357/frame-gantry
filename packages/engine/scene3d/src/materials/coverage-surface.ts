@@ -47,6 +47,7 @@ export function buildCoverageSurface(
     try {
       for (const cleanup of [
         () => material?.removeEventListener('dispose', dispose),
+        () => geometry?.removeEventListener('dispose', dispose),
         ...textures.map((t) => () => t.dispose())
       ]) {
         try {
@@ -144,6 +145,7 @@ export function buildCoverageSurface(
     // This adapter owns the single committed world-space placement; it must not
     // be attached under a moving/scaled transform while using a static grid.
     material.addEventListener('dispose', dispose)
+    geometry.addEventListener('dispose', dispose)
     // Guard the actual material resource, not just the original mesh hook.
     // A second mesh may not borrow a wetness texture by reusing this material.
     material.onBeforeRender = (

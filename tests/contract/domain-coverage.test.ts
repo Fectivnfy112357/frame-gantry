@@ -171,8 +171,27 @@ test('移动遮蔽按实际时刻更新同一光照材质，逆序和重入无�
   assert.notEqual(material.roughnessMap, coverageMap)
   surface.at(1)
   assert.deepEqual(row(), expected([0.8, 0.2, 0.2, 0.2]))
-  material.dispose()
+
+  surface.at(1.25)
+  const warm = coverageMap.image.data.slice()
+  let released = 0
+  coverageMap.addEventListener('dispose', () => released++)
+  // A retired backing geometry cannot keep the old surface registered, even
+  // while the mesh still points at it and the material teardown has not run.
   surface.mesh.geometry.dispose()
+  assert.equal(released, 1)
+  assert.throws(() => surface.at(1.25), /E_COVERAGE_SCOPE.*released/)
+  surface.mesh.removeFromParent()
+  const rebuilt = buildCoverageSurface(T, input, { dry: '#fff', wet: '#fff', roughness: { dry: 0.8, wet: 0.2 } }, mount)
+  scene.add(rebuilt.mesh)
+  rebuilt.at(1.25)
+  assert.notEqual(rebuilt.mesh.material.roughnessMap, coverageMap)
+  assert.deepEqual(rebuilt.mesh.material.roughnessMap.image.data, warm)
+  material.dispose()
+  assert.equal(released, 1)
+  assert.equal(rebuilt.sample([1.5, 0, 1.5], 1.25), 0.5)
+  rebuilt.mesh.geometry.dispose()
+  rebuilt.mesh.material.dispose()
 })
 
 test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上下文必须全量重建', async () => {
