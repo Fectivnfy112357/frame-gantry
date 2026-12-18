@@ -510,3 +510,14 @@ For a particular capture, pass `vehicleClock: { instancePath: 'race', authoredFp
 In the one-worker vehicle path, a direct SDK capture with `resume: true` and a partial range can reuse a sealed physical checkpoint when reopened under a new capture credential. It does not reuse old PNGs. The accepted vehicle, stage window, output and source clocks, physical dependencies and the already-adopted input prefix must agree; changed prior controls, geometry or rate require reconstruction. An input strictly after the last sampled source step does not discard an otherwise valid earlier checkpoint. At the last sampled step, the visible right side can already read a boundary contact without committing that step's event; its input must still match.
 
 Chase damping is visual. A resumed capture can prewarm changed damping from its separate, verified world-sample sections and then reuse the same physical checkpoint. Archive records are a bounded, disposable local optimization (up to 8,192 consecutive samples per archived section and 48 MiB of derived view data per scoped output). Longer histories can be recorded as bounded sections. Incomplete or damaged archives cannot be substituted for world data; an older usable prefix or a cold capture remains valid.
+
+### 跟随已提交镜头的屏幕标签
+
+随包的 `examples/scenery/view-label-study.json` 演示跨组件标签。复制该 JSON 与
+`components/shots/label-subject`、`components/hud/view-label` 到自己的工程，运行
+`framegantry render --assembly view-label-study.json --format png-sequence --out out/view-label`。
+
+镜头组件提供实际的不透明目标，按该时刻已经提交的视图发布 `ScreenProjection`。
+HUD 通过 `resultRefs` 绑定目标，显示 `slots.label` 指定的文字。示例仅显示已证实可见的
+目标；遮挡、遮挡未知、离屏和结果缺席都清除文字与引线，不重新计算相机、不沿用上一帧。
+套用到自己的工程时，让 HUD 所采用的视图身份、画幅与绑定的投影生产者一致。

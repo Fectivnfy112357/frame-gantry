@@ -1,0 +1,8 @@
+{
+  "inputs": {
+    "anchor": {
+      "kind": "screenProjection",
+      "required": false
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "manifestVersion": "1.2.0",
+  "id": "shot.label-subject",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "three",
+  "inputs": [],
+  "children": null,
+  "themeTokens": {
+    "consumes": ["color.surface", "color.text", "color.accent"],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {
+    "durationFrames": 48,
+    "cutPointsDeclared": []
+  },
+  "randomness": {
+    "usesSeed": true
+  },
+  "acceptance": {
+    "maxStillFrames": 54
+  },
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": true,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {
+    "G14": "\u6bcf\u5e27\u7531\u5bbf\u4e3b\u6e32\u67d3\u4e00\u6b21\uff0c\u7ec4\u4ef6\u53ea\u66f4\u65b0\u4f4d\u59ff\u3002"
+  }
+}
