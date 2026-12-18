@@ -5,6 +5,33 @@ import { prepareAffineContacts, type AffineContact } from './contact.ts'
 type Span = Readonly<{ from: number; to: number }>
 const tau = 2 * Math.PI
 
+function exactRecord(value: unknown, keys: readonly string[]): boolean {
+  if (value === null || typeof value !== 'object') return false
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== null && prototype !== Object.prototype) return false
+  const own = Reflect.ownKeys(value)
+  return (
+    own.length === keys.length &&
+    keys.every((key) => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      return descriptor !== undefined && 'value' in descriptor && descriptor.enumerable
+    })
+  )
+}
+
+function finiteTuple(value: unknown, length: number): boolean {
+  if (!Array.isArray(value) || value.length !== length || Reflect.ownKeys(value).length !== length + 1) return false
+  for (let i = 0; i < length; i++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(i))
+    if (!descriptor || !('value' in descriptor) || !Number.isFinite(descriptor.value)) return false
+  }
+  return true
+}
+
+const spanKeys = ['from', 'to'] as const
+const identityKeys = ['subjectId', 'partId', 'surfaceId'] as const
+const validId = (value: unknown) => typeof value === 'string' && value.trim().length > 0
+
 /** Certified shape class: a stationary world point and a rigid open-bottom
  * rectangle rotating about its fixed vertical pivot at a declared constant rate.
  * Each side reduces to a sinusoid, so its complete root set is enumerable. */
@@ -18,6 +45,24 @@ export function prepareRotatingFootprintContacts(input: {
   radiansPerSecond: number
   maxRoots: number
 }) {
+  if (
+    !exactRecord(input, [
+      'identity',
+      'source',
+      'point',
+      'pivot',
+      'halfSize',
+      'level',
+      'radiansPerSecond',
+      'maxRoots'
+    ]) ||
+    !exactRecord(input.identity, identityKeys) ||
+    !exactRecord(input.source, spanKeys) ||
+    !finiteTuple(input.point, 3) ||
+    !finiteTuple(input.pivot, 3) ||
+    !finiteTuple(input.halfSize, 2)
+  )
+    throw Error('E_CONTACT_MOTION: unsupported input shape; requires fixed-Y stationary-point motion')
   const {
     source: { from, to },
     point,
@@ -35,11 +80,12 @@ export function prepareRotatingFootprintContacts(input: {
     !(hz > 0) ||
     !Number.isSafeInteger(maxRoots) ||
     maxRoots < 0 ||
-    !identity.subjectId ||
-    !identity.partId ||
-    !identity.surfaceId
+    !validId(identity.subjectId) ||
+    !validId(identity.partId) ||
+    !validId(identity.surfaceId)
   )
     throw Error('E_CONTACT_MOTION: missing or invalid explicit rigid motion bounds')
+  const { subjectId, partId, surfaceId } = identity
   const duration = to - from
   const sweep = w * duration
   const dx = point[0] - pivot[0],
@@ -48,21 +94,23 @@ export function prepareRotatingFootprintContacts(input: {
   if (![duration, sweep, radius].every(Number.isFinite) || Math.abs(sweep / tau) >= Number.MAX_SAFE_INTEGER)
     throw Error('E_CONTACT_MOTION: unrepresentable source span')
   if (w === 0)
-    return prepareAffineContacts({
-      identity: { subjectId: identity.subjectId, partId: identity.partId },
-      source: { from, to },
-      position: point,
-      velocity: [0, 0, 0],
-      surfaces: [
-        {
-          id: identity.surfaceId,
-          mode: 'permeable',
-          min: [pivot[0] - hx, null, pivot[2] - hz],
-          max: [pivot[0] + hx, level, pivot[2] + hz],
-          velocity: [0, 0, 0]
-        }
-      ]
-    })
+    return bindWindow(
+      prepareAffineContacts({
+        identity: { subjectId: identity.subjectId, partId: identity.partId },
+        source: { from, to },
+        position: point,
+        velocity: [0, 0, 0],
+        surfaces: [
+          {
+            id: identity.surfaceId,
+            mode: 'permeable',
+            min: [pivot[0] - hx, null, pivot[2] - hz],
+            max: [pivot[0] + hx, level, pivot[2] + hz],
+            velocity: [0, 0, 0]
+          }
+        ]
+      })
+    )
   const phase = Math.atan2(dz, dx)
   type Root = { t: number; axis: 0 | 2; sign: 1 | -1 }
   const roots: Root[] = []
@@ -113,7 +161,9 @@ export function prepareRotatingFootprintContacts(input: {
     records.push(
       Object.freeze({
         event: Object.freeze({
-          ...identity,
+          subjectId,
+          partId,
+          surfaceId,
           kind,
           seconds,
           worldPoint: Object.freeze(worldPoint) as Vec3,
@@ -159,9 +209,15 @@ export function prepareRotatingFootprintContacts(input: {
     prior = after
     i = j
   }
-  return (window: Span): readonly AffineContact[] => {
-    if (!(window.from >= from && window.to <= to && window.to > window.from))
-      throw Error('E_CONTACT_TIME: outside rotating source')
-    return records.filter(({ event }) => event.seconds >= window.from && event.seconds < window.to)
+  return bindWindow((window) =>
+    records.filter(({ event }) => event.seconds >= window.from && event.seconds < window.to)
+  )
+
+  function bindWindow(read: (window: Span) => readonly AffineContact[]) {
+    return (window: Span): readonly AffineContact[] => {
+      if (!exactRecord(window, spanKeys) || !(window.from >= from && window.to <= to && window.to > window.from))
+        throw Error('E_CONTACT_TIME: invalid window or outside rotating source')
+      return read(window)
+    }
   }
 }

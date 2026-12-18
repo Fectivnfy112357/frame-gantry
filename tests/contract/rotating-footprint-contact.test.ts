@@ -87,3 +87,23 @@ test('full interior touching a tangent is not another enter; a source remaining 
   })(input.source)
   assert.deepEqual(corner, [])
 })
+
+test('unmodelled motion keys and malformed records are refused instead of producing plausible wrong contacts', () => {
+  const malformed = [
+    { ...input, axis: [1, 0, 0] },
+    { ...input, velocity: [1, 0, 0] },
+    { ...input, point: [1, 0, 0, 0] },
+    { ...input, pivot: [0, 0] },
+    { ...input, halfSize: [1, 2, 3] },
+    { ...input, source: { ...input.source, step: 0.01 } },
+    { ...input, identity: { ...input.identity, kind: 'persist' } },
+    { ...input, identity: { ...input.identity, subjectId: 2 } }
+  ]
+  for (const candidate of malformed)
+    assert.throws(() => prepareRotatingFootprintContacts(candidate as typeof input), /E_CONTACT_MOTION/)
+  for (const radiansPerSecond of [0, 1]) {
+    const read = prepareRotatingFootprintContacts({ ...input, radiansPerSecond })
+    const extra = { ...input.source, samples: 1000 }
+    assert.throws(() => read(extra), /E_CONTACT_TIME/)
+  }
+})
