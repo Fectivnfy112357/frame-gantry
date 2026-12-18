@@ -22,6 +22,7 @@ import { anchorRoute } from './geometry/anchor-route.ts'
 import { placeScreenLabel } from './geometry/labels.ts'
 import { solvePartPattern } from './geometry/part-pattern.ts'
 import { solvePartSurface } from './geometry/part-surface.ts'
+import { prepareParts } from './figure/parts.ts'
 import { solveLayout } from './geometry/layout.ts'
 import { scaleSeries } from './geometry/scale.ts'
 import type { ShapeGlyphInput } from './typography/glyphs.ts'
@@ -40,6 +41,7 @@ export function install(win: any): any {
       layout: solveLayout,
       partPattern: solvePartPattern,
       partSurface: solvePartSurface,
+      parts: prepareParts,
       scaleSeries,
       stage: stageAssemble,
       character: solveCharacter,
