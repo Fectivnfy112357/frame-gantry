@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compileAssembly, loadTheme, runAssembly } from '@framegantry/sdk'
 
 const project = process.cwd()
-const root = join(project, 'illustration-static-parity')
+// runAssembly uses the npm consumer root to find its installed render launcher.
+const root = project
+const output = join(root, 'out', 'illustration-static-parity')
 const dir = join(root, 'components/hud/illustration-parity')
+accessSync(join(root, 'node_modules/.bin/hyperframes'), constants.X_OK)
+mkdirSync(output, { recursive: true })
 mkdirSync(join(dir, 'src'), { recursive: true })
 const design = {
   width: 272,
@@ -40,7 +44,7 @@ writeFileSync(
     ') },drawAt(){} }'
 )
 
-const expected = join(root, 'standalone.png')
+const expected = join(output, 'standalone.png')
 const staticRun = spawnSync(
   process.execPath,
   [
@@ -80,9 +84,31 @@ const compiled = await compileAssembly(
     theme: { base: themeId },
     components: [{ path: 'art', stage: 'pixi', component: { id: manifest.id, version: manifest.version } }]
   },
-  { root, outDir: join(root, 'out'), themeId, theme: loadTheme(root, themeId) }
+  { root, outDir: join(output, 'capture'), themeId, theme: loadTheme(root, themeId) }
 )
-const result = await runAssembly(compiled, { format: 'png-sequence', workers: 1 })
+let result
+try {
+  result = await runAssembly(compiled, { format: 'png-sequence', workers: 1 })
+} catch (cause) {
+  if (cause?.code !== 'E_ASSEMBLY_CAPTURE') throw cause
+  // The installed test harness deletes its temporary root even on failure.
+  // Save only known startup error categories, not full log text or env values.
+  let log
+  try {
+    log = readFileSync(join(output, 'capture', 'hyperframes.log'), 'utf8')
+  } catch {
+    throw new Error('Installed Pixi capture failed; producer log unavailable', { cause })
+  }
+  const spawnFailure = log.match(/^spawn error: .*? (ENOENT|EACCES|EPERM|ENOTDIR|ENOEXEC)$/m)?.[1]
+  const diagnostics = [
+    spawnFailure && 'launcher spawn: ' + spawnFailure,
+    /Cannot find (?:module|package)|ERR_MODULE_NOT_FOUND/.test(log) && 'module resolution failed',
+    /Failed to launch|browser process|No usable sandbox/i.test(log) && 'browser launch failed'
+  ].filter(Boolean)
+  throw new Error('Installed Pixi capture failed; ' + (diagnostics.join('; ') || 'no recognized startup diagnostic'), {
+    cause
+  })
+}
 assert.equal(result.frames, 1)
 assert.ok(result.framesDir)
 const actual = join(result.framesDir, 'frame_000001.png')
