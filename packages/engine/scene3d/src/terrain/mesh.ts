@@ -48,3 +48,40 @@ export function prepareTerrainMesh(THREE: any, t: ReturnType<typeof terrainMeshI
   geometry.dispose()
   return { heights: [...heights], data }
 }
+
+/** Triangle slope in the adopted terrain's local metre frame, reduced to vertex
+ * samples by incident triangle area. This does not replace the contact normal:
+ * contact still reads the precise hit triangle. */
+export function terrainVertexSlopes(geometry: any): Float64Array {
+  const vertices = geometry.getAttribute('position')
+  const index = geometry.index
+  const weights = new Float64Array(vertices.count)
+  const slopes = new Float64Array(vertices.count)
+  for (let face = 0; face < index.count; face += 3) {
+    const a = index.getX(face)
+    const b = index.getX(face + 1)
+    const c = index.getX(face + 2)
+    const abX = vertices.getX(b) - vertices.getX(a)
+    const abY = vertices.getY(b) - vertices.getY(a)
+    const abZ = vertices.getZ(b) - vertices.getZ(a)
+    const acX = vertices.getX(c) - vertices.getX(a)
+    const acY = vertices.getY(c) - vertices.getY(a)
+    const acZ = vertices.getZ(c) - vertices.getZ(a)
+    const x = abY * acZ - abZ * acY
+    const y = abZ * acX - abX * acZ
+    const z = abX * acY - abY * acX
+    const area = Math.hypot(x, y, z)
+    if (!Number.isFinite(area) || area === 0)
+      throw new Error('E_SCENE_TERRAIN_SHADING: /terrain/triangles/' + face / 3 + ' has no finite normal')
+    const weightedSlope = Math.hypot(x, z)
+    for (const vertex of [a, b, c]) {
+      weights[vertex] = weights[vertex]! + area
+      slopes[vertex] = slopes[vertex]! + weightedSlope
+    }
+  }
+  for (let vertex = 0; vertex < slopes.length; vertex++) {
+    if (!weights[vertex]) throw new Error('E_SCENE_TERRAIN_SHADING: /terrain/vertices/' + vertex + ' has no triangle')
+    slopes[vertex] = slopes[vertex]! / weights[vertex]!
+  }
+  return slopes
+}

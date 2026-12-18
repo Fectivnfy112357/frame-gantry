@@ -47,8 +47,8 @@ test('same XZ hit on different layer rejects; matched chunks and declared coordi
   assert.deepEqual(
     out.samples.map((v) => v.mappingWeights),
     [
-      [0.5, 0.5, 0],
-      [0.5, 0.5, 0]
+      [0, 1, 0],
+      [0, 1, 0]
     ]
   )
   assert.deepEqual(
@@ -66,6 +66,20 @@ test('same XZ hit on different layer rejects; matched chunks and declared coordi
   )
   assert.throws(() => terrainShading({ ...base, frame: undefined as never }, { hitAt: () => hit }), /upper\/frame/)
   assert.throws(() => terrainShading({ ...base, normalize: false }, { hitAt: () => hit }), /unit weight sum/)
+})
+
+test('slope cutoffs use the geometric normal, while mapping uses the smooth normal', () => {
+  const input = { ...base, bands: [base.bands[0]!, { ...base.bands[1]!, maxSlope: 0.5 }] }
+  const result = terrainShading(input, { hitAt: () => hit })
+  assert.deepEqual(
+    result.weights.map((w) => w.weight),
+    [1, 0, 1, 0]
+  )
+  const changed = terrainShading(input, {
+    hitAt: () => ({ ...hit, worldNormalSmooth: [1, 1, 0] })
+  })
+  assert.deepEqual(changed.weights, result.weights)
+  assert.deepEqual(changed.samples[0]!.mappingWeights, [0.5, 0.5, 0])
 })
 
 test('actual height and bound coverage change weights without changing hit or neighbouring dry chunk definition', () => {
@@ -92,7 +106,7 @@ test('scene palette composes the fixed sequence in linear Three colors without m
   const mid = new THREE.Color(1, 0.5, 0)
   const high = new THREE.Color(1, 1, 1)
   const heights = new Float32Array([0, 0.25, 0.75, 0.5])
-  const got = terrainVertexColors(heights, 1, 1, [low, mid, high], new THREE.Color())
+  const got = terrainVertexColors(heights, new Float64Array(4).fill(1), 1, [low, mid, high], new THREE.Color())
   assert.deepEqual([...got], [0, 0, 0, 0.275, 0.1375, 0, 0.55, 0.4125, 0.275, 0.55, 0.275, 0].map(Math.fround))
   assert.deepEqual([...heights], [0, 0.25, 0.75, 0.5])
   assert.deepEqual(mid.toArray(), [1, 0.5, 0])

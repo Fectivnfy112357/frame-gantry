@@ -2,7 +2,7 @@ import { hash2 } from './noise-hash.ts'
 import { terrainVertexColors } from './materials/terrain.ts'
 import { bindTerrainQueries } from './terrain/query.ts'
 import { heightFieldOf, type HeightField } from './terrain/field.ts'
-import { prepareTerrainMesh, terrainMeshInput } from './terrain/mesh.ts'
+import { prepareTerrainMesh, terrainMeshInput, terrainVertexSlopes } from './terrain/mesh.ts'
 import { bindSceneObjectLifetime } from './bindings.ts'
 import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { createAtmosphere, SKY_VERT, SKY_FRAG } from './environment/atmosphere.ts'
@@ -605,7 +605,8 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const low = tokenColor(opts, t.colorBand.low, '/terrain/colorBand/low')
     const mid = tokenColor(opts, t.colorBand.mid, '/terrain/colorBand/mid')
     const high = tokenColor(opts, t.colorBand.high, '/terrain/colorBand/high')
-    const colors = terrainVertexColors(heights, n, t.heightScale, [low, mid, high], new THREE.Color())
+    const slopes = terrainVertexSlopes(geo)
+    const colors = terrainVertexColors(heights, slopes, t.heightScale, [low, mid, high], new THREE.Color())
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,

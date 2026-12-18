@@ -127,10 +127,15 @@ export function terrainShading(
     bands.forEach(({ id }, i) =>
       weights.push({ cell: cell.id, chunkKey: cell.chunkKey, band: id, weight: row[i]! / (normalize ? sum : 1) })
     )
-    const axis = normal.map(Math.abs) as unknown as Vector
-    const axisTotal = axis[0] + axis[1] + axis[2]
-    const mappingWeights: Vector =
-      mapping === 'planar' ? [0, 1, 0] : [axis[0] / axisTotal, axis[1] / axisTotal, axis[2] / axisTotal]
+    let mappingWeights: Vector = [0, 1, 0]
+    if (mapping === 'triplanar') {
+      const [nx, ny, nz] = sameNormal(hit.worldNormalSmooth, surfaceId, path + '/worldNormalSmooth')
+      const x = Math.abs(nx)
+      const y = Math.abs(ny)
+      const z = Math.abs(nz)
+      const total = x + y + z
+      mappingWeights = [x / total, y / total, z / total]
+    }
     samples.push({ cell: cell.id, chunkKey: cell.chunkKey, mappingWeights, local })
   }
   return { surfaceId, weights, mapping, alignedChunks: [...chunkKeys], samples }
@@ -139,7 +144,7 @@ export function terrainShading(
 /** The existing three-color look: resolve the exact ordered Three linear operations in one material owner. */
 export function terrainVertexColors(
   heights: Float32Array,
-  segments: number,
+  slopes: Float64Array,
   heightScale: number,
   palette: readonly [any, any, any],
   color: any
@@ -147,28 +152,14 @@ export function terrainVertexColors(
   const [low, mid, high] = palette
   const colors = new Float32Array(heights.length * 3)
   const representedHeight = Math.fround(heightScale)
-  const stride = segments + 1
-  for (let iy = 0; iy <= segments; iy++) {
-    for (let ix = 0; ix <= segments; ix++) {
-      const i = iy * stride + ix
-      const h = heights[i]!
-      const ups = iy > 0 ? heights[i - stride]! : h
-      const downs = iy < segments ? heights[i + stride]! : h
-      const lefts = ix > 0 ? heights[i - 1]! : h
-      const rights = ix < segments ? heights[i + 1]! : h
-      const slope = Math.min(
-        1,
-        (Math.abs(h - ups) + Math.abs(h - downs) + Math.abs(h - lefts) + Math.abs(h - rights)) /
-          (representedHeight * 0.5 || 1)
-      )
-      const level = h / (representedHeight || 1)
-      if (level < 0.5) color.copy(low).lerp(mid, level / 0.5)
-      else color.copy(mid).lerp(high, (level - 0.5) / 0.5)
-      color.lerp(low, slope * 0.45)
-      colors[i * 3] = color.r
-      colors[i * 3 + 1] = color.g
-      colors[i * 3 + 2] = color.b
-    }
+  for (let i = 0; i < heights.length; i++) {
+    const level = heights[i]! / (representedHeight || 1)
+    if (level < 0.5) color.copy(low).lerp(mid, level / 0.5)
+    else color.copy(mid).lerp(high, (level - 0.5) / 0.5)
+    color.lerp(low, slopes[i]! * 0.45)
+    colors[i * 3] = color.r
+    colors[i * 3 + 1] = color.g
+    colors[i * 3 + 2] = color.b
   }
   return colors
 }

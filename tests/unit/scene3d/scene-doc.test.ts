@@ -812,13 +812,8 @@ test('地形绘制顶点以同一 Float32 场的最小最大值归一化', () =>
     assert.deepEqual([colors.getX(lowest), colors.getY(lowest), colors.getZ(lowest)], low.toArray().map(Math.fround))
     if (heightScale === 8e-46) {
       const upper = y.indexOf(Math.fround(heightScale))
-      const ix = upper % 9
-      const iz = Math.floor(upper / 9)
-      const adjacent = [ix > 0 && upper - 1, ix < 8 && upper + 1, iz > 0 && upper - 9, iz < 8 && upper + 9]
-      const steep = adjacent.some((i) => i !== false && y[i] === 0)
-      // At this scale the encoded plane has exactly two levels. Either the
-      // upper vertex is flat or a single vertical step saturates the slope.
-      const upperColor = new THREE_CORE.Color(TOKENS['color.text']).lerp(low, steep ? 0.45 : 0)
+      // A representable subnormal height is still virtually flat per metre.
+      const upperColor = new THREE_CORE.Color(TOKENS['color.text'])
       assert.deepEqual(
         [colors.getX(upper), colors.getY(upper), colors.getZ(upper)],
         upperColor.toArray().map(Math.fround)
@@ -1294,4 +1289,73 @@ test('prepared terrain holds geometry only; different adopted palettes never rew
   assert.equal(dark.heightAt(0.7, -1.2), cold.heightAt(0.7, -1.2))
   assert.notDeepEqual(dark.mesh.geometry.getAttribute('color').array, cold.mesh.geometry.getAttribute('color').array)
   assert.deepEqual(value, original)
+})
+
+test('terrain coloring reads the adopted geometric slope once across blocks; palette cannot change support', () => {
+  function build(width: number, tint = 'color.text') {
+    const segments = 8
+    const doc = sceneDoc({
+      terrain: {
+        size: [width, 8],
+        segments,
+        heightScale: 1,
+        seed: 1,
+        colorBand: { low: 'color.surface', mid: tint, high: tint }
+      }
+    })
+    const api = createSceneDoc({
+      THREE: THREE_CORE,
+      resolveToken: (name) => TOKENS[name] ?? null,
+      buildModel: modelApi.build,
+      prepared(kind) {
+        if (kind !== 'terrain') return undefined
+        // A real indexed plane, inclined only in X; production builds its
+        // original query mesh and visual tiles from the same sealed samples.
+        const canonical = prepareTerrainMesh(THREE_CORE, { size: [width, 8], segments, heightScale: 1, seed: 1 })
+        const geo = new THREE_CORE.BufferGeometryLoader().parse({ data: canonical.data })
+        const position = geo.getAttribute('position')
+        const heights = Array.from({ length: position.count }, (_, i) => Math.fround((i % 9) / 8))
+        heights.forEach((y, i) => position.setY(i, y))
+        geo.computeVertexNormals()
+        const data = geo.toJSON().data
+        geo.dispose()
+        return { kind: 'terrain', value: { heights, data } }
+      }
+    })
+    const terrain = api.build(doc, { models: { rock: ROCK } }).terrain!
+    function hit(x: number, z: number) {
+      return terrain.raySurface([x, 2, z], [0, -1, 0], 3)[0]!
+    }
+    const interior = hit(width * 0.032, -0.17)
+    assert.equal(interior.surfaceId, 'terrain')
+    assert.ok(Math.abs(interior.worldPoint[1] - 0.532) < 1e-6)
+    const slope = 1 / Math.hypot(width, 1)
+    assert.ok(Math.abs(Math.abs(interior.worldNormal[0]) - slope) < 1e-7)
+    const expected = new THREE_CORE.Color(TOKENS[tint]).lerp(
+      new THREE_CORE.Color(TOKENS['color.surface']),
+      0.45 * slope
+    )
+    const tiles = terrain.splitForDisplay(4)
+    const [west, east] = tiles.root.children
+    const seam = (mesh: typeof east) => {
+      const p = mesh.geometry.getAttribute('position')
+      const c = mesh.geometry.getAttribute('color')
+      return Array.from({ length: p.count }, (_, i) => i)
+        .filter((i) => p.getX(i) === 0)
+        .map((i) => [c.getX(i), c.getY(i), c.getZ(i)])
+    }
+    const adopted = seam(east)
+    assert.equal(adopted.length, 5)
+    assert.deepEqual(seam(west), adopted)
+    assert.deepEqual(adopted[0], expected.toArray().map(Math.fround))
+    assert.deepEqual(hit(width * 0.032, -0.17), interior)
+    return { color: adopted[0], interior, support: terrain.heightAt(width * 0.032, -0.17) }
+  }
+  const narrow = build(0.5)
+  const wide = build(2)
+  assert.notDeepEqual(wide.color, narrow.color)
+  const recolored = build(0.5, 'color.muted')
+  assert.notDeepEqual(recolored.color, narrow.color)
+  assert.deepEqual(recolored.interior, narrow.interior)
+  assert.equal(recolored.support, narrow.support)
 })
