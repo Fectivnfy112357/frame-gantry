@@ -5,7 +5,7 @@ import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import { adoptedView, renderWithAdoptedView } from './adopted-view.ts'
 import { bindDirectionalShadows } from '@framegantry/scene3d/internal/shadow-binding'
-import { beginShaderChannelFrame, bindShader, type CustomShaderSpec } from './shader-bindings.ts'
+import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
@@ -745,7 +745,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       channels,
       cfg.instancePath
     )
-    const entities = entityData(THREE, scene, cfg.instancePath, gl)
+    const entities = entityData(THREE, scene, cfg.instancePath, channels, gl)
     const bindings = new Set<ReturnType<typeof bindShader>>()
     const textures = new Map<unknown, TextureChannel>()
     const owned = new Set<any>()
@@ -1019,15 +1019,21 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       shader(spec, theme = cfg.tokens) {
         ensureLive()
-        const reader = {}
         const shaderId = cfg.instancePath + '/shader-' + shaderSequence++
-        const mirrorReaders: string[] = []
+        const claims: string[] = []
+        function scoped(name: string, acquire: (reader: string) => (() => unknown) | undefined) {
+          const claim = shaderId + '/' + name
+          const read = acquire(claim)
+          if (read) claims.push(claim)
+          return read
+        }
         function release() {
-          cleanup(win.console, cfg.instancePath, [
-            ...mirrorReaders.map((r) => () => channels.release(r)),
-            () => entities.release(reader)
-          ])
-          mirrorReaders.length = 0
+          cleanup(
+            win.console,
+            cfg.instancePath,
+            claims.map((claim) => () => channels.release(claim))
+          )
+          claims.length = 0
         }
         try {
           let mirrored = false
@@ -1037,14 +1043,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             color: (hex) => new THREE.Color(hex),
             camera,
             owns: (t) => textures.has(t),
-            entity: (id) => entities.acquire(id, reader),
+            entity: (id, name) => scoped(name, (claim) => entities.resource(id, claim)),
             resource: (id, source, name) => {
-              const claim = shaderId + '/' + name
-              const read = mirrors.resource(id, source, claim)
-              if (read) {
-                mirrored = true
-                mirrorReaders.push(claim)
-              }
+              const read = scoped(name, (claim) => mirrors.resource(id, source, claim))
+              if (read) mirrored = true
               return read
             }
           })
@@ -1308,7 +1310,6 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         cameraPaint = undefined
         ensureLive()
         finalView.read()
-        const frame = beginShaderChannelFrame()
         try {
           // A repeated or fractional seek still starts a fresh attachment proof.
           channels.beginFrame(renderAttempt++)
@@ -1325,18 +1326,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             update({ position: { x, y, z }, ...(clip ? { clip } : {}) })
           }
           for (const update of updates) update(f)
-          for (const binding of bindings) {
-            binding.update(f, absolute, fps)
-            binding.useChannelFrame(frame)
-          }
+          for (const binding of bindings) binding.update(f, absolute, fps)
           entities.update(absolute)
           finalView.read()
-          frame.finish('entity-updated')
           shadows.update(camera, renderer.shadowMap.enabled === true)
           mirrors.render()
           finalView.read()
           ensureLive()
-          frame.finish('reflection-rendered')
           if (post) {
             try {
               compositeUniforms.uFrame!.value = f
@@ -1360,7 +1356,6 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           ensureLive()
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
         } finally {
-          frame.close()
           channels.endFrame()
         }
       },
@@ -1648,7 +1643,6 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           shadows,
           ...exclusive,
           channels,
-          entities,
           lutTexture,
           quadGeo,
           renderer,

@@ -6,8 +6,8 @@ export type ChannelKind =
   | 'post.target'
   | 'entity.data'
   | 'asset.texture'
-export type ChannelOrder = 'reflection' | 'before-main' | 'after-main'
-const orders: readonly ChannelOrder[] = ['reflection', 'before-main', 'after-main']
+export type ChannelOrder = 'entity' | 'reflection' | 'before-main' | 'after-main'
+const orders: readonly ChannelOrder[] = ['entity', 'reflection', 'before-main', 'after-main']
 type ChannelSize = Readonly<{ width: number; height: number; pixelRatio: number }>
 
 export type ChannelRequest = Readonly<{
@@ -68,12 +68,18 @@ function validSize(s: ChannelSize) {
 export function createChannelLedger() {
   const producers = new Map<string, ChannelProducer>()
   const live = new Map<string, Entry>()
-  const totals = new Map<string, { creations: number; releases: number; draws: number }>()
+  const totals = new Map<
+    string,
+    { channels: ChannelKind[]; order: ChannelOrder; creations: number; releases: number; draws: number }
+  >()
+  let disposed = false
   let frame: number | undefined
   let hasReflection = false
+  let hasEntity = false
   const done = new Set<ChannelOrder>()
   function register(id: string, producer: ChannelProducer) {
     if (
+      disposed ||
       !id ||
       producers.has(id) ||
       !producer.channels.length ||
@@ -83,7 +89,8 @@ export function createChannelLedger() {
       reject('producer', id, 'invalid or duplicate producer')
     producers.set(id, { ...producer, channels: [...producer.channels] })
     if (producer.order === 'reflection') hasReflection = true
-    totals.set(id, { creations: 0, releases: 0, draws: 0 })
+    if (producer.order === 'entity') hasEntity = true
+    totals.set(id, { channels: [...producer.channels], order: producer.order, creations: 0, releases: 0, draws: 0 })
   }
   function request(config: ChannelRequest) {
     const { id, reader, channel, order, size, colorSpace, lifetime } = config
@@ -136,7 +143,7 @@ export function createChannelLedger() {
         if (found !== allocation || found.readers.get(reader) !== token)
           return reject(reader, id, 'read after release for ' + channel)
         if (!found.resource || frame === undefined || found.frame !== frame || !done.has(order))
-          return reject(reader, id, 'read before ' + order + ' completed for ' + channel)
+          return reject(reader, id, channel + ' not ready in this draw: read before ' + order + ' completed')
         const value = found.resource.value(channel)
         if (value === undefined || value === null) reject(reader, id, 'missing produced value for ' + channel)
         return value
@@ -152,7 +159,7 @@ export function createChannelLedger() {
     resource.dispose()
   }
   function beginFrame(next: number) {
-    if (!Number.isSafeInteger(next) || next < 0) reject('host', '', 'invalid frame')
+    if (disposed || !Number.isSafeInteger(next) || next < 0) reject('host', '', 'invalid frame')
     frame = undefined
     done.clear()
     const expired: Entry[] = []
@@ -176,8 +183,9 @@ export function createChannelLedger() {
       frame === undefined ||
       done.has(order) ||
       !orders.includes(order) ||
-      (order === 'reflection' && done.size > 0) ||
-      (order === 'before-main' && hasReflection && !done.has('reflection')) ||
+      (order === 'entity' && done.size > 0) ||
+      (order === 'reflection' && (done.has('before-main') || (hasEntity && !done.has('entity')))) ||
+      (order === 'before-main' && ((hasEntity && !done.has('entity')) || (hasReflection && !done.has('reflection')))) ||
       (order === 'after-main' && !done.has('before-main'))
     )
       return reject('host', order, 'invalid or duplicate draw phase')
@@ -228,10 +236,12 @@ export function createChannelLedger() {
     if (errors.length) throw new AggregateError(errors, 'channel reader disposal failed')
   }
   function dispose() {
+    if (disposed) return
+    disposed = true
     const entries = [...live.values()]
     live.clear()
-    frame = undefined
-    done.clear()
+    producers.clear()
+    endFrame()
     disposeEntries(entries)
   }
   return {
@@ -244,15 +254,14 @@ export function createChannelLedger() {
     release,
     dispose,
     report: () =>
-      [...producers.entries()].map(([id, producer]) => {
+      [...totals.entries()].map(([id, info]) => {
         const entry = live.get(id)
         return {
+          ...info,
           id,
-          channels: [...producer.channels],
-          order: producer.order,
+          channels: [...info.channels],
           readers: [...(entry?.readers.keys() ?? [])],
-          created: !!entry?.resource,
-          ...totals.get(id)!
+          created: !!entry?.resource
         }
       })
   }

@@ -20,37 +20,13 @@ export interface ShaderInputs {
   color(hex: string): unknown
   owns(texture: unknown): boolean
   camera: { position: unknown; matrixWorldInverse?: unknown; projectionMatrix?: unknown }
-  entity(group: string): unknown
+  entity(group: string, name: string): (() => unknown) | undefined
   resource(
     pass: string,
     source: 'pass.color' | 'pass.depth' | 'pass.viewProjection',
     name: string
   ): (() => unknown) | undefined
 }
-
-export type ShaderChannelPhase = 'entity-updated' | 'reflection-rendered'
-
-/** One render attempt, not a numeric output frame: repeats of the same time get a new proof. */
-export function beginShaderChannelFrame() {
-  let phase = 0
-  let open = true
-  return {
-    finish(next: ShaderChannelPhase) {
-      const index = next === 'entity-updated' ? 1 : next === 'reflection-rendered' ? 2 : 0
-      if (!open || index !== phase + 1)
-        throw Object.assign(new Error('unexpected shader channel phase ' + next), { code: 'E_SHADER_BINDING' })
-      phase = index
-    },
-    canRead(need: ShaderChannelPhase) {
-      return open && phase >= (need === 'entity-updated' ? 1 : 2)
-    },
-    close() {
-      open = false
-    }
-  }
-}
-
-type ShaderChannelFrame = ReturnType<typeof beginShaderChannelFrame>
 
 export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
   function reject(name: string, why: string): never {
@@ -63,18 +39,13 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
   if (!sources || typeof sources !== 'object' || Array.isArray(sources)) reject('uniforms', 'expected map')
   const uniforms: Record<string, { value: unknown }> = {}
   const clocks: Array<(local: number, absolute: number, fps: number) => void> = []
-  let activeFrame: ShaderChannelFrame | undefined
   let disposed = false
-  let usesDynamicChannels = false
-  // The provider owns and updates the stable Three value. Reading the bound
-  // uniform requires a receipt from this render's completed producer, not just a usable object.
-  function borrow(name: string, stage: ShaderChannelPhase, read: (() => unknown) | undefined, source: string) {
+  // The reader is an exact ledger claim, not a captured texture or a prior frame.
+  function borrow(name: string, read: (() => unknown) | undefined, source: string) {
     if (!read) reject(name, 'missing producer ' + source)
-    usesDynamicChannels = true
     return {
       get value() {
         if (disposed) return reject(name, 'read after release of ' + source)
-        if (!activeFrame?.canRead(stage)) return reject(name, source + ' not ready in this draw (' + stage + ')')
         return read!()
       }
     }
@@ -132,8 +103,7 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
       case 'entity.data': {
         check(['sampler2D'], 'group')
         if (typeof b.group !== 'string' || !b.group.trim()) reject(name, 'missing group')
-        const entity = inputs.entity(b.group)
-        cell = borrow(name, 'entity-updated', entity ? () => entity : undefined, b.source + ' ' + b.group)
+        cell = borrow(name, inputs.entity(b.group, name), b.source + ' ' + b.group)
         break
       }
       case 'asset.texture':
@@ -146,7 +116,7 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
       case 'pass.viewProjection':
         check([b.source === 'pass.viewProjection' ? 'mat4' : 'sampler2D'], 'pass')
         if (typeof b.pass !== 'string' || !b.pass) reject(name, 'missing producer')
-        cell = borrow(name, 'reflection-rendered', inputs.resource(b.pass, b.source, name), b.source + ' ' + b.pass)
+        cell = borrow(name, inputs.resource(b.pass, b.source, name), b.source + ' ' + b.pass)
         break
       default:
         reject(name, 'unknown input source')
@@ -155,13 +125,8 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
   }
   return {
     uniforms,
-    useChannelFrame(frame: ShaderChannelFrame) {
-      if (disposed) reject('uniforms', 'released binding cannot draw')
-      if (usesDynamicChannels) activeFrame = frame
-    },
     dispose() {
       disposed = true
-      activeFrame = undefined
     },
     update(local: number, absolute: number, fps: number) {
       for (const update of clocks) update(local, absolute, fps)
