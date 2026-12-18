@@ -58,7 +58,7 @@ function runtime() {
     document: { createElement: () => ({}) },
     console: { info() {}, error: console.error }
   } as any)
-  function mount(instancePath: string) {
+  function mount(instancePath: string, post = false) {
     return host.create({ appendChild() {} }, {
       instancePath,
       width: 144,
@@ -67,7 +67,7 @@ function runtime() {
       camera: { position: [0, 3, 7], lookAt: [0, 0, 0], fov: 50, near: 0.1, far: 100 },
       shadows: { enabled: false },
       clearColor: '#000000',
-      post: { enabled: false, bloom: { threshold: 1, strength: 0 }, vignette: 0, grain: 0, dof: null }
+      post: { enabled: post, bloom: { threshold: 1, strength: 0 }, vignette: 0, grain: 0, dof: null }
     } as any)
   }
   return { mount, three, calls, shared }
@@ -266,5 +266,70 @@ test('最后深度读者释放独立纹理；剩余颜色读者继续沿用一�
     assert.equal(depthFreed, 1)
   } finally {
     api.dispose()
+  }
+})
+
+test('真实适配器先完成镜像再采用反射颜色绘制主画面，失败与重复帧不共享旧证明', () => {
+  const { mount, calls } = runtime()
+  const api = mount('reflect-and-composite', true)
+  try {
+    const surface = new T.Object3D()
+    ;(api.scene as InstanceType<typeof T.Scene>).add(surface)
+    api.planarReflection({ id: 'floor', surface, normal: [0, 1, 0], scale: 0.5 })
+    const spec = {
+      fragment: 'void main(){gl_FragColor=vec4(1.0);}',
+      uniforms: { uColor: { source: 'pass.color', pass: 'floor', type: 'sampler2D' } }
+    } as const
+    const a = api.shader(spec) as InstanceType<typeof T.ShaderMaterial>
+    const b = api.shader(spec) as InstanceType<typeof T.ShaderMaterial>
+    assert.equal(calls.targets, 0)
+    let failMirror = true
+    const event: string[] = []
+    let texture: InstanceType<typeof T.Texture> | undefined
+    const renderer = api.renderer as {
+      render(scene: unknown, camera: InstanceType<typeof T.Camera>): void
+      getRenderTarget(): InstanceType<typeof T.WebGLRenderTarget> | null
+    }
+    const draw = renderer.render.bind(renderer)
+    renderer.render = (scene, camera) => {
+      const output = renderer.getRenderTarget()
+      if (scene === api.scene && camera !== api.camera) {
+        event.push('mirror')
+        assert.deepEqual([output?.width, output?.height], [72, 60])
+        assert.throws(() => a.uniforms.uColor!.value, /not ready in this draw/)
+        texture = output!.texture
+        if (failMirror) throw new Error('interrupted mirror')
+      } else if (scene === api.scene) {
+        event.push('main')
+        assert.deepEqual([output?.width, output?.height], [144, 120])
+        if (surface.visible === true) {
+          assert.equal(a.uniforms.uColor!.value, texture)
+          assert.equal(b.uniforms.uColor!.value, texture)
+        }
+      } else {
+        event.push('composite')
+        assert.equal(output, null)
+      }
+      draw(scene, camera)
+    }
+    assert.throws(() => api.render(0.25), /interrupted mirror/)
+    assert.equal(calls.targets, 1)
+    assert.equal(surface.visible, true)
+    assert.throws(() => a.uniforms.uColor!.value, /not ready in this draw/)
+    failMirror = false
+    for (let n = 0; n < 2; n++) api.render(0.25)
+    assert.deepEqual(event, ['mirror', 'mirror', 'main', 'composite', 'mirror', 'main', 'composite'])
+    assert.equal(calls.targets, 2)
+    a.dispose()
+    assert.equal(calls.freed, 0)
+    b.dispose()
+    assert.equal(calls.freed, 1)
+    surface.visible = false
+    api.render(0.25)
+    assert.deepEqual(event.slice(-2), ['main', 'composite'])
+    assert.equal(calls.targets, 2)
+  } finally {
+    api.dispose()
+    assert.equal(calls.freed, calls.targets)
   }
 })

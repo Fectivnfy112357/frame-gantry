@@ -21,7 +21,11 @@ export interface ShaderInputs {
   owns(texture: unknown): boolean
   camera: { position: unknown; matrixWorldInverse?: unknown; projectionMatrix?: unknown }
   entity(group: string): unknown
-  resource(pass: string, source: string): unknown
+  resource(
+    pass: string,
+    source: 'pass.color' | 'pass.depth' | 'pass.viewProjection',
+    name: string
+  ): (() => unknown) | undefined
 }
 
 export type ShaderChannelPhase = 'entity-updated' | 'reflection-rendered'
@@ -64,14 +68,14 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
   let usesDynamicChannels = false
   // The provider owns and updates the stable Three value. Reading the bound
   // uniform requires a receipt from this render's completed producer, not just a usable object.
-  function borrow(name: string, stage: ShaderChannelPhase, value: unknown, source: string) {
-    if (value === undefined || value === null || value === false) reject(name, 'missing producer ' + source)
+  function borrow(name: string, stage: ShaderChannelPhase, read: (() => unknown) | undefined, source: string) {
+    if (!read) reject(name, 'missing producer ' + source)
     usesDynamicChannels = true
     return {
       get value() {
         if (disposed) return reject(name, 'read after release of ' + source)
         if (!activeFrame?.canRead(stage)) return reject(name, source + ' not ready in this draw (' + stage + ')')
-        return value
+        return read!()
       }
     }
   }
@@ -125,11 +129,13 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
               : inputs.camera.projectionMatrix
         if (!cell.value) reject(name, 'missing camera value')
         break
-      case 'entity.data':
+      case 'entity.data': {
         check(['sampler2D'], 'group')
         if (typeof b.group !== 'string' || !b.group.trim()) reject(name, 'missing group')
-        cell = borrow(name, 'entity-updated', inputs.entity(b.group), b.source + ' ' + b.group)
+        const entity = inputs.entity(b.group)
+        cell = borrow(name, 'entity-updated', entity ? () => entity : undefined, b.source + ' ' + b.group)
         break
+      }
       case 'asset.texture':
         check(['sampler2D'], 'texture')
         if (!inputs.owns(b.texture)) reject(name, 'texture not loaded by this instance')
@@ -140,7 +146,7 @@ export function bindShader(spec: CustomShaderSpec, inputs: ShaderInputs) {
       case 'pass.viewProjection':
         check([b.source === 'pass.viewProjection' ? 'mat4' : 'sampler2D'], 'pass')
         if (typeof b.pass !== 'string' || !b.pass) reject(name, 'missing producer')
-        cell = borrow(name, 'reflection-rendered', inputs.resource(b.pass, b.source), b.source + ' ' + b.pass)
+        cell = borrow(name, 'reflection-rendered', inputs.resource(b.pass, b.source, name), b.source + ' ' + b.pass)
         break
       default:
         reject(name, 'unknown input source')

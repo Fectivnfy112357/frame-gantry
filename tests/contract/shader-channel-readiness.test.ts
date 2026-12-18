@@ -7,6 +7,7 @@ import {
   type ShaderUniformSource
 } from '../../packages/engine/compiler/src/adapters/shader-bindings.ts'
 import { entityData } from '../../packages/engine/compiler/src/adapters/entity-data.ts'
+import { createChannelLedger } from '../../packages/engine/compiler/src/adapters/channel-ledger.ts'
 import { reflectionPasses } from '../../packages/engine/compiler/src/adapters/planar-reflection.ts'
 
 function observedScene() {
@@ -40,14 +41,19 @@ function observedScene() {
   const member = new T.Object3D()
   const surface = new T.Object3D()
   scene.add(member, surface)
-  const mirrors = reflectionPasses(Three, renderer, scene, camera, 16, 16, () => renderer.render())
+  const ledger = createChannelLedger()
+  let attempt = 0
+  let shader = 0
+  const mirrors = reflectionPasses(Three, renderer, scene, camera, 16, 16, () => renderer.render(), ledger, 'shot/a')
   mirrors.register({ id: 'deck', surface, normal: [0, 1, 0] })
   const entities = entityData(Three, scene, 'shot/a')
   entities.register({ id: 'markers', entities: [{ id: 'marker', object: member }] })
   function bind(uniforms: Record<string, ShaderUniformSource>) {
     const owner = {}
+    const id = 'shot/a/shader-' + shader++
+    const keys: string[] = []
     const release = () => {
-      mirrors.release(owner)
+      keys.forEach(ledger.release)
       entities.release(owner)
     }
     try {
@@ -60,7 +66,12 @@ function observedScene() {
           owns: () => false,
           camera,
           entity: (id) => entities.acquire(id, owner),
-          resource: (id, source) => mirrors.resource(id, source, owner)
+          resource: (mirror, source, uniform) => {
+            const key = id + '/' + uniform
+            const read = mirrors.resource(mirror, source, key)
+            if (read) keys.push(key)
+            return read
+          }
         }
       )
       return {
@@ -78,7 +89,11 @@ function observedScene() {
   return {
     bind,
     member,
-    mirrors,
+    drawMirrors() {
+      ledger.beginFrame(attempt++)
+      mirrors.render()
+    },
+    report: ledger.report,
     entities,
     counts: () => ({ targets, mirrorDraws }),
     whileMirroring: (callback: () => void) => {
@@ -110,7 +125,7 @@ test('real entity and mirror publishers keep stable bindings but expose values o
     assert.equal(material.uniforms.uPoints!.value, texture)
     assert.throws(() => material.uniforms.uColor!.value, /not ready in this draw/)
   })
-  scene.mirrors.render()
+  scene.drawMirrors()
   first.finish('reflection-rendered')
   assert.ok(material.uniforms.uView!.value instanceof T.Matrix4)
   assert.ok(material.uniforms.uColor!.value instanceof T.Texture)
@@ -127,7 +142,7 @@ test('real entity and mirror publishers keep stable bindings but expose values o
   scene.whileMirroring(() => {
     throw new Error('mirror failed')
   })
-  assert.throws(() => scene.mirrors.render(), /mirror failed/)
+  assert.throws(() => scene.drawMirrors(), /mirror failed/)
   assert.deepEqual(Array.from(texture.image.data), [8, 1, 2, 1])
   assert.throws(() => material.uniforms.uView!.value, /not ready in this draw/)
   retry.close()
@@ -144,7 +159,7 @@ test('matrix-only and released readers never allocate a raster; depth release ke
     bindings.forEach((b) => b.useChannelFrame(frame))
     scene.entities.update(0)
     frame.finish('entity-updated')
-    scene.mirrors.render()
+    scene.drawMirrors()
     frame.finish('reflection-rendered')
     try {
       return proved()

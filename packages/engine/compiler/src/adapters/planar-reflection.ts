@@ -1,3 +1,5 @@
+import type { ChannelKind, createChannelLedger } from './channel-ledger.ts'
+
 /** 每个实例一份登记表。平面法线取表面局部空间，平面经过该对象原点。 */
 export interface ReflectionSpec {
   id: string
@@ -13,12 +15,18 @@ export function reflectionPasses(
   camera: any,
   width: number,
   height: number,
-  drawView: (view: any) => void
+  drawView: (view: any) => void,
+  ledger: ReturnType<typeof createChannelLedger>,
+  instance: string
 ) {
-  const passes = new Map<string, ReturnType<typeof create>>()
+  const passes = new Map<string, { surface: any; size: { width: number; height: number; pixelRatio: number } }>()
+  const key = (id: string) => JSON.stringify([instance, 'reflection', id])
+  const rasterDemand = (channels: ReadonlySet<ChannelKind>) => channels.has('pass.color') || channels.has('pass.depth')
   const readers = new Set<unknown>()
-  function create(spec: ReflectionSpec) {
-    const surface = spec.surface as any
+  function register(spec: ReflectionSpec) {
+    if (!spec || typeof spec.id !== 'string' || !spec.id.trim() || passes.has(spec.id))
+      throw new Error('E_REFLECTION_ID: ' + spec?.id)
+    const { id, surface } = spec as ReflectionSpec & { surface: any }
     const scale = spec.scale === undefined ? 1 : spec.scale
     if (
       !surface?.isObject3D ||
@@ -31,7 +39,21 @@ export function reflectionPasses(
       scale > 1
     )
       throw new Error('E_REFLECTION_PLANE: ' + spec.id)
-    const normal = new T.Vector3(...spec.normal).normalize()
+    const size = {
+      width: Math.max(1, Math.round(width * scale)),
+      height: Math.max(1, Math.round(height * scale)),
+      pixelRatio: 1
+    }
+    const normal: ReflectionSpec['normal'] = [...spec.normal]
+    passes.set(id, { surface, size })
+    ledger.register(key(id), {
+      order: 'reflection',
+      channels: ['pass.viewProjection', 'pass.color', 'pass.depth'],
+      create: () => create(surface, id, normal, size)
+    })
+  }
+  function create(surface: any, id: string, n: ReflectionSpec['normal'], size: { width: number; height: number }) {
+    const normal = new T.Vector3(...n).normalize()
     const plane = new T.Plane()
     const mirror = new T.PerspectiveCamera()
     const vp = new T.Matrix4()
@@ -39,33 +61,16 @@ export function reflectionPasses(
     const corner = new T.Vector4()
     const aim = new T.Vector3()
     let target: any
-    let depth = false
     let targetBound = false
-    const consumers = new Map<unknown, Set<string>>()
-    function resource(source: string, reader: unknown) {
-      const channels = consumers.get(reader) ?? new Set<string>()
-      channels.add(source)
-      consumers.set(reader, channels)
-      // A matrix depends on the adopted view and plane, not any raster pass.
-      if (source === 'pass.viewProjection') return vp
-      if (!target)
-        target = new T.WebGLRenderTarget(
-          Math.max(1, Math.round(width * scale)),
-          Math.max(1, Math.round(height * scale)),
-          { type: T.HalfFloatType }
-        )
-      if (source === 'pass.depth' && !depth) {
+    function draw(_: number, demand: ReadonlySet<ChannelKind>) {
+      if (rasterDemand(demand) && !target)
+        target = new T.WebGLRenderTarget(size.width, size.height, { type: T.HalfFloatType })
+      if (demand.has('pass.depth') && !target.depthTexture)
         target.depthTexture = new T.DepthTexture(target.width, target.height)
-        depth = true
-      }
-      return source === 'pass.depth' ? target.depthTexture : target.texture
-    }
-    function draw() {
-      if (!consumers.size) return
-      if (!scene.getObjectById(surface.id)) throw new Error('E_REFLECTION_SURFACE: ' + spec.id)
+      if (!scene.getObjectById(surface.id)) throw new Error('E_REFLECTION_SURFACE: ' + id)
       plane.set(normal, 0).applyMatrix4(surface.matrixWorld)
       const distance = plane.distanceToPoint(camera.position)
-      if (!Number.isFinite(distance) || Math.abs(distance) < 1e-7) throw new Error('E_REFLECTION_CAMERA: ' + spec.id)
+      if (!Number.isFinite(distance) || Math.abs(distance) < 1e-7) throw new Error('E_REFLECTION_CAMERA: ' + id)
       if (distance < 0) plane.negate()
       mirror.copy(camera, false)
       mirror.position.addScaledVector(plane.normal, -2 * Math.abs(distance))
@@ -79,7 +84,7 @@ export function reflectionPasses(
       corner.set(Math.sign(clip.x), Math.sign(clip.y), 1, 1).applyMatrix4(mirror.projectionMatrixInverse)
       const denominator = clip.dot(corner)
       if (!Number.isFinite(denominator) || Math.abs(denominator) < 1e-7)
-        throw new Error('E_REFLECTION_PROJECTION: ' + spec.id)
+        throw new Error('E_REFLECTION_PROJECTION: ' + id)
       clip.multiplyScalar(2 / denominator)
       const p = mirror.projectionMatrix.elements
       p[2] = clip.x
@@ -93,14 +98,13 @@ export function reflectionPasses(
       targetBound = true
       const gl = renderer.getContext?.()
       if (gl && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-        throw new Error('E_REFLECTION_FRAMEBUFFER: ' + spec.id)
+        throw new Error('E_REFLECTION_FRAMEBUFFER: ' + id)
       drawView(mirror)
     }
     function releaseDepth(keepColor: boolean) {
       const texture = target?.depthTexture
       if (!texture) return
       target.depthTexture = null
-      depth = false
       try {
         if (keepColor && targetBound) {
           // Three reattaches the backing depth renderbuffer at this bind;
@@ -119,53 +123,59 @@ export function reflectionPasses(
       }
     }
     function releaseTarget() {
-      releaseDepth(false)
-      target?.dispose()
-      target = undefined
-      targetBound = false
+      const resource = target
+      try {
+        releaseDepth(false)
+      } finally {
+        target = undefined
+        targetBound = false
+        resource?.dispose()
+      }
     }
-    function dispose() {
-      releaseTarget()
-      consumers.clear()
+    return {
+      draw,
+      value(channel: ChannelKind) {
+        return channel === 'pass.viewProjection'
+          ? vp
+          : channel === 'pass.depth'
+            ? target?.depthTexture
+            : target?.texture
+      },
+      releaseChannels(remaining: ReadonlySet<ChannelKind>) {
+        if (!rasterDemand(remaining)) releaseTarget()
+        else if (!remaining.has('pass.depth')) releaseDepth(true)
+      },
+      dispose: releaseTarget
     }
-    function release(reader: unknown) {
-      if (!consumers.delete(reader)) return
-      const active = [...consumers.values()]
-      const needsDepth = active.some((c) => c.has('pass.depth'))
-      const needsColor = active.some((c) => c.has('pass.color'))
-      if (!needsColor && !needsDepth) releaseTarget()
-      else if (!needsDepth) releaseDepth(true)
-    }
-    return { surface, draw, resource, release, dispose, active: () => consumers.size > 0, raster: () => !!target }
   }
-  function register(spec: ReflectionSpec) {
-    if (!spec || typeof spec.id !== 'string' || !spec.id.trim() || passes.has(spec.id))
-      throw new Error('E_REFLECTION_ID: ' + spec?.id)
-    passes.set(spec.id, create(spec))
-  }
-  const hasActiveViews = () => [...passes.values()].some((p) => p.raster())
+
+  const hasActiveViews = () => [...passes.keys()].some((id) => rasterDemand(ledger.demand(key(id))))
   function render() {
-    if (![...passes.values()].some((p) => p.active())) return
-    scene.updateMatrixWorld(true)
-    camera.updateMatrixWorld(true)
+    if ([...passes.keys()].some((id) => ledger.demand(key(id)).size)) {
+      scene.updateMatrixWorld(true)
+      camera.updateMatrixWorld(true)
+    }
     if (!hasActiveViews()) {
-      for (const pass of passes.values()) pass.draw()
+      ledger.draw('reflection')
       return
     }
     const previous = renderer.getRenderTarget()
+    const face = renderer.getActiveCubeFace?.()
+    const level = renderer.getActiveMipmapLevel?.()
     const hidden = new Set<any>()
     try {
-      // 所有读取镜像目标的对象和反射面都从镜像绘制中排除，禁止多镜递归。
-      for (const pass of passes.values()) if (pass.raster() && pass.surface.visible) hidden.add(pass.surface)
+      // Every reflection reader and reflecting surface is hidden from the mirror passes.
+      for (const [id, pass] of passes)
+        if (rasterDemand(ledger.demand(key(id))) && pass.surface.visible) hidden.add(pass.surface)
       scene.traverseVisible((o: any) => {
         if (Array.isArray(o.material) ? o.material.some((m: unknown) => readers.has(m)) : readers.has(o.material))
           hidden.add(o)
       })
       for (const o of hidden) o.visible = false
-      for (const pass of passes.values()) pass.draw()
+      ledger.draw('reflection')
     } finally {
       for (const o of hidden) o.visible = true
-      renderer.setRenderTarget(previous)
+      renderer.setRenderTarget(previous, face, level)
     }
   }
   return {
@@ -173,14 +183,18 @@ export function reflectionPasses(
     render,
     hasActiveViews,
     readers,
-    resource: (id: string, source: string, reader: unknown) => passes.get(id)?.resource(source, reader),
-    release(reader: unknown) {
-      for (const p of passes.values()) p.release(reader)
-    },
-    dispose() {
-      readers.clear()
-      for (const p of passes.values()) p.dispose()
-      passes.clear()
+    resource(id: string, source: 'pass.color' | 'pass.depth' | 'pass.viewProjection', reader: string) {
+      const pass = passes.get(id)
+      if (!pass) return undefined
+      return ledger.request({
+        id: key(id),
+        channel: source,
+        reader,
+        size: pass.size,
+        colorSpace: 'linear-bt709',
+        order: 'reflection',
+        lifetime: 'instance'
+      }).read
     }
   }
 }

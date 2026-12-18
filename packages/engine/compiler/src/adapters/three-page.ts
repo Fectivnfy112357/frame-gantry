@@ -1,3 +1,4 @@
+import { createChannelLedger } from './channel-ledger.ts'
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { bindPostTargets } from './post-targets.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
@@ -730,7 +731,20 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
     const drawView = (view: any) =>
       renderWithAdoptedView(THREE, scene, view, cfg.instancePath, finalView.read, () => renderer.render(scene, view))
-    const mirrors = reflectionPasses(THREE, renderer, scene, camera, cfg.width, cfg.height, drawView)
+    const channels = createChannelLedger()
+    let renderAttempt = 0
+    let shaderSequence = 0
+    const mirrors = reflectionPasses(
+      THREE,
+      renderer,
+      scene,
+      camera,
+      cfg.width,
+      cfg.height,
+      drawView,
+      channels,
+      cfg.instancePath
+    )
     const entities = entityData(THREE, scene, cfg.instancePath, gl)
     const bindings = new Set<ReturnType<typeof bindShader>>()
     const textures = new Map<unknown, TextureChannel>()
@@ -749,6 +763,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
 
     const post = cfg.post.enabled
       ? bindPostTargets<any>({
+          ledger: channels,
           instance: cfg.instancePath,
           size: { width: cfg.width, height: cfg.height },
           ...(bloom ? { bloomSize: { width: halfW, height: halfH } } : {}),
@@ -1005,9 +1020,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       shader(spec, theme = cfg.tokens) {
         ensureLive()
         const reader = {}
+        const shaderId = cfg.instancePath + '/shader-' + shaderSequence++
+        const mirrorReaders: string[] = []
         function release() {
-          mirrors.release(reader)
-          entities.release(reader)
+          cleanup(win.console, cfg.instancePath, [
+            ...mirrorReaders.map((r) => () => channels.release(r)),
+            () => entities.release(reader)
+          ])
+          mirrorReaders.length = 0
         }
         try {
           let mirrored = false
@@ -1018,9 +1038,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             camera,
             owns: (t) => textures.has(t),
             entity: (id) => entities.acquire(id, reader),
-            resource: (id, source) => {
-              mirrored = true
-              return mirrors.resource(id, source, reader)
+            resource: (id, source, name) => {
+              const claim = shaderId + '/' + name
+              const read = mirrors.resource(id, source, claim)
+              if (read) {
+                mirrored = true
+                mirrorReaders.push(claim)
+              }
+              return read
             }
           })
           const shader = new THREE.ShaderMaterial({
@@ -1285,6 +1310,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         finalView.read()
         const frame = beginShaderChannelFrame()
         try {
+          // A repeated or fractional seek still starts a fresh attachment proof.
+          channels.beginFrame(renderAttempt++)
           // A component's draft camera can be superseded by the assembly track at lockView.
           for (const update of viewUpdates) {
             const { x, y, z } = camera.position
@@ -1334,6 +1361,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
         } finally {
           frame.close()
+          channels.endFrame()
         }
       },
       renderCameraWitness(f, absolute, fps) {
@@ -1619,9 +1647,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const resources: any[] = [
           shadows,
           ...exclusive,
-          mirrors,
+          channels,
           entities,
-          post,
           lutTexture,
           quadGeo,
           renderer,

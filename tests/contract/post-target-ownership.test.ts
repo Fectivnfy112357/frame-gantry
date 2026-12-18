@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createChannelLedger } from '../../packages/engine/compiler/src/adapters/channel-ledger.ts'
 import { bindPostTargets } from '../../packages/engine/compiler/src/adapters/post-targets.ts'
 
 test('失败的半分辨率分配释放已创建成员，原尺寸主目标仍可完成下次真实绘制', () => {
@@ -8,7 +9,9 @@ test('失败的半分辨率分配释放已创建成员，原尺寸主目标仍�
   const bloom = { width: 6, height: 5 }
   let count = 0
   let injected = false
+  const ledger = createChannelLedger()
   const chain = bindPostTargets({
+    ledger,
     instance: '/shot',
     size: main,
     bloomSize: bloom,
@@ -36,11 +39,13 @@ test('失败的半分辨率分配释放已创建成员，原尺寸主目标仍�
     }
   })
   assert.deepEqual(events, [])
-  const mainReport = () => chain.report().find(({ id }) => id === '/shot/scene-color')!
+  const mainReport = () => ledger.report().find(({ id }) => id === '/shot/scene-color')!
   assert.deepEqual(mainReport().readers, ['/shot/composite', '/shot/bloom-extraction'])
   assert.equal(mainReport().creations, 0)
+  ledger.beginFrame(0)
   assert.throws(() => chain.draw(), /attachment allocation failed/)
   assert.deepEqual(events, ['allocate:1:13x11:true', 'scene:1', 'allocate:2:6x5:false', 'dispose:2'])
+  ledger.beginFrame(1)
   const adopted = chain.draw()
   assert.equal(adopted.scene.texture, '1')
   assert.equal(adopted.scene.depthTexture, 'depth:1')
@@ -48,8 +53,8 @@ test('失败的半分辨率分配释放已创建成员，原尺寸主目标仍�
   assert.equal(mainReport().creations, 1)
   assert.equal(mainReport().draws, 2)
   assert.deepEqual(events.slice(-4), ['scene:1', 'allocate:4:6x5:false', 'allocate:5:6x5:false', 'bloom:1/4/5'])
-  chain.dispose()
-  chain.dispose()
+  ledger.dispose()
+  ledger.dispose()
   assert.deepEqual(events.slice(-3), ['dispose:1', 'dispose:5', 'dispose:4'])
   assert.equal(mainReport().releases, 1)
 })

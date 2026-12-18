@@ -1,4 +1,4 @@
-import { createChannelLedger } from './channel-ledger.ts'
+import type { createChannelLedger } from './channel-ledger.ts'
 
 type Extent = Readonly<{ width: number; height: number }>
 type Target = { texture: unknown; depthTexture?: unknown; dispose(): void }
@@ -6,6 +6,7 @@ type Pair<T> = { a: T; b: T }
 
 /** Render targets owned by the post consumers, not by individual passes. */
 export function bindPostTargets<T extends Target>(input: {
+  ledger: ReturnType<typeof createChannelLedger>
   instance: string
   size: Extent
   bloomSize?: Extent
@@ -14,9 +15,7 @@ export function bindPostTargets<T extends Target>(input: {
   drawScene(target: T): void
   drawBloom(scene: T, pair: Pair<T>): void
 }) {
-  const { instance, size, bloomSize, allocate, needsDepth, drawScene, drawBloom } = input
-  const ledger = createChannelLedger()
-  let attempt = 0
+  const { ledger, instance, size, bloomSize, allocate, needsDepth, drawScene, drawBloom } = input
   const mainId = instance + '/scene-color'
   ledger.register(mainId, {
     channels: ['post.target'],
@@ -72,14 +71,9 @@ export function bindPostTargets<T extends Target>(input: {
   }
   return {
     draw() {
-      // An invocation can target an arbitrary fractional source frame, or
-      // repeat an identical frame. Its resource readiness is never reused.
-      ledger.beginFrame(attempt++)
       ledger.draw('before-main')
       ledger.draw('after-main')
       return { scene: composite.read() as T, bloom: blurred?.read() as T | undefined }
-    },
-    dispose: () => ledger.dispose(),
-    report: () => ledger.report()
+    }
   }
 }
