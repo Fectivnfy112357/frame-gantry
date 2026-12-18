@@ -1,3 +1,4 @@
+import { binary64Units } from '@framegantry/det'
 import type { DomainContact, Vec3 } from '@framegantry/schema'
 import { rigidPointVelocity } from '../character/rigid-attachment.ts'
 import { prepareAffineContacts, type AffineContact } from './contact.ts'
@@ -111,6 +112,14 @@ export function prepareRotatingFootprintContacts(input: {
         ]
       })
     )
+  // In binary64 units these squared lengths are exact integers. A circle
+  // reaching the rectangle diagonal can only touch corners, not its open
+  // interior; computing two inverse-trig roots there can manufacture a gap.
+  const localX = binary64Units(point[0]) - binary64Units(pivot[0])
+  const localZ = binary64Units(point[2]) - binary64Units(pivot[2])
+  const boundX = binary64Units(hx)
+  const boundZ = binary64Units(hz)
+  if (localX * localX + localZ * localZ >= boundX * boundX + boundZ * boundZ) return bindWindow(() => [])
   const phase = Math.atan2(dz, dx)
   type Root = { t: number; axis: 0 | 2; sign: 1 | -1 }
   const roots: Root[] = []

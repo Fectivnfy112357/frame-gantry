@@ -142,3 +142,42 @@ test('author coordinates, not inverse-trig rounding, decide an exact oblique sou
     [['enter', 10]]
   )
 })
+
+test('exact diagonal grazing has no interior at any scale, but nearby interior still yields an interval', () => {
+  for (const scale of [2 ** -500, 1, 2 ** 500]) {
+    const source = { from: 0, to: 1.5 }
+    const setup = { ...input, source, halfSize: [5 * scale, 12 * scale] as const, radiansPerSecond: 1 }
+    const exact = prepareRotatingFootprintContacts({ ...setup, point: [13 * scale, -1, 0] })
+    assert.deepEqual(exact(source), [])
+    const outside = prepareRotatingFootprintContacts({ ...setup, point: [13.0000000001 * scale, -1, 0] })
+    assert.deepEqual(outside(source), [])
+    const inward = prepareRotatingFootprintContacts({ ...setup, point: [12.9999999999 * scale, -1, 0] })
+    const contacts = inward(source)
+    assert.deepEqual(
+      contacts.map(({ event }) => event.kind),
+      ['enter', 'exit']
+    )
+    assert.ok(contacts[0]!.event.seconds < contacts[1]!.event.seconds)
+    assert.ok(contacts[1]!.event.seconds - contacts[0]!.event.seconds < 1e-9)
+  }
+})
+
+test('integer right triangles graze the rotated footprint without entering', () => {
+  for (let m = 2; m <= 24; m++)
+    for (let n = 1; n < m; n++) {
+      const source = { from: 0, to: 7 }
+      const a = m * m - n * n,
+        b = 2 * m * n,
+        diagonal = m * m + n * n
+      for (const radiansPerSecond of [-1, 1]) {
+        const read = prepareRotatingFootprintContacts({
+          ...input,
+          source,
+          halfSize: [a, b],
+          point: [diagonal, -1, 0],
+          radiansPerSecond
+        })
+        assert.deepEqual(read(source), [])
+      }
+    }
+})
