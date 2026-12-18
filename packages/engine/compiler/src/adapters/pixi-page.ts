@@ -366,7 +366,8 @@ export function installPixiRuntime(win: PixiHostWindow): {
         const scale = spec.scale ?? 1
         const layer = await pixiVectorLayer(
           PIXI,
-          prepareVector(spec, (token) => api.color(token), clock)
+          prepareVector(spec, (token) => api.color(token), clock),
+          assertMounted
         )
         const dispose = ownLayer([
           () => {

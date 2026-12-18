@@ -74,7 +74,8 @@ async function rasterize(
   width: number,
   height: number,
   atoms: readonly VectorAtom[],
-  clip?: Rect
+  clip?: Rect,
+  assertMounted?: () => void
 ): Promise<void> {
   const source = renderVectorAtoms(width, height, atoms, clip)
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }))
@@ -82,13 +83,14 @@ async function rasterize(
     const image = new Image()
     image.src = url
     await image.decode()
+    assertMounted?.()
     ctx.drawImage(image, 0, 0)
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
-async function prepareTextureSurface(input: LayerInput) {
+async function prepareTextureSurface(input: LayerInput, assertMounted?: () => void) {
   checkDimensions(input)
   const { width, height } = input
   const output = outputOf('vector color', input)
@@ -111,9 +113,9 @@ async function prepareTextureSurface(input: LayerInput) {
       effects.register(ctx.canvas, output)
       effects.register(mask.canvas, outputOf('vector mask', input))
     }
-    await rasterize(ctx, width, height, input.atoms, clip)
+    await rasterize(ctx, width, height, input.atoms, clip, assertMounted)
     if (mask && effects && input.mask) {
-      await rasterize(mask, width, height, input.mask)
+      await rasterize(mask, width, height, input.mask, undefined, assertMounted)
       effects.apply(ctx, mask.canvas)
     }
   } catch (error) {
@@ -164,7 +166,7 @@ export async function pixiVectorLayer(
   input: LayerInput,
   assertMounted?: () => void
 ) {
-  const source = await prepareTextureSurface(input)
+  const source = await prepareTextureSurface(input, assertMounted)
   let texture: any
   let object: any
   try {

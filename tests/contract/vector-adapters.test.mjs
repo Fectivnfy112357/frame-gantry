@@ -172,7 +172,35 @@ test('Pixi 按实例释放真实有裁剪和半透明遮罩的图层，挂载尚
  import {installPixiRuntime} from './packages/engine/compiler/src/adapters/pixi-page.ts'
  ;(async()=>{
    const samePath={width:48,height:64,tokens:{red:'#ff0000',half:'#ffffff80'},instancePath:'/layers'}
-   const runtime=installPixiRuntime({PIXI,document,console})
+   const counters={textures:0,sprites:0,releases:0,created:0,revoked:0}
+   const openUrls=new Set()
+   const makeUrl=URL.createObjectURL.bind(URL),dropUrl=URL.revokeObjectURL.bind(URL)
+   URL.createObjectURL=(blob)=>{
+     const url=makeUrl(blob);counters.created++;openUrls.add(url);return url
+   }
+   URL.revokeObjectURL=(url)=>{
+     if(!openUrls.delete(url))throw Error('released an unowned or retired URL')
+     counters.revoked++;dropUrl(url)
+   }
+   const tracked={
+     ...PIXI,
+     Texture:{from:(surface)=>{
+       const tex=PIXI.Texture.from(surface)
+       counters.textures++
+       const release=tex.destroy.bind(tex)
+       tex.destroy=(all)=>{counters.releases++;release(all)}
+       return tex
+     }},
+     Sprite:class extends PIXI.Sprite {
+       constructor(texture){super(texture);counters.sprites++}
+     }
+   }
+   const check=(textures,sprites,releases,created,revoked)=>{
+     const expected={textures,sprites,releases,created,revoked}
+     if(Object.keys(expected).some(key=>expected[key]!==counters[key]) || openUrls.size!==created-revoked)
+       throw Error('unexpected renderer resource ownership: '+JSON.stringify({counters,expected}))
+   }
+   const runtime=installPixiRuntime({PIXI:tracked,document,console})
    const a=runtime.create(document.body,samePath)
    const b=runtime.create(document.body,samePath)
    const fill=(token)=>({kind:'solid',token})
@@ -183,9 +211,11 @@ test('Pixi 按实例释放真实有裁剪和半透明遮罩的图层，挂载尚
      child, base:child.texture.baseTexture, surface:child.texture.baseTexture.resource.source
    }}
    const ax=await a.vectorLayer(spec), bx=await b.vectorLayer(spec)
+   check(2,2,0,4,4)
    const beforeA=getLayer(a), beforeB=getLayer(b)
    a.render(0);b.render(0)
    ax.dispose();ax.dispose()
+   check(2,2,1,4,4)
    if(a.stage.children.length || !beforeA.child.destroyed || !beforeA.base.destroyed || beforeA.surface.width!==0)
      throw Error('retired layer was not released')
    if(b.stage.children.length!==1 || beforeB.child.destroyed || beforeB.base.destroyed || beforeB.surface.width!==36)
@@ -203,15 +233,18 @@ test('Pixi 按实例释放真实有裁剪和半透明遮罩的图层，挂载尚
    try {
      pending=a.vectorLayer(spec).then(()=>'',error=>error.code)
      if(surfaces.length!==2) throw Error('expected a private color and mask during preparation')
+     check(2,2,1,5,4)
      a.dispose()
+     check(2,2,1,5,4)
    } finally {
      Image.prototype.decode=decode;document.createElement=create;unblock()
    }
    if(await pending!=='E_GRAPHICS_CONTEXT_LOST' || !stage.destroyed ||
       !surfaces.every(canvas=>canvas.width===0 && canvas.height===0))
      throw Error('unloaded asynchronous layer survived')
+   check(2,2,1,5,5)
    b.render(0)
-   window.addEventListener('pagehide',()=>{b.dispose();bx.dispose()},{once:true})
+   window.addEventListener('pagehide',()=>{b.dispose();bx.dispose();URL.createObjectURL=makeUrl;URL.revokeObjectURL=dropUrl},{once:true})
  })().then(()=>window.vectorReady='ok',error=>window.vectorReady=String(error))
  `,
     'pixi-layer-ownership'
