@@ -212,3 +212,5 @@ export function createDomainMount(
   }
 }
 export { prepareVehicleCapture } from './vehicle-capture.ts'
+
+export { prepareSceneProducer } from './scene-production.ts'

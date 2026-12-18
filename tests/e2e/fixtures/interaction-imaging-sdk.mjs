@@ -775,6 +775,10 @@ async function inspectSceneDependencies() {
   }
   const scenePath = 'assets/scene.json'
   const modelPath = 'assets/spire.model.json'
+  const bindingPath = join(folder, 'src/scene-inputs.json')
+  const bindingBefore = readFileSync(bindingPath)
+  const entryPath = join(folder, 'src/index.ts')
+  const entryBefore = readFileSync(entryPath)
   const manifestPath = join(folder, 'manifest.json')
   const manifestBefore = readFileSync(manifestPath)
   const sceneBefore = readFileSync(join(folder, scenePath))
@@ -792,8 +796,8 @@ async function inspectSceneDependencies() {
     )
     writeFileSync(manifestPath, JSON.stringify(manifest))
   }
-  const take = async (workspace) => {
-    const { artifact, plan, outDir } = await compile(doc, 'scene-deps-' + workspace)
+  const take = async (workspace, source = doc, expectProducer = true) => {
+    const { artifact, plan, outDir } = await compile(source, 'scene-deps-' + workspace)
     const framesDir = join(outDir, 'frames')
     const result = await renderArtifact(artifact, plan, {
       root,
@@ -812,14 +816,16 @@ async function inspectSceneDependencies() {
         envDrift: false
       })
     })
-    const calculated = JSON.parse(readFileSync(join(outDir, 'scene-preparation.json'), 'utf8'))
+    const receipt = join(outDir, 'scene-preparation.json')
+    assert.equal(existsSync(receipt), expectProducer, 'only adopted producer should prepare scene inputs')
+    const calculated = expectProducer ? JSON.parse(readFileSync(receipt, 'utf8')) : []
     const actual = result.first.renderLog.text
       .split('\n')
       .filter((line) => line.includes('__renderSdk:scene-prepared '))
       .map((line) => JSON.parse(line.split('__renderSdk:scene-prepared ')[1]))
     assert.deepEqual(
       [...new Set(actual.filter(({ instance }) => instance === 'gorge').map(({ kind }) => kind))].sort(),
-      ['camera-path', 'model', 'model-geometry', 'terrain', 'world-layout']
+      expectProducer ? ['camera-path', 'model', 'model-geometry', 'terrain', 'world-layout'] : []
     )
     return { calculated, frames: result.finalFrames.frameFileSha256 }
   }
@@ -850,10 +856,20 @@ async function inspectSceneDependencies() {
       manifest.assets.push({ kind, path, required: false })
       replace(path, { unused: 'invalid for a SceneDoc or ModelDoc, but valid inert JSON' })
     }
+    // Even a real entry in the named producer's bindings is not a model
+    // read when no normalized entity adopts it.
+    const binding = JSON.parse(bindingBefore)
+    binding.models.unused = 'assets/unused-model.json'
+    writeFileSync(bindingPath, JSON.stringify(binding))
     const optional = await take('reopen')
     assert.deepEqual(ran(optional), [])
     assert.deepEqual(optional.frames, original.frames)
     assert.ok(optional.calculated.every(({ asset }) => !asset.includes('unused-')))
+    manifest.assets.find(({ path }) => path === binding.models.unused).required = true
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+    await assert.rejects(compile(doc, 'scene-unused-required-model'), /required bound model is not adopted/)
+    manifest.assets.find(({ path }) => path === binding.models.unused).required = false
+    writeFileSync(manifestPath, JSON.stringify(manifest))
 
     const scene = JSON.parse(sceneBefore)
     scene.camera.points[0][0] += 3
@@ -897,9 +913,43 @@ async function inspectSceneDependencies() {
         allEditedFramesEqualCold: true
       })
     )
+    // A component that still uses ordinary host assets/Scene3D takes the
+    // same cold materializer without becoming a named preparation producer.
+    const dunes = await take(
+      'ordinary-dunes',
+      {
+        ...doc,
+        components: [{ ...doc.components[0], component: { id: 'shot.scene-dunes', version: '1.0.0' } }]
+      },
+      false
+    )
+    assert.equal(dunes.frames.length, 6)
+
+    // Same file and valid export name alone cannot substitute a different
+    // runtime export; no mount or capture may adopt the substitute.
+    writeFileSync(
+      entryPath,
+      entryBefore
+        .toString('utf8')
+        .replace(
+          "export { default as sceneInputBinding } from './scene-inputs.json'",
+          "export { default as unusedBinding } from './scene-inputs.json'; export const sceneInputBinding = {}"
+        )
+    )
+    await assert.rejects(take('spoofed-runtime-producer'), /executed producer registration differs/)
+    writeFileSync(entryPath, entryBefore)
+    console.log(
+      JSON.stringify({
+        ordinaryDunesFrames: dunes.frames.length,
+        spoofedProducerRejected: true,
+        unusedRequiredRejected: true
+      })
+    )
     replace(modelPath, { materials: {}, nodes: [{ id: 'shaft', type: 'unreal-node' }] })
     await assert.rejects(compile(doc, 'scene-admitted-bad-input'), /E_MODEL_/)
   } finally {
+    writeFileSync(entryPath, entryBefore)
+    writeFileSync(bindingPath, bindingBefore)
     writeFileSync(join(folder, scenePath), sceneBefore)
     writeFileSync(join(folder, modelPath), modelBefore)
     writeFileSync(manifestPath, manifestBefore)

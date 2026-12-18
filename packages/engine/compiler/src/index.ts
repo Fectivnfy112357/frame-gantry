@@ -1,4 +1,3 @@
-import type { SceneBindingSource } from './scene-input-binding.ts'
 import { compileScenePreparations, type CompiledScenePreparations } from './scene-preparations.ts'
 import { realpathSync, mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
@@ -101,6 +100,7 @@ export type { LintThemeSource } from './lint-theme.ts'
 export type { LintThemeFinding } from './lint-theme-types.ts'
 export { scanAssetReferenceCalls } from './lint-asset-refs.ts'
 export { SCENE_INPUT_BINDING, parseSceneInputBinding } from './scene-input-binding.ts'
+export { readSceneProducerDeclaration } from './bundle.ts'
 export { domAdapter } from './adapters/dom.ts'
 export { threeConfigFor } from './adapters/three.ts'
 export { pixiConfigFor } from './adapters/pixi.ts'
@@ -465,7 +465,7 @@ export async function compilePlan(
   const globals = new Map<string, string>()
   const bundles = new Map<string, { digest: string; file: string }>()
   const scriptFiles: string[] = []
-  const sceneBindings = new Map<string, SceneBindingSource>()
+  const sceneBindings = new Map<string, string>()
   for (const [i, u] of unique.entries()) {
     const g = globalNameFor(i)
     const entryTs = join(u.dir, 'src/index.ts')
@@ -473,7 +473,11 @@ export async function compilePlan(
     const entry = existsSync(entryTs) ? entryTs : entryJs
     const file = 'components/' + basename(u.dir) + '@' + (manifests.get(u.key)?.version ?? '0.0.0') + '.js'
     const b = await bundleComponent(entry, g)
-    if (b.sceneBinding) sceneBindings.set(u.id, b.sceneBinding)
+    if (b.sceneBinding !== undefined) {
+      if (!manifests.get(u.key)?.capabilities.requiresThree)
+        throw new Error('E_SCENE_PREPARATION: producer requires the three channel: ' + u.id)
+      sceneBindings.set(u.id, b.sceneBinding)
+    }
     writeFileSync(join(workDir, file), b.text)
     globals.set(u.key, g)
     bundles.set(u.key, { digest: b.digest, file })

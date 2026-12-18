@@ -1,5 +1,5 @@
 import { publicationIssue } from './matrix.ts'
-import { readFileSync, existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { manifestSchema, HOST_PACKAGES, touchesPackages } from '@framegantry/schema'
 import {
@@ -12,6 +12,7 @@ import {
 import {
   assertNoBarrel,
   parseSceneInputBinding,
+  readSceneProducerDeclaration,
   scanAssetReferenceCalls,
   SCENE_INPUT_BINDING
 } from '@framegantry/compiler'
@@ -282,18 +283,35 @@ export const componentPublicationGate: Gate = {
         // 运行期拼路径让「声明的资产」与「实际取用的资产」无法对应，required 语义与预取同时失效。
         const sourceRoot = join(dir, 'src')
         const sceneFile = join(sourceRoot, SCENE_INPUT_BINDING)
-        for (const source of sources) {
-          let binding
-          if (/^index\.(ts|js)$/.test(source.rel) && existsSync(sceneFile)) {
-            try {
-              const local = join(realpathSync(sourceRoot), SCENE_INPUT_BINDING)
-              if (realpathSync(sceneFile) === local)
-                binding = parseSceneInputBinding(readFileSync(sceneFile, 'utf8'), parsed.data.assets ?? [])
-            } catch {
-              // Invalid data never qualifies these references as literals.
+        const entry = ['index.ts', 'index.js'].map((name) => join(sourceRoot, name)).find(existsSync)
+        if (entry && existsSync(sceneFile)) {
+          try {
+            const declared = readSceneProducerDeclaration(entry)
+            if (declared !== undefined) {
+              if (!parsed.data.capabilities.requiresThree) throw new Error('scene producer requires Three')
+              parseSceneInputBinding(declared, parsed.data.assets ?? [])
             }
+          } catch (err) {
+            out.push(
+              makeVerdict({
+                gateId: 'G25',
+                ruleId: 'G25/PUB-ASSET-REF-DYNAMIC',
+                status: 'block',
+                objectKind: 'component',
+                objectId: key,
+                field: 'src/' + SCENE_INPUT_BINDING,
+                current: String(err),
+                limit: 'registered scene producer must export the local, statically declared scene and model paths',
+                remediation: 'export a valid component-local scene producer declaration using manifest assets',
+                evidence: sceneFile,
+                stage: 'PUB',
+                inputTrust: ['B']
+              })
+            )
           }
-          for (const hit of scanAssetReferenceCalls(source.text, binding)) {
+        }
+        for (const source of sources) {
+          for (const hit of scanAssetReferenceCalls(source.text)) {
             out.push(
               makeVerdict({
                 gateId: 'G25',
@@ -303,8 +321,7 @@ export const componentPublicationGate: Gate = {
                 objectId: key,
                 field: 'src/' + source.rel + ':' + hit.line,
                 current: hit.reason + ': ' + hit.arg.slice(0, 60),
-                limit:
-                  'asset() argument must be a literal, local literal member, or declared static scene-input member',
+                limit: 'asset() argument must be a literal or local literal member',
                 remediation:
                   'resolve the asset path at build time and pass a literal (or move the literal list into this file)',
                 evidence: join(dir, 'src', source.rel) + ':' + hit.line,

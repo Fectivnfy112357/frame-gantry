@@ -1,5 +1,6 @@
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import type { CompiledScenePreparations } from './scene-preparations.ts'
+import { SCENE_PRODUCER_EXPORT } from './scene-input-binding.ts'
 import type { PreparedLocalMediaLayer } from './local-media.ts'
 import { EXPOSURE_DOM_PAGE_INLINE } from './exposure-dom.ts'
 import type { RenderPlan, ResultRef } from '@framegantry/schema'
@@ -604,7 +605,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, prepared: SCENE_PREPARED[o.inst.cid] && function(kind,input){var entries=SCENE_PREPARED[o.inst.cid];var found=entries.find(function(row){return row.result.kind===kind&&row.input===input});if(!found)return undefined;console.info("__renderSdk:scene-prepared "+JSON.stringify({instance:o.inst.p,kind:kind}));return structuredClone(found.result);}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, prepared: SCENE_PREPARED[o.inst.cid] && function(kind,input){var entries=SCENE_PREPARED[o.inst.cid].values;var found=entries.find(function(row){return row.result.kind===kind&&row.input===input});if(!found)return undefined;console.info("__renderSdk:scene-prepared "+JSON.stringify({instance:o.inst.p,kind:kind}));return structuredClone(found.result);}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
       (cameraWitness
         ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, certifyProjection:function(result,visibility,mesh){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility.kind,subjectBounds:o.threeApi.cameraSubjectBounds(mesh)});}'
         : '') +
@@ -741,6 +742,9 @@ function bootstrap(
     '    var inst = o2.inst;',
     '    if (inst.t) { if(SCENE3D_FAILURE) throw SCENE3D_FAILURE; if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); }',
     '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x); }',
+    '    var producer=Object.hasOwn(SCENE_PREPARED,inst.cid)?SCENE_PREPARED[inst.cid]:undefined; var mod=window[inst.g]; var producerExport=' +
+      JSON.stringify(SCENE_PRODUCER_EXPORT) +
+      '; if((producer || Object.hasOwn(mod,producerExport)) && (!producer || !o2.threeApi || typeof o2.c.mount !== "function")) throw new Error("E_SCENE_PREPARATION: invalid mounted producer " + inst.p);',
     '    if (typeof o2.c.mount !== "function") { if (Object.keys(inst.refs).length) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + Object.keys(inst.refs)[0]); return; }',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps，组件不应自己猜
     '    var extras = { instancePath: inst.p, get instanceSeed(){return readSeed(o2.inst)}, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, frames: inst.e-inst.s, clock: { fps: FPS, projectSeconds: inst.s/FPS, instanceStartFrame: inst.s, localFrame: 0, validFrames: inst.e-inst.s }, dom: __fgDomApi(o2.el, o2.domNodes),',
@@ -756,7 +760,7 @@ function bootstrap(
     '    var px = pixiExtras(o2);',
     '    for (var kp in px) extras[kp] = px[kp];',
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
-    '    return Promise.resolve(o2.c.mount(o2.state, extras)).then(function(){ Object.keys(inst.refs).forEach(function(name){if(!o2.boundRefs[name]) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + name);}); }); }).catch(function (err2) {',
+    '    var mounting=producer ? window.__renderSdkDomainMount.prepareSceneProducer(producer,mod[producerExport],extras.asset,function(doc,models){var built=extras.scene3d.buildScene(doc,{models:models,clock:extras.clock});o2.threeApi.scene.add(built.root);if(built.root.userData.fog)o2.threeApi.scene.fog=built.root.userData.fog;return o2.c.mount(o2.state,extras,built);}) : o2.c.mount(o2.state,extras); return Promise.resolve(mounting).then(function(){ Object.keys(inst.refs).forEach(function(name){if(!o2.boundRefs[name]) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + name);}); }); }).catch(function (err2) {',
     '      var dependents = INSTANCES.flatMap(function(other){return Object.keys(other.refs).filter(function(name){return other.refs[name].instancePath === o2.inst.p}).map(function(name){return other.p + "/" + name})}).sort();',
     '      console.error("__renderSdk:mount-failed " + JSON.stringify({instance:o2.inst.p,component:o2.inst.cid,code:err2 && typeof err2.code === "string" ? err2.code : null,message:String((err2 && err2.message) || err2),dependents:dependents.length ? dependents : undefined}));',
     '      var refusal = DOMAIN_MOUNT.mountRefusal(err2, o2.inst.p, dependents); if (refusal) throw refusal;',

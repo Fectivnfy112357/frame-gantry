@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readSceneProducerDeclaration, scanAssetReferenceCalls } from '@framegantry/compiler'
+import { bundleComponent } from '../../../packages/engine/compiler/src/bundle.ts'
 import { componentPublicationGate } from '@framegantry/gates/publish/component-publication'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
@@ -39,7 +41,6 @@ const plan = {
 type SceneFixture = {
   source: string
   assets: Array<{ path: string; sha256: string; bytes: number; kind: 'scene' | 'model-doc'; required?: boolean }>
-  bindingName?: string
 }
 function runWithSource(name: string, source: string, scene?: SceneFixture) {
   const dir = join(root, 'out/gates/componentPublicationGate-asset-ref', name)
@@ -49,7 +50,7 @@ function runWithSource(name: string, source: string, scene?: SceneFixture) {
   const manifest = { ...manifestOf, assets: scene?.assets ?? [] }
   writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifest, null, 2))
   writeFileSync(join(comp, 'src/index.ts'), source)
-  if (scene) writeFileSync(join(comp, 'src', scene.bindingName ?? 'scene-inputs.json'), scene.source)
+  if (scene) writeFileSync(join(comp, 'src', 'scene-inputs.json'), scene.source)
   const vs = componentPublicationGate.run({
     stage: 'PUB',
     plan,
@@ -136,38 +137,14 @@ test('GR-G25-ASSETREF-04 字面量与字面量集合的成员访问 → 放行',
   )
 })
 
-test('scene-bound static asset refs use the actual component import and declared typed paths', () => {
+test('G25 validates the real Gorge producer registration, not dynamic ordinary asset arguments', () => {
   const gorge = join(root, 'components/shots/scene-gorge')
   const manifest = JSON.parse(readFileSync(join(gorge, 'manifest.json'), 'utf8'))
   const used = readFileSync(join(gorge, 'src/index.ts'), 'utf8')
   const fixture = { source: readFileSync(join(gorge, 'src/scene-inputs.json'), 'utf8'), assets: manifest.assets }
   const isDynamic = ({ ruleId }: { ruleId: string }) => ruleId === 'G25/PUB-ASSET-REF-DYNAMIC'
   assert.ok(!runWithSource('bound-gorge', used, fixture).some(isDynamic))
-  const mismatches = [
-    [
-      'other-file',
-      used.replace('./scene-inputs.json', './arbitrary.json'),
-      { ...fixture, bindingName: 'arbitrary.json' }
-    ],
-    ['unregistered-key', used.replace('SCENE_INPUTS.models.spire', 'SCENE_INPUTS.models.missing'), fixture],
-    ['dynamic-member', used.replace('SCENE_INPUTS.models.spire', 'SCENE_INPUTS.models[name]'), fixture],
-    ['shadowed-import', used.replace('async mount(el, opts)', 'async mount(el, opts, SCENE_INPUTS)'), fixture],
-    [
-      'shadowed-literal',
-      used.replace(
-        'async mount(el, opts) {',
-        "async mount(el, opts) { const SCENE_INPUTS = { scene: 'assets/missing.json' };"
-      ),
-      fixture
-    ],
-    [
-      'import-comment',
-      used.replace(
-        "import SCENE_INPUTS from './scene-inputs.json'",
-        "// import SCENE_INPUTS from './scene-inputs.json'"
-      ),
-      fixture
-    ],
+  for (const [name, source, scene] of [
     [
       'undeclared-path',
       used,
@@ -177,7 +154,47 @@ test('scene-bound static asset refs use the actual component import and declared
       'wrong-kind',
       used,
       { ...fixture, assets: fixture.assets.map((asset: { kind: string }) => ({ ...asset, kind: 'scene' })) }
-    ]
-  ] as const
-  for (const [name, source, scene] of mismatches) assert.ok(runWithSource(name, source, scene).some(isDynamic), name)
+    ],
+    ['declared-and-dynamic', used + '\n export const invalid = (opts, name) => opts.asset(name)', fixture]
+  ] as const)
+    assert.ok(runWithSource(name, source, scene).some(isDynamic), name)
+})
+
+test('only the producer export from an emitted local binding can register assets; dead branches and regex are not adoption', async () => {
+  const fixture = {
+    source: JSON.stringify({ scene: 'assets/scene.json', models: { item: 'assets/item.json' } }),
+    assets: []
+  }
+  const source = "import B from './scene-inputs.json'; export default { mount() { return B.scene } };"
+  const cases = [
+    ['producer-dead', source + '\nif (false) ctx.asset(B.models.item)'],
+    ['producer-regex', source + '\nconst inRegex = /.asset(B.models.item)/; export { inRegex }']
+  ]
+  for (const [name, entry] of cases) {
+    const verdicts = runWithSource(name!, entry!, fixture)
+    const file = join(root, 'out/gates/componentPublicationGate-asset-ref', name!, 'components/shots/x/src/index.ts')
+    assert.equal(readSceneProducerDeclaration(file), undefined, name)
+    assert.equal((await bundleComponent(file, '__rg')).sceneBinding, undefined, name)
+    assert.equal(
+      verdicts.some(({ ruleId }) => ruleId === 'G25/PUB-ASSET-REF-DYNAMIC'),
+      name === 'producer-dead'
+    )
+  }
+})
+
+test('regex operands are ignored, but division operands and actual dynamic asset calls are not', () => {
+  const findings = scanAssetReferenceCalls(
+    [
+      'const inRegex = /.asset(B.models.item)/',
+      'if (true) /.asset(notAnAsset)/.test("x")',
+      'const quotient = amount / ctx.asset(realPath) / other',
+      'const afterProperty = task.return / ctx.asset(secondPath) / other',
+      'const afterPostfix = i++ / ctx.asset(thirdPath) / other',
+      'function valid(ctx) { return /[/].asset(notAnAsset)/.source && ctx.asset("assets/ok.json") }'
+    ].join('\n')
+  )
+  assert.deepEqual(
+    findings.map(({ arg }) => arg),
+    ['realPath', 'secondPath', 'thirdPath']
+  )
 })

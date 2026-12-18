@@ -1,7 +1,13 @@
 export const SCENE_INPUT_BINDING = 'scene-inputs.json'
 
 export type SceneInputBinding = { scene: string; models: Record<string, string> }
-export type SceneBindingSource = { bytes: string; importer: string }
+export type SceneProducer = {
+  declaration: SceneInputBinding
+  adopted: Readonly<Record<string, string>>
+  sources: Readonly<Record<string, string>>
+}
+
+export const SCENE_PRODUCER_EXPORT = 'sceneInputBinding'
 type AssetDeclaration = { path: string; kind: string }
 
 /** One bound logical scene plus its exact named models. Membership in the

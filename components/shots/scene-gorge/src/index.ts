@@ -2,30 +2,16 @@
 // 构造器由宿主注入（ctx.scene3d，vendor/scene3d.min.js），组件不 import 能力包；
 // 材质只写 token 名（在 scene.json 里），色值由主题在构造期解析，缺 token 直接报错。
 //
-// The component's actual asset readers and the compiler use the same binding.
-import SCENE_INPUTS from './scene-inputs.json'
+// The private producer declaration is consumed by the compiler and mounted by
+// the host before this component samples or draws the scene.
+export { default as sceneInputBinding } from './scene-inputs.json'
 
 export default {
-  async mount(el, opts) {
-    const three = opts && opts.three
-    const scene = opts && opts.scene
-    const camera = opts && opts.camera
-    if (!three || !scene || !camera) throw new Error('shot.scene-gorge requires the three channel')
-    if (!opts.scene3d || typeof opts.scene3d.buildScene !== 'function')
-      throw new Error('shot.scene-gorge requires ctx.scene3d.buildScene (vendor/scene3d.min.js)')
-
-    const doc = await fetch(opts.asset(SCENE_INPUTS.scene)).then((r) => r.json())
-    const models = {
-      spire: await fetch(opts.asset(SCENE_INPUTS.models.spire)).then((r) => r.json()),
-      boulder: await fetch(opts.asset(SCENE_INPUTS.models.boulder)).then((r) => r.json())
-    }
-
-    const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })
+  mount(el, opts, built) {
+    if (!built || !opts.camera) throw new Error('shot.scene-gorge requires a prepared Three scene')
     opts.scene3d.camera.path(opts, built, (pose) => {
       el.__pose = pose
     })
-    scene.add(built.root)
-    if (built.root.userData.fog) scene.fog = built.root.userData.fog
     el.__scene = built
     el.__pathFov = built.camera.fov
     if (built.terrain)

@@ -25,14 +25,14 @@ import {
   type ScenePreparedEntry,
   type ScenePureResult
 } from '@framegantry/scene3d/internal'
-import { parseSceneInputBinding, type SceneBindingSource } from './scene-input-binding.ts'
-import { readBoundSceneAssetCalls } from './lint-asset-refs.ts'
+import { parseSceneInputBinding, type SceneProducer } from './scene-input-binding.ts'
 import type { PlannedAsset } from './assets.ts'
 
 const THREE = { ...ThreeCore, RoundedBoxGeometry }
 
 type Kind = ScenePureResult['kind']
-export type CompiledScenePreparations = Readonly<Record<string, readonly ScenePreparedEntry[]>>
+type CompiledSceneProducer = SceneProducer & { values: readonly ScenePreparedEntry[] }
+export type CompiledScenePreparations = Readonly<Record<string, CompiledSceneProducer>>
 type PreparedRecord = {
   asset: string
   component: string
@@ -90,11 +90,12 @@ export async function compileScenePreparations(
   workDir: string,
   browserImplementation: string,
   assets: readonly PlannedAsset[],
-  bindings: ReadonlyMap<string, SceneBindingSource>
+  bindings: ReadonlyMap<string, string>
 ): Promise<CompiledScenePreparations> {
   if (!bindings.size) return {}
   const solver = sha256Hex(encodeCheckpointJson([browserImplementation, await nodeImplementationDigest()]))
   const records: PreparedRecord[] = []
+  const producers = new Map<string, SceneProducer>()
   const prepared = new Map<string, Map<string, ScenePreparedEntry>>()
   const cache = join(workDir, '.scene-preparations', solver)
   const tools = new Set(modelAuthoringMembers.filter((name) => /^(geo|form|path)\./.test(name)))
@@ -162,13 +163,11 @@ export async function compileScenePreparations(
     return { asset, raw: JSON.parse(bytes.toString('utf8')) as unknown }
   }
   for (const [component, source] of bindings) {
-    const declarations = assets
-      .filter(({ componentId }) => componentId === component)
-      .map(({ logicalPath: path, kind }) => ({ path, kind }))
-    const binding = parseSceneInputBinding(source.bytes, declarations)
-    const uses = readBoundSceneAssetCalls(source.importer, binding)
-    if (!uses || [binding.scene, ...Object.values(binding.models)].some((path) => ![...uses.values()].includes(path)))
-      throw new Error('E_SCENE_PREPARATION: bound assets must be read by the direct component entry: ' + component)
+    const available = assets.filter(({ componentId }) => componentId === component)
+    const binding = parseSceneInputBinding(
+      source,
+      available.map(({ logicalPath: path, kind }) => ({ path, kind }))
+    )
     const { asset, raw } = admitted(component, binding.scene, 'scene')
     const scene = scenePreparationInputs(raw)
     const world = use(asset, 'world-layout', scene.world, [binding.scene + '#world'], () => ({
@@ -189,15 +188,22 @@ export async function compileScenePreparations(
         value: preparePathCoefficients(input)
       }))
     }
-    const modelFiles = new Set(
+    const adopted = Object.fromEntries(
       world.entities.map(({ model }) => {
         const file = Object.hasOwn(binding.models, model) && binding.models[model]
         if (!file) throw new Error('E_SCENE_PREPARATION: missing bound model ' + component + '/' + model)
-        return file
+        return [model, file]
       })
     )
+    const modelFiles = new Set(Object.values(adopted))
+    for (const path of Object.values(binding.models)) {
+      if (!modelFiles.has(path) && available.some((asset) => asset.logicalPath === path && asset.required))
+        throw new Error('E_SCENE_PREPARATION: required bound model is not adopted: ' + component + '#' + path)
+    }
+    const sources = new Map([[binding.scene, asset.sha256]])
     for (const file of modelFiles) {
       const model = admitted(component, file, 'model-doc')
+      sources.set(file, model.asset.sha256)
       const doc = use(model.asset, 'model', model.raw, [file], () => ({
         kind: 'model',
         value: prepareModelDocument(model.raw, tools)
@@ -218,7 +224,13 @@ export async function compileScenePreparations(
         )
       }
     }
+    producers.set(component, { declaration: binding, adopted, sources: Object.fromEntries(sources) })
   }
   if (records.length) writeFileSync(join(workDir, 'scene-preparation.json'), JSON.stringify(records, null, 2) + '\n')
-  return Object.fromEntries([...prepared].map(([owner, entries]) => [owner, [...entries.values()]]))
+  return Object.fromEntries(
+    [...producers].map(([owner, producer]) => [
+      owner,
+      { ...producer, values: [...(prepared.get(owner)?.values() ?? [])] }
+    ])
+  )
 }

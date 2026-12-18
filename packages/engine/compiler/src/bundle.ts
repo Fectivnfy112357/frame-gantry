@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { build, buildSync } from 'esbuild'
 import type { Plugin } from 'esbuild'
 import { sha256Hex } from '@framegantry/schema'
-import { SCENE_INPUT_BINDING } from './scene-input-binding.ts'
+import { SCENE_INPUT_BINDING, SCENE_PRODUCER_EXPORT } from './scene-input-binding.ts'
 
 export interface BundleResult {
   text: string
@@ -19,38 +19,55 @@ export interface BundleResult {
 export async function bundleComponent(
   entry: string,
   globalName: string
-): Promise<BundleResult & { sceneBinding?: { bytes: string; importer: string } }> {
-  const entryFile = resolve(entry)
-  const bindingFile = resolve(dirname(entryFile), SCENE_INPUT_BINDING)
-  let bindingBytes: string | undefined
-  let importer: string | undefined
+): Promise<BundleResult & { sceneBinding?: string }> {
+  const sceneBinding = readSceneProducerDeclaration(entry)
+  const bindingFile = resolve(dirname(entry), SCENE_INPUT_BINDING)
   const result = await build({
     ...componentOptions(entry, globalName),
-    plugins: [
-      {
-        name: 'scene-input-binding',
-        setup(program) {
-          program.onLoad({ filter: /index\.(ts|js)$/ }, ({ path }) => {
-            if (path !== entryFile) return
-            importer = readFileSync(path, 'utf8')
-            return { contents: importer, loader: path.endsWith('.ts') ? 'ts' : 'js', resolveDir: dirname(path) }
-          })
-          program.onLoad({ filter: /scene-inputs\.json$/ }, ({ path }) => {
-            if (path !== bindingFile) return
-            bindingBytes = readFileSync(path, 'utf8')
-            return { contents: bindingBytes, loader: 'json', resolveDir: dirname(path) }
-          })
-        }
-      }
-    ]
+    ...(sceneBinding === undefined
+      ? {}
+      : {
+          // The release metadata and the emitted IIFE must use the same bytes.
+          plugins: [
+            {
+              name: 'scene-producer-snapshot',
+              setup(program) {
+                program.onLoad({ filter: /scene-inputs\.json$/ }, ({ path }) => {
+                  if (path === bindingFile) return { contents: sceneBinding, loader: 'json', resolveDir: dirname(path) }
+                })
+              }
+            }
+          ]
+        })
   })
-  const emitted = Object.values(result.metafile?.outputs ?? {}).some(({ inputs }) =>
-    Object.entries(inputs).some(([path, { bytesInOutput }]) => bytesInOutput > 0 && resolve(path) === bindingFile)
+  if (sceneBinding !== undefined && !emitsBinding(result.metafile, bindingFile))
+    throw new Error('E_SCENE_PREPARATION: producer declaration is not in the component bundle')
+  return { ...componentResult(result, globalName), ...(sceneBinding === undefined ? {} : { sceneBinding }) }
+}
+
+function emitsBinding(metafile: import('esbuild').Metafile | undefined, file: string, named = false) {
+  return Object.values(metafile?.outputs ?? {}).some(
+    ({ exports: names, inputs }) =>
+      (!named || names.includes(SCENE_PRODUCER_EXPORT)) &&
+      Object.entries(inputs).some(([path, { bytesInOutput }]) => bytesInOutput > 0 && resolve(path) === file)
   )
-  return {
-    ...componentResult(result, globalName),
-    ...(emitted && bindingBytes && importer ? { sceneBinding: { bytes: bindingBytes, importer: importer! } } : {})
-  }
+}
+
+/** The reserved export is a producer registration, not an inference from
+ * possible source calls. esbuild reports only linked exports and emitted inputs. */
+export function readSceneProducerDeclaration(entry: string): string | undefined {
+  const bindingFile = resolve(dirname(entry), SCENE_INPUT_BINDING)
+  if (!existsSync(bindingFile)) return
+  const { globalName: _name, ...options } = componentOptions(entry, '')
+  const result = buildSync({ ...options, format: 'esm' })
+  const exports = Object.values(result.metafile?.outputs ?? {}).flatMap((row) => row.exports)
+  if (!exports.includes(SCENE_PRODUCER_EXPORT)) return
+  if (
+    realpathSync(bindingFile) !== resolve(realpathSync(dirname(entry)), SCENE_INPUT_BINDING) ||
+    !emitsBinding(result.metafile, bindingFile, true)
+  )
+    throw new Error('E_SCENE_PREPARATION: producer must export its local ' + SCENE_INPUT_BINDING)
+  return readFileSync(bindingFile, 'utf8')
 }
 
 function componentOptions(entry: string, globalName: string) {
