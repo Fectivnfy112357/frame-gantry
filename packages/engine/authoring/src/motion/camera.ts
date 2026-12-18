@@ -220,7 +220,22 @@ export function cameraDof(input: { focus: number; aperture: number; range: numbe
     fail('E_AUTHORING_DOF_RANGE', '/range', 'range must be positive')
   const near = Math.max(0.01, input.focus - input.range / 2)
   const far = input.focus + input.range / 2
-  return { near, far, cocScale: input.aperture / input.focus }
+  // These results become float uniforms in the adopted Three composite.
+  // Reject an unrepresentable interval instead of serializing infinity as null
+  // or letting GPU conversion silently collapse a nonzero interval.
+  const cocScale = input.aperture / input.focus
+  const renderNear = Math.fround(near)
+  const renderFar = Math.fround(far)
+  const renderScale = Math.fround(cocScale)
+  if (!Number.isFinite(renderFar) || renderFar <= renderNear)
+    fail('E_AUTHORING_DOF_RANGE', '/range', 'focus interval must be finite and ordered at render precision')
+  if (!Number.isFinite(renderScale) || renderScale <= 0)
+    fail(
+      'E_AUTHORING_DOF_APERTURE',
+      '/aperture',
+      'circle-of-confusion scale must be positive and finite at render precision'
+    )
+  return { near, far, cocScale }
 }
 
 const lookAtSchema = obj({ kind: str(['point', 'entity', 'layer']), at: arr(num(), { minItems: 3, maxItems: 3 }) }, [

@@ -369,6 +369,9 @@ test('fixed rig and mixed path adopt one host view for authored focus; unsupport
   assert.deepEqual(host[3]!.depthOfField, { near: 3, far: 5, cocScale: 0.25 })
   assert.equal(host[4]!.depthOfField, undefined)
   assert.deepEqual(compiled.plan.cuts, [{ frame: 4, kind: 'hard' }])
+  const unrenderable = structuredClone(camera)
+  unrenderable.plan.shots[0]!.dof!.range = Number.MAX_VALUE
+  await assert.rejects(compileInto('fixed-focus-unrenderable', doc({ camera: unrenderable })), /E_AUTHORING_DOF_RANGE/)
   const noFocus = structuredClone(camera) as NonNullable<AssemblyDoc['camera']>
   delete noFocus.plan!.shots[0]!.dof
   const fixed = await compileInto('fixed-without-focus', doc({ camera: noFocus }))

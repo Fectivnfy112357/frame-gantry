@@ -166,6 +166,24 @@ test('UT-AUTHORING-028 camera.dof：对焦面/光圈/范围', () => {
   assert.throws(() => authoring['camera.dof']({ focus: 10, aperture: 2, range: 0 }), /E_AUTHORING_DOF_RANGE/)
 })
 
+test('camera.dof rejects authored intervals and scales that cannot reach float uniforms', () => {
+  for (const [focus, range] of [
+    [Number.MAX_VALUE, Number.MAX_VALUE],
+    [4, 1e-12],
+    [0.001, 0.001]
+  ]) {
+    assert.throws(() => authoring['camera.dof']({ focus, aperture: 1, range }), /E_AUTHORING_DOF_RANGE/)
+  }
+  for (const aperture of [Number.MAX_VALUE, Number.MIN_VALUE]) {
+    assert.throws(() => authoring['camera.dof']({ focus: 4, aperture, range: 2 }), /E_AUTHORING_DOF_APERTURE/)
+  }
+  assert.deepEqual(authoring['camera.dof']({ focus: 0.02, aperture: 0.001, range: 0.04 }), {
+    near: 0.01,
+    far: 0.04,
+    cocScale: 0.05
+  })
+})
+
 test('UT-AUTHORING-029 anim.key：插值闭集、hold、越界夹取', () => {
   const keys = [
     { at: 0, value: 0 },
