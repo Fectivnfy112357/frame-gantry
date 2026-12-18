@@ -1,4 +1,7 @@
-import { WATER_WAVE_LIFE_SECONDS } from './environment/wave-window.ts'
+import type { WaterSpec } from '../scene-doc.ts'
+import { ID, fail, int, isObject, onlyKeys, num, token, vec } from '../validate.ts'
+import { centeredWaterFootprint } from './water-footprint.ts'
+import { WATER_WAVE_LIFE_SECONDS } from './wave-window.ts'
 
 /** 网格只求长波、冲击和实体接触。短波的解析坡度逐像素求值，开销与波源数量无关。 */
 export const WATER_VERT = `
@@ -144,3 +147,102 @@ void main(){
   #include <colorspace_fragment>
 }
 `
+
+const WATER_KEYS = ['reflection', 'level', 'size', 'color', 'amplitude', 'wavelength', 'speed', 'segments']
+
+export function parseWaterAsset(raw: unknown, where: string): WaterSpec {
+  if (!isObject(raw)) fail('E_SCENE_SHAPE', where, 'water must be an object')
+  onlyKeys(raw, WATER_KEYS, where)
+  const size = vec(raw.size, 2, where + '/size') as [number, number]
+  const out: WaterSpec = {
+    level: num(raw.level, where + '/level'),
+    size,
+    color: token(raw.color, where + '/color')
+  }
+  if (raw.reflection !== undefined) {
+    const r = raw.reflection
+    if (!isObject(r)) fail('E_SCENE_SHAPE', where + '/reflection', 'expected planar reflection')
+    onlyKeys(r, ['kind', 'id', 'scale'], where + '/reflection')
+    if (r.kind !== 'planar' || typeof r.id !== 'string' || !ID.test(r.id))
+      fail('E_SCENE_SHAPE', where + '/reflection', 'expected planar reflection id')
+    out.reflection = { kind: 'planar', id: r.id }
+    if (r.scale !== undefined)
+      out.reflection.scale = num(r.scale, where + '/reflection/scale', { positive: true, max: 1 })
+  }
+  if (raw.amplitude !== undefined) out.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
+  if (raw.wavelength !== undefined) out.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
+  if (raw.speed !== undefined) out.speed = num(raw.speed, where + '/speed', { min: 0 })
+  if (raw.segments !== undefined) out.segments = int(raw.segments, where + '/segments', 8, 256)
+  return out
+}
+
+export function waterPhaseAt(seconds: number, angularSpeed: number) {
+  if (!Number.isFinite(seconds) || !Number.isFinite(angularSpeed) || angularSpeed < 0)
+    throw new Error('E_WATER_SURFACE: expected finite source seconds and angular speed')
+  const phase = seconds * angularSpeed
+  if (!Number.isFinite(phase)) throw new Error('E_WATER_SURFACE: phase overflow')
+  return phase
+}
+
+interface PoseMatrix {
+  readonly elements: ArrayLike<number>
+}
+
+type WaterPoint = readonly [x: number, z: number]
+
+/**
+ * Sparse CPU query for the rendered body's reference plane. Dense visual
+ * displacement is not a collision surface. The owner supplies the composed
+ * transform at the queried source time, never a copied transform in the asset.
+ */
+export function createWaterSurface(input: {
+  size: readonly [number, number]
+  angularSpeed: number
+  poseAt(seconds: number): PoseMatrix
+  groundAt?(worldXZ: WaterPoint, seconds: number, waterHeight: number): number | null
+}) {
+  const footprint = centeredWaterFootprint(input.size)
+  const { angularSpeed, poseAt, groundAt } = input
+  if (!Number.isFinite(angularSpeed) || angularSpeed < 0)
+    throw new Error('E_WATER_SURFACE: expected a finite angular speed')
+  function locate(worldXZ: WaterPoint, seconds: number) {
+    if (!Number.isFinite(seconds) || !worldXZ.every(Number.isFinite))
+      throw new Error('E_WATER_SURFACE: expected finite position and source seconds')
+    const e = poseAt(seconds).elements
+    const xx = e[0]!,
+      xz = e[8]!,
+      zx = e[2]!,
+      zz = e[10]!
+    const x0 = e[12]!,
+      y0 = e[13]!,
+      z0 = e[14]!
+    const det = xx * zz - zx * xz
+    if (
+      ![xx, xz, zx, zz, x0, y0, z0, det].every(Number.isFinite) ||
+      det === 0 ||
+      e[1] !== 0 ||
+      e[9] !== 0 ||
+      e[3] !== 0 ||
+      e[11] !== 0 ||
+      e[15] !== 1
+    )
+      throw new Error('E_WATER_SURFACE: expected a horizontal nonsingular plane')
+    const x = worldXZ[0] - x0,
+      z = worldXZ[1] - z0
+    return footprint.contains((zz * x - xz * z) / det, (xx * z - zx * x) / det) ? y0 : null
+  }
+  return {
+    heightModel: 'still-level' as const,
+    phaseAt: (seconds: number) => waterPhaseAt(seconds, angularSpeed),
+    inDomain: (worldXZ: WaterPoint, seconds: number) => locate(worldXZ, seconds) !== null,
+    heightAt: locate,
+    depthAt(worldXZ: WaterPoint, seconds: number) {
+      const height = locate(worldXZ, seconds)
+      if (height === null || !groundAt) return null
+      const ground = groundAt(worldXZ, seconds, height)
+      if (ground === null) return null
+      if (!Number.isFinite(ground)) throw new Error('E_WATER_SURFACE: invalid ground hit')
+      return Math.max(0, height - ground)
+    }
+  }
+}

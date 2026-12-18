@@ -2,12 +2,13 @@ import type { closestSurface, raySurface } from './geometry/intersections.ts'
 import { bindSurfaceQueries } from './geometry/surface-selection.ts'
 import { bindSceneObjectLifetime } from './bindings.ts'
 import { createTerrainBlocks } from './environment/terrain-blocks.ts'
-import { WATER_WAVE_LIFE_SECONDS, firstLiveWaterWave } from './environment/wave-window.ts'
+import { createAtmosphere, SKY_VERT, SKY_FRAG } from './environment/atmosphere.ts'
+import { prepareWaterWaves } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, progressOf, type DomainClock } from '@framegantry/det'
-import { WATER_VERT, WATER_FRAG } from './water.ts'
+import { WATER_VERT, WATER_FRAG, createWaterSurface, parseWaterAsset } from './environment/water.ts'
 import type { DomainContact } from '@framegantry/schema'
-import { compareWaterEmissions, waterEventLedger, type WakeSample, type WaterContactSource } from './motion.ts'
+import type { WakeSample, WaterContactSource } from './motion.ts'
 import { geometryDigest } from './digest.ts'
 import type { DigestableObject } from './digest.ts'
 import type { BuiltModel, Vec3 } from './model-doc.ts'
@@ -163,7 +164,6 @@ export interface NormalizedScene extends SceneWorld {
 }
 
 const TERRAIN_KEYS = ['size', 'segments', 'heightScale', 'seed', 'colorBand']
-const WATER_KEYS = ['reflection', 'level', 'size', 'color', 'amplitude', 'wavelength', 'speed', 'segments']
 const SKY_KEYS = ['kind', 'zenith', 'horizon', 'sun', 'fog']
 const LIGHT_KEYS = ['id', 'type', 'direction', 'position', 'shadow', 'distance']
 const ENTITY_KEYS = ['id', 'model', 'transform', 'physics', 'group', 'tags']
@@ -191,32 +191,6 @@ function normalizeTerrain(raw: unknown, where: string): TerrainSpec {
       high: token(bandRaw.high, where + '/colorBand/high')
     }
   }
-}
-
-function normalizeWater(raw: unknown, where: string): WaterSpec {
-  if (!isObject(raw)) fail('E_SCENE_SHAPE', where, 'water must be an object')
-  onlyKeys(raw, WATER_KEYS, where)
-  const size = vec(raw.size, 2, where + '/size') as [number, number]
-  const out: WaterSpec = {
-    level: num(raw.level, where + '/level'),
-    size,
-    color: token(raw.color, where + '/color')
-  }
-  if (raw.reflection !== undefined) {
-    const r = raw.reflection
-    if (!isObject(r)) fail('E_SCENE_SHAPE', where + '/reflection', 'expected planar reflection')
-    onlyKeys(r, ['kind', 'id', 'scale'], where + '/reflection')
-    if (r.kind !== 'planar' || typeof r.id !== 'string' || !ID.test(r.id))
-      fail('E_SCENE_SHAPE', where + '/reflection', 'expected planar reflection id')
-    out.reflection = { kind: 'planar', id: r.id }
-    if (r.scale !== undefined)
-      out.reflection.scale = num(r.scale, where + '/reflection/scale', { positive: true, max: 1 })
-  }
-  if (raw.amplitude !== undefined) out.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
-  if (raw.wavelength !== undefined) out.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
-  if (raw.speed !== undefined) out.speed = num(raw.speed, where + '/speed', { min: 0 })
-  if (raw.segments !== undefined) out.segments = int(raw.segments, where + '/segments', 8, 256)
-  return out
 }
 
 function normalizeSky(raw: unknown, where: string): SkySpec {
@@ -434,7 +408,7 @@ export function normalizeSceneWorld(raw: Record<string, unknown>): SceneWorld {
   if (raw.units !== undefined && raw.units !== 'm')
     fail('E_SCENE_UNITS', '/units', 'only metres are supported; convert elsewhere instead of mixing units')
   const terrain = raw.terrain === null ? null : normalizeTerrain(raw.terrain, '/terrain')
-  const water = raw.water === undefined || raw.water === null ? null : normalizeWater(raw.water, '/water')
+  const water = raw.water === undefined || raw.water === null ? null : parseWaterAsset(raw.water, '/water')
   const sky = normalizeSky(raw.sky, '/sky')
   if (!Array.isArray(raw.lights)) fail('E_SCENE_SHAPE', '/lights', 'lights must be an array')
   const lights = raw.lights.map((l, i) => normalizeLight(l, '/lights/' + i))
@@ -675,31 +649,6 @@ export function prepareTerrainMesh(THREE: any, t: ReturnType<typeof terrainMeshI
 // 与后处理「离屏线性 → 屏幕 sRGB」的口径一致。
 // ---------------------------------------------------------------------------
 
-const SKY_VERT = [
-  'varying vec3 vDir;',
-  'void main(){',
-  '  vDir = normalize(position);',
-  '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
-  '}'
-].join('\n')
-
-const SKY_FRAG = [
-  'uniform vec3 uZenith;',
-  'uniform vec3 uHorizon;',
-  'uniform vec3 uSunColor;',
-  'uniform vec3 uSunDir;',
-  'uniform float uDisc;',
-  'varying vec3 vDir;',
-  'void main(){',
-  '  vec3 d = normalize(vDir);',
-  '  float t = pow(clamp(d.y, 0.0, 1.0), 0.65);',
-  '  vec3 col = mix(uHorizon, uZenith, t);',
-  '  float sun = smoothstep(1.0 - uDisc, 1.0 - uDisc * 0.35, dot(d, uSunDir));',
-  '  col += uSunColor * sun * 1.4;',
-  '  gl_FragColor = vec4(col, 1.0);',
-  '}'
-].join('\n')
-
 // ---------------------------------------------------------------------------
 // 构造
 // ---------------------------------------------------------------------------
@@ -748,7 +697,12 @@ export interface BuiltScene {
         splitForDisplay: (blockCells: number) => ReturnType<typeof createTerrainBlocks>
       })
     | null
-  water: { mesh: any; setFrame(clock: DomainClock): void; phaseAt(clock: DomainClock): number } | null
+  water: {
+    mesh: any
+    surface: ReturnType<typeof createWaterSurface>
+    setFrame(clock: DomainClock): void
+    phaseAt(clock: DomainClock): number
+  } | null
   sky: { mesh: any }
   lights: Array<{ id: string; light: any }>
   entities: BuiltEntity[]
@@ -911,79 +865,16 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function buildWater(w: WaterSpec, { waveSources, interactionGroup, clock }: SceneBuildInput): BuiltScene['water'] {
+  function buildWater(
+    w: WaterSpec,
+    { waveSources, interactionGroup, clock }: SceneBuildInput,
+    terrain: BuiltScene['terrain'],
+    owner: any
+  ): BuiltScene['water'] {
     if (!clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
     const fps = createDomainClock(clock).fps
     const footprint = centeredWaterFootprint(w.size)
-    if (
-      waveSources &&
-      (!Array.isArray(waveSources) ||
-        waveSources.some(
-          (group) =>
-            !group ||
-            !Array.isArray(group.contacts) ||
-            !Array.isArray(group.wakes) ||
-            typeof group.source?.isInitialOverlap !== 'function' ||
-            group.contacts.some((contact) => !contact || typeof contact !== 'object') ||
-            group.wakes.some(
-              (wake) =>
-                !wake ||
-                typeof wake !== 'object' ||
-                !wake.contact ||
-                !Number.isSafeInteger(wake.emissionIndex) ||
-                wake.emissionIndex < 1
-            )
-        ))
-    )
-      fail('E_SCENE_SHAPE', '/waveSources', 'expected version-bound contact and wake lists')
-    const ledger = waterEventLedger()
-    const candidates = (waveSources ?? [])
-      .flatMap(({ contacts, wakes, source }) => {
-        const impacts = contacts.flatMap((contact) => {
-          const { initial, duplicate, scope } = ledger.admit(source, contact)
-          return contact.kind === 'enter' && !initial && !duplicate
-            ? [
-                {
-                  contact,
-                  scope,
-                  emissionIndex: 0,
-                  seconds: contact.seconds,
-                  worldPoint: contact.worldPoint,
-                  relativeVelocity: contact.relativeVelocity
-                }
-              ]
-            : []
-        })
-        const emissions = wakes.flatMap((wake) => {
-          const { duplicate, scope } = ledger.admit(source, wake.contact, wake)
-          return duplicate ? [] : [{ ...wake, scope }]
-        })
-        return [...impacts, ...emissions]
-      })
-      .sort(compareWaterEmissions)
-    for (const e of candidates) {
-      if (
-        !e?.contact?.surfaceId ||
-        !e.contact.subjectId ||
-        !Array.isArray(e.worldPoint) ||
-        e.worldPoint.length !== 3 ||
-        !Array.isArray(e.relativeVelocity) ||
-        e.relativeVelocity.length !== 3 ||
-        !Number.isFinite(e.seconds) ||
-        ![...e.worldPoint, ...e.relativeVelocity].every(Number.isFinite) ||
-        e.worldPoint[1] !== w.level ||
-        e.contact.surfaceId !== candidates[0]!.contact.surfaceId
-      )
-        fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
-    }
-    const entries = candidates.filter(({ worldPoint }) => footprint.contains(worldPoint[0], worldPoint[2]))
-    // Only live, in-water emissions occupy bounded shader slots.
-    let first = 0,
-      peak = 0
-    for (const [i, e] of entries.entries()) {
-      while (e.seconds - entries[first]!.seconds >= WATER_WAVE_LIFE_SECONDS) first++
-      peak = Math.max(peak, i - first + 1)
-    }
+    const effects = prepareWaterWaves(waveSources, w.level, footprint.contains)
     const seg = w.segments ?? 32
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
@@ -993,6 +884,26 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     mesh.name = 'water'
     mesh.position.y = w.level
     mesh.receiveShadow = true
+    const surface = createWaterSurface({
+      size: w.size,
+      angularSpeed: speed,
+      poseAt() {
+        const adopted = readWater()
+        adopted.updateWorldMatrix(true, false)
+        return adopted.matrixWorld
+      },
+      ...(terrain
+        ? {
+            groundAt([x, z], _seconds, planeY) {
+              // Read the mounted terrain's actual triangles, not its scalar vehicle approximation.
+              // The supported terrain is a height field: one visible surface per vertical line.
+              const down = terrain.raySurface([x, planeY, z], [0, -1, 0], Number.MAX_VALUE)[0]
+              const up = down ? undefined : terrain.raySurface([x, planeY, z], [0, 1, 0], Number.MAX_VALUE)[0]
+              return (down ?? up)?.worldPoint[1] ?? null
+            }
+          }
+        : {})
+    })
     const r = w.reflection
     let mat
     if (r || interactionGroup !== undefined) {
@@ -1015,7 +926,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         }
       })
     } else mat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
-    const waves = Array.from({ length: peak }, () => new THREE.Vector4(0, 0, -1, 0))
+    const waves = Array.from({ length: effects.peak }, () => new THREE.Vector4(0, 0, -1, 0))
     if (waves.length) {
       mat.defines.FG_IMPACTS = waves.length
       mat.uniforms.uImpacts = { value: waves }
@@ -1034,31 +945,22 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const phaseAt = (input: DomainClock): number => {
       const clock = createDomainClock(input)
       if (clock.fps !== fps) fail('E_SCENE_FPS', '/fps', 'sample fps must match the project fps')
-      return localSecondsOf(clock) * speed
+      return surface.phaseAt(localSecondsOf(clock))
     }
+    owner.add(mesh)
+    const readWater = bindSceneObjectLifetime(mesh, owner, 'water')
     return {
       mesh,
+      surface,
       phaseAt,
       setFrame(clock: DomainClock) {
+        readWater()
         mat.uniforms.uPhase.value = phaseAt(clock)
         const seconds = clock.localFrame / fps
-        let slot = 0
-        for (let i = firstLiveWaterWave(entries, seconds); i < entries.length; i++) {
-          const e = entries[i]!
-          const elapsed = seconds - e.seconds
-          if (elapsed < 0) break
-          const speed = Math.abs(e.relativeVelocity[1]) + 0.2 * Math.hypot(e.relativeVelocity[0], e.relativeVelocity[2])
-          waves[slot++]!.set(e.worldPoint[0], e.worldPoint[2], elapsed, speed * 0.018)
-        }
+        let slot = effects.forEachAt(seconds, (index, x, z, age, strength) => waves[index]!.set(x, z, age, strength))
         while (slot < waves.length) waves[slot++]!.z = -1
       }
     }
-  }
-
-  function sunDirection(sky: SkySpec): any {
-    const el = (sky.sun.elevation * Math.PI) / 180
-    const az = (sky.sun.azimuth * Math.PI) / 180
-    return new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize()
   }
 
   /**
@@ -1066,14 +968,14 @@ export function createSceneDoc(opts: SceneBuildOptions): {
    * 为什么不能按地形尺寸放大：球心在原点时，半径一旦超过「相机到远裁剪面的距离」，
    * 球面就会被 far 裁掉，露出的 clearColor 是一整块深色——实测看起来像「远处有一团黑山」。
    */
-  function buildSky(sky: SkySpec, radius: number): { mesh: any } {
+  function buildSky(sky: SkySpec, radius: number, sun: Vec3): { mesh: any } {
     const geo = new THREE.SphereGeometry(radius, 32, 16)
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uZenith: { value: tokenColor(opts, sky.zenith, '/sky/zenith') },
         uHorizon: { value: tokenColor(opts, sky.horizon, '/sky/horizon') },
         uSunColor: { value: tokenColor(opts, 'color.accent', '/sky/sun') },
-        uSunDir: { value: sunDirection(sky) },
+        uSunDir: { value: new THREE.Vector3(...sun) },
         uDisc: { value: sky.sun.disc ?? 0.03 }
       },
       vertexShader: SKY_VERT,
@@ -1090,7 +992,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
 
   function buildLights(
     specs: LightSpec[],
-    sky: SkySpec,
+    sun: Vec3,
     sceneRoot: any,
     terrainSize: [number, number] | null
   ): BuiltScene['lights'] {
@@ -1103,11 +1005,12 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     ambient.position.set(0, 0, 0)
     sceneRoot.add(ambient)
     out.push({ id: 'ambient', light: ambient })
+    let primary = true
     for (const spec of specs) {
       if (spec.type === 'sun') {
-        const dir = spec.direction
-          ? new THREE.Vector3(spec.direction[0], spec.direction[1], spec.direction[2]).normalize()
-          : sunDirection(sky)
+        const dir =
+          !primary && spec.direction ? new THREE.Vector3(...spec.direction).normalize() : new THREE.Vector3(...sun)
+        primary = false
         const l = new THREE.DirectionalLight(
           tokenColor(opts, 'light.key.color', '/lights/' + spec.id + '/color'),
           tokenNumber(opts, 'light.key.intensity', '/lights/' + spec.id + '/intensity')
@@ -1266,7 +1169,13 @@ export function createSceneDoc(opts: SceneBuildOptions): {
 
     const terrain = doc.terrain ? buildTerrain(doc.terrain, root) : null
 
-    const sky = buildSky(doc.sky, 55)
+    const atmosphere = createAtmosphere({
+      sun: doc.sky.sun,
+      direction: doc.lights.find((spec) => spec.type === 'sun')?.direction,
+      fog: doc.sky.fog
+    })
+    const sunVector = [...atmosphere.sunDirection] as Vec3
+    const sky = buildSky(doc.sky, 55, sunVector)
     root.add(sky.mesh)
 
     if (doc.sky.fog) {
@@ -1277,21 +1186,15 @@ export function createSceneDoc(opts: SceneBuildOptions): {
           : new THREE.FogExp2(fogColor, doc.sky.fog.density)
     }
 
-    const lights = buildLights(doc.lights, doc.sky, root, doc.terrain ? doc.terrain.size : null)
+    const lights = buildLights(doc.lights, sunVector, root, doc.terrain ? doc.terrain.size : null)
     const sun = lights.find((l) => l.light.isDirectionalLight)
-    if (sun?.light?.position) {
-      // 水面高光用同一份太阳方向：两处各算一次会出现「天上是这个方向、水面反的是另一个」
-      const p = sun.light.position
-      root.userData.sunDirection = new THREE.Vector3(p.x, p.y, p.z).normalize()
-    }
 
     if (!doc.water && (input.waveSources || input.interactionGroup !== undefined))
       fail('E_SCENE_SHAPE', '/water', 'water interactions require a surface')
-    const water = doc.water ? buildWater(doc.water, input) : null
+    const water = doc.water ? buildWater(doc.water, input, terrain, root) : null
     if (water) {
-      root.add(water.mesh)
       const mat = water.mesh.material
-      mat.uniforms.uSun.value.copy(root.userData.sunDirection ?? sunDirection(doc.sky))
+      mat.uniforms.uSun.value.set(...sunVector)
       if (sun) mat.uniforms.uSunColor.value.copy(sun.light.color).multiplyScalar(sun.light.intensity)
     }
 
