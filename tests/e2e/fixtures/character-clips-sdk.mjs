@@ -18,22 +18,30 @@ try {
     const outDir = join(root, 'out', 'character-clips', id)
     mkdirSync(outDir, { recursive: true })
     const comp = {
-      path: 'figure', stage: 'three', component: { id: 'shot.' + id, version: '1.0.0' },
+      path: 'figure',
+      stage: 'three',
+      component: { id: 'shot.' + id, version: '1.0.0' },
       ...(id === 'character-action' ? { slots: { label: 'arms' } } : {})
     }
     const theme = loadTheme(root, themeId)
-    const { artifact } = await compileAssembly({
-      assemblyVersion: 'qpa/1.1.0', theme: { base: themeId },
-      composition: { id, width: 640, height: 360, fps: 24, durationFrames: 48, seed: 7 },
-      components: [comp]
-    }, { root, theme, themeId, outDir })
+    const { artifact } = await compileAssembly(
+      {
+        assemblyVersion: 'qpa/1.1.0',
+        theme: { base: themeId },
+        composition: { id, width: 640, height: 360, fps: 24, durationFrames: 48, seed: 7 },
+        components: [comp]
+      },
+      { root, theme, themeId, outDir }
+    )
     const page = await browser.newPage()
     try {
       const errors = []
       page.on('pageerror', (error) => errors.push(String(error)))
       await page.setViewport({ width: 640, height: 360 })
       await page.goto(pathToFileURL(artifact.entry).href)
-      await page.evaluate(async () => { await window.__ready })
+      await page.evaluate(async () => {
+        await window.__ready
+      })
       const shot = async (frame) => {
         await page.evaluate((id, frame) => window.__timelines[id].time(frame / 24), id, frame)
         return Buffer.from(await page.screenshot())
@@ -47,11 +55,19 @@ try {
       assert.deepEqual(direct, ordered, id + ' pose depends on prior seeks')
       assert.notDeepEqual(neutral, ordered, id + ' did not produce a visible pose change')
       assert.deepEqual(errors, [])
-      for (const [name, png] of [['neutral', neutral], ['direct', direct], ['ordered', ordered]]) {
+      for (const [name, png] of [
+        ['neutral', neutral],
+        ['direct', direct],
+        ['ordered', ordered]
+      ]) {
         writeFileSync(join(outDir, name + '.png'), png)
       }
       audit.push({ id, sha256: createHash('sha256').update(ordered).digest('hex') })
-    } finally { await page.close() }
+    } finally {
+      await page.close()
+    }
   }
   writeFileSync(join(root, 'out', 'character-clips', 'receipt.json'), JSON.stringify(audit, null, 2))
-} finally { await browser.close() }
+} finally {
+  await browser.close()
+}
