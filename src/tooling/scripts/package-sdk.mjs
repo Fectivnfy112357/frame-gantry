@@ -84,6 +84,7 @@ try {
       'schema/src/results.ts',
       'schema/src/internal/errors.ts',
       // 安装态适配器直接消费这两个独立模块，页面入口不会传递引入。
+      'authoring/src/geometry/boolean.ts',
       'authoring/src/typography/glyphs.ts',
       'compiler/src/adapters/vector-lanes.ts',
       'compiler/src/adapters/vector-page.ts',
