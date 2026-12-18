@@ -113,6 +113,28 @@ test('missing render bones, invalid quaternions and nonfinite weights fail witho
   assert.deepEqual(left.quaternion.toArray(), identity().toArray())
 })
 
+test('the installed clip writer adopts a unit rotation outside the active window', () => {
+  const joint = new T.Group()
+  joint.quaternion.set(0, 0, 0, 2)
+  const clip: ActionClip = {
+    id: 'tilt',
+    from: 0,
+    to: 1,
+    joints: ['joint'],
+    mode: 'override',
+    weight: () => 1,
+    sample: () => ({ joint: new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.4) })
+  }
+  const apply = install({ THREE: T }).bind({}).character.bindClips('actor', { joint }, [clip])
+  apply(0.5)
+  assert.ok(joint.quaternion.angleTo(new T.Quaternion()) > 0.39)
+  apply(1)
+  assert.deepEqual(joint.quaternion.toArray(), [0, 0, 0, 1])
+  apply(0)
+  apply(1)
+  assert.deepEqual(joint.quaternion.toArray(), [0, 0, 0, 1])
+})
+
 test('public local clip blending keeps both posture transitions continuous above the seat and world travel single-owned', () => {
   const api = install({ THREE: T }).bind({}).character
   const root = new T.Group()

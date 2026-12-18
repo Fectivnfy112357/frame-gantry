@@ -1,7 +1,17 @@
-import { blendPose, type ActionClip } from './blend.ts'
+import { blendPose, type ActionClip, type JointPose } from './blend.ts'
 
 type Three = typeof import('three')
 type Joint = InstanceType<Three['Object3D']>
+
+/** One atomic rotation writer for solved rigs and authored clip bindings. */
+export function adoptJointRotations(actor: string, joint: (name: string) => Joint, rotations: JointPose) {
+  const writes = Object.entries(rotations).map(([name, q]) => {
+    if (!q?.isQuaternion || !Number.isFinite(q.lengthSq()) || q.lengthSq() === 0)
+      throw new Error('E_CHARACTER_JOINT: ' + actor + ' / invalid rotation for ' + name)
+    return [joint(name), q.clone().normalize()] as const
+  })
+  for (const [node, q] of writes) node.quaternion.copy(q)
+}
 
 /**
  * Bind one local pose writer to the exact render joints. The caller authors
@@ -44,6 +54,6 @@ export function bindPoseClips(
       playlist.map((clip) => ({ clip, seconds }))
     )
     // Validation/mixing finishes before any rendering joint can be changed.
-    for (const [name, node] of owned) node.quaternion.copy(pose[name]!)
+    adoptJointRotations(actor, (name) => owned.get(name)!, pose)
   }
 }

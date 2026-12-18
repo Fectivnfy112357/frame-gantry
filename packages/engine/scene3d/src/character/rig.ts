@@ -1,6 +1,7 @@
 import type { Quat, Vec3 } from '@framegantry/schema'
 import type * as Three from 'three'
 import type { JointPose } from './blend.ts'
+import { adoptJointRotations } from './pose-driver.ts'
 
 type Group = InstanceType<typeof Three.Group>
 
@@ -53,12 +54,7 @@ export function bindRig(
     return joint(e.joint).localToWorld(new T.Vector3(...pick))
   }
   function adopt(rotations: JointPose) {
-    const writes = Object.entries(rotations).map(([name, q]) => {
-      if (!q?.isQuaternion || !Number.isFinite(q.lengthSq()) || q.lengthSq() === 0)
-        throw new Error('E_CHARACTER_JOINT: ' + id + ' / invalid rotation for ' + name)
-      return [joint(name), q.clone().normalize()] as const
-    })
-    for (const [node, q] of writes) node.quaternion.copy(q)
+    adoptJointRotations(id, joint, rotations)
   }
   const joints = [...owned].map(([name, bone]) => ({
     id: name,
