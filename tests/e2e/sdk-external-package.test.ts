@@ -463,6 +463,14 @@ describe('Installed package acceptance', () => {
     }
   )
 
+  test(
+    'Installed domains: seated-to-standing-to-walking clips keep separate root motion',
+    { timeout: 120_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'character-transition-sdk.mjs', 105_000)
+    }
+  )
+
   test('Installed domains: declared shot focus changes actual near and far pixels', { timeout: 120_000 }, async () => {
     await verifyInstalledScene(projectRoot, 'camera-focus-sdk.mjs', 105_000)
   })
