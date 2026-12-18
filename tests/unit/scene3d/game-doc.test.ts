@@ -1922,3 +1922,62 @@ test('实际车辆换阻尼只重建显示前缀，不再调用已经采用的�
   assert.equal(reused.table.digest, cold.table.digest)
   for (let f = 30; f < 60; f++) assert.deepEqual(reused.table.cameraAt(f), cold.table.cameraAt(f))
 })
+
+test('vehicle window adopts the same latest physical checkpoint irrespective of delivery order', () => {
+  const camera = { mode: 'chase' as const, distance: 7, height: 3, lookAhead: 5, damping: 0.5 }
+  const spec = specOf(gameDoc({ camera, inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 40 }
+  const opts = { spec, entities: ENTITIES, clock }
+  const { checkpoint: earlier } = bakeGameWindow(opts, { from: 0, to: 12 })
+  const { checkpoint: latest } = bakeGameWindow(opts, { from: 0, to: 20 })
+  const window = { from: 20, to: 40 }
+  const single = bakeGameWindow(opts, { ...window, checkpoints: [latest] })
+  const cold = bakeGameWindow(opts, { ...window, recoverPrefix: true })
+  assert.deepEqual(single.checkpoint.motion, cold.checkpoint.motion)
+  assert.equal(single.table.digest, cold.table.digest)
+  const retry = {
+    ...structuredClone(latest),
+    motion: Object.fromEntries(Object.entries(latest.motion).reverse()) as typeof latest.motion,
+    viewTrace: null // A compatible chase recurrence is sufficient; the trace is not the adopted physical state.
+  }
+  for (const checkpoints of [
+    [earlier, latest, retry],
+    [retry, latest, earlier]
+  ]) {
+    const recovered = bakeGameWindow(opts, { ...window, checkpoints, recoverPrefix: true })
+    assert.equal(recovered.adopted?.nextFrame, 20)
+    assert.equal(recovered.steps, single.steps)
+    assert.equal(recovered.table.digest, single.table.digest)
+    assert.deepEqual(recovered.checkpoint, single.checkpoint)
+  }
+  const changedView = { ...opts, spec: { ...spec, camera: { ...camera, damping: 0.8 } } }
+  const direct = bakeGameWindow(changedView, { from: 0, to: 20 }).checkpoint
+  for (const checkpoints of [
+    [latest, direct],
+    [direct, latest]
+  ]) {
+    const resumed = bakeGameWindow(changedView, { ...window, checkpoints })
+    assert.equal(resumed.table.digest, bakeGameWindow(changedView, { ...window, recoverPrefix: true }).table.digest)
+  }
+  const stale = { ...latest, inputPrefix: 'not the source input prefix', motion: { ...latest.motion, x: 12 } }
+  assert.equal(bakeGameWindow(opts, { ...window, checkpoints: [stale, latest] }).table.digest, single.table.digest)
+  const conflicting = [
+    { ...latest, motion: { ...latest.motion, speed: latest.motion.speed + 1 } },
+    {
+      ...latest,
+      contactPrefix: { count: latest.contactPrefix.count + 1, digest: (latest.contactPrefix.digest ^ 1) >>> 0 }
+    },
+    { ...latest, chase: { ...latest.chase!, position: [42, 0, 0] as [number, number, number] } }
+  ]
+  for (const conflict of conflicting) {
+    for (const checkpoints of [
+      [earlier, conflict, latest],
+      [latest, conflict, earlier]
+    ]) {
+      assert.throws(() => bakeGameWindow(opts, { ...window, checkpoints, recoverPrefix: true }), {
+        code: 'E_GAME_WINDOW_CHECKPOINT_CONFLICT',
+        message: /at \/game\/window: conflicting usable checkpoints for source frame 20/
+      })
+    }
+  }
+})

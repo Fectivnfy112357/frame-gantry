@@ -5,9 +5,7 @@ import {
   prepareSourceSteps,
   sourceEventSecond,
   timeOf,
-  validSourceEventPrefix,
-  type DomainClock,
-  type SourceEventPrefix
+  type DomainClock
 } from '@framegantry/det'
 import type { PlayDoc } from '@framegantry/schema'
 import type { Vec3 } from './model-doc.ts'
@@ -20,12 +18,11 @@ import {
   initialVehicleMotion,
   type VehicleMotionState
 } from './motion/vehicle-step.ts'
+import { restoreVehiclePrefix, type VehicleWindowCheckpoint } from './motion/replay.ts'
 import { commitVehicleFrame } from './motion/vehicle-frame-table.ts'
 import { prepareHorizontalRegions } from './motion/horizontal-regions.ts'
 import {
   encodeViewTrace,
-  readViewTrace,
-  type ViewTrace,
   vehicleChaseView,
   VIEW_TRACE_FRAMES,
   type ChaseRootRow
@@ -357,22 +354,6 @@ export interface BakeOptions {
   sourceClock?: VehicleSourceClock
   /** 表规模上限（float 个数）。只约束内存，不判质量；缺省不设限（阈值属 ） */
   maxTableFloats?: number
-}
-
-interface VehicleWindowCheckpoint {
-  source: string
-  inputPrefix: string
-  // This is the first unbaked output frame; motion is the state after publishing nextFrame - 1.
-  nextFrame: number
-  sourceStep: number
-  motion: VehicleMotionState
-  // Bounded replay evidence, not the event payload or a delivery cursor.
-  contactPrefix: SourceEventPrefix
-  // Optional view receipt is independent of dynamics and tied to its recurrence.
-  chase: ReturnType<ReturnType<typeof vehicleChaseView>['checkpoint']>
-  // Raw samples read by the view (including its last right-side query).
-  // These are not roots to publish or physical checkpoints to replay.
-  viewTrace: ViewTrace | null
 }
 
 interface VehicleWindow {
@@ -718,8 +699,7 @@ function prepareGame(
 
   const from = window?.from ?? 0
   const to = window?.to ?? durationFrames
-  let restart: VehicleWindowCheckpoint | undefined
-  let restartRows: ChaseRootRow[] | null = null
+  let restored: ReturnType<typeof restoreVehiclePrefix>
   let source: string | undefined
   if (window) {
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > durationFrames)
@@ -749,41 +729,16 @@ function prepareGame(
       opts.heightAt ? window.terrainVersion : null,
       ...(opts.sourceClock ? [opts.sourceClock.authoredFps, opts.sourceClock.physicsFps] : [])
     ])
-    const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
-    const candidates = [...(window.checkpoints ?? [])].sort((a, b) => b.nextFrame - a.nextFrame)
-    const sealedSource = source
-    let inaccessibleView = false
-    for (const candidate of candidates) {
-      if (
-        !Number.isSafeInteger(candidate.nextFrame) ||
-        candidate.nextFrame <= 0 ||
-        (window.recoverPrefix ? candidate.nextFrame > from : candidate.nextFrame !== from) ||
-        candidate.source !== sealedSource ||
-        candidate.sourceStep !== sourceTime.atFrame(candidate.nextFrame - 1).step ||
-        candidate.inputPrefix !== inputPrefixAt(candidate.nextFrame) ||
-        !validSourceEventPrefix(candidate.contactPrefix) ||
-        !candidate.motion ||
-        !fields.every((key) => Number.isFinite(candidate.motion[key]))
-      )
-        continue
-      const rows = candidate.viewTrace?.from === 0 ? readViewTrace(candidate.viewTrace, candidate.nextFrame) : null
-      if (!vehicleChaseView(spec.camera, candidate.chase).compatible && !rows) {
-        inaccessibleView = true
-        continue
-      }
-      restart = candidate
-      restartRows = rows
-      break
-    }
-    if (!restart && !window.recoverPrefix && (from > 0 || candidates.length)) {
-      if (inaccessibleView)
-        fail('E_GAME_VIEW_HISTORY', '/game/window', 'view-prefix samples are unavailable or over budget')
-      fail(
-        'E_GAME_WINDOW_CHECKPOINT',
-        '/game/window',
-        'checkpoint does not match the source, input prefix, state and next frame'
-      )
-    }
+    restored = restoreVehiclePrefix({
+      checkpoints: window.checkpoints ?? [],
+      from,
+      recoverPrefix: window.recoverPrefix === true,
+      source,
+      motionFields: Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>,
+      stepAt: (frame) => sourceTime.atFrame(frame).step,
+      inputPrefixAt,
+      camera: spec.camera
+    })
   }
 
   // 表规模：先定存储模式（内存降级是的义务，阈值由调用方给）
@@ -820,9 +775,9 @@ function prepareGame(
   const waypoints = spec.ai ? spec.ai.waypoints : null
   const track = waypoints ? trackIndex(waypoints) : null
 
+  const restart = restored?.checkpoint
   const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
-  const chase = vehicleChaseView(spec.camera, restart?.chase)
-  if (!chase.compatible && restartRows) chase.append(restartRows)
+  const chase = vehicleChaseView(spec.camera, restored?.view)
   const traceFrom = restart?.nextFrame ?? 0
   let traceRows: ChaseRootRow[] | null = window && to - traceFrom <= VIEW_TRACE_FRAMES ? [] : null
 
