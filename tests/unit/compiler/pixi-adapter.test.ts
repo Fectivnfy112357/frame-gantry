@@ -324,6 +324,20 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   ;(win as Record<string, unknown>).__renderSdkRaster = { api: { isImage: isRasterImage, bytes: imageBytes } }
 
   const api = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg())
+  const gl = {
+    MAX_TEXTURE_SIZE: 0x0d33,
+    isContextLost: () => false,
+    getParameter: (key: number) => {
+      assert.equal(key, 0x0d33)
+      return 8
+    }
+  }
+  ;(api.app as { renderer: { gl?: typeof gl } }).renderer.gl = gl
+  const surfaceCount = canvases.length
+  assert.throws(() => api.texture({ width: 9, height: 4 }), /E_PIXI_TEXTURE_SIZE.*9x4/)
+  assert.throws(() => api.texture({ width: 1, height: 2 ** 32 }), /E_PIXI_TEXTURE_SIZE/)
+  assert.equal(canvases.length, surfaceCount, 'impossible uploads must fail before allocating a canvas')
+  assert.equal(api.stage.children.length, 0)
   const tex = api.texture({ width: 8, height: 4, x: 12, y: 6 })
   assert.equal(tex.width, 8)
   assert.equal(tex.height, 4)

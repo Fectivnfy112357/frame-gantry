@@ -287,6 +287,17 @@ export function installPixiRuntime(win: PixiHostWindow): {
         )
       const w = Math.round(rw)
       const h = Math.round(rh)
+      // Reject before creating a backing canvas: its size attributes coerce to
+      // unsigned integers, while Pixi cannot upload past the current GL limit.
+      const gl = app.renderer.gl
+      const limit = gl?.getParameter(gl.MAX_TEXTURE_SIZE)
+      if (
+        !Number.isSafeInteger(w * h * 4) ||
+        w > 0xffffffff ||
+        h > 0xffffffff ||
+        (typeof limit === 'number' && (w > limit || h > limit))
+      )
+        throw new Error('E_PIXI_TEXTURE_SIZE: ' + cfg.instancePath + ' cannot allocate ' + w + 'x' + h)
       if (!PIXI.Texture || typeof PIXI.Texture.from !== 'function' || typeof PIXI.Sprite !== 'function')
         throw new Error('E_PIXI_TEXTURE_MISSING: window.PIXI has no Texture/Sprite (vendor/pixi.min.js too old)')
       const ID = win.ImageData
