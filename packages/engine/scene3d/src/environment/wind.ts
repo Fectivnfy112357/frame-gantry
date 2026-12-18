@@ -52,14 +52,28 @@ export function createWindField(input: {
     /** Fixed-point exposure: integrate the local wind over time, not a moving fluid trajectory. */
     exposureAt(world: Readonly<Vec3>, fromSeconds: number, toSeconds: number): Vec3 {
       const from = read(world, fromSeconds)
-      const to = read(world, toSeconds)
+      read(world, toSeconds)
       const duration = toSeconds - fromSeconds
       if (!Number.isFinite(duration) || duration < 0) throw new Error('E_WIND_SAMPLE: invalid exposure window')
       if (!from.inside || duration === 0 || speed === 0) return [0, 0, 0]
-      const scale =
-        speed *
-        (duration / 2 +
-          (Math.cos(2 * Math.PI * from.phase) - Math.cos(2 * Math.PI * to.phase)) * (periodSeconds / (4 * Math.PI)))
+      // Average the analytic sinusoid over the requested interval. Subtracting
+      // two cosines of almost identical endpoint phases loses the gust entirely
+      // when the sample interval is very short relative to the authored period.
+      const cycles = duration / periodSeconds
+      const halfAngle = Math.PI * cycles
+      let mean = 0.5
+      if (Number.isFinite(halfAngle)) {
+        const remainder = cycles % 2
+        const square = halfAngle * halfAngle
+        const small = halfAngle < 0.001
+        const sincLoss = small ? square * (1 / 6 - square / 120) : undefined
+        const sinc = sincLoss === undefined ? Math.sin(Math.PI * remainder) / halfAngle : 1 - sincLoss
+        // The trough-relative square avoids subtracting nearly equal terms at a trough.
+        const midpoint = (from.phase + remainder / 2) % 1
+        const localMean = Math.sin(Math.PI * (midpoint + 0.25)) ** 2
+        mean = (sincLoss ?? 1 - sinc) / 2 + sinc * localMean
+      }
+      const scale = speed * (duration * mean)
       if (!Number.isFinite(scale)) throw new Error('E_WIND_SAMPLE: unrepresentable exposure')
       return [direction[0] * scale, direction[1] * scale, direction[2] * scale]
     },

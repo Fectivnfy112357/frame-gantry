@@ -64,6 +64,29 @@ test('fixed-point wind exposure integrates the actual speed instead of multiplyi
   assert.throws(() => wind.exposureAt(pos, 2, 1), /invalid exposure window/)
 })
 
+test('short wind exposure keeps the instantaneous limit even in a very slow authored gust', () => {
+  const parameters = {
+    id: 'long-gust',
+    seed: 9,
+    min: [-1, -1, -1] as const,
+    max: [1, 1, 1] as const,
+    wavelength: 3,
+    periodSeconds: 1e20,
+    bendPerSpeed: 0
+  }
+  const wind = createWindField({ ...parameters, velocity: [8, 0, 0] })
+  const reversed = createWindField({ ...parameters, velocity: [-8, 0, 0] })
+  const anchor = [0, 0, 0] as const
+  const [sample] = wind.sampleAt(anchor, 0)
+  assert.ok(Math.abs(sample - 4) > 0.1, 'fixture must distinguish a local gust from its period average')
+  const [distance] = wind.exposureAt(anchor, 0, 0.25)
+  assert.ok(Math.abs(distance - sample * 0.25) < 1e-12)
+  assert.equal(reversed.exposureAt(anchor, 0, 0.25)[0], -distance)
+  const speed = Number.MAX_VALUE
+  const steadyAverage = createWindField({ ...parameters, periodSeconds: 2, velocity: [speed, 0, 0] })
+  assert.ok(Math.abs(steadyAverage.exposureAt(anchor, 0, 2)[0] / speed - 1) < 1e-12)
+})
+
 test('an isolated nozzle changes flow direction, with half-open emission and no particles after expiry', () => {
   const input = {
     id: 'nozzle',
