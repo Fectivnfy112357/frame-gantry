@@ -418,6 +418,15 @@ describe('Installed package acceptance', () => {
     await writeFile(join(projectRoot, source), await readFile(join(repoRoot, 'tests/e2e/fixtures', source)))
     await verifyInstalledScene(projectRoot, 'space-study-sdk.mjs', 105_000)
   })
+  test(
+    'Installed domains: registered chart fonts report portrait wrap and overflow',
+    { timeout: 120_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'font-chart-study-sdk.mjs', 105_000, [
+        join(repoRoot, 'components/themes/font-present/assets/inter-present.woff2')
+      ])
+    }
+  )
   for (const [name, fixture] of [
     ['planar figure stance and foreground grip', 'illustration-grip-sdk.mjs'],
     ['finite chart geometry in wide and narrow panels', 'chart-series-sdk.mjs'],

@@ -522,3 +522,16 @@ HUD 通过 `resultRefs` 绑定目标，显示 `slots.label` 指定的文字。�
 命中目标自身的真实几何，作为定位参考，不证明目标已经通过最终渲染。目标隐藏、被遮挡、
 遮挡未知、离屏或结果缺席时都清除文字与引线，不重新计算相机、不沿用上一帧。
 套用到自己的工程时，让 HUD 所采用的视图身份、画幅与绑定的投影生产者一致。
+
+### 用已登记字体绘制图表
+
+随包的 `examples/scenery/font-chart-study.json` 和
+`examples/scenery/components/shots/font-chart` 演示用同一字形结果度量和绘制。
+把它们复制到项目，在组件的 `assets/chart.woff2` 放入有权使用且覆盖示例文本及刻度字符的字体，
+并核对组件 manifest 的 `bytes` 和 `sha256`。仓库的 `font-present` 主题字体匹配示例
+默认登记；示例不额外打包字体。再用正常的 `framegantry render --assembly` 出图。
+
+图表从已登记字体的字形行盒读实际刻度宽度，重叠只报告，不自动避让。把同一画面改成竖版，
+长文会按实际字宽重新换行；高度不足时，示例会在画面节点的 `measurements` 文本中记录
+`needed` 与 `available`，不把被省略的段落算成可放入。普通不绘制刻度文本的图表
+仍不生成标签重叠结果。
