@@ -91,14 +91,23 @@ const facts = captured.segments.map((s) => {
     const ordered = [...parts.values()].sort((a, b) => a.index - b.index)
     assert.equal(ordered.length, ordered[0].count)
     const r = JSON.parse(Buffer.concat(ordered.map((part) => Buffer.from(part.data, 'base64'))).toString('utf8'))
-    for (const { checkpoint, steps } of r.receipts) {
-      receipts.push({
-        path: checkpoint.owner.instancePath,
-        from: r.from,
-        to: r.to,
-        steps,
-        localEnd: checkpoint.state.nextFrame
-      })
+    for (const { checkpoint, steps, contacts, adopted } of r.receipts) {
+      const path = checkpoint.owner.instancePath
+      const instance = plan.components.find((component) => component.instancePath === path)
+      assert.ok(instance, 'the receipt names an actual planned instance')
+      const localEnd = Math.min(r.to, instance.endFrame) - instance.startFrame
+      assert.equal(checkpoint.state.nextFrame, localEnd)
+      const stop = checkpoint.state.sourceStep
+      assert.equal(stop, localEnd - 1, 'default source clock commits through the start of the last drawn frame')
+      const start = adopted?.sourceStep ?? 0
+      if (adopted) assert.equal(adopted.nextFrame, r.from - instance.startFrame)
+      const committedSteps = stop - start
+      assert.equal(steps, committedSteps + 1, 'one evaluation reads the right side but does not commit that step')
+      assert.ok(
+        contacts.every((contact) => contact.step < stop),
+        'the final proposal did not publish a contact'
+      )
+      receipts.push({ path, from: r.from, to: r.to, start, stop, committedSteps, localEnd })
     }
   }
   return { id: s.index, reused: !!s.reused, job: !!meta.vehicleCaptureNonce, receipts }
@@ -124,12 +133,12 @@ else {
     facts.map((f) => f.receipts),
     [
       [
-        { path: 'race', from: 0, to: 22, steps: 13, localEnd: 14 },
-        { path: 'second-race', from: 0, to: 22, steps: 7, localEnd: 8 }
+        { path: 'race', from: 0, to: 22, start: 0, stop: 13, committedSteps: 13, localEnd: 14 },
+        { path: 'second-race', from: 0, to: 22, start: 0, stop: 7, committedSteps: 7, localEnd: 8 }
       ],
       [
-        { path: 'race', from: 22, to: 33, steps: 11, localEnd: 25 },
-        { path: 'second-race', from: 22, to: 33, steps: 11, localEnd: 19 }
+        { path: 'race', from: 22, to: 33, start: 13, stop: 24, committedSteps: 11, localEnd: 25 },
+        { path: 'second-race', from: 22, to: 33, start: 7, stop: 18, committedSteps: 11, localEnd: 19 }
       ]
     ]
   )

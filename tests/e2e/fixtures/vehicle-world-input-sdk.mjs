@@ -97,7 +97,14 @@ async function at(tag, start, end, outDir = join(project, 'persistent')) {
 }
 
 save()
+const boundary = await at('zero-time-before-adoption', 0, 0, join(project, 'zero-time-only'))
+assert.equal(boundary.receipt.steps, 1)
+assert.equal(boundary.receipt.checkpoint.state.sourceStep, 0)
+assert.equal(boundary.receipt.checkpoint.state.contactPrefix.count, 0)
+assert.equal(boundary.receipt.checkpoint.state.motion.x, 0, 'the initial correction did not change committed motion')
+assert.deepEqual(boundary.receipt.contacts, [], 'a terminal proposal cannot publish a known zero-time contact')
 const first = await at('first-contact', 0, 3)
+assert.equal(boundary.actual.finalFrames.frameFileSha256[0], first.actual.finalFrames.frameFileSha256[0])
 assert.equal(first.receipt.contacts.length, 1)
 assert.equal(first.receipt.contacts[0].seconds, 0)
 assert.equal(first.receipt.contacts[0].contact.kind, 'initial-correction')
@@ -166,6 +173,12 @@ for (const [cycle, external] of [
 console.log(
   JSON.stringify({
     physicalSeconds: 87,
+    sampledBoundary: {
+      evaluations: boundary.receipt.steps,
+      committedTick: boundary.receipt.checkpoint.state.sourceStep,
+      contacts: boundary.receipt.checkpoint.state.contactPrefix.count,
+      equalsContinuousFirstFrame: true
+    },
     firstContact: first.receipt.contacts[0],
     firstContactPrefix: first.receipt.checkpoint.state.contactPrefix,
     boundaryEditAdopts: editAt.receipt.adopted.nextFrame,
