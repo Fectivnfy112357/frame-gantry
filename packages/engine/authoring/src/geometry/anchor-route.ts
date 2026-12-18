@@ -89,7 +89,7 @@ export function anchorRoute(input: AnchorRouteInput): AnchorRouteResult {
   if (typeof input !== 'object' || input === null) fail('E_AUTHORING_ANCHOR_ROUTE', '/', 'expected an object')
   if (!Array.isArray(input.panels) || input.panels.length < 2)
     fail('E_AUTHORING_ANCHOR_ROUTE', '/panels', 'expected at least two panels')
-  const panels: Record<string, Box> = {}
+  const panels: Record<string, Box> = Object.create(null)
   for (const panel of input.panels) {
     if (typeof panel?.name !== 'string' || panel.name.length === 0)
       fail('E_AUTHORING_ANCHOR_PANEL', '/panels', 'panel name is required')
