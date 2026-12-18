@@ -920,6 +920,9 @@ function prepareGame(
     sourceSteps.advanceTo(target)
     if (f >= from && storedFrames[storePtr] !== f) {
       traceRows = null
+      // Keyframes thin only the published table. A filtered chase view
+      // must consume the same adopted samples as a dense table.
+      if (spec.camera && spec.camera.damping > 0) chase.sample(sourceSteps.prospective(offset))
       continue
     }
     // Rendering reads the adopted right side, including a contact exactly

@@ -300,6 +300,28 @@ test('UT-SCENE-16 地形与物理同源：y 收敛到同一份 heightAt + rideHe
   assert.ok(calls > 0, '物理侧必须读调用方给的那份采样函数，而不是自己重新对噪声采样')
 })
 
+test('vehicle chase view processes all source samples even when only keyframes are stored', () => {
+  const spec = specOf(
+    gameDoc({
+      camera: { mode: 'chase', distance: 7, height: 3, lookAhead: 5, damping: 0.65 },
+      inputs: [
+        { frame: 0, action: 'throttle', value: 1 },
+        { frame: 0, action: 'camera', value: 1 },
+        { frame: 5, action: 'steer', value: 0.25 }
+      ]
+    })
+  )
+  const reduced = bake(spec, { durationFrames: 40, maxTableFloats: 360 })
+  const dense = bake(spec, { durationFrames: 40 })
+  assert.equal(reduced.mode, 'keyframe')
+  const frames = [...new Set([39, reduced.stride * 2, 0, reduced.stride, 39])]
+  for (const frame of frames) {
+    assert.equal(dense.cameraAt(frame).kind, 'chase')
+    assert.deepEqual(reduced.cameraAt(frame), dense.cameraAt(frame), 'stored camera at frame ' + frame)
+    assert.deepEqual(reduced.poseAt(frame), dense.poseAt(frame), 'stored poses at frame ' + frame)
+  }
+})
+
 test('UT-SCENE-17 内存降级：超表上限切关键帧 + 插值，再超则渲前拒绝', () => {
   const spec = specOf(
     gameDoc({
