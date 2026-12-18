@@ -18,7 +18,35 @@ const PREFIX = '__renderSdk:vehicle-prepared '
 
 export interface VehicleRenderCheckpoint {
   owner: { instancePath: string; objectId: string }
-  state: { nextFrame: number; source: string; inputPrefix: string; contactPrefix?: SourceEventPrefix }
+  state: {
+    nextFrame: number
+    sourceStep: number
+    source: string
+    inputPrefix: string
+    contactPrefix: SourceEventPrefix
+  }
+}
+
+export function vehiclePrefixIdentity(state: VehicleRenderCheckpoint['state'] | undefined): string | undefined {
+  if (
+    !state ||
+    !Number.isSafeInteger(state.nextFrame) ||
+    state.nextFrame < 1 ||
+    !Number.isSafeInteger(state.sourceStep) ||
+    state.sourceStep < 0 ||
+    typeof state.source !== 'string' ||
+    typeof state.inputPrefix !== 'string' ||
+    !validSourceEventPrefix(state.contactPrefix)
+  )
+    return
+  return encodeCheckpointJson([
+    state.nextFrame,
+    state.sourceStep,
+    state.source,
+    state.inputPrefix,
+    state.contactPrefix.count,
+    state.contactPrefix.digest
+  ])
 }
 
 interface VehicleStepContact {
@@ -81,6 +109,7 @@ function validContactSequence(
 type VehicleRenderReceipt = Readonly<{
   checkpoint: VehicleRenderCheckpoint
   contacts: readonly VehicleStepContact[]
+  adopted: VehicleRenderCheckpoint['state'] | null
 }>
 interface VehicleReceiptOwner {
   instancePath: string
@@ -221,7 +250,7 @@ export function vehicleReceiptsIn(
       const coldSteps = committedEnd + (grid ? 1 : 0)
       const firstOwnedStep = at(Math.max(0, localFrom - 1))
       const suffixSteps = coldSteps - firstOwnedStep
-      const { checkpoint, steps, contacts } = row
+      const { checkpoint, steps, contacts, adopted } = row
       if (
         !Number.isSafeInteger(steps) ||
         steps < suffixSteps ||
@@ -230,29 +259,35 @@ export function vehicleReceiptsIn(
         !checkpoint.owner.objectId ||
         previous?.some(({ owner }) => owner.objectId !== checkpoint.owner.objectId) ||
         checkpoint?.state?.nextFrame !== localTo ||
-        typeof checkpoint.state.source !== 'string' ||
-        typeof checkpoint.state.inputPrefix !== 'string' ||
+        !vehiclePrefixIdentity(checkpoint.state) ||
+        checkpoint.state.sourceStep !== committedEnd ||
         !validContactSequence(contacts, firstOwnedStep, committedEnd, rate)
       )
         return undefined
       // Each available adjacent prefix authorizes only its owner's next
       // checksum. A cold/older prefix can be rebuilt without transporting
       // the earlier contacts again, but that history isn't reverified here.
-      const used = previous?.find(
-        ({ owner, state }) =>
-          owner.instancePath === instancePath &&
-          state.source === checkpoint.state.source &&
-          state.nextFrame <= localFrom &&
-          steps === coldSteps - at(state.nextFrame - 1)
-      )
-      if (steps !== coldSteps && !used) return undefined
+      const adoptedIdentity = vehiclePrefixIdentity(adopted)
+      const used =
+        adoptedIdentity &&
+        previous?.find(
+          ({ owner, state }) =>
+            owner.instancePath === instancePath &&
+            state.source === checkpoint.state.source &&
+            state.nextFrame <= localFrom &&
+            state.sourceStep === at(state.nextFrame - 1) &&
+            vehiclePrefixIdentity(state) === adoptedIdentity
+        )
+      if (adopted === null ? steps !== coldSteps : !used || steps !== coldSteps - used.state.sourceStep)
+        return undefined
       const prefix = checkpoint.state.contactPrefix
       if (!validSourceEventPrefix(prefix) || prefix.count < contacts.length) return undefined
       let verified =
         localFrom === 0
           ? EMPTY_SOURCE_EVENTS
           : steps === suffixSteps &&
-              used?.state.nextFrame === localFrom &&
+              used &&
+              used.state.nextFrame === localFrom &&
               validSourceEventPrefix(used.state.contactPrefix)
             ? used.state.contactPrefix
             : undefined
@@ -273,7 +308,7 @@ export function vehicleReceiptsIn(
         }
         if (verified.count !== prefix.count || verified.digest !== prefix.digest) return undefined
       }
-      receipts.push({ checkpoint, contacts })
+      receipts.push({ checkpoint, contacts, adopted })
     }
     return receipts
   } catch {

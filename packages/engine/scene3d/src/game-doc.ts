@@ -362,6 +362,7 @@ interface VehicleWindowCheckpoint {
   inputPrefix: string
   // This is the first unbaked output frame; motion is the state after publishing nextFrame - 1.
   nextFrame: number
+  sourceStep: number
   motion: VehicleMotionState
   // Bounded replay evidence, not the event payload or a delivery cursor.
   contactPrefix: SourceEventPrefix
@@ -616,13 +617,20 @@ interface PreparedVehicleWindow {
   table: BakedTable
   checkpoint: VehicleWindowCheckpoint
   steps: number
+  adopted: Pick<VehicleWindowCheckpoint, 'source' | 'inputPrefix' | 'nextFrame' | 'sourceStep' | 'contactPrefix'> | null
   contacts: readonly VehicleCommittedContact[]
 }
 
 /** Internal window data; never emits effects during prepare or seek. */
 export function bakeGameWindow(opts: BakeOptions, window: VehicleWindow): PreparedVehicleWindow {
   const prepared = prepareGame(opts, window)
-  return { table: prepared.table, checkpoint: prepared.checkpoint!, steps: prepared.steps, contacts: prepared.contacts }
+  return {
+    table: prepared.table,
+    checkpoint: prepared.checkpoint!,
+    steps: prepared.steps,
+    adopted: prepared.adopted,
+    contacts: prepared.contacts
+  }
 }
 
 function checkpointIdentity(data: unknown): string {
@@ -747,6 +755,7 @@ function prepareGame(
         candidate.nextFrame > 0 &&
         (window.recoverPrefix ? candidate.nextFrame <= from : candidate.nextFrame === from) &&
         candidate.source === sealedSource &&
+        candidate.sourceStep === sourceTime.atFrame(candidate.nextFrame - 1).step &&
         candidate.inputPrefix === inputPrefixAt(candidate.nextFrame) &&
         validSourceEventPrefix(candidate.contactPrefix) &&
         candidate.motion &&
@@ -912,7 +921,7 @@ function prepareGame(
   // contact only when it commits that source step.
   const firstOwnedStep = window ? sourceTime.atFrame(Math.max(0, from - 1)).step : 0
   const sourceSteps = prepareSourceSteps({
-    startTick: restart ? sourceTime.atFrame(restart.nextFrame - 1).step : 0,
+    startTick: restart?.sourceStep ?? 0,
     state: initialState,
     dt,
     propose: calculateStep,
@@ -1093,6 +1102,15 @@ function prepareGame(
   return {
     table,
     steps: sourceSteps.evaluations,
+    adopted: restart
+      ? {
+          source: restart.source,
+          inputPrefix: restart.inputPrefix,
+          nextFrame: restart.nextFrame,
+          sourceStep: restart.sourceStep,
+          contactPrefix: restart.contactPrefix
+        }
+      : null,
     contacts,
     ...(source !== undefined
       ? {
@@ -1100,6 +1118,7 @@ function prepareGame(
             source,
             inputPrefix: inputPrefixAt(to),
             nextFrame: to,
+            sourceStep: sourceTime.atFrame(to - 1).step,
             motion: sourceSteps.committed(),
             contactPrefix,
             chase: chase.checkpoint(),

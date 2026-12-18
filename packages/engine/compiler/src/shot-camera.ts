@@ -133,7 +133,7 @@ export function readShotFraming(
 function fitDistance(
   pose: ReturnType<typeof poseAt>,
   framing: ObservedShotFraming[number],
-  proportion?: number
+  proportion: number
 ): number {
   const projection = frameProjection(pose.position, pose.roll, pose.fov, framing.aspect)
   if (!projection) throw new Error('E_CAMERA_SELECTION: cannot frame the admitted subject at this elevation/aspect')
@@ -145,7 +145,6 @@ function fitDistance(
     [0, 0, 0]
   )
   const minimum = Math.max(...corners.map(({ x, y, z }) => z + Math.max(Math.abs(x), Math.abs(y))), 1e-8) * (1 + 1e-12)
-  if (proportion === undefined) return Math.max(minimum, projection.length)
   let low = minimum
   if ((projectedFrame(corners, low)?.height ?? 0) <= proportion) return low
   let high = Math.max(low * 2, projection.length)
@@ -195,7 +194,7 @@ export function solveShotTrack(
     let factor = 1
     if (framing) {
       const key = index + ':' + framing.from
-      const distance = distances.get(key) ?? fitDistance(pose, framing, shot.scale?.framing)
+      const distance = distances.get(key) ?? fitDistance(pose, framing, scale.framing)
       distances.set(key, distance)
       factor = distance / magnitude
     }

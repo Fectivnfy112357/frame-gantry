@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact, runAssembly } from '@framegantry/sdk'
 
@@ -152,15 +152,43 @@ try {
       const part = (start, end) => [{ index: 0, start, end, frames: end - start + 1 }]
       const early = await run('reopen', true, vehicleClock, part(0, 10))
       assert.equal(early.finalFrames.count, 11)
+      const earlyReceipt = inspect(early)[0]
+      const prefixFolder = join(path, 'reopen/.vehicle-continuation')
+      const sealed = () =>
+        readdirSync(prefixFolder, { recursive: true })
+          .filter((file) => file.endsWith('.json'))
+          .sort()
+      const beforeSecondCapture = sealed()
+      assert.equal(beforeSecondCapture.length, 1)
+      const identicalEarly = await run('reopen', true, vehicleClock, part(0, 10))
+      assert.deepEqual(identicalEarly.finalFrames.frameFileSha256, early.finalFrames.frameFileSha256)
+      assert.deepEqual(sealed(), beforeSecondCapture, 'fresh capture nonce cannot create a duplicate physical capsule')
       await run('reopen', true, vehicleClock, part(11, 20))
+      scene.game.inputs[0].value = 0.75
+      writeScene()
+      const olderInputs = await compileAssembly(doc, {
+        root,
+        outDir: join(path, 'alternate-prefix-build'),
+        theme,
+        themeId
+      })
+      const alternateEarly = inspect(await run('reopen', true, vehicleClock, part(0, 10), olderInputs))[0]
+      assert.equal(alternateEarly.checkpoint.state.sourceStep, earlyReceipt.checkpoint.state.sourceStep)
+      assert.notEqual(alternateEarly.checkpoint.state.inputPrefix, earlyReceipt.checkpoint.state.inputPrefix)
+      assert.equal(sealed().filter((file) => file.split('/').at(-1).startsWith('000000000011-')).length, 2)
+      scene.game.inputs[0].value = 1
       scene.game.inputs.push({ frame: 6, action: 'steer', value: 1 })
       writeScene()
       const revised = await compileAssembly(doc, { root, outDir: join(path, 'revised-build'), theme, themeId })
       assert.notEqual(revised.credentialDigest, compiled.credentialDigest)
       const retained = await run('reopen', true, vehicleClock, [segments[1]], revised)
+      const actualAdoption = inspect(retained)[0]
+      assert.equal(actualAdoption.adopted?.sourceStep, 20)
+      assert.equal(actualAdoption.adopted?.nextFrame, 11)
+      assert.equal(actualAdoption.adopted?.inputPrefix, earlyReceipt.checkpoint.state.inputPrefix)
       const regenerated = await run('reopen-cold', false, vehicleClock, [segments[1]], revised)
       assert.deepEqual(retained.finalFrames.frameFileSha256, regenerated.finalFrames.frameFileSha256)
-      assert.equal(inspect(regenerated)[0].steps - inspect(retained)[0].steps, 20)
+      assert.equal(inspect(regenerated)[0].steps - actualAdoption.steps, 20)
       scene.game.inputs[0].value = 0.5
       writeScene()
       const changedPrefix = await compileAssembly(doc, {
@@ -175,7 +203,8 @@ try {
       assert.equal(inspect(rejected)[0].steps, inspect(trueCold)[0].steps)
       console.log(
         JSON.stringify({
-          reopened: inspect(retained)[0].steps,
+          reopened: actualAdoption.steps,
+          adopted: actualAdoption.adopted,
           sameOutputColdSteps: inspect(regenerated)[0].steps,
           priorInputsChangedSteps: inspect(rejected)[0].steps
         })

@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import { digestOf, sha256Hex, type BuildArtifact, type RenderPlan } from '@framegantry/schema'
 import type { VehicleCaptureClock } from '@framegantry/compiler'
-import type { VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
+import { vehiclePrefixIdentity, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
 
 type Owner = { instancePath: string; startFrame: number; endFrame: number }
 type Scope = { fps: number; instance: Owner; project: string; clock: VehicleCaptureClock | null }
 type Capsule = {
-  format: 'framegantry-vehicle-continuation/2'
+  format: 'framegantry-vehicle-continuation/3'
   scope: Scope
   checkpoint: VehicleRenderCheckpoint
   capture: { credential: string; log: string }
@@ -50,6 +50,7 @@ export function vehicleContinuation(
     before(owner: Owner, absoluteFrame: number) {
       const nextLimit = absoluteFrame - owner.startFrame
       const recovered: VehicleRenderCheckpoint[] = []
+      const seen = new Set<string>()
       if (nextLimit < 1) return recovered
       const scope = scopeFor(owner)
       const dir = folder(scope)
@@ -62,10 +63,12 @@ export function vehicleContinuation(
           try {
             if (statSync(path).size > 64_000) continue
             const data = readFileSync(path)
-            if (!name.endsWith('-' + sha256Hex(data) + '.json')) continue
-            const entry = JSON.parse(data.toString('utf8')) as Capsule
+            const wrapped = JSON.parse(data.toString('utf8')) as { body: string; digest: string }
+            if (typeof wrapped.body !== 'string' || sha256Hex(wrapped.body) !== wrapped.digest) continue
+            const entry = JSON.parse(wrapped.body) as Capsule
+            const identity = vehiclePrefixIdentity(entry.checkpoint?.state)
             if (
-              entry?.format === 'framegantry-vehicle-continuation/2' &&
+              entry?.format === 'framegantry-vehicle-continuation/3' &&
               digestOf(entry.scope) === digestOf(scope) &&
               /^[a-f0-9]{64}$/.test(entry.capture?.credential) &&
               /^[a-f0-9]{64}$/.test(entry.capture?.log) &&
@@ -74,10 +77,13 @@ export function vehicleContinuation(
               Number.isSafeInteger(entry.checkpoint.state?.nextFrame) &&
               stamp(entry.checkpoint) === name.slice(0, 12) &&
               entry.checkpoint.state.nextFrame > 0 &&
-              typeof entry.checkpoint.state.source === 'string' &&
-              typeof entry.checkpoint.state.inputPrefix === 'string'
-            )
+              identity &&
+              !seen.has(identity) &&
+              name === stamp(entry.checkpoint) + '-' + sha256Hex(identity) + '.json'
+            ) {
+              seen.add(identity)
               recovered.push(entry.checkpoint)
+            }
             if (recovered.length >= 20) break
           } catch {
             // Damage invalidates only this capsule; a prior checkpoint or cold solve is valid.
@@ -92,18 +98,21 @@ export function vehicleContinuation(
       const scope = scopeFor(owner)
       const dir = folder(scope)
       const proof: Capsule = {
-        format: 'framegantry-vehicle-continuation/2',
+        format: 'framegantry-vehicle-continuation/3',
         scope,
         checkpoint: { ...checkpoint, state: Object.assign({}, checkpoint.state, { chase: null }) },
         capture: { credential, log: sha256Hex(log) }
       }
-      const data = encodeCheckpointJson(proof)
+      const identity = vehiclePrefixIdentity(proof.checkpoint.state)
+      if (!identity) throw new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid sealed checkpoint')
+      const body = encodeCheckpointJson(proof)
+      const data = encodeCheckpointJson({ body, digest: sha256Hex(body) })
       mkdirSync(dir, { recursive: true })
       const part = join(dir, '.entry-' + randomBytes(12).toString('hex'))
       try {
         writeFileSync(part, data, { flag: 'wx', mode: 0o600 })
         try {
-          linkSync(part, join(dir, stamp(checkpoint) + '-' + sha256Hex(data) + '.json'))
+          linkSync(part, join(dir, stamp(checkpoint) + '-' + sha256Hex(identity) + '.json'))
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
         }

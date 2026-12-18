@@ -77,3 +77,27 @@ test('停在采用之前的排队输入不会进入已提交重放脚本', () =>
   assert.equal(session.receipt().ticksCommitted, 1)
   assert.deepEqual(session.receipt().script, [])
 })
+
+test('展示相位跟随有效源时间，积压只读已提交终态，暂停不漂移', () => {
+  const session = createPreviewSession(120, 90, 2)
+  session.resume(0)
+  const first = session.pulse(1200)!
+  assert.equal(first.frame, 0)
+  assert.equal(session.phaseAt(1200, first.frame), 0.144)
+  const timely = session.pulse(13000)!
+  assert.equal(timely.frame, 1)
+  assert.equal(session.phaseAt(13000, timely.frame), 0.56)
+  const late = session.pulse(100000)!
+  assert.ok(late.debt > 0)
+  assert.equal(session.phaseAt(100000, late.frame), 1)
+  assert.throws(() => session.phaseAt(100000, late.frame + 1), /E_PREVIEW_CLOCK/)
+  session.pause(100000)
+  assert.equal(session.phaseAt(500000, late.frame), 1)
+  session.resume(500000)
+  while (session.pulse(500000)?.debt) {
+    /* bounded debt catches up without moving time */
+  }
+  assert.equal(session.phaseAt(504000, 12), 0.48)
+  session.pause(504000)
+  assert.equal(session.phaseAt(804000, 12), 0.48)
+})

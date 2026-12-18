@@ -61,6 +61,14 @@ export function createPreviewSession(
     const q = (BigInt(active) * BigInt(fps) + (ceil ? million - 1n : 0n)) / million
     return q >= BigInt(frames) ? frames : Number(q)
   }
+  // Source interval [frame - 1, frame] is drawable only after frame commits.
+  // Keep one tick of presentation latency, but never replay a stale interval
+  // from its start when a callback catches up several committed ticks.
+  function phaseAt(now: number, frame: number) {
+    if (!Number.isSafeInteger(frame) || frame < 0 || frame >= next) throw new Error('E_PREVIEW_CLOCK')
+    const offset = BigInt(clock(now)) * BigInt(fps) - BigInt(frame) * million
+    return offset <= 0n ? 0 : offset >= million ? 1 : Number(offset) / Number(million)
+  }
   function resume(now: number) {
     clock(now)
     if (!stopped && start === undefined && next < frames) start = now
@@ -126,6 +134,7 @@ export function createPreviewSession(
     pause,
     input,
     actionTick,
+    phaseAt,
     pulse,
     stop,
     inputState: () => ({ ...state }),

@@ -15,17 +15,19 @@ const checkpoint = {
   owner: { instancePath: 'race', objectId: 'kart' },
   state: {
     nextFrame: 16,
+    sourceStep: 15,
     source: 'test',
     inputPrefix: 'test-controls',
     motion: { steerNow: -0 },
     contactPrefix: EMPTY_SOURCE_EVENTS
   }
 }
+const previous = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 7, sourceStep: 6 } }
 const record = {
   nonce,
   from: 7,
   to: 16,
-  receipts: [{ checkpoint, steps: 9, contacts: [] }]
+  receipts: [{ checkpoint, steps: 9, contacts: [], adopted: previous.state }]
 }
 function vehicleReceiptIn(
   log: string,
@@ -58,7 +60,6 @@ function logOf(record: unknown): string {
 
 test('只复用实际捕获同一边界与拥有者的检查点；完整步数和有符号零必须保留', () => {
   const duplicate = logOf(record) + '\n' + logOf(record)
-  const previous = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 7 } }
   const known = { outputFps: 24, previous: [previous] }
   const revived = vehicleReceiptIn(duplicate, nonce, 7, 16, 'race', known)
   assert.equal(
@@ -68,14 +69,26 @@ test('只复用实际捕获同一边界与拥有者的检查点；完整步数�
   )
   assert.ok(revived)
   assert.equal(vehicleReceiptIn(logOf(record).split('\n').slice(1).join('\n'), nonce, 7, 16, 'race'), undefined)
-  assert.deepEqual(revived, { checkpoint, contacts: [] })
+  assert.deepEqual(revived, { checkpoint, contacts: [], adopted: previous.state })
   assert.deepEqual(
-    vehicleReceiptIn(logOf({ ...record, receipts: [{ checkpoint, steps: 15, contacts: [] }] }), nonce, 7, 16, 'race'),
-    { checkpoint, contacts: [] },
+    vehicleReceiptIn(
+      logOf({ ...record, receipts: [{ checkpoint, steps: 15, contacts: [], adopted: null }] }),
+      nonce,
+      7,
+      16,
+      'race'
+    ),
+    { checkpoint, contacts: [], adopted: null },
     'replay from the initial state can count unpublished prefix steps'
   )
   assert.equal(
-    vehicleReceiptIn(logOf({ ...record, receipts: [{ checkpoint, steps: 8, contacts: [] }] }), nonce, 7, 16, 'race'),
+    vehicleReceiptIn(
+      logOf({ ...record, receipts: [{ checkpoint, steps: 8, contacts: [], adopted: previous.state }] }),
+      nonce,
+      7,
+      16,
+      'race'
+    ),
     undefined,
     'an incomplete suffix cannot publish a checkpoint'
   )
@@ -83,7 +96,13 @@ test('只复用实际捕获同一边界与拥有者的检查点；完整步数�
   assert.equal(vehicleReceiptIn(duplicate, nonce, 7, 17, 'race'), undefined)
   assert.equal(vehicleReceiptIn(duplicate, 'f'.repeat(32), 7, 16, 'race'), undefined)
   assert.equal(
-    vehicleReceiptIn(logOf({ ...record, receipts: [{ checkpoint, steps: 16, contacts: [] }] }), nonce, 7, 16, 'race'),
+    vehicleReceiptIn(
+      logOf({ ...record, receipts: [{ checkpoint, steps: 16, contacts: [], adopted: null }] }),
+      nonce,
+      7,
+      16,
+      'race'
+    ),
     undefined
   )
   assert.equal(
@@ -96,7 +115,8 @@ test('只复用实际捕获同一边界与拥有者的检查点；完整步数�
             {
               checkpoint: { ...checkpoint, state: { ...checkpoint.state, motion: { steerNow: 0 } } },
               steps: 9,
-              contacts: []
+              contacts: [],
+              adopted: previous.state
             }
           ]
         }),
@@ -145,18 +165,25 @@ test('派生捕获页仅填入已校验模板的数据槽，并且清理时不�
 
 test('物理时钟配置必须与捕获收据一致，物理步数独立于交付帧数', () => {
   const sourceClock = { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
-  const log = (steps: number) => logOf({ ...record, sourceClock, receipts: [{ checkpoint, steps, contacts: [] }] })
-  const previous = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 7 } }
-  const expected = { outputFps: 50, sourceClock, previous: [previous] }
+  const candidate = (sourceStep: number) => ({ ...previous, state: { ...previous.state, sourceStep } })
+  const output = (sourceStep: number) => ({ ...checkpoint, state: { ...checkpoint.state, sourceStep } })
+  const log = (steps: number, sourceStep = 36, adopted = candidate(14).state) =>
+    logOf({ ...record, sourceClock, receipts: [{ checkpoint: output(sourceStep), steps, contacts: [], adopted }] })
+  const expected = { outputFps: 50, sourceClock, previous: [candidate(14)] }
   // Output frame 6 adopted through tick 14; frame 15 needs 36 and a right sample.
-  assert.deepEqual(vehicleReceiptIn(log(23), nonce, 7, 16, 'race', expected), { checkpoint, contacts: [] })
-  assert.equal(vehicleReceiptIn(log(22), nonce, 7, 16, 'race', expected), undefined)
-  assert.equal(vehicleReceiptIn(log(9), nonce, 7, 16, 'race', expected), undefined)
+  assert.deepEqual(vehicleReceiptIn(log(23), nonce, 7, 16, 'race', expected), {
+    checkpoint: output(36),
+    contacts: [],
+    adopted: candidate(14).state
+  })
+  for (const steps of [22, 9]) assert.equal(vehicleReceiptIn(log(steps), nonce, 7, 16, 'race', expected), undefined)
   assert.equal(vehicleReceiptIn(log(23), nonce, 7, 16, 'race'), undefined)
-  assert.equal(vehicleReceiptIn(log(18), nonce, 7, 16, 'race', { ...expected, outputFps: 60 }), undefined)
-  assert.deepEqual(vehicleReceiptIn(log(19), nonce, 7, 16, 'race', { ...expected, outputFps: 60 }), {
-    checkpoint,
-    contacts: []
+  const aligned = { ...expected, outputFps: 60, previous: [candidate(12)] }
+  assert.equal(vehicleReceiptIn(log(18, 30, candidate(12).state), nonce, 7, 16, 'race', aligned), undefined)
+  assert.deepEqual(vehicleReceiptIn(log(19, 30, candidate(12).state), nonce, 7, 16, 'race', aligned), {
+    checkpoint: output(30),
+    contacts: [],
+    adopted: candidate(12).state
   })
   assert.equal(
     vehicleReceiptIn(log(22), nonce, 7, 16, 'race', {
@@ -179,14 +206,18 @@ test('片段恢复要求已提交接触和检查点来自同一完整收据', ()
     outgoing: [0, 0]
   }
   const event = { step: 6, order: 0, seconds: 0.27, contact }
-  const previous = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 7 } }
   const accepted = {
     ...checkpoint,
     state: { ...checkpoint.state, contactPrefix: appendSourceEvents(EMPTY_SOURCE_EVENTS, 6, [contact])! }
   }
   function read(contacts: unknown, cp = accepted) {
     return vehicleReceiptIn(
-      logOf({ ...record, receipts: [{ checkpoint: cp, steps: 9, ...(contacts === undefined ? {} : { contacts }) }] }),
+      logOf({
+        ...record,
+        receipts: [
+          { checkpoint: cp, steps: 9, adopted: previous.state, ...(contacts === undefined ? {} : { contacts }) }
+        ]
+      }),
       nonce,
       7,
       16,
@@ -194,7 +225,7 @@ test('片段恢复要求已提交接触和检查点来自同一完整收据', ()
       { outputFps: 24, previous: [previous] }
     )
   }
-  assert.deepEqual(read([event]), { checkpoint: accepted, contacts: [event] })
+  assert.deepEqual(read([event]), { checkpoint: accepted, contacts: [event], adopted: previous.state })
   assert.equal(read([event], checkpoint), undefined)
   assert.equal(read([{ ...event, contact: { ...contact, ownerId: 'other-wall' } }]), undefined)
   assert.equal(read(undefined), undefined)
@@ -209,9 +240,13 @@ test('片段恢复要求已提交接触和检查点来自同一完整收据', ()
 test('绝对捕获窗内的非零实例起点按局部帧检查源步，不能冒充全片纪元', () => {
   const from = 21,
     to = 39
-  const receipt = logOf({ ...record, from, to, receipts: [{ checkpoint, steps: 15, contacts: [] }] })
+  const receipt = logOf({ ...record, from, to, receipts: [{ checkpoint, steps: 15, contacts: [], adopted: null }] })
   const clock = { outputFps: 24, instance: { startFrame: 23, endFrame: 70 } }
-  assert.deepEqual(vehicleReceiptIn(receipt, nonce, from, to, 'race', clock), { checkpoint, contacts: [] })
+  assert.deepEqual(vehicleReceiptIn(receipt, nonce, from, to, 'race', clock), {
+    checkpoint,
+    contacts: [],
+    adopted: null
+  })
   assert.equal(
     vehicleReceiptIn(receipt, nonce, from, to, 'race', {
       ...clock,
@@ -227,19 +262,19 @@ test('重叠车辆实例按各自源窗验收；缺席、重复、调换或篡�
   const second = {
     ...checkpoint,
     owner: { instancePath: 'race-2', objectId: 'kart' },
-    state: { ...checkpoint.state, nextFrame: 7, source: 'second-source' }
+    state: { ...checkpoint.state, nextFrame: 7, sourceStep: 6, source: 'second-source' }
   }
   const owners = [
     { instancePath: 'race', startFrame: 0, endFrame: 40 },
     { instancePath: 'race-2', startFrame: 9, endFrame: 25 }
   ]
-  const a = { checkpoint: first, steps: 15, contacts: [] }
-  const b = { checkpoint: second, steps: 6, contacts: [] }
+  const a = { checkpoint: first, steps: 15, contacts: [], adopted: null }
+  const b = { checkpoint: second, steps: 6, contacts: [], adopted: null }
   const decode = (rows: unknown[]) =>
     vehicleReceiptsIn(logOf({ ...record, receipts: rows }), nonce, 7, 16, { outputFps: 24 }, owners)
   assert.deepEqual(decode([b, a]), [
-    { checkpoint: first, contacts: [] },
-    { checkpoint: second, contacts: [] }
+    { checkpoint: first, contacts: [], adopted: null },
+    { checkpoint: second, contacts: [], adopted: null }
   ])
   assert.equal(decode([b]), undefined)
   assert.equal(decode([a, a]), undefined)
@@ -260,4 +295,21 @@ test('运行宿主只接纳带实例路径的调用时钟、独立帧率和可�
     undefined
   ])
     assert.throws(() => readVehicleCaptureClock(invalid, 24), /invalid vehicle clock or step budget/)
+})
+
+test('同一步的旧输入和旧事件不可冒充所选检查点', () => {
+  const old = { ...previous, state: { ...previous.state, inputPrefix: 'stale' } }
+  const conflicting = {
+    ...previous,
+    state: {
+      ...previous.state,
+      contactPrefix: appendSourceEvents(EMPTY_SOURCE_EVENTS, 2, [{ contact: 1 }])!
+    }
+  }
+  const log = logOf(record)
+  assert.equal(vehicleReceiptIn(log, nonce, 7, 16, 'race', { outputFps: 24, previous: [old, conflicting] }), undefined)
+  assert.deepEqual(
+    vehicleReceiptIn(log, nonce, 7, 16, 'race', { outputFps: 24, previous: [old, conflicting, previous] })?.adopted,
+    previous.state
+  )
 })

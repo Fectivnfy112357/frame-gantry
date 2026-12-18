@@ -88,15 +88,7 @@ export function projectOpaqueAnchor(
   // Compare refreshed transforms to the actual paint receipt. Reading a
   // result cannot make a late edit into evidence for the preceding draw.
   scene.updateMatrixWorld(true)
-  if (
-    !complete ||
-    triangles > MAX_OPAQUE_TRIANGLES ||
-    (paint &&
-      (meshes.length !== paint.size() ||
-        !meshes.some(({ mesh }) => mesh === paint.target) ||
-        meshes.some(({ mesh }) => !paint.contains(mesh))))
-  )
-    return projection
+  if (!complete || triangles > MAX_OPAQUE_TRIANGLES) return projection
 
   // Use the host camera at the same sample and live submitted positions, without
   // mutating the borrowed geometry or trusting cached Three bounding volumes.
@@ -109,6 +101,45 @@ export function projectOpaqueAnchor(
   const ray = raycaster.ray
   const maxDistance = new THREE.Vector3(...point).sub(ray.origin).dot(ray.direction)
   if (!Number.isFinite(maxDistance) || maxDistance <= 0) return projection
+  if (paint) {
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    )
+    const box = new THREE.Box3()
+    const vertex = new THREE.Vector3()
+    let submitted = 0
+    for (let i = meshes.length - 1; i >= 0; i--) {
+      const { mesh, count } = meshes[i]!
+      if (paint.contains(mesh)) {
+        submitted++
+        continue
+      }
+      if (mesh === paint.target || !mesh.frustumCulled) return projection
+      // Absence from the paint ledger alone proves nothing. Bound the actual
+      // eligible triangles after the refreshed world transform: a culled mesh
+      // can be ignored only if outside the view AND off the witness ray.
+      const matrix = mesh.matrixWorld
+      const e = matrix.elements
+      if (!e.every(Number.isFinite) || e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1) return projection
+      const {
+        index,
+        attributes: { position }
+      } = mesh.geometry
+      box.makeEmpty()
+      for (let at = 0; at < count; at++) {
+        const id = index ? index.getX(at) : at
+        if (!Number.isSafeInteger(id) || id < 0 || id >= position.count) return projection
+        vertex.fromBufferAttribute(position, id).applyMatrix4(matrix)
+        if (![vertex.x, vertex.y, vertex.z].every(Number.isFinite)) return projection
+        box.expandByPoint(vertex)
+      }
+      const extent = Math.max(1, ...box.min.toArray().map(Math.abs), ...box.max.toArray().map(Math.abs))
+      box.expandByScalar(extent * 1e-10)
+      if (frustum.intersectsBox(box) || ray.intersectsBox(box)) return projection
+      meshes.splice(i, 1)
+    }
+    if (submitted !== paint.size() || !meshes.some(({ mesh }) => mesh === paint.target)) return projection
+  }
   const vertices = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
   const hit = new THREE.Vector3()
   let nearest = paint ? Infinity : maxDistance

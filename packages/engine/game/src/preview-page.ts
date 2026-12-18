@@ -91,7 +91,6 @@ export function mount(
   let releaseOnResume = false
   let reverse = false
   let visibleFrame = 0
-  let intervalShownAt: number | undefined
   let presentedPhase = 1
   const authoredMotionLocks = source?.rules.some(({ effect }) => effect === 'lock-motion')
   let shownInput: InputState = { left: false, right: false, jump: false }
@@ -262,8 +261,7 @@ export function mount(
         const lastInput = shownInput
         shownInput = state.input
         visibleFrame = state.frame
-        intervalShownAt = now
-        presentedPhase = authoredMotionLocks && !state.complete ? 0 : 1
+        presentedPhase = authoredMotionLocks && !state.complete ? session.phaseAt(now, state.frame) : 1
         redrawPublished()
         const submittedUs = clock()
         const latest = new Map(state.applied.map((decision) => [decision.action, decision.sequence]))
@@ -297,8 +295,8 @@ export function mount(
           play.disabled = pause.disabled = true
           return
         }
-      } else if (authoredMotionLocks && intervalShownAt !== undefined && presentedPhase < 1) {
-        presentedPhase = Math.min(1, ((now - intervalShownAt) * fps) / 1_000_000)
+      } else if (authoredMotionLocks && presentedPhase < 1) {
+        presentedPhase = session.phaseAt(now, visibleFrame)
         redrawPublished()
       }
       request = requestAnimationFrame(pulse)
@@ -314,7 +312,6 @@ export function mount(
       if (running || ended) return
       const now = clock()
       session.resume(now)
-      if (intervalShownAt !== undefined) intervalShownAt = now - (presentedPhase * 1_000_000) / fps
       if (releaseOnResume) {
         releaseOnResume = false
         for (const action of ['left', 'right', 'jump'] as const)
@@ -414,7 +411,6 @@ export function mount(
       shownInput = session.inputState()
       visibleFrame = frame
       presentedPhase = 1
-      intervalShownAt = undefined
       picking.publish(visibleFrame, view)
       play.disabled = prefix.ticks === frames
       status.textContent = 'Restored ' + prefix.ticks + ' ticks'

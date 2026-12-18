@@ -60,7 +60,12 @@ import {
   readVehicleCaptureClock,
   type VehicleCaptureClock
 } from '@framegantry/compiler'
-import { vehicleCapturePage, vehicleReceiptsIn, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
+import {
+  vehicleCapturePage,
+  vehiclePrefixIdentity,
+  vehicleReceiptsIn,
+  type VehicleRenderCheckpoint
+} from './vehicle-checkpoint.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 import { vehicleContinuation } from './vehicle-continuation.ts'
 
@@ -387,15 +392,15 @@ function captureCheckpoints(
   live: VehicleRenderCheckpoint | undefined,
   existing: readonly VehicleRenderCheckpoint[]
 ): readonly VehicleRenderCheckpoint[] {
-  return [...(live ? [live] : []), ...existing].filter(
-    (row, index, entries) =>
-      entries.findIndex(
-        (candidate) =>
-          candidate.state.nextFrame === row.state.nextFrame &&
-          candidate.state.inputPrefix === row.state.inputPrefix &&
-          candidate.state.source === row.state.source
-      ) === index
-  )
+  const seen = new Set<string>()
+  return [...(live ? [live] : []), ...existing]
+    .filter(({ state }) => {
+      const identity = vehiclePrefixIdentity(state)
+      if (!identity || seen.has(identity)) return false
+      seen.add(identity)
+      return true
+    })
+    .slice(0, 20)
 }
 
 async function renderSegmented(

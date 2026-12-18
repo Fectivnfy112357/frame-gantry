@@ -164,11 +164,16 @@ function installSightlineFixture() {
       el.target=panel('inserted',o.slots.label==='unfittable'?10:o.slots.label==='framed'?1.2:0.8,0.8);
       el.leftRight=panel('slot-wall',0.65,2.4);
       el.axis=panel('axial-wall',0.26,2.4);
-      el.axis.position.z=el.leftRight.position.z=2;
+      el.axis.position.z=el.leftRight.position.z=1.2;
       if(o.slots.label==='translated'||o.slots.label==='offscreen'){
         el.target.position.x=o.slots.label==='translated'?1.25:8;
         el.axis.position.x=el.target.position.x;
-        if(o.slots.label==='offscreen')el.target.frustumCulled=true;
+        if(o.slots.label==='offscreen'){
+          el.target.frustumCulled=true;
+          const unrelated=panel('unrelated-offscreen',1,1);
+          unrelated.position.set(120,6,1);
+          unrelated.frustumCulled=true;
+        }
       }
       o.domain.publish({ref:{instancePath:o.instancePath,objectId:'inserted',resultName:'visible'},kind:'screenProjection',space:'screen',instanceStartSeconds:o.clock.instanceStartFrame/o.fps,window:{fromSeconds:0,toSeconds:o.frames/o.fps},dependencies:[],sample(seconds){
         const observed=o.scene3d.projectOpaqueAnchor(el.target.position.toArray(),{width:o.composition.width,height:o.composition.height},{objectId:'inserted',resultName:'visible',viewId:o.instancePath,seconds});
@@ -176,8 +181,8 @@ function installSightlineFixture() {
       }});
     },
     drawAt(ctx){const {el,frameIndex,slots,theme}=ctx; el.target.material.color.set(theme['color.accent']); el.axis.material.color.set(theme['color.surface']); el.leftRight.material.color.set(theme['color.surface']);
-      el.leftRight.position.x=(frameIndex<6?1:-1)*(slots.label==='reverse'?-1:1)*0.92+el.target.position.x;
-      if(slots.label==='stable')el.leftRight.position.x=-0.92;
+      el.leftRight.position.x=(frameIndex<6?1:-1)*(slots.label==='reverse'?-1:1)*0.55+el.target.position.x;
+      if(slots.label==='stable')el.leftRight.position.x=-0.55;
       if(slots.label==='empty')el.target.visible=el.leftRight.visible=el.axis.visible=false;
       if(slots.label==='empty-draw')el.target.geometry.setDrawRange(0,0);
       if(slots.label==='unknown'){el.axis.material.transparent=true;el.axis.material.opacity=0.6;}
@@ -198,6 +203,7 @@ function installSightlineFixture() {
 }
 async function inspectDirector() {
   installSightlineFixture()
+  let defaultFramingShots
   const build = (name, label, locked = false, unsplit = false, subframe = false) =>
     compile(
       {
@@ -227,7 +233,7 @@ async function inspectDirector() {
           shots: (unsplit ? [0] : [0, 6]).map((from) => ({
             from,
             to: unsplit ? 11 : from + 5,
-            subject: 'shot',
+            subject: label === 'unproven-subject' ? 'meter' : 'shot',
             reference: { stage: 'three' },
             ...(locked !== 'absolute'
               ? {
@@ -235,7 +241,13 @@ async function inspectDirector() {
                     subjectHeight: 1.4,
                     referenceHeight: 1.4,
                     unit: 'scene-unit',
-                    ...(label === 'framed' ? { framing: 0.36 } : label === 'unfittable' ? { framing: 0.9 } : {})
+                    ...(label === 'framed'
+                      ? { framing: 0.36 }
+                      : label === 'unfittable'
+                        ? { framing: 0.9 }
+                        : label === 'explicit-default'
+                          ? { framing: 0.6 }
+                          : {})
                   }
                 }
               : {}),
@@ -275,6 +287,7 @@ async function inspectDirector() {
     )
   for (const [name, label, sides] of [
     ['director-forward', 'forward', [-1, 1]],
+    ['director-explicit-default', 'explicit-default', [-1, 1]],
     ['director-reverse', 'reverse', [1, -1]],
     ['director-duration', 'forward', [-1, 1]],
     ['director-translated', 'translated', [-1, 1]],
@@ -288,6 +301,14 @@ async function inspectDirector() {
     )
     assert.equal(result.frames, 12)
     assert.notEqual(result.credentialDigest, compiled.credentialDigest)
+    const pictures = ['frame_000003.png', 'frame_000009.png'].map((frame) =>
+      readFileSync(join(result.framesDir, frame))
+    )
+    if (label === 'forward' && name === 'director-forward') defaultFramingShots = pictures
+    if (label === 'explicit-default') {
+      assert.ok(defaultFramingShots)
+      assert.deepEqual(pictures, defaultFramingShots, 'implicit and explicit 0.6 must render the same subject framing')
+    }
     const dir = join(output(name), 'director')
     const records = readdirSync(dir).filter((n) => n.startsWith('views-'))
     assert.equal(records.length, 1)
@@ -443,6 +464,7 @@ async function inspectDirector() {
     ['empty', false, /no certified draw geometry/],
     ['empty-draw', false, /no certified draw geometry/],
     ['unfittable', false, /required operation facts conflict/],
+    ['unproven-subject', false, /no unique certified draw geometry binding/],
     ['missing', false, /no unique adopted-view binding/]
   ]) {
     const name = 'director-refused-' + label + '-' + lock
@@ -551,18 +573,26 @@ async function inspectNarration() {
   const frame = (dir, i) => readFileSync(join(dir, 'frame_' + String(i + 1).padStart(6, '0') + '.png'))
   for (const i of [0, 1, 2, 3, 4, 11, 12, 13, 14, 15])
     assert.deepEqual(frame(edited.framesDir, i), frame(lockedPriorFrames, i), 'locked or seam frame ' + i)
-  assert.notDeepEqual(
-    frame(edited.framesDir, 8),
-    frame(lockedPriorFrames, 8),
-    'the moved cut must change a real interior frame'
-  )
   const runDir = readdirSync(output('narration-revised')).find((n) => n.startsWith('.narration-'))
   const receipt = JSON.parse(readFileSync(join(output('narration-revised'), runDir, 'narration-edit.json'), 'utf8'))
   const selected = JSON.parse(
     readFileSync(join(output('narration-revised'), runDir, 'narration-selection.json'), 'utf8')
   )
-  assert.equal(selected.replaced, 9, 'the original cut did not have to coincide with the old cue end')
+  const originalCuts = priorDecision.camera.shots
+    .filter(
+      ({ from }, i, shots) => i > 0 && from > 4 && from < 12 && shots[i - 1].view.azimuth !== shots[i].view.azimuth
+    )
+    .map(({ from }) => from)
+  assert.deepEqual(originalCuts, [selected.replaced], 'seat chosen from the original actually adopted opposing views')
+  assert.notEqual(selected.replaced, 10, 'the original cut need not coincide with the old cue end')
   assert.equal(selected.frame, 8)
+  assert.notEqual(selected.replaced, selected.frame, 'this fixture must exercise a real seat change')
+  const altered = Math.min(selected.replaced, selected.frame)
+  assert.notDeepEqual(
+    frame(edited.framesDir, altered),
+    frame(lockedPriorFrames, altered),
+    'the moved cut must change a real interior frame between prior and new seats'
+  )
   assert.deepEqual(receipt.range, [4, 12])
   assert.deepEqual(receipt.seams, [3, 4, 11, 12])
   assert.deepEqual(receipt.cues, {

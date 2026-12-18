@@ -1,4 +1,4 @@
-import { relateTimeGrids, sourceEventSecond } from '@framegantry/det'
+import { relateTimeGrids, sourceEventSecond, validSourceEventPrefix, type SourceEventPrefix } from '@framegantry/det'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 
 interface VehicleCaptureInstance {
@@ -10,8 +10,32 @@ interface VehicleCaptureInstance {
 
 interface VehicleCaptureState {
   owner: { instancePath: string; objectId: string }
-  state: { nextFrame: number }
+  state: VehiclePrefixIdentity
 }
+
+interface VehiclePrefixIdentity {
+  nextFrame: number
+  sourceStep: number
+  source: string
+  inputPrefix: string
+  contactPrefix: SourceEventPrefix
+}
+
+function validIdentity(state: VehiclePrefixIdentity | undefined) {
+  return (
+    !!state &&
+    Number.isSafeInteger(state.nextFrame) &&
+    state.nextFrame > 0 &&
+    Number.isSafeInteger(state.sourceStep) &&
+    state.sourceStep >= 0 &&
+    typeof state.source === 'string' &&
+    typeof state.inputPrefix === 'string' &&
+    validSourceEventPrefix(state.contactPrefix)
+  )
+}
+
+const identity = ({ nextFrame, sourceStep, source, inputPrefix, contactPrefix }: VehiclePrefixIdentity) =>
+  encodeCheckpointJson([nextFrame, sourceStep, source, inputPrefix, contactPrefix.count, contactPrefix.digest])
 
 type CommittedContact = {
   readonly step: number
@@ -19,7 +43,12 @@ type CommittedContact = {
   readonly seconds: number
   readonly contact: { readonly seconds: number }
 }
-type CaptureReceipt = { checkpoint: VehicleCaptureState; steps: number; contacts: readonly CommittedContact[] }
+type CaptureReceipt = {
+  checkpoint: VehicleCaptureState
+  steps: number
+  contacts: readonly CommittedContact[]
+  adopted: VehiclePrefixIdentity | null
+}
 
 /** An invocation-supplied transport for exactly one admitted vehicle. */
 export interface VehicleCaptureClock {
@@ -107,10 +136,8 @@ export function prepareVehicleCapture(
     const frame = cp.state.nextFrame
     if (!Number.isSafeInteger(frame) || frame <= 0 || frame > start)
       fail('checkpoint extends outside the prefix of ' + path)
-    if (
-      predictions.length >= 24 ||
-      predictions.some((item) => encodeCheckpointJson(item.state) === encodeCheckpointJson(cp.state))
-    )
+    if (!validIdentity(cp.state)) fail('invalid checkpoint envelope')
+    if (predictions.length >= 24 || predictions.some((item) => identity(item.state) === identity(cp.state)))
       fail('unexpected checkpoint owner or repeated prefix')
     predictions.push(cp)
     checkpoints.set(path, predictions)
@@ -136,7 +163,11 @@ export function prepareVehicleCapture(
       const sourceRate = vehicleProfile?.physicsFps ?? outputFps
       const throughFrame = localEnd - 1
       const coldSteps = grid ? grid.floor(throughFrame) + 1 : throughFrame
-      const candidateSteps = candidates.map(({ state }) => grid?.floor(state.nextFrame - 1) ?? state.nextFrame - 1)
+      const candidateIdentities = new Set(
+        candidates
+          .filter(({ state }) => state.sourceStep === (grid?.floor(state.nextFrame - 1) ?? state.nextFrame - 1))
+          .map(({ state }) => identity(state))
+      )
       const firstOwnedFrame = Math.max(0, localStart - 1)
       const firstOwnedStep = grid?.floor(firstOwnedFrame) ?? firstOwnedFrame
       const endStep = grid?.floor(throughFrame) ?? throughFrame
@@ -145,14 +176,24 @@ export function prepareVehicleCapture(
         to: localEnd,
         ...(candidates.length ? { checkpoints: candidates } : {}),
         ...(vehicleProfile ? { sourceClock: vehicleProfile } : {}),
-        stage(next: VehicleCaptureState, steps: number, contacts: readonly CommittedContact[] = []) {
+        stage(
+          next: VehicleCaptureState,
+          steps: number,
+          contacts: readonly CommittedContact[],
+          adopted: VehiclePrefixIdentity | null
+        ) {
           if (
             next.owner.instancePath !== instancePath ||
             next.owner.objectId !== objectId ||
+            !validIdentity(next.state) ||
             next.state.nextFrame !== localEnd ||
-            // A healthy checkpoint consumes only its suffix; stale or
-            // absent checkpoints replay from zero, including any right-side sample.
-            (steps !== coldSteps && !candidateSteps.some((prefix) => steps === coldSteps - prefix)) ||
+            next.state.sourceStep !== endStep ||
+            (adopted === null
+              ? steps !== coldSteps
+              : !validIdentity(adopted) ||
+                adopted.source !== next.state.source ||
+                !candidateIdentities.has(identity(adopted)) ||
+                steps !== coldSteps - adopted.sourceStep) ||
             report.has(instancePath)
           )
             fail('invalid vehicle preparation receipt')
@@ -176,7 +217,7 @@ export function prepareVehicleCapture(
             previousOrder = order
             previousSeconds = seconds
           }
-          report.set(instancePath, { checkpoint: next, steps, contacts })
+          report.set(instancePath, { checkpoint: next, steps, contacts, adopted })
         }
       }
     },

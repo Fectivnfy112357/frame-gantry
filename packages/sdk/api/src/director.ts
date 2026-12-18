@@ -13,6 +13,7 @@ import {
 import { openCameraWitness, type CameraWitnessFrame, type CameraWitnessRequest } from '@framegantry/runtime'
 import type { AssemblyDoc } from '@framegantry/schema'
 import { ASSEMBLY_LIMITS, digestOf } from '@framegantry/schema'
+import { resolveScale } from '@framegantry/authoring/internal'
 import { selectMeasuredCameras, type CameraFact, type CameraFactObservation } from './camera-selection.ts'
 
 type Shot = NonNullable<AssemblyDoc['camera']>['shots'][number]
@@ -36,10 +37,9 @@ function observationState(observed: CameraWitnessFrame['observations'][number]):
 function adoptedObservation(
   frame: CameraWitnessFrame | undefined,
   observation: CameraWitnessFrame['observations'][number],
-  shot: Shot | undefined
+  intended: number | undefined
 ): CameraFactObservation['state'] {
   const state = observationState(observation)
-  const intended = shot?.scale?.framing
   if (state !== 'visible' || intended === undefined) return state
   if (!frame || !observation?.subjectBounds) return 'unknown'
   const { width, height } = observation.viewport
@@ -215,6 +215,33 @@ export async function prepareDirectedAssembly(
         : []
     )
   )
+  function subjectAt(shot: Shot, frame: number) {
+    const source = new Set(
+      compiled.interpretation.components
+        .filter(({ instancePath, declaredPath }) => instancePath === shot.subject || declaredPath === shot.subject)
+        .map(({ instancePath }) => instancePath)
+    )
+    if (source.size !== 1) return
+    const available = (path: string) =>
+      compiled.resolved.instances.some(
+        (row) => row.instancePath === path && frame >= row.startFrame && frame < row.endFrame
+      )
+    const unique = new Map<string, CameraWitnessRequest>()
+    for (const binding of declaredBindings)
+      if (source.has(binding.ref.instancePath) && available(binding.ref.instancePath) && available(binding.consumer))
+        unique.set(JSON.stringify(binding.ref), binding)
+    if (unique.size === 1) return unique.values().next().value
+  }
+  const sameRef = (a: CameraWitnessRequest, b: CameraWitnessRequest) =>
+    a.ref.instancePath === b.ref.instancePath &&
+    a.ref.objectId === b.ref.objectId &&
+    a.ref.resultName === b.ref.resultName
+  function framingAt(shot: Shot | undefined, fact: Fact, observations: ObservedShotFraming | undefined) {
+    if (!shot?.scale || !observations?.some(({ from, to }) => fact.frame >= from && fact.frame <= to)) return
+    const subject = subjectAt(shot, fact.frame)
+    if (!subject || !sameRef(fact, subject)) return
+    return resolveScale(shot.scale, { fov: shot.view?.fov ?? 35, frameHeightPx: height }).framing
+  }
   const facts: Fact[] = []
   const missing: Array<CameraFact & { reason: string }> = []
   for (const operation of operations) {
@@ -285,7 +312,11 @@ export async function prepareDirectedAssembly(
           const state = adoptedObservation(
             selected,
             selected?.observations[j] ?? null,
-            authored.find(({ from, to }) => frame >= from && frame <= to)
+            framingAt(
+              authored.find(({ from, to }) => frame >= from && frame <= to),
+              fact,
+              revision?.carryFraming
+            )
           )
           return state === 'visible' ? [] : [{ ...fact, reason: state }]
         })
@@ -327,12 +358,32 @@ export async function prepareDirectedAssembly(
   const shots = operationWindows(authored, operations)
   const windows = shots.map((shot) => {
     const required = facts.filter(({ frame }) => frame >= shot.from && frame <= shot.to)
+    const center = Math.floor((shot.from + shot.to) / 2)
+    const times = [...new Set(required.length ? required.map(({ frame }) => frame) : [center])]
+    const subject =
+      shot.view?.azimuth !== undefined
+        ? []
+        : times.map((frame): Fact => {
+            const binding = subjectAt(shot, frame)
+            if (!binding)
+              return refuse('no unique certified draw geometry binding for shot subject', {
+                subject: shot.subject,
+                frame
+              })
+            return { ...binding, id: JSON.stringify(['framing-only', shot.subject, frame]), frame }
+          })
+    const proof = [
+      ...required,
+      ...subject.filter((target) => !required.some((fact) => target.frame === fact.frame && sameRef(target, fact)))
+    ]
     return {
-      required,
-      requests: frameRequests(shot.from, shot.to, required),
+      subject,
+      required: proof,
+      requests: frameRequests(shot.from, shot.to, proof),
       azimuths: [shot.view?.azimuth ?? DEFAULT_SHOT_AZIMUTH]
     }
   })
+  const allFacts = windows.flatMap(({ required }) => required)
   const candidates = windows.map((): Candidate[] => [])
   const allRequests = windows.flatMap(({ requests }) => requests)
   const withCamera = (angles: readonly number[]): AssemblyDoc => ({
@@ -345,29 +396,14 @@ export async function prepareDirectedAssembly(
     const generated: Array<ObservedShotFraming[number]> = []
     const geometryRequests = shots.map((shot, i) => {
       if (shot.view?.azimuth !== undefined) return []
-      const required = windows[i]!.required
-      const center = Math.floor((shot.from + shot.to) / 2)
-      const source = revision
-        ? declaredBindings.find(
-            ({ ref, consumer }) =>
-              compiled.interpretation.components.some(
-                (row) =>
-                  row.instancePath === ref.instancePath &&
-                  (row.declaredPath === shot.subject || row.instancePath === shot.subject)
-              ) &&
-              compiled.resolved.instances.some(
-                (row) => row.instancePath === consumer && center >= row.startFrame && center < row.endFrame
-              )
-          )
-        : undefined
-      // A revision can compose from an existing declared target without
-      // inventing a must-see fact when the author supplied none.
-      const wanted = required.length ? required : source ? [{ ...source, id: 'framing-only', frame: center }] : []
-      if (!wanted.length) return []
-      const samples = wanted.flatMap((fact) =>
+      const subject = windows[i]!.subject
+      const samples = subject.flatMap((fact) =>
         [fact.frame - 1, fact.frame, fact.frame + 1]
           .filter((frame) => frame >= shot.from && frame <= shot.to)
-          .map((frame) => ({ ...fact, frame }))
+          .flatMap((frame) => {
+            const at = subjectAt(shot, frame)
+            return at && sameRef(at, fact) ? [{ ...fact, ...at, frame }] : []
+          })
       )
       return frameRequests(shot.from, shot.to, samples)
     })
@@ -425,10 +461,10 @@ export async function prepareDirectedAssembly(
           const requested = requests[j]!
           if (row.frame !== requested.frame || row.observations.length !== requested.requests.length)
             throw new Error('E_CAMERA_WITNESS: source frame or request changed during observation')
-          for (const [k, { id, frame }] of requested.requests.entries()) {
+          for (const [k, fact] of requested.requests.entries()) {
             const sample = row.observations[k]!
-            const state = adoptedObservation(row, sample, shots[i])
-            observations.push({ id, frame, state })
+            const state = adoptedObservation(row, sample, framingAt(shots[i], fact, framing))
+            observations.push({ id: fact.id, frame: fact.frame, state })
             if (state === 'visible' && sample?.point) {
               const x = sample.point[0] / sample.viewport.width - 0.5
               const y = sample.point[1] / sample.viewport.height - 0.5
@@ -514,7 +550,7 @@ export async function prepareDirectedAssembly(
           frameRequests(
             from,
             to,
-            facts.filter(({ frame }) => frame >= from && frame <= to)
+            allFacts.filter(({ frame }) => frame >= from && frame <= to)
           )
         )
         const witness = await compileCameraWitness(
@@ -571,11 +607,15 @@ export async function prepareDirectedAssembly(
           ({ frame, requests }, i) =>
             sampled[i]?.frame === frame &&
             requests.every(
-              (_, j) =>
+              (fact, j) =>
                 adoptedObservation(
                   sampled[i],
                   sampled[i]?.observations[j] ?? null,
-                  alternative.find(({ from, to }) => frame >= from && frame <= to)
+                  framingAt(
+                    alternative.find(({ from, to }) => frame >= from && frame <= to),
+                    fact,
+                    mappedFraming
+                  )
                 ) === 'visible'
             )
         )

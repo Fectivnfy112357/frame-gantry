@@ -36,7 +36,12 @@ interface VehicleCapturePreparation {
   checkpoints?: readonly VehicleCaptureCheckpoint[]
   sourceClock?: VehicleSourceClock
   // Stage in memory. Only the caller, after all host preparation succeeds, can publish this record.
-  stage: (checkpoint: VehicleCaptureCheckpoint, steps: number, contacts: readonly VehicleCommittedContact[]) => void
+  stage: (
+    checkpoint: VehicleCaptureCheckpoint,
+    steps: number,
+    contacts: readonly VehicleCommittedContact[],
+    adopted: ReturnType<typeof bakeGameWindow>['adopted']
+  ) => void
 }
 
 function mountedVehicleWorld(built: BuiltScene) {
@@ -218,7 +223,7 @@ export function bindVehicleMotion(
               : undefined
             const table = prepared?.table ?? bakeGame(opts)
             if (prepared && capture)
-              capture.stage({ owner, state: prepared.checkpoint }, prepared.steps, prepared.contacts)
+              capture.stage({ owner, state: prepared.checkpoint }, prepared.steps, prepared.contacts, prepared.adopted)
             return {
               frames: table.framesStored,
               bytes: table.bytesStored,
