@@ -431,6 +431,7 @@ describe('Installed package acceptance', () => {
     ['planar figure stance and foreground grip', 'illustration-grip-sdk.mjs'],
     ['finite chart geometry in wide and narrow panels', 'chart-series-sdk.mjs'],
     ['HUD labels follow only the committed visible projection', 'view-label-sdk.mjs'],
+    ['standalone and assembled illustration yield identical pixels', 'illustration-static-parity-sdk.mjs'],
     ['brush coverage and tip share source seconds in a narrow panel', 'brush-seconds-sdk.mjs'],
     ['collective formation and finite-life particles', 'collective-formation-sdk.mjs'],
     ['environment at the same source second', 'environment-clock-sdk.mjs'],

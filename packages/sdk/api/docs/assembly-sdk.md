@@ -520,7 +520,7 @@ Chase damping is visual. A resumed capture can prewarm changed damping from its 
 镜头组件提供实际的不透明目标，按该时刻已经提交的视图发布 `ScreenProjection`。
 HUD 通过 `resultRefs` 绑定目标，显示 `slots.label` 指定的文字。示例要求同一道锁定视图射线
 命中目标自身的真实几何，作为定位参考，不证明目标已经通过最终渲染。目标隐藏、被遮挡、
-遮挡未知、离屏或结果缺席时都清除文字与引线，不重新计算相机、不沿用上一帧。
+遮挡未知或结果缺席时清除文字与引线，不重新计算相机、不沿用上一帧。
 套用到自己的工程时，用 `slots.view` 指定 HUD 选择的投影视图身份，并让画幅与绑定的
 投影生产者一致；绑定指向另一视图时不显示。示例默认隐藏离屏标签。提供
 `slots.offscreen: "edge"` 可以提示已知左右方向，但不代表目标可见；正后方没有方向、
