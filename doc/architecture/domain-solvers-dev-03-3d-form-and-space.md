@@ -185,7 +185,7 @@ export function isMirrored(matrix: unknown): boolean // det < 0：镜像父节�
 
 **现状锚点**：
 
-- [staging.ts](../../packages/engine/scene3d/src/staging.ts) 的 `beam` 调 [motion.ts](../../packages/engine/scene3d/src/motion.ts) 的 `beamPose(T, from, to, section, reference)` 直接产出 `Matrix4`，参考轴缺省 `[0,0,1]`，轴平行时换备选轴（`abs(y.x) < 0.8` 分支）。
+- [staging.ts](../../packages/engine/scene3d/src/staging.ts) 的 `beam` 调 [motion.ts](../../packages/engine/scene3d/src/geometry/alignment.ts) 的 `beamPose(T, from, to, section, reference)` 直接产出 `Matrix4`，参考轴缺省 `[0,0,1]`，轴平行时换备选轴（`abs(y.x) < 0.8` 分支）。
 - [model-doc.ts](../../packages/engine/scene3d/src/model-doc.ts) 的 `applyTransform` 接受欧拉角 `rotation` 与 `scale`，位置按 `unitScale` 缩放。
 - [scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) 的地形顶点是**按数组手写**的，注释写明不用 `PlaneGeometry` 加 `rotateX` 是因为后者的 `cos(-π/2)=6.12e-17` 会给 y 叠约 1e-16 的误差，顶点就不再逐位等于高度数组。这是现状里已有的「变换不得改写权威数据」约束，本册沿用。
 
@@ -221,7 +221,7 @@ export function samplesByArcLength(path: Vec3[], spacing: number, closed?: boole
 
 **与 G-9 的分工**：本节只管「几何与弧长」，`at(seconds)`／`arrivalAt(arcLength)` 这两个带时刻的查询归 G-9，落点同是 `geometry/route.ts`。一个文件、两个职责：几何侧不读速度计划，时间侧不重算曲线。
 
-**现状锚点**：[scenery.ts](../../packages/engine/scene3d/src/scenery.ts) 的 `sweep(path, outline, steps)` 用 `Shape` + `ExtrudeGeometry({ steps, extrudePath: CatmullRomCurve3 })`，注释写明「Three 在连续路径上平行运输截面，避免逐段独立选轴时翻转」；错误码 `E_SWEEP_INPUT`（少于两点、步数非正、相邻点全等）与 `E_SWEEP_SECTION`（截面面积为 0）。[motion.ts](../../packages/engine/scene3d/src/motion.ts) 的 `routeSamples` 按总弧长均分，闭环接头只返回一次。
+**现状锚点**：[scenery.ts](../../packages/engine/scene3d/src/scenery.ts) 的 `sweep(path, outline, steps)` 用 `Shape` + `ExtrudeGeometry({ steps, extrudePath: CatmullRomCurve3 })`，注释写明「Three 在连续路径上平行运输截面，避免逐段独立选轴时翻转」；错误码 `E_SWEEP_INPUT`（少于两点、步数非正、相邻点全等）与 `E_SWEEP_SECTION`（截面面积为 0）。[motion.ts](../../packages/engine/scene3d/src/geometry/route.ts) 的 `routeSamples` 按总弧长均分，闭环接头只返回一次。
 
 **禁止**：逐段独立选轴后在结果里修补；用折线弦长代替曲线弧长后宣称等距；把世界弧长与局部弧长的换算藏在调用方。
 
@@ -356,7 +356,7 @@ export function prepareStatic(input: unknown, clock: DomainClock): StaticPrepare
 
 | 现状码 | 触发 | 现状位置 |
 |---|---|---|
-| `E_BEAM_LENGTH` | 两端点重合 | [motion.ts](../../packages/engine/scene3d/src/motion.ts) `beamPose` |
+| `E_BEAM_LENGTH` | 两端点重合 | [motion.ts](../../packages/engine/scene3d/src/geometry/alignment.ts) `beamPose` |
 | `E_BEAM_SECTION` | 截面非正或含非有限值 | 同上 |
 | `E_SWEEP_INPUT` | 路径少于两点、步数非正、相邻点全等 | [scenery.ts](../../packages/engine/scene3d/src/scenery.ts) `sweep` |
 | `E_SWEEP_SECTION` | 截面面积为 0 | 同上 |

@@ -157,7 +157,7 @@ tests/
 
 | 现有实现 | 目标模块和职责 | 调用方与删除边界 |
 |---|---|---|
-| [motion.ts](../../packages/engine/scene3d/src/motion.ts) | beamPose、routeSamples 分别进 geometry/alignment.ts、geometry/route.ts。waterTrack 中时间插值进 motion/trajectory.ts，命中进 motion/contact.ts，dropletSample 与 dropletAt 进 environment/spray.ts | 更新 vendor-entry、performers 及所有直接引用。最后一个函数迁出后删除 motion.ts。纯轨迹不能读取演员、主题或渲染器 |
+| [motion.ts](../../packages/engine/scene3d/src/motion/trajectory.ts) | beamPose、routeSamples 分别进 geometry/alignment.ts、geometry/route.ts。waterTrack 中时间插值进 motion/trajectory.ts，命中进 motion/contact.ts，dropletSample 与 dropletAt 进 environment/spray.ts | 更新 vendor-entry、performers 及所有直接引用。最后一个函数迁出后删除 motion.ts。纯轨迹不能读取演员、主题或渲染器 |
 | [scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) | 高度样本进 terrain/field.ts，索引和顶点进 terrain/mesh.ts，查面进 terrain/query.ts。相机、天空、水面和灯光按下游任务分别迁出 | 保留解析与构建入口。先切换 buildScene 与游戏烘焙，再去除内联高度插值和重复建网。只构造一份地表数据 |
 | [architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts)、platform.ts、staging.ts、set-pieces.ts、scenery.ts | 跨度与支点进 architecture/structure.ts，路径重复进 geometry/route.ts，批处理进 geometry/batching.ts | 厅堂布局、跳台组合、钟表和固定配色迁到实际镜头组件配置。保留复用的工厂，删掉对应硬编码分支 |
 | [performers.ts](../../packages/engine/scene3d/src/character/index.ts) | 先隔离随机流，再拆 character/rig.ts、locomotion.ts、grip.ts、pose.ts 和 crowd.ts。部件矩阵在姿态确定后统一写入 | 角色只交付根与末端轨迹。删除角色内发射尾迹、按人数推进跳水者随机值及直接决定水面响应的逻辑 |
@@ -491,7 +491,7 @@ flowchart TD
 
 - [装配解释](../../packages/engine/compiler/src/assembly.ts) 的 interpretAssembly、compileAssembly 解析受控数据与组件，生成计划。浏览器路径之外，[静帧 SDK](../../packages/sdk/api/src/illustrate.ts) 直接走 composeIllustration → renderIllustration → encodePng。静帧不应因为复用运动学而被迫启动浏览器。
 - [打包器](../../packages/engine/compiler/src/bundle.ts) 将三维及曲面布尔依赖绑定到宿主的同一份 Three。Pixi 滤镜同样共享宿主实例。[宿主](../../packages/engine/compiler/src/host-template.ts) 安装 Scene3D、建立实例适配器并绑定主题读权限。GSAP 传入时间位置，Pixi 停止自己的 ticker。
-- [Scene3D](../../packages/engine/scene3d/src/vendor-entry.ts) 在 makeApi 中注入 Three 给模型、场景、构件、建筑和演员。比如 [beamPose](../../packages/engine/scene3d/src/motion.ts) 用 Vector3 与 Matrix4 构造正交基，完全可在 CPU 上运行。[场景编排](../../packages/engine/scene3d/src/direction.ts) 同时创建材质、挂载根节点并调用各自的 setFrame。
+- [Scene3D](../../packages/engine/scene3d/src/vendor-entry.ts) 在 makeApi 中注入 Three 给模型、场景、构件、建筑和演员。比如 [beamPose](../../packages/engine/scene3d/src/geometry/alignment.ts) 用 Vector3 与 Matrix4 构造正交基，完全可在 CPU 上运行。[场景编排](../../packages/engine/scene3d/src/direction.ts) 同时创建材质、挂载根节点并调用各自的 setFrame。
 - 每帧宿主先执行组件 drawAt，再应用存在的装配相机轨，最后调用 threeApi.render。[Three 适配器](../../packages/engine/compiler/src/adapters/three-page.ts) 创建 WebGLRenderer，执行镜像、主画面、可选泛光和合成。一次宿主渲染可能有多趟 GPU 绘制。不要让领域模块直接创建第二个 renderer 或启动时钟。
 - [Shader 绑定](../../packages/engine/compiler/src/adapters/shader-bindings.ts) 已有时钟、相机、主题、资产、实体和反射通道。[水体 Shader](../../packages/engine/scene3d/src/environment/water.ts) 在 GPU 执行顶点扰动和片元反射。CPU 和 GPU 可以共同完成一个领域任务，CPU 事件以声明的碰撞面为准，不能把视觉波峰当成已求解的物理接触面。
 
@@ -524,7 +524,7 @@ flowchart TD
 | [platform.ts](../../packages/engine/scene3d/src/architecture/platform.ts) 的 platform、rails、chute | 自动选长边、栏杆固定在负侧、滑道终点要求 Z 增大。改朝向会影响合法输入。支撑高度还决定构件密度 | 用局部坐标、边标识、路径与附着点定义走道和坡道。错缝、木色和支撑样式由预设配置。整体旋转后长度、连接与高度差保持 |
 | [staging.ts](../../packages/engine/scene3d/src/staging.ts)、[set-pieces.ts](../../packages/engine/scene3d/src/set-pieces.ts) | 梁、栏杆、楼梯和可变换编组有复用价值。静态构件、喷溅、地板反射混在一个工厂，spin 以每帧角度表达 | 按几何、运动、表面响应归属拆分。保留静态组和活动组的差别。重复布局先计算局部变换，避免逐帧重建 |
 | [performers.ts](../../packages/engine/scene3d/src/character/index.ts) 的 anatomy、groundCast、performers | 人体比例、服装细节、相向交谈、泳姿、腾空求交和批次更新同处。转体采用 0.91π 和飞行时间的 0.88，属于编排选择 | 领域保留关节、目标、姿态采样和变换。动作片段持有转角、节奏与伸展。抛体仅求根运动，手部经世界变换后送入接触计算。个体外观由稳定对象标识派生 |
-| [motion.ts](../../packages/engine/scene3d/src/motion.ts) 的 waterTrack、[scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) 的 buildWater | 只测高度穿越，缺少水域几何。水面按帧推进，游姿按秒推进，尾迹按取整的帧间隔发射 | 将轨迹插值、有限面求交、入水与持续尾迹、波纹响应分开。用持续时间计算发射时刻，事件分发前统一判定边界 |
+| [motion.ts](../../packages/engine/scene3d/src/motion/water-contact-track.ts) 的 waterTrack、[scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) 的 buildWater | 只测高度穿越，缺少水域几何。水面按帧推进，游姿按秒推进，尾迹按取整的帧间隔发射 | 将轨迹插值、有限面求交、入水与持续尾迹、波纹响应分开。用持续时间计算发射时刻，事件分发前统一判定边界 |
 | [二维插画组合](../../packages/engine/authoring/src/geometry/illustration.ts) 的历史实现 `composeFigure` 与 `design` | stroll 自动带伞，floating 同时决定构图和水，sing、pray 决定手臂层序。姿势、道具、环境存在隐式绑定 | 把这些组合移到插画预设。道具按手腕附着，前后关系由姿态或显式层序决定。保留手工曲线作为造型资产，验证空手散步、静立持伞 |
 | [栅格插画](../../packages/engine/raster/src/illustration.ts) 的 renderIllustration | scene.water 在图像归一化高度 0.43 附近开始特定扰动和发光，构图变化后无法表达另一条水线 | 水下蒙版、方向、强度由插画场景提供。栅格层只按覆盖与效果参数采样。二维风格化水纹无需引入三维水面 |
 | [game-doc.ts](../../packages/engine/scene3d/src/game-doc.ts) 的 bakeGame、step、aiControl | 时间步进、状态表和插值可复用，转向、轮距、氮气、赛道进度属于车辆规则 | 将车辆控制和 HUD 信号留在车辆领域。状态存储只接收通道、步长与采样策略。用非车辆运动证明不必分配车轮和氮气数组 |
@@ -798,7 +798,7 @@ flowchart TD
 | 镜头与屏幕投影 | 摄影域解机位，宿主按显式轨道约束提交最终视图，投影方输出屏幕点、视口和可见性 | 反射派生相机与 HUD 读取同一时刻的最终视图。标签避让只移动文字，不反向推移三维主体 |
 | 表面响应 | 环境域产生覆盖范围，材质域决定颜色、粗糙度和法线，适配器绑定资源 | 遮罩只影响对应实例与表面。GPU 的视觉位移不自动成为物理接触高度 |
 
-[现有 EntryEvent](../../packages/engine/scene3d/src/motion.ts) 以 frame 和 velocity 表达静水面上的作用点。未来扩展到运动表面时，命中时间以秒为唯一来源，相对速度取接触点速度减去表面在命中点的速度，含表面转动贡献。切换时同时更新生产方、尾迹、喷溅、实体纹理和测试。不要将当前 velocity 直接改名并假定它已经是相对速度。
+[现有 EntryEvent](../../packages/engine/schema/src/results.ts) 以 frame 和 velocity 表达静水面上的作用点。未来扩展到运动表面时，命中时间以秒为唯一来源，相对速度取接触点速度减去表面在命中点的速度，含表面转动贡献。切换时同时更新生产方、尾迹、喷溅、实体纹理和测试。不要将当前 velocity 直接改名并假定它已经是相对速度。
 
 同一作用点按稳定主体、部位、表面、事件种类和同一轨迹中的穿越序号区分事件。求交采用明确的半开时间区间，区间边缘只归一侧，首次起点单独处理。持续接触用进入与离开之间的区间描述。尾迹按接触起点和发射周期计算索引，避免按 drawAt 次数增发。消费者按各自寿命查询窗口，分段起点仍能读取早先发生且尚未消退的波纹。
 
@@ -814,7 +814,7 @@ flowchart TD
 
 | 当前计算分散的位置 | 目标计算归属 | 独立验证 |
 |---|---|---|
-| [performers](../../packages/engine/scene3d/src/character/index.ts) 的腾空、[motion](../../packages/engine/scene3d/src/motion.ts) 的水滴、[staging](../../packages/engine/scene3d/src/staging.ts) 的存活时间预筛 | 同一世界单位下的恒加速度位置、速度和有效时间查询归 motion/trajectory。人物叠加末端姿态，喷溅选择初速分布。预筛从同一运动模型取得保守时间界限 | 以相同初态比较不同消费者在起点、顶点、落点的结果，独立解析解作参照。改变加速度后不能提前剔除仍可见的水滴 |
+| [performers](../../packages/engine/scene3d/src/character/index.ts) 的腾空、[motion](../../packages/engine/scene3d/src/environment/spray.ts) 的水滴、[staging](../../packages/engine/scene3d/src/staging.ts) 的存活时间预筛 | 同一世界单位下的恒加速度位置、速度和有效时间查询归 motion/trajectory。人物叠加末端姿态，喷溅选择初速分布。预筛从同一运动模型取得保守时间界限 | 以相同初态比较不同消费者在起点、顶点、落点的结果，独立解析解作参照。改变加速度后不能提前剔除仍可见的水滴 |
 | 手指、石块和雨滴与有限水面相交 | 表面域给出范围与变换，motion/contact 计算穿越时刻、法线及相对速度。环境域决定波纹和喷溅 | 冻结接触实现，更换轨迹来源。作用点轨迹、碰撞模型与表面运动相同时，对照命中时刻、位置、法线与相对速度。分别保留主体与部位身份，响应强度可因面积和质量改变 |
 | 地形网格、轮点、支撑脚和相机净空 | terrain/query 依据与可见面一致的索引和空间变换求命中。调用方决定选哪个支撑面 | 用[非共面单元反例](#三维地形的实现与验收)对照独立射线，验证格内、跨边与未命中。只测格点无法发现插值差异 |
 
