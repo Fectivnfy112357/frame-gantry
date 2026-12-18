@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { supersampleEnabled, type AssemblyCompileResult } from '@framegantry/compiler'
 import { authoring } from '@framegantry/authoring'
@@ -22,9 +22,17 @@ import {
   scanSequence,
   validateOutput
 } from '@framegantry/validator'
-import { encodeFrames, toolVersion } from '@framegantry/postprocess'
+import { encodeFrames, toolVersion, type MixTrackInput } from '@framegantry/postprocess'
 import { renderArtifact } from './assembly-render.ts'
 import { prepareDirectedAssembly } from './director.ts'
+import {
+  hashNarrationSource,
+  hasNarrationLocks,
+  planNarrationEdit,
+  refuseNarration,
+  rememberNarrationBaseline,
+  type NarrationEdit
+} from './narration-edit.ts'
 
 export class QualityError extends Error {
   code: number
@@ -81,11 +89,13 @@ export async function runAssembly(
     resume?: boolean
     totalTimeoutMs?: number
     stallGapMs?: number
+    narrationEdit?: NarrationEdit
   } = {}
 ) {
   let frames = 0
   let outFile: string | undefined
   let framesDir: string | undefined
+  const original = compiled
   const { quality, root, toolchainRoot, outDir } = compiled
   const {
     format = 'png-sequence',
@@ -97,6 +107,7 @@ export async function runAssembly(
     resume,
     totalTimeoutMs,
     stallGapMs,
+    narrationEdit,
     ...unknown
   } = options
   let audio: AudioMeasurement | null = null
@@ -104,6 +115,12 @@ export async function runAssembly(
   const colors: Array<{ key: string; instancePath: string } & ProjectColorResult> = []
   const verdicts: GateVerdict[] = []
   let execution: GateContext | undefined
+  let scratch: string | undefined
+  let edited: Awaited<ReturnType<typeof planNarrationEdit>> | undefined
+  let finishedEdit = false
+  let baselineMaster: string | undefined
+  let baselineContact: readonly MixTrackInput[] = []
+  let frameHashes: readonly string[] | undefined
   const blocked = () => verdicts.some((v) => v.status === 'block')
   function result() {
     return {
@@ -134,15 +151,56 @@ export async function runAssembly(
       if (value !== undefined && (!Number.isSafeInteger(value) || value < 1))
         throw new QualityError(11, key + ' must be a positive integer')
     }
-    if (!preflight) {
+    if (narrationEdit !== undefined) {
+      if (preflight || format !== 'mp4' || resume || envDrift)
+        refuseNarration('a narration edit needs actual MP4 capture without resume or environment drift')
+      scratch = mkdtempSync(join(outDir, '.narration-'))
+      const prepared = await planNarrationEdit(
+        compiled,
+        narrationEdit,
+        scratch,
+        totalTimeoutMs ?? compiled.plan.thresholds.readinessTimeoutMs
+      )
+      edited = prepared
+      const failures: Array<{ frame: number; problem: string }> = []
+      let adopted: AssemblyCompileResult | undefined
+      for (const candidate of prepared.candidates) {
+        try {
+          adopted = await prepareDirectedAssembly(compiled, {
+            doc: candidate.doc,
+            seams: prepared.seams,
+            outputDir: join(scratch, 'camera-' + failures.length)
+          })
+          writeFileSync(
+            join(scratch, 'narration-selection.json'),
+            JSON.stringify(
+              {
+                frame: candidate.frame,
+                replaced: candidate.replaced ?? null,
+                score: candidate.score,
+                failures
+              },
+              null,
+              2
+            ) + '\n'
+          )
+          break
+        } catch (error) {
+          failures.push({ frame: candidate.frame, problem: error instanceof Error ? error.message : String(error) })
+        }
+      }
+      if (!adopted) refuseNarration('no observed feasible camera sequence: ' + JSON.stringify(failures))
+      compiled = adopted
+    } else if (!preflight) {
       compiled = await prepareDirectedAssembly(compiled)
     }
+    const captureOut = scratch ?? outDir
     const segments = segmentFrames ? planSegments(compiled.plan, undefined, { frameBudget: segmentFrames }) : undefined
     if (resume !== undefined && (typeof resume !== 'boolean' || !segments || segments.length < 2))
       throw new QualityError(11, 'resume requires multiple segments')
     const argvOut = buildHyperframesArgv({
       compositionFile: compiled.artifact.entry,
-      outDir: join(outDir, 'frames'),
+      outDir: join(captureOut, 'frames'),
       fps: compiled.plan.fps,
       compositionWidth: compiled.plan.compositionWidth,
       compositionHeight: compiled.plan.compositionHeight,
@@ -157,7 +215,23 @@ export async function runAssembly(
       ...(stallGapMs ? { stallGapMs } : {})
     }
     context.plan = { ...context.plan, thresholds }
-    context.project = { ...context.project, thresholds }
+    context.project = {
+      ...context.project,
+      thresholds,
+      ...(edited?.declaredSilence
+        ? {
+            audio: [
+              {
+                id: 'replacement-soundtrack',
+                src: edited.audio,
+                startSeconds: 0,
+                durationSeconds: compiled.plan.durationFrames / compiled.plan.fps,
+                silentSegments: [edited.declaredSilence]
+              }
+            ]
+          }
+        : {})
+    }
     context.toolchainRoot = existsSync(join(root, 'node_modules/.bin/hyperframes')) ? root : toolchainRoot
     if (check || preflight) {
       registerAllGates()
@@ -167,7 +241,10 @@ export async function runAssembly(
     }
     if (check && !preflight && !blocked()) {
       verdicts.push(...(await runGates('B', { ...context, stage: 'B' })))
-      if (blocked()) return result()
+      if (blocked()) {
+        if (edited) refuseNarration('edited film did not satisfy capture and audio gates')
+        return result()
+      }
       const probe = await probePage({
         indexHtml: compiled.artifact.entry,
         readinessTimeoutMs: compiled.plan.thresholds.readinessTimeoutMs,
@@ -180,7 +257,7 @@ export async function runAssembly(
     if (!preflight && !blocked()) {
       const rendered = await renderArtifact(compiled.artifact, compiled.plan, {
         root: context.toolchainRoot,
-        outDir,
+        outDir: captureOut,
         workers: workers,
         envDrift: envDrift,
         argv: argvOut,
@@ -191,6 +268,11 @@ export async function runAssembly(
       reusedSegments.push(...rendered.segments.filter((s) => s.reused).map((s) => s.index))
       frames = rendered.finalFrames.count
       framesDir = rendered.finalFrames.dir
+      frameHashes = rendered.finalFrames.frameFileSha256
+      if (edited) {
+        if (!frameHashes) refuseNarration('capture has no verified frame hash inventory')
+        edited.verifyFrameHashes(frameHashes)
+      }
       if (frames !== compiled.plan.durationFrames) throw new Error('E_FINAL_FRAME_COUNT')
       const log = rendered.first.renderLog.text!
       const fontError = log.split('\n').find((line) => line.includes('__renderSdk:font-error '))
@@ -217,14 +299,20 @@ export async function runAssembly(
       const complete = await componentIntegrityGate.run(context)
       for (let i = verdicts.length - 1; i >= 0; i--) if (verdicts[i]!.gateId === 'G4') verdicts.splice(i, 1)
       verdicts.push(...complete.map((v) => applyFailureHint(context, v)))
-      if (blocked()) return result()
+      if (blocked()) {
+        if (edited) refuseNarration('edited film did not satisfy capture and audio gates')
+        return result()
+      }
       if (check) verdicts.push(...(await runGates('M', { ...context, stage: 'M', priorVerdicts: verdicts })))
       else
         verdicts.push(
           ...fontFailure(context),
           ...(await frameIntegrityGate.run({ ...context, stage: 'M' })).map((v) => applyFailureHint(context, v))
         )
-      if (blocked()) return result()
+      if (blocked()) {
+        if (edited) refuseNarration('edited film did not satisfy capture and audio gates')
+        return result()
+      }
       let stats: ReturnType<typeof scanSequence> | undefined
       const projectColors = new Map<string, ProjectColorResult>()
       if (check || quality.colors) {
@@ -302,25 +390,30 @@ export async function runAssembly(
         }
       }
       if (format === 'mp4' && colors.every((c) => c.status === 'pass')) {
-        outFile = join(outDir, 'out.mp4')
+        const targetFile = join(captureOut, 'out.mp4')
+        if (!edited) outFile = targetFile
+        const soundtrack = edited?.audio ?? quality.audio?.src
+        if (!edited && quality.audio && !envDrift && hasNarrationLocks(original))
+          baselineMaster = await hashNarrationSource(quality.audio.src).catch(() => undefined)
         const contactTracks = rendered.contactAudio
+        if (baselineMaster) baselineContact = contactTracks ?? []
         if (contactTracks?.length) {
           context.plan = { ...context.plan, encodeSpec: { ...context.plan.encodeSpec, streamLayout: 'video+audio' } }
         }
         const encoded = await encodeFrames({
           ...(quality.audio
             ? {
-                audio: quality.audio.src,
+                audio: soundtrack,
                 target: { lufs: quality.audio.lufs, truePeakDbtp: quality.audio.truePeakDbtp }
               }
             : {}),
           ...(contactTracks?.length
             ? {
-                audioTracks: quality.audio ? [{ src: quality.audio.src }, ...contactTracks] : contactTracks
+                audioTracks: soundtrack ? [{ src: soundtrack }, ...contactTracks] : contactTracks
               }
             : {}),
           framesDir,
-          outFile,
+          outFile: targetFile,
           fps: compiled.plan.fps,
           encodeSpec: context.plan.encodeSpec,
           durationFrames: frames
@@ -330,7 +423,13 @@ export async function runAssembly(
           if (ffmpegVersion) renderEnv.ffmpegVersion = ffmpegVersion
           if (ffprobeVersion) renderEnv.ffprobeVersion = ffprobeVersion
         }
-        if (encoded.probe) context.media = { path: outFile, probe: encoded.probe, audio: encoded.audio ?? null }
+        if (
+          edited &&
+          (!encoded.probe?.streams.some((stream) => stream.codecType === 'audio') ||
+            encoded.audio?.source !== 'decoded-final')
+        )
+          refuseNarration('edited film did not produce a verified decoded audio track')
+        if (encoded.probe) context.media = { path: targetFile, probe: encoded.probe, audio: encoded.audio ?? null }
         if (quality.audio || contactTracks?.length) {
           audio = encoded.audio ?? null
           if (!check && quality.audio) verdicts.push(...(await audioQualityGate.run({ ...context, stage: 'P' })))
@@ -351,8 +450,74 @@ export async function runAssembly(
         verdicts.push(...(await runGates('P', { ...context, stage: 'P', priorVerdicts: verdicts })))
       }
     }
-    return result()
+    if (edited) {
+      const stagedFilm = context.media?.path
+      if (blocked() || !stagedFilm)
+        refuseNarration(
+          'edited film did not satisfy capture and audio gates: ' +
+            verdicts
+              .filter((v) => v.status === 'block')
+              .map((v) => v.ruleId + ' ' + v.current)
+              .join('; ')
+        )
+      const receipt = {
+        status: 'verified',
+        before: edited.priorCredential,
+        after: compiled.credentialDigest,
+        range: edited.range,
+        seams: edited.seams,
+        cues: edited.cues,
+        ...(edited.declaredSilence ? { declaredSilence: edited.declaredSilence } : {}),
+        audioSource: 'decoded-final',
+        streams: await edited.attestFilm(stagedFilm)
+      }
+      writeFileSync(join(captureOut, 'narration-edit.json'), JSON.stringify(receipt, null, 2) + '\n')
+      outFile = join(outDir, 'out.mp4')
+      renameSync(stagedFilm, outFile)
+      if (context.media) context.media.path = outFile
+      finishedEdit = true
+    }
+    const response = result()
+    if (
+      !edited &&
+      outFile &&
+      !blocked() &&
+      frameHashes &&
+      baselineMaster &&
+      quality.audio &&
+      audio?.source === 'decoded-final' &&
+      (await hashNarrationSource(quality.audio.src).catch(() => undefined)) === baselineMaster
+    )
+      if (framesDir)
+        try {
+          await rememberNarrationBaseline(
+            original,
+            compiled,
+            baselineMaster,
+            frameHashes,
+            framesDir,
+            outFile,
+            baselineContact
+          )
+        } catch (error) {
+          writeFileSync(
+            join(outDir, 'narration-baseline-unavailable.json'),
+            JSON.stringify({
+              status: 'unavailable',
+              detail: error instanceof Error ? error.message : String(error)
+            }) + '\n'
+          )
+        }
+    return response
+  } catch (error) {
+    if (narrationEdit !== undefined) {
+      const detail = error instanceof Error ? error.message : String(error)
+      writeFileSync(join(outDir, 'narration-edit-refusal.json'), JSON.stringify({ status: 'blocked', detail }) + '\n')
+      if (!detail.startsWith('E_NARRATION_EDIT:')) refuseNarration(detail)
+    }
+    throw error
   } finally {
+    if (scratch && !finishedEdit) rmSync(scratch, { recursive: true, force: true })
     // 开发入口只记已发生的运行；捕获失败也要覆盖同一目录里上一次的证据。
     const fingerprint: Partial<RenderFingerprint> = {
       ...(execution ? observedFingerprint(execution) : {}),

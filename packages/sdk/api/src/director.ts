@@ -81,13 +81,20 @@ function operationWindows(shots: readonly Shot[], operations: NonNullable<Assemb
 }
 
 /** Offline selection inside the existing SDK run. Never moves authored cut/response times. */
-export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): Promise<AssemblyCompileResult> {
+export async function prepareDirectedAssembly(
+  compiled: AssemblyCompileResult,
+  revision?: { doc: AssemblyDoc; seams: readonly number[]; outputDir: string }
+): Promise<AssemblyCompileResult> {
   const original = readCameraPlanningInput(compiled)
-  const camera = original?.doc.camera
-  if (!original || !camera) return compiled
-  const { doc, options, resultInputs } = original
+  const doc = revision?.doc ?? original?.doc
+  const camera = doc?.camera
+  if (!original || !doc || !camera) {
+    if (revision) throw new Error('E_NARRATION_EDIT: cannot recover the original admitted camera inputs')
+    return compiled
+  }
+  const { options, resultInputs } = original
   const operations = doc.operations ?? []
-  if (!operations.some(({ visible }) => visible.length > 0)) return compiled
+  if (!revision && !operations.some(({ visible }) => visible.length > 0)) return compiled
   const { durationFrames, width, height } = doc.composition
   const authored = camera.shots
   const dir = join(compiled.outDir, 'director')
@@ -138,7 +145,7 @@ export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): 
       facts.push({ id, frame, ...matches[0]! })
     }
   }
-  if (missing.length || !facts.length)
+  if (missing.length || (!revision && !facts.length))
     refuse('required operation facts have no unique adopted-view binding', { missing })
   const lockedTrack = camera.plan || authored.every((shot) => shot.view?.azimuth !== undefined)
   if (lockedTrack) {
@@ -151,7 +158,15 @@ export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): 
         outDir: join(run, 'locked-witness'),
         localPreviewInstance: undefined
       })
-      const requests = frameRequests(facts[0]!.frame, facts.at(-1)!.frame, facts)
+      const frames = frameRequests(
+        revision?.seams[0] ?? facts[0]!.frame,
+        revision?.seams.at(-1) ?? facts.at(-1)!.frame,
+        facts
+      )
+      const missingSeams = (revision?.seams ?? []).filter((frame) => !frames.some((row) => row.frame === frame))
+      const requests = [...frames, ...missingSeams.map((frame) => ({ frame, requests: [] }))].sort(
+        (a, b) => a.frame - b.frame
+      )
       const measured = await host.read(
         witness.artifact.entry,
         width,
@@ -167,6 +182,20 @@ export async function prepareDirectedAssembly(compiled: AssemblyCompileResult): 
       )
       if (rejected.length)
         refuse('required operation facts conflict with the author-locked views', { rejected, measured })
+      if (revision) {
+        for (const frame of revision.seams) {
+          const row = measured.find((row) => row.frame === frame)
+          if (!row || !Number.isFinite(row.fov) || !row.position.every(Number.isFinite))
+            refuse('cannot prove narration seam at frame ' + frame, { frame })
+        }
+        const adopted = await compileDirectedAssembly(doc, {
+          ...options,
+          outDir: revision.outputDir,
+          localPreviewInstance: undefined
+        })
+        receipt({ status: 'verified-narration-views', seams: revision.seams, measured })
+        return adopted
+      }
       receipt({ status: 'verified-author-lock', measured })
       return compiled
     } catch (error) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact, runAssembly } from '@framegantry/sdk'
@@ -93,7 +94,7 @@ function fixture(folder, template, id, source, declarations) {
   if (declarations) writeFileSync(join(dest, 'src/domain-results.json'), JSON.stringify(declarations))
 }
 
-async function inspectDirector() {
+function installSightlineFixture() {
   fixture(
     'shots/assembly-sightline',
     'shots/orbit',
@@ -131,6 +132,9 @@ async function inspectDirector() {
   }`,
     { inputs: { anchor: { kind: 'screenProjection', required: true } } }
   )
+}
+async function inspectDirector() {
+  installSightlineFixture()
   const build = (name, label, locked = false, unsplit = false) =>
     compile(
       {
@@ -282,6 +286,250 @@ async function inspectDirector() {
   }
 }
 
+async function inspectNarration() {
+  installSightlineFixture()
+  const sampleRate = 48000
+  const cue = (seconds, hz) => {
+    const pcm = Buffer.alloc(seconds * sampleRate * 4)
+    for (let frame = 0; frame < seconds * sampleRate; frame++) {
+      const value = Math.round(4000 * Math.sin((2 * Math.PI * hz * frame) / sampleRate))
+      pcm.writeInt16LE(value, frame * 4)
+      pcm.writeInt16LE(value, frame * 4 + 2)
+    }
+    return pcm
+  }
+  const wav = (name, pcm) => {
+    const filename = join(root, name + '.wav')
+    execFileSync(
+      'ffmpeg',
+      ['-v', 'error', '-y', '-f', 's16le', '-ar', '48000', '-ac', '2', '-i', 'pipe:0', '-c:a', 'pcm_s16le', filename],
+      { input: pcm }
+    )
+    return filename
+  }
+  const oldTone = cue(3, 397)
+  const before = wav('prior-cue', oldTone)
+  const after = wav('new-cue', cue(2, 617))
+  const tooLong = wav('too-long', cue(4, 617))
+  const wrongBefore = wav('wrong-before', cue(3, 499))
+  const master = wav('prior-soundtrack', Buffer.concat([cue(2, 223), oldTone, cue(1, 347), cue(2, 811)]))
+  const quality = { audio: { src: master, lufs: -18, truePeakDbtp: -1, toleranceLu: 4 } }
+  const doc = {
+    ...base('narration-edit', [480, 270], 2, 16),
+    components: [
+      { path: 'shot', stage: 'three', component: { id: 'shot.assembly-sightline', version: '1.0.0' } },
+      {
+        path: 'meter',
+        stage: 'dom',
+        component: { id: 'effect.assembly-meter', version: '1.0.0' },
+        resultRefs: { anchor: { instancePath: 'shot', objectId: 'inserted', resultName: 'visible' } }
+      }
+    ],
+    operations: [2, 5, 9].map((frame) => ({
+      id: 'narration-action-' + frame,
+      trigger: { frame },
+      source: { path: 'shot', frame },
+      state: { path: 'meter', frame },
+      visible: ['shot']
+    })),
+    camera: {
+      shots: [
+        [0, 3],
+        [4, 11],
+        [12, 15, 25]
+      ].map(([from, to, azimuth]) => ({
+        from,
+        to,
+        subject: 'shot',
+        reference: { stage: 'three' },
+        scale: { subjectHeight: 1.4, referenceHeight: 1.4, unit: 'scene-unit' },
+        ...(azimuth === undefined ? {} : { view: { azimuth } }),
+        ...(from === 0 ? { response: { stage: 'three', from: 0, to: 3 } } : {})
+      }))
+    }
+  }
+  const original = await runAssembly(await compile(doc, 'narration-original', { quality }), { format: 'mp4' })
+  assert.ok(original.outFile && original.framesDir)
+  const previous = join(output('narration-original'), 'narration-baseline.json')
+  assert.ok(existsSync(previous))
+  const priorDecision = JSON.parse(readFileSync(previous, 'utf8'))
+  assert.equal(doc.camera.shots[0].view, undefined)
+  assert.equal(priorDecision.camera.shots[0].view.azimuth, -25)
+  assert.deepEqual(priorDecision.camera.shots[0].response, doc.camera.shots[0].response)
+
+  const edit = (prior = previous, oldAsset = before, newAsset = after, at = 4) => ({
+    previous: prior,
+    before: { at, asset: oldAsset },
+    after: { at, asset: newAsset },
+    released: 'silence'
+  })
+  const childInput = join(root, 'narration-edit-input.json')
+  writeFileSync(childInput, JSON.stringify({ doc, quality, options: { format: 'mp4', narrationEdit: edit() } }))
+  const edited = JSON.parse(
+    execFileSync(process.execPath, [process.argv[1], 'narration-child', childInput], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 60000
+    })
+  )
+  assert.ok(edited.outFile && edited.framesDir)
+  assert.notEqual(edited.credentialDigest, original.credentialDigest)
+  const frame = (dir, i) => readFileSync(join(dir, 'frame_' + String(i + 1).padStart(6, '0') + '.png'))
+  for (const i of [0, 1, 2, 3, 4, 11, 12, 13, 14, 15])
+    assert.deepEqual(frame(edited.framesDir, i), frame(original.framesDir, i), 'locked or seam frame ' + i)
+  assert.notDeepEqual(
+    frame(edited.framesDir, 8),
+    frame(original.framesDir, 8),
+    'the moved cut must change a real interior frame'
+  )
+  const runDir = readdirSync(output('narration-revised')).find((n) => n.startsWith('.narration-'))
+  const receipt = JSON.parse(readFileSync(join(output('narration-revised'), runDir, 'narration-edit.json'), 'utf8'))
+  const selected = JSON.parse(
+    readFileSync(join(output('narration-revised'), runDir, 'narration-selection.json'), 'utf8')
+  )
+  assert.equal(selected.replaced, 9, 'the original cut did not have to coincide with the old cue end')
+  assert.equal(selected.frame, 8)
+  assert.deepEqual(receipt.range, [4, 12])
+  assert.deepEqual(receipt.seams, [3, 4, 11, 12])
+  assert.deepEqual(receipt.cues, {
+    at: 4,
+    startSample: 96000,
+    beforeSamples: 144000,
+    afterSamples: 96000,
+    oldCut: 10,
+    newCut: 8
+  })
+  const pcm = (movie) =>
+    execFileSync(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-i',
+        movie,
+        '-map',
+        '0:a:0',
+        '-ac',
+        '1',
+        '-ar',
+        '48000',
+        '-c:a',
+        'pcm_s16le',
+        '-f',
+        's16le',
+        'pipe:1'
+      ],
+      { maxBuffer: 2000000 }
+    )
+  function energy(samples, seconds, hz) {
+    let sin = 0,
+      cos = 0
+    for (let i = 0; i < 4800; i++) {
+      const x = samples.readInt16LE((Math.round(seconds * sampleRate) + i) * 2)
+      sin += x * Math.sin((2 * Math.PI * hz * i) / sampleRate)
+      cos += x * Math.cos((2 * Math.PI * hz * i) / sampleRate)
+    }
+    return Math.hypot(sin, cos) / 4800
+  }
+  const a = pcm(original.outFile),
+    b = pcm(edited.outFile)
+  assert.ok(energy(a, 3, 397) > 300)
+  assert.ok(energy(b, 3, 617) > 300)
+  assert.ok(energy(b, 4.5, 397) < 20 && energy(b, 4.5, 617) < 20, 'removed audio must be absent')
+  assert.ok(energy(b, 1, 223) > 300 && energy(b, 7, 811) > 300, 'master before and after stay at their source times')
+  console.log(JSON.stringify({ name: 'narration-real-edit', ...receipt, editedMovie: edited.outFile }))
+  const bogusReceipt = (name, substitute, forgedStreams = false) => {
+    const dir = output(name + '-old-film')
+    mkdirSync(dir, { recursive: true })
+    const source = JSON.parse(readFileSync(previous, 'utf8'))
+    cpSync(original.framesDir, join(dir, source.framesDir), { recursive: true })
+    const movie = join(dir, 'out.mp4')
+    writeFileSync(movie, substitute)
+    const path = join(dir, 'narration-baseline.json')
+    const streams = forgedStreams
+      ? execFileSync(
+          'ffmpeg',
+          [
+            '-v',
+            'error',
+            '-xerror',
+            '-i',
+            movie,
+            '-map',
+            '0:v:0',
+            '-map',
+            '0:a:0',
+            '-c:v',
+            'rawvideo',
+            '-threads:v',
+            '1',
+            '-c:a',
+            'pcm_s16le',
+            '-f',
+            'streamhash',
+            '-hash',
+            'sha256',
+            'pipe:1'
+          ],
+          { encoding: 'utf8' }
+        ).trim()
+      : source.decodedStreams
+    writeFileSync(
+      path,
+      JSON.stringify({
+        ...source,
+        movieSha256: createHash('sha256').update(substitute).digest('hex'),
+        decodedStreams: streams
+      })
+    )
+    return path
+  }
+  const wrongMedia = bogusReceipt('wrong-media', Buffer.from('not a movie'))
+  const otherFilm = bogusReceipt('other-film', readFileSync(edited.outFile))
+  const rehashedFilm = bogusReceipt('other-film-all-hashes', readFileSync(edited.outFile), true)
+  const cases = [
+    ['left-lock', edit(previous, before, after, 3), /unlocked window between two explicit camera locks/],
+    ['right-lock', edit(previous, before, tooLong), /reaches the right lock/],
+    ['rehashed-non-media', edit(wrongMedia), /E_NARRATION_EDIT:.*ffprobe/],
+    ['rehashed-other-film', edit(otherFilm), /previous decoded image or audio differs/],
+    [
+      'rehashed-both-streams',
+      edit(rehashedFilm),
+      /cannot be reproduced from the verified project frames and soundtrack/
+    ],
+    ['undeclared-gap', { ...edit(), released: undefined }, /G21\/AUD-SILENCE/],
+    ['wrong-cue', edit(previous, wrongBefore), /does not match isolated samples/],
+    ['unverified-prior', edit({ ...original }), /must name a verified SDK narration-baseline receipt/]
+  ]
+  for (const [name, request, reason] of cases) {
+    await assert.rejects(
+      runAssembly(await compile(doc, name, { quality }), { format: 'mp4', narrationEdit: request }),
+      reason
+    )
+    assert.ok(!existsSync(join(output(name), 'out.mp4')))
+    assert.ok(existsSync(join(output(name), 'narration-edit-refusal.json')))
+    console.log(JSON.stringify({ name, absentFinalFilm: true }))
+  }
+  const { operations: _, ...withoutFacts } = doc
+  const factless = await runAssembly(await compile(withoutFacts, 'no-required-facts-original', { quality }), {
+    format: 'mp4'
+  })
+  assert.ok(factless.framesDir)
+  const factlessPrevious = join(output('no-required-facts-original'), 'narration-baseline.json')
+  assert.ok(existsSync(factlessPrevious))
+  const factlessEdit = await runAssembly(await compile(withoutFacts, 'no-required-facts-revised', { quality }), {
+    format: 'mp4',
+    narrationEdit: edit(factlessPrevious)
+  })
+  assert.ok(factlessEdit.outFile && factlessEdit.framesDir)
+  for (const i of [0, 1, 2, 3, 4, 11, 12, 13, 14, 15])
+    assert.deepEqual(frame(factless.framesDir, i), frame(factlessEdit.framesDir, i), 'factless lock/seam ' + i)
+  assert.notDeepEqual(frame(factless.framesDir, 8), frame(factlessEdit.framesDir, 8))
+  console.log(
+    JSON.stringify({ name: 'no-required-facts', lockAndSeamFramesUnchanged: true, editedMovie: factlessEdit.outFile })
+  )
+}
+
 async function inspectExposure() {
   const doc = {
     ...base('exposure-scheduling', [960, 550], 24, 5),
@@ -352,3 +600,10 @@ const mode = process.argv[2]
 if (!mode || mode === 'preview') await inspectPicking()
 if (!mode || mode === 'director') await inspectDirector()
 if (!mode || mode === 'exposure') await inspectExposure()
+if (!mode || mode === 'narration') await inspectNarration()
+
+if (mode === 'narration-child') {
+  const input = JSON.parse(readFileSync(process.argv[3], 'utf8'))
+  const compiled = await compile(input.doc, 'narration-revised', { quality: input.quality })
+  console.log(JSON.stringify(await runAssembly(compiled, input.options)))
+}
