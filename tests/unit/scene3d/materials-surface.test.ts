@@ -52,3 +52,25 @@ test('unknown preset, missing or literal token and out-of-range inputs reject be
   assert.throws(() => resolveSurface({ ...paint, coat: NaN }, token), /E_DOMAIN_MATERIAL_RANGE.*\/coat/)
   assert.throws(() => resolveSurface({ ...paint, scale: 0 }, token), /E_DOMAIN_MATERIAL_RANGE.*\/scale/)
 })
+
+test('surface receiver explicitly requests only its mirror color and adopted mirror transform', async () => {
+  const { createPlanarSurface } = await import('../../../packages/engine/scene3d/src/materials/planar-surface.ts')
+  const registered: any[] = []
+  const { polishedFloor } = createPlanarSurface(THREE, {
+    planarReflection: (request) => registered.push(request),
+    shader: (shader) => shader
+  })
+  const floor = polishedFloor('mirror-deck', [10, 20], 'color.panel')
+  assert.deepEqual(registered, [{ id: 'mirror-deck', surface: floor, normal: [0, 1, 0] }])
+  assert.deepEqual(floor.material.uniforms, {
+    uTint: { source: 'theme.token', key: 'color.panel', type: 'vec3' },
+    uReflection: { source: 'pass.color', pass: 'mirror-deck', type: 'sampler2D' },
+    uReflectedVP: { source: 'pass.viewProjection', pass: 'mirror-deck', type: 'mat4' }
+  })
+  assert.throws(() => polishedFloor('invalid-color', [10, 20], '#123456'), /semantic color token/)
+  assert.equal(registered.length, 1)
+  assert.throws(
+    () => createPlanarSurface(THREE).polishedFloor('unbacked', [10, 20], 'color.panel'),
+    /reflection source/
+  )
+})
