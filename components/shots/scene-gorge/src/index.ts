@@ -15,9 +15,9 @@ export default {
       throw new Error('shot.scene-gorge requires ctx.scene3d.buildScene (vendor/scene3d.min.js)')
 
     const doc = await fetch(opts.asset(SCENE_INPUTS.scene)).then((r) => r.json())
-    const models = {}
-    for (const name of Object.keys(SCENE_INPUTS.models)) {
-      models[name] = await fetch(opts.asset(SCENE_INPUTS.models[name])).then((r) => r.json())
+    const models = {
+      spire: await fetch(opts.asset(SCENE_INPUTS.models.spire)).then((r) => r.json()),
+      boulder: await fetch(opts.asset(SCENE_INPUTS.models.boulder)).then((r) => r.json())
     }
 
     const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })

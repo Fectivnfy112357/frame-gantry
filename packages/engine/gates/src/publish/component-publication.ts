@@ -1,5 +1,5 @@
 import { publicationIssue } from './matrix.ts'
-import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { manifestSchema, HOST_PACKAGES, touchesPackages } from '@framegantry/schema'
 import {
@@ -9,7 +9,12 @@ import {
   checkManifestFields,
   readRegistryIndex
 } from '@framegantry/registry'
-import { assertNoBarrel, scanAssetReferenceCalls } from '@framegantry/compiler'
+import {
+  assertNoBarrel,
+  parseSceneInputBinding,
+  scanAssetReferenceCalls,
+  SCENE_INPUT_BINDING
+} from '@framegantry/compiler'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
 
@@ -275,8 +280,20 @@ export const componentPublicationGate: Gate = {
         }
         //「资产引用的静态可枚举性」：资产取用入口的参数必须是字面量或字面量集合成员。
         // 运行期拼路径让「声明的资产」与「实际取用的资产」无法对应，required 语义与预取同时失效。
+        const sourceRoot = join(dir, 'src')
+        const sceneFile = join(sourceRoot, SCENE_INPUT_BINDING)
         for (const source of sources) {
-          for (const hit of scanAssetReferenceCalls(source.text)) {
+          let binding
+          if (/^index\.(ts|js)$/.test(source.rel) && existsSync(sceneFile)) {
+            try {
+              const local = join(realpathSync(sourceRoot), SCENE_INPUT_BINDING)
+              if (realpathSync(sceneFile) === local)
+                binding = parseSceneInputBinding(readFileSync(sceneFile, 'utf8'), parsed.data.assets ?? [])
+            } catch {
+              // Invalid data never qualifies these references as literals.
+            }
+          }
+          for (const hit of scanAssetReferenceCalls(source.text, binding)) {
             out.push(
               makeVerdict({
                 gateId: 'G25',
@@ -286,7 +303,8 @@ export const componentPublicationGate: Gate = {
                 objectId: key,
                 field: 'src/' + source.rel + ':' + hit.line,
                 current: hit.reason + ': ' + hit.arg.slice(0, 60),
-                limit: 'asset() argument must be a string literal or a member of a literal collection',
+                limit:
+                  'asset() argument must be a literal, local literal member, or declared static scene-input member',
                 remediation:
                   'resolve the asset path at build time and pass a literal (or move the literal list into this file)',
                 evidence: join(dir, 'src', source.rel) + ':' + hit.line,

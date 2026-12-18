@@ -1,7 +1,7 @@
 import { sampleRuns } from '../../helpers/contract-runs.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { componentPublicationGate } from '@framegantry/gates/publish/component-publication'
@@ -36,18 +36,25 @@ const plan = {
   thresholds: DEFAULT_THRESHOLDS
 }
 
-function runWithSource(name: string, source: string) {
+type SceneFixture = {
+  source: string
+  assets: Array<{ path: string; sha256: string; bytes: number; kind: 'scene' | 'model-doc'; required?: boolean }>
+  bindingName?: string
+}
+function runWithSource(name: string, source: string, scene?: SceneFixture) {
   const dir = join(root, 'out/gates/componentPublicationGate-asset-ref', name)
   rmSync(dir, { recursive: true, force: true })
   const comp = join(dir, 'components/shots/x')
   mkdirSync(join(comp, 'src'), { recursive: true })
-  writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifestOf, null, 2))
+  const manifest = { ...manifestOf, assets: scene?.assets ?? [] }
+  writeFileSync(join(comp, 'manifest.json'), JSON.stringify(manifest, null, 2))
   writeFileSync(join(comp, 'src/index.ts'), source)
+  if (scene) writeFileSync(join(comp, 'src', scene.bindingName ?? 'scene-inputs.json'), scene.source)
   const vs = componentPublicationGate.run({
     stage: 'PUB',
     plan,
     project: { id: 'x', theme: { base: 'dark-grid' } },
-    manifestSet: new Map([['shot.x@1.0.0', manifestOf]]),
+    manifestSet: new Map([['shot.x@1.0.0', manifest]]),
     root: dir,
     workDir: dir,
     overrides: { forced: [], waivers: [], envDrift: false },
@@ -127,4 +134,50 @@ test('GR-G25-ASSETREF-04 字面量与字面量集合的成员访问 → 放行',
     [],
     JSON.stringify(ok)
   )
+})
+
+test('scene-bound static asset refs use the actual component import and declared typed paths', () => {
+  const gorge = join(root, 'components/shots/scene-gorge')
+  const manifest = JSON.parse(readFileSync(join(gorge, 'manifest.json'), 'utf8'))
+  const used = readFileSync(join(gorge, 'src/index.ts'), 'utf8')
+  const fixture = { source: readFileSync(join(gorge, 'src/scene-inputs.json'), 'utf8'), assets: manifest.assets }
+  const isDynamic = ({ ruleId }: { ruleId: string }) => ruleId === 'G25/PUB-ASSET-REF-DYNAMIC'
+  assert.ok(!runWithSource('bound-gorge', used, fixture).some(isDynamic))
+  const mismatches = [
+    [
+      'other-file',
+      used.replace('./scene-inputs.json', './arbitrary.json'),
+      { ...fixture, bindingName: 'arbitrary.json' }
+    ],
+    ['unregistered-key', used.replace('SCENE_INPUTS.models.spire', 'SCENE_INPUTS.models.missing'), fixture],
+    ['dynamic-member', used.replace('SCENE_INPUTS.models.spire', 'SCENE_INPUTS.models[name]'), fixture],
+    ['shadowed-import', used.replace('async mount(el, opts)', 'async mount(el, opts, SCENE_INPUTS)'), fixture],
+    [
+      'shadowed-literal',
+      used.replace(
+        'async mount(el, opts) {',
+        "async mount(el, opts) { const SCENE_INPUTS = { scene: 'assets/missing.json' };"
+      ),
+      fixture
+    ],
+    [
+      'import-comment',
+      used.replace(
+        "import SCENE_INPUTS from './scene-inputs.json'",
+        "// import SCENE_INPUTS from './scene-inputs.json'"
+      ),
+      fixture
+    ],
+    [
+      'undeclared-path',
+      used,
+      { ...fixture, assets: fixture.assets.filter(({ path }: { path: string }) => !path.includes('spire')) }
+    ],
+    [
+      'wrong-kind',
+      used,
+      { ...fixture, assets: fixture.assets.map((asset: { kind: string }) => ({ ...asset, kind: 'scene' })) }
+    ]
+  ] as const
+  for (const [name, source, scene] of mismatches) assert.ok(runWithSource(name, source, scene).some(isDynamic), name)
 })

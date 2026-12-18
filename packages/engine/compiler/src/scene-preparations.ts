@@ -25,6 +25,8 @@ import {
   type ScenePreparedEntry,
   type ScenePureResult
 } from '@framegantry/scene3d/internal'
+import { parseSceneInputBinding, type SceneBindingSource } from './scene-input-binding.ts'
+import { readBoundSceneAssetCalls } from './lint-asset-refs.ts'
 import type { PlannedAsset } from './assets.ts'
 
 const THREE = { ...ThreeCore, RoundedBoxGeometry }
@@ -82,31 +84,13 @@ function nodeImplementationDigest() {
   })())
 }
 
-type SceneBinding = { scene: string; models: Record<string, string> }
-function readBinding(text: string): SceneBinding {
-  const value: unknown = JSON.parse(text)
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('E_SCENE_PREPARATION: invalid binding')
-  const config = value as Partial<SceneBinding>
-  if (
-    Object.keys(config).some((key) => !['scene', 'models'].includes(key)) ||
-    typeof config.scene !== 'string' ||
-    !config.models ||
-    typeof config.models !== 'object' ||
-    Array.isArray(config.models) ||
-    !Object.values(config.models).every((path) => typeof path === 'string')
-  )
-    throw new Error('E_SCENE_PREPARATION: invalid scene/model binding')
-  return config as SceneBinding
-}
-
 /** Only deterministic CPU inputs/pure outputs cross builds. The actual scene,
  * materialization, view state and renderer-owned resources remain in the page. */
 export async function compileScenePreparations(
   workDir: string,
   browserImplementation: string,
   assets: readonly PlannedAsset[],
-  bindings: ReadonlyMap<string, string>
+  bindings: ReadonlyMap<string, SceneBindingSource>
 ): Promise<CompiledScenePreparations> {
   if (!bindings.size) return {}
   const solver = sha256Hex(encodeCheckpointJson([browserImplementation, await nodeImplementationDigest()]))
@@ -177,8 +161,14 @@ export async function compileScenePreparations(
     if (sha256Hex(bytes) !== asset.sha256) throw new Error('E_SCENE_PREPARATION: asset differs after admission')
     return { asset, raw: JSON.parse(bytes.toString('utf8')) as unknown }
   }
-  for (const [component, text] of bindings) {
-    const binding = readBinding(text)
+  for (const [component, source] of bindings) {
+    const declarations = assets
+      .filter(({ componentId }) => componentId === component)
+      .map(({ logicalPath: path, kind }) => ({ path, kind }))
+    const binding = parseSceneInputBinding(source.bytes, declarations)
+    const uses = readBoundSceneAssetCalls(source.importer, binding)
+    if (!uses || [binding.scene, ...Object.values(binding.models)].some((path) => ![...uses.values()].includes(path)))
+      throw new Error('E_SCENE_PREPARATION: bound assets must be read by the direct component entry: ' + component)
     const { asset, raw } = admitted(component, binding.scene, 'scene')
     const scene = scenePreparationInputs(raw)
     const world = use(asset, 'world-layout', scene.world, [binding.scene + '#world'], () => ({

@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { build, buildSync } from 'esbuild'
 import type { Plugin } from 'esbuild'
 import { sha256Hex } from '@framegantry/schema'
+import { SCENE_INPUT_BINDING } from './scene-input-binding.ts'
 
 export interface BundleResult {
   text: string
@@ -18,15 +19,22 @@ export interface BundleResult {
 export async function bundleComponent(
   entry: string,
   globalName: string
-): Promise<BundleResult & { sceneBinding?: string }> {
-  const bindingFile = resolve(dirname(entry), 'scene-inputs.json')
+): Promise<BundleResult & { sceneBinding?: { bytes: string; importer: string } }> {
+  const entryFile = resolve(entry)
+  const bindingFile = resolve(dirname(entryFile), SCENE_INPUT_BINDING)
   let bindingBytes: string | undefined
+  let importer: string | undefined
   const result = await build({
     ...componentOptions(entry, globalName),
     plugins: [
       {
         name: 'scene-input-binding',
         setup(program) {
+          program.onLoad({ filter: /index\.(ts|js)$/ }, ({ path }) => {
+            if (path !== entryFile) return
+            importer = readFileSync(path, 'utf8')
+            return { contents: importer, loader: path.endsWith('.ts') ? 'ts' : 'js', resolveDir: dirname(path) }
+          })
           program.onLoad({ filter: /scene-inputs\.json$/ }, ({ path }) => {
             if (path !== bindingFile) return
             bindingBytes = readFileSync(path, 'utf8')
@@ -39,7 +47,10 @@ export async function bundleComponent(
   const emitted = Object.values(result.metafile?.outputs ?? {}).some(({ inputs }) =>
     Object.entries(inputs).some(([path, { bytesInOutput }]) => bytesInOutput > 0 && resolve(path) === bindingFile)
   )
-  return { ...componentResult(result, globalName), ...(emitted && bindingBytes ? { sceneBinding: bindingBytes } : {}) }
+  return {
+    ...componentResult(result, globalName),
+    ...(emitted && bindingBytes && importer ? { sceneBinding: { bytes: bindingBytes, importer: importer! } } : {})
+  }
 }
 
 function componentOptions(entry: string, globalName: string) {

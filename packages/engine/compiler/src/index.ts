@@ -1,3 +1,4 @@
+import type { SceneBindingSource } from './scene-input-binding.ts'
 import { compileScenePreparations, type CompiledScenePreparations } from './scene-preparations.ts'
 import { realpathSync, mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
@@ -99,6 +100,7 @@ export { lintSource, lintThemeSources, isRegisteredFinding } from './lint-theme.
 export type { LintThemeSource } from './lint-theme.ts'
 export type { LintThemeFinding } from './lint-theme-types.ts'
 export { scanAssetReferenceCalls } from './lint-asset-refs.ts'
+export { SCENE_INPUT_BINDING, parseSceneInputBinding } from './scene-input-binding.ts'
 export { domAdapter } from './adapters/dom.ts'
 export { threeConfigFor } from './adapters/three.ts'
 export { pixiConfigFor } from './adapters/pixi.ts'
@@ -463,7 +465,7 @@ export async function compilePlan(
   const globals = new Map<string, string>()
   const bundles = new Map<string, { digest: string; file: string }>()
   const scriptFiles: string[] = []
-  const sceneBindings = new Map<string, string>()
+  const sceneBindings = new Map<string, SceneBindingSource>()
   for (const [i, u] of unique.entries()) {
     const g = globalNameFor(i)
     const entryTs = join(u.dir, 'src/index.ts')
