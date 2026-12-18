@@ -441,6 +441,10 @@ describe('Installed package acceptance', () => {
     }
   )
 
+  test('Installed domains: declared shot focus changes actual near and far pixels', { timeout: 120_000 }, async () => {
+    await verifyInstalledScene(projectRoot, 'camera-focus-sdk.mjs', 105_000)
+  })
+
   // Each case keeps its existing child-process watchdog. A group of
   // unrelated browser sessions no longer shares a single startup/decode timer.
   for (const mode of ['clock', 'reopen']) {
