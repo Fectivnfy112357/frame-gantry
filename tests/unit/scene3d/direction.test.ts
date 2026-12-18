@@ -417,7 +417,7 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
 
 test('one real rig takes adjacent grasp targets exactly once, in either declaration order', async () => {
   const runtime = sdk.bind(theme)
-  function mount(reverse: boolean, overlap = false, mode?: 'partial' | 'nested' | 'same-target') {
+  function mount(reverse: boolean, overlap = false, mode?: 'partial' | 'nested' | 'same-target' | 'unreachable') {
     const frames = 48
     const domain = createDomainMount([
       { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
@@ -478,7 +478,7 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
       planarGrasps: reverse ? [second, first] : [first, second],
       pieces: {
         materials: { wood: { kind: 'wood', color: 'color.accent' } },
-        groups: [pad('low', 0.45, 0.23), pad('high', 0.55, 0.58)]
+        groups: [pad('low', 0.45, 0.23), pad('high', 0.55, mode === 'unreachable' ? 1.8 : 0.58)]
       }
     }
     const get = (seconds: number) => {
@@ -520,6 +520,29 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
   const issue = conflict(false)
   assert.equal(conflict(true), issue)
   assert.match(issue, /multiple writers.*low.*high.*overlap.*0\.5,0\.75/)
+  const failAtDistance = async (reverse: boolean) => {
+    const { domain } = mount(reverse, false, 'unreachable')
+    try {
+      await assert.rejects(domain.prepare(), (error: unknown) => {
+        const reason = String(error)
+        assert.match(reason, /E_POSE_GRASP_REACH.*second.*phase is unreachable/)
+        const json = reason.slice(reason.lastIndexOf('{'))
+        const { seconds, actualKind, target, actual, distance } = JSON.parse(json)
+        assert.equal(actualKind, 'nearest-geometric-candidate')
+        assert.equal(seconds, 1.5)
+        const expected = new T.Vector3(0, 0.6, 1.8 + (0.1 * 1.5) / (47 / 24))
+        const shoulder = new T.Vector3(0, 1.2, 0)
+        assert.ok(expected.distanceTo(new T.Vector3(...target)) < 1e-12)
+        assert.ok(Math.abs(shoulder.distanceTo(new T.Vector3(...actual)) - 1.05) < 1e-12)
+        assert.ok(Math.abs(distance - (expected.distanceTo(shoulder) - 1.05)) < 1e-12)
+        return true
+      })
+    } finally {
+      await domain.dispose()
+    }
+  }
+  await failAtDistance(false)
+  await failAtDistance(true)
   for (const reverse of [false, true]) {
     assert.throws(() => mount(reverse, false, 'partial'), /partially shared chains/)
     assert.throws(() => mount(reverse, false, 'nested'), /writes a fixed-base ancestor/)

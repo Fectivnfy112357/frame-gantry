@@ -53,5 +53,19 @@ test('moving platform keeps a noncentral foot on the same local mark across rota
   at(24 / 24)
   at(1 / 24)
   assert.deepEqual(at(30 / 60), middle)
-  assert.throws(() => prepareSupportConstraint(T, 'walker', { ...input, rootHeight: 2 }), /E_SUPPORT_REACH/)
+  assert.throws(
+    () => prepareSupportConstraint(T, 'walker', { ...input, rootHeight: 2 }),
+    (error: unknown) => {
+      const message = String(error)
+      assert.match(message, /E_SUPPORT_REACH: walker/)
+      const { space, actualKind, target, actual, distance } = JSON.parse(message.slice(message.indexOf('{')))
+      assert.equal(actualKind, 'nearest-geometric-candidate')
+      assert.equal(space, 'proximal-local')
+      assert.ok(Math.abs(target[1] + 1.96) < 1e-12)
+      assert.ok(Math.abs(target[2] + 0.12) < 1e-12)
+      assert.ok(Math.abs(Math.hypot(...actual) - 0.802) < 1e-12)
+      assert.ok(Math.abs(distance - (Math.hypot(1.96, 0.12) - 0.802)) < 1e-12)
+      return true
+    }
+  )
 })

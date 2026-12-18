@@ -79,3 +79,8 @@ export function limitJointAngle(actor: string, joint: string, angle: number, lim
   const adopted = Math.min(max, Math.max(min, angle))
   return { angle: adopted, residual: angle - adopted }
 }
+
+/** A refused hard constraint keeps the geometric candidate distinct from the requested point. */
+export function endpointResidual(target: readonly [number, number, number], actual: readonly [number, number, number]) {
+  return { target, actual, distance: Math.hypot(target[0] - actual[0], target[1] - actual[1], target[2] - actual[2]) }
+}

@@ -4,7 +4,7 @@ import { localSecondsOf } from '@framegantry/det'
 import type { Quat, ResultRef, Vec3 } from '@framegantry/schema'
 import { bindSceneObjectLifetime, bindSkeletonBone } from '../bindings.ts'
 import { hingePose } from './hinge-pose.ts'
-import { prepareConstraintWindows } from './constraint-window.ts'
+import { endpointResidual, prepareConstraintWindows } from './constraint-window.ts'
 import { solveLocalPose, type SolvedJoint } from './pose.ts'
 import type { RigidFrame } from './rigid-attachment.ts'
 
@@ -116,6 +116,25 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
   const maximum = upper + lower
   const relative = (frame: RigidFrame) =>
     new T.Vector3(...frame.position).sub(basePosition).applyQuaternion(inverse).sub(offsets[0])
+  function reachFailure(reason: string, local: Vector3, seconds: number) {
+    const radius = Math.hypot(local.y, local.z)
+    const distance = Math.max(minimum, Math.min(maximum, radius))
+    const reachable = radius
+      ? new T.Vector3(0, (local.y / radius) * distance, (local.z / radius) * distance)
+      : new T.Vector3(0, -distance, 0)
+    const world = (v: Vector3): Vec3 =>
+      v.clone().add(offsets[0]).applyQuaternion(baseRotation).add(basePosition).toArray()
+    return error(
+      'E_POSE_GRASP_REACH',
+      reason +
+        ' ' +
+        JSON.stringify({
+          seconds,
+          actualKind: 'nearest-geometric-candidate',
+          ...endpointResidual(world(local), world(reachable))
+        })
+    )
+  }
   const names = { upper: rig.joints[0], lower: rig.joints[1], grip: rig.joints[2] }
   return {
     joints: [proximal, distal, grip] as const,
@@ -133,18 +152,24 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
     prepare(at: Anchor) {
       const a = relative(at(from, 'right'))
       const b = relative(at(to, 'left'))
-      if ([a.x, b.x].some((value) => !Number.isFinite(value) || Math.abs(value) > eps))
-        throw error('E_POSE_GRASP_REACH', 'the registered target leaves the binding plane')
+      for (const [point, seconds] of [
+        [a, from],
+        [b, to]
+      ] as const)
+        if (!Number.isFinite(point.x) || Math.abs(point.x) > eps)
+          throw reachFailure('the registered target leaves the binding plane', point, seconds)
       a.x = b.x = 0
       const segment = b.clone().sub(a)
       const nearest = segment.lengthSq() ? Math.min(1, Math.max(0, -a.dot(segment) / segment.lengthSq())) : 0
-      const near = a.clone().addScaledVector(segment, nearest).length()
-      const far = Math.max(a.length(), b.length())
-      if (!Number.isFinite(near) || !Number.isFinite(far) || near <= minimum + eps || far >= maximum - eps)
-        throw error(
-          'E_POSE_GRASP_REACH',
-          'phase is unreachable or singular; gap ' + Math.max(minimum - near, far - maximum, 0).toPrecision(5) + ' m'
-        )
+      const nearPoint = a.clone().addScaledVector(segment, nearest)
+      const near = nearPoint.length()
+      const farPoint = a.length() >= b.length() ? a : b
+      const far = farPoint.length()
+      const detail = 'phase is unreachable or singular'
+      if (!Number.isFinite(near) || near <= minimum + eps)
+        throw reachFailure(detail, nearPoint, from + (to - from) * nearest)
+      if (!Number.isFinite(far) || far >= maximum - eps)
+        throw reachFailure(detail, farPoint, farPoint === a ? from : to)
       return {
         sample(seconds: number | null) {
           for (const read of life) read()
@@ -166,7 +191,7 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
           const [vForward, vDown] = [velocity.z, -velocity.y]
           const angles = hingePose(upper, lower, forward, down)
           if (Math.abs(local.x) > eps || angles.residual > eps)
-            throw error('E_POSE_GRASP_REACH', 'unreachable target after preparation')
+            throw reachFailure('unreachable target after preparation', local, seconds)
           const distance = Math.hypot(forward, down)
           const lengthRate = (forward * vForward + down * vDown) / distance
           const bearing = -Math.atan2(forward, down)
@@ -217,7 +242,15 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
             if (
               actual.some((value, i) => Math.abs(value - expected[i]!) > eps * Math.max(1, ...expected.map(Math.abs)))
             )
-              throw error('E_POSE_GRASP_REACH', 'the final end-effector position or velocity did not reach its target')
+              throw error(
+                'E_POSE_GRASP_REACH',
+                'the final end-effector position or velocity did not reach its target ' +
+                  JSON.stringify({
+                    seconds,
+                    ...endpointResidual(target.position, endpoint.worldPoint),
+                    velocity: endpointResidual(target.worldVelocity, endpoint.worldVelocity)
+                  })
+              )
           }
           return pose
         },

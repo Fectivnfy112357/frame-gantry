@@ -1,4 +1,5 @@
 import type { PoseSample, Quat, Vec3 } from '@framegantry/schema'
+import { endpointResidual } from './constraint-window.ts'
 import { solveLocalPose } from './pose.ts'
 import type { RigidFrame } from './rigid-attachment.ts'
 import { hingePose } from './hinge-pose.ts'
@@ -22,7 +23,23 @@ export function prepareSupportConstraint(T: typeof import('three'), objectId: st
   const down = rootOffset[1] + proximal[1] + terminal[1]
   const forward = -rootOffset[2] - proximal[2] - terminal[2]
   const angles = hingePose(first, second, forward, down)
-  if (angles.residual !== 0) throw Error('E_SUPPORT_REACH: terminal cannot reach the declared support')
+  if (angles.residual !== 0) {
+    const requested = Math.hypot(down, forward)
+    const closest = Math.max(Math.abs(first - second), Math.min(first + second, requested))
+    const actual: Vec3 = requested
+      ? [0, (-down / requested) * closest, (forward / requested) * closest]
+      : [0, -closest, 0]
+    throw Error(
+      'E_SUPPORT_REACH: ' +
+        objectId +
+        ' / terminal cannot reach the declared support ' +
+        JSON.stringify({
+          space: 'proximal-local',
+          actualKind: 'nearest-geometric-candidate',
+          ...endpointResidual([0, -down, forward], actual)
+        })
+    )
+  }
   const x = new T.Vector3(1, 0, 0)
   const rotate = (angle: number): Quat => new T.Quaternion().setFromAxisAngle(x, angle).toArray()
   const zero: Vec3 = [0, 0, 0]
@@ -50,7 +67,16 @@ export function prepareSupportConstraint(T: typeof import('three'), objectId: st
       ])
       const foot = pose.endpoints[0]!
       if (!align(foot.worldPoint, support.position) || !align(foot.worldVelocity, support.worldVelocity))
-        throw Error('E_SUPPORT_REACH: ' + objectId + ' / root and support disagree at ' + seconds + ' seconds')
+        throw Error(
+          'E_SUPPORT_REACH: ' +
+            objectId +
+            ' / root and support disagree ' +
+            JSON.stringify({
+              seconds,
+              ...endpointResidual(support.position, foot.worldPoint),
+              velocity: endpointResidual(support.worldVelocity, foot.worldVelocity)
+            })
+        )
       return pose
     }
   }
