@@ -118,7 +118,16 @@ export function prepareParts(input: readonly PartNode[]) {
           const n = s * surfaceSamples
           const i = Math.min(Math.floor(n), surfaceSamples - 1)
           const frame = pieces[i]!
-          return { ...place(frame, (n - i) * step, 0), angle: frame.angle }
+          // Keep the arc-length centerline, but interpolate the cross-section
+          // orientation between midpoint samples. Off-axis points and children
+          // must share a continuous frame at every centerline segment boundary.
+          const sample = Math.max(0, Math.min(n - 0.5, surfaceSamples - 1))
+          const left = Math.floor(sample)
+          const a = pieces[left]!.angle
+          const b = pieces[Math.min(left + 1, surfaceSamples - 1)]!.angle
+          const angle = a + (b - a) * (sample - left)
+          if (!Number.isFinite(angle)) return reject(id, 'non-finite interpolated bend')
+          return { ...place(frame, (n - i) * step, 0), angle }
         }
       }
       frames.set(id, frameAt)

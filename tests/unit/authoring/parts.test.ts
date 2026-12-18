@@ -69,3 +69,39 @@ test('invalid structure and true flips are refused rather than reinterpreted as 
   assert.throws(() => prepareParts([{ ...wing, pivot: { x: Infinity, y: 0 } }]), /wing.*invalid/)
   assert.throws(() => prepareParts([{ ...wing, representation: 'two-sided' }]), /wing.*thin surface/)
 })
+
+test('off-axis outlines and child attachments stay continuous at a bend segment boundary', () => {
+  const parent: PartNode = {
+    ...wing,
+    hinge: undefined,
+    length: 2,
+    surfaceSamples: 4,
+    delaySeconds: 0,
+    bend: (s) => (Math.PI * s) / 2
+  }
+  const read = (s: number) => {
+    const child: PartNode = {
+      id: 'offset',
+      parent: parent.id,
+      pivot: { x: 0, y: 0.4 },
+      restAngle: 0,
+      length: 1,
+      attachAt: s
+    }
+    const output = prepareParts([child, parent])(0)
+    const p = output.get(parent.id)!.point(s, 0.4)
+    const c = output.get(child.id)!.transform
+    near(p.x, c[4])
+    near(p.y, c[5])
+    return { p, angle: Math.atan2(c[1], c[0]) }
+  }
+  for (const seam of [0.25, 0.5, 0.75]) {
+    const left = read(seam - 1e-7)
+    const right = read(seam + 1e-7)
+    const at = read(seam)
+    for (const side of [left, right]) {
+      assert.ok(Math.hypot(side.p.x - at.p.x, side.p.y - at.p.y) < 1e-6)
+      assert.ok(Math.abs(side.angle - at.angle) < 1e-6)
+    }
+  }
+})
