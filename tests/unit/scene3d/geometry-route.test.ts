@@ -157,3 +157,98 @@ test('世界弧长的站位不随巨大的平移丢失；切线取实际的缩�
   assert.deepEqual(translated.worldPoint, [1e20, 1, 0])
   assert.deepEqual(translated.worldTangent, zero.worldTangent)
 })
+
+test('扫掠检查真实 Float32 墙面，不接受无穷坐标、合并站位或塌陷截面', () => {
+  const profile: Vec2[] = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1]
+  ]
+  const positive = sweepProfile(THREE, {
+    path: [
+      [1e12, 0, 0],
+      [1e12 + 1e6, 0, 0]
+    ],
+    // Exactly repeated closing point is not a degenerate extra wall.
+    profile: [...profile, [-1, -1]],
+    steps: 2
+  }).geometry
+  const positions = positive.getAttribute('position')
+  assert.ok(positions.array instanceof Float32Array)
+  assert.equal(positive.groups[1].count, 4 * 6 * 2)
+  positive.computeBoundingBox()
+  assert.ok(positive.boundingBox.max.x > positive.boundingBox.min.x)
+  assert.equal(positive.boundingBox.max.y - positive.boundingBox.min.y, 2)
+  for (let i = 0; i < positions.count; i += 3) {
+    const a = new THREE.Vector3().fromBufferAttribute(positions, i)
+    const b = new THREE.Vector3().fromBufferAttribute(positions, i + 1)
+    const c = new THREE.Vector3().fromBufferAttribute(positions, i + 2)
+    assert.ok(b.sub(a).cross(c.sub(a)).length() > 0)
+  }
+  const fail = (path: Vec3[], message: RegExp) =>
+    assert.throws(
+      () => sweepProfile(THREE, { path, profile, steps: 1 }),
+      (error: unknown) =>
+        error instanceof Error && /E_SWEEP_GEOMETRY.*\/sweep/.test(error.message) && message.test(error.message)
+    )
+  fail(
+    [
+      [0, 0, 0],
+      [1e39, 0, 0]
+    ],
+    /not finite/
+  )
+  fail(
+    [
+      [1e12, 0, 0],
+      [1e12 + 10, 0, 0]
+    ],
+    /collapsed/
+  )
+  fail(
+    [
+      [1e12, 0, 0],
+      [1e12, 0, 10]
+    ],
+    /collapsed/
+  )
+})
+
+test('原始截面面积非零时也不能悄悄丢掉作者声明的边', () => {
+  const profile: Vec2[] = [
+    [1e10, 0],
+    [1e10 + 0.5, 0],
+    [1e10 + 0.5, 20],
+    [1e10, 20]
+  ]
+  assert.ok(THREE.ShapeUtils.area(profile.map((p) => new THREE.Vector2(...p))) > 0)
+  assert.throws(
+    () =>
+      sweepProfile(THREE, {
+        path: [
+          [0, 0, 0],
+          [0, 0, 10]
+        ],
+        profile,
+        steps: 1
+      }),
+    /E_SWEEP_SECTION.*\/profile.*lost section edges/
+  )
+})
+
+test('布置采样之前，按实际展开墙面和 JS 缓冲区容量拒绝不可表示的步数', () => {
+  const path: Vec3[] = [
+    [0, 0, 0],
+    [1, 0, 0]
+  ]
+  const profile: Vec2[] = [
+    [0, 0],
+    [1, 0],
+    [0, 1]
+  ]
+  assert.throws(
+    () => sweepProfile(THREE, { path, profile, steps: Number.MAX_SAFE_INTEGER }),
+    /E_SWEEP_CAPACITY.*\/steps/
+  )
+})

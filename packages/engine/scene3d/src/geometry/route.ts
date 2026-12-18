@@ -177,6 +177,15 @@ export interface SweepSpec {
   closed?: boolean
 }
 
+function checkSweepCapacity(edges: number, spans: number) {
+  // Three's unbeveled extrusion builds 6 unindexed vertices per wall quad
+  // and at most 6 per section triangle for the two caps (including hidden
+  // closed-loop caps). Its temporary xyz storage is a JavaScript Array.
+  const xyzCount = 18 * (edges * spans + (edges - 2))
+  if (!Number.isSafeInteger(xyzCount) || xyzCount > 2 ** 32 - 1)
+    throw new ModelDocError('E_SWEEP_CAPACITY', '/steps', 'sweep exceeds the extrusion buffer capacity')
+}
+
 export function sweepProfile(T: any, { path, profile, steps, closed = false }: SweepSpec) {
   if (
     path.length < 2 ||
@@ -189,14 +198,24 @@ export function sweepProfile(T: any, { path, profile, steps, closed = false }: S
     profile.some((p) => p.length !== 2 || !p.every(Number.isFinite))
   )
     throw new ModelDocError('E_SWEEP_INPUT', '/sweep', 'invalid path, profile or sampling')
+  // A repeated last point may explicitly close a section; it is not an
+  // independent edge. None of its other authored edges may disappear.
+  const hasClosingPoint = profile[0]!.every((v, i) => v === profile.at(-1)![i])
+  const edges = profile.length - Number(hasClosingPoint)
+  if (edges < 3) throw new ModelDocError('E_SWEEP_SECTION', '/profile', 'expected at least three section edges')
+  // Before constructing even the stations, reject a result too large for
+  // Three's arrays. Every route vertex and uniform station is retained, so the
+  // larger independent span count is a lower bound on the combined station set.
+  const route = shapeRoute(path, closed)
+  checkSweepCapacity(edges, Math.max(steps, route.vertices.length - 1))
   const section = new T.Shape(profile.map((p) => new T.Vector2(...p)))
   const area = T.ShapeUtils.area(section.getPoints())
   if (!Number.isFinite(area) || area === 0)
     throw new ModelDocError('E_SWEEP_SECTION', '/profile', 'expected nonzero signed area')
-  const route = shapeRoute(path, closed)
   const stations = [
     ...new Set([...route.vertices, ...Array.from({ length: steps + 1 }, (_, i) => route.total * (i / steps))])
   ].sort((a, b) => a - b)
+  checkSweepCapacity(edges, stations.length - 1)
   const samples = stations.map((d) => route.at(d))
   if (closed) samples[samples.length - 1] = samples[0]!
   const tangents = samples.map((s) => new T.Vector3(...s.tangent))
@@ -230,8 +249,31 @@ export function sweepProfile(T: any, { path, profile, steps, closed = false }: S
   extrudePath.getSpacedPoints = () => samples.map(({ point }) => new T.Vector3(...point))
   extrudePath.computeFrenetFrames = () => ({ tangents, normals, binormals })
   const geometry = new T.ExtrudeGeometry(section, { steps: stations.length - 1, extrudePath, bevelEnabled: false })
+  // Inspect the real Three buffer, not just the valid double-precision
+  // path/frames: quantization can silently collapse either a ring or the wall
+  // between adjacent rings, and non-finite attributes are never drawable.
+  const [caps, sides] = geometry.groups
+  const position = geometry.getAttribute('position')
+  const faceNormal = geometry.getAttribute('normal')
+  const uv = geometry.getAttribute('uv')
+  if (sides.count !== edges * (stations.length - 1) * 6 || (!closed && caps.count === 0)) {
+    geometry.dispose()
+    throw new ModelDocError('E_SWEEP_SECTION', '/profile', 'extrusion lost section edges or end faces')
+  }
+  const refuse = (why: string): never => {
+    geometry.dispose()
+    throw new ModelDocError('E_SWEEP_GEOMETRY', '/sweep', why)
+  }
+  if (![position, faceNormal, uv].every((attribute) => attribute.array.every(Number.isFinite)))
+    refuse('extrusion attributes are not finite in Float32')
+  const start = closed ? sides.start : 0
+  for (let i = start; i < position.count; i += 3) {
+    // ExtrudeGeometry is non-indexed: each stored normal belongs to one
+    // rendered face and stands at zero for a collapsed triangle.
+    if (faceNormal.getX(i) === 0 && faceNormal.getY(i) === 0 && faceNormal.getZ(i) === 0)
+      refuse('section or adjacent station faces collapsed in Float32')
+  }
   if (closed) {
-    const sides = geometry.groups[1]
     geometry.groups.shift()
     geometry.setDrawRange(sides.start, sides.count)
   }
