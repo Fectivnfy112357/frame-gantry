@@ -24,7 +24,8 @@ import { solvePartPattern } from './geometry/part-pattern.ts'
 import { solvePartSurface } from './geometry/part-surface.ts'
 import { solveLayout } from './geometry/layout.ts'
 import { scaleSeries } from './geometry/scale.ts'
-import { readGlyphOutlines, shapeGlyphRun, type ShapeGlyphInput } from './typography/glyphs.ts'
+import type { ShapeGlyphInput } from './typography/glyphs.ts'
+import { prepareTypography } from './typography/prepare.ts'
 
 export const AUTHORING_GLOBAL = '__renderSdkAuthoring'
 
@@ -45,8 +46,7 @@ export function install(win: any): any {
       ribbon: solveRibbons,
       typography(input: ShapeGlyphInput & { contourTolerance: number }) {
         if (!input.font) fail('E_AUTHORING_FONT_MISSING', '/font', 'expected a loaded font asset')
-        const run = shapeGlyphRun(input)
-        return { run, outlines: readGlyphOutlines(input.font, run, input.contourTolerance) }
+        return prepareTypography(input)
       },
       illustrate(
         pixi: { texture(spec: { width: number; height: number }): { commit(image: unknown): void } },

@@ -84,7 +84,7 @@ export interface LightSpec {
   /** sun：指向太阳的单位方向；point：世界坐标 */
   direction?: Vec3
   position?: Vec3
-  /** 只有 sun 的 key 光投影；贴图尺寸与阴影相机范围固定 */
+  /** 只有定向日光可投影；实际范围由渲染侧按投影物与受光面求解。 */
   shadow?: boolean
   /** point 光的最大距离（米），缺省不限 */
   distance?: number
@@ -963,12 +963,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     return { mesh }
   }
 
-  function buildLights(
-    specs: LightSpec[],
-    sun: Vec3,
-    sceneRoot: any,
-    terrainSize: [number, number] | null
-  ): BuiltScene['lights'] {
+  function buildLights(specs: LightSpec[], sun: Vec3, sceneRoot: any): BuiltScene['lights'] {
     const out: BuiltScene['lights'] = []
     // 环境光始终存在，强度与颜色取 token
     const ambient = new THREE.AmbientLight(
@@ -994,15 +989,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         sceneRoot.add(l.target)
         if (spec.shadow === true) {
           l.castShadow = true
-          // 固定贴图尺寸与固定阴影相机范围：不做级联与时域抖动
-          const span = terrainSize ? Math.max(terrainSize[0], terrainSize[1]) * 0.6 : 14
           l.shadow.mapSize.set(1024, 1024)
-          l.shadow.camera.left = -span
-          l.shadow.camera.right = span
-          l.shadow.camera.top = span
-          l.shadow.camera.bottom = -span
-          l.shadow.camera.near = 1
-          l.shadow.camera.far = dist * 2.4
           l.shadow.radius = tokenNumber(opts, 'light.shadow.softness', '/lights/' + spec.id + '/softness') * 4
         }
         sceneRoot.add(l)
@@ -1171,7 +1158,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
           : new THREE.FogExp2(fogColor, doc.sky.fog.density)
     }
 
-    const lights = buildLights(doc.lights, sunVector, root, doc.terrain ? doc.terrain.size : null)
+    const lights = buildLights(doc.lights, sunVector, root)
     const sun = lights.find((l) => l.light.isDirectionalLight)
 
     if (!doc.water && (input.waveSources || input.interactionGroup !== undefined))

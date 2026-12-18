@@ -250,14 +250,6 @@ export function createDirection(
         }
       )
       const key = environment.lights.find((l: { id: string }) => l.id === 'key').light
-      const span = Math.max(
-        14,
-        ...(s.water?.size ?? []).map((n) => n * 0.55),
-        (s.hall?.depth ?? 0) * 0.6,
-        (s.hall?.span ?? 0) * 0.75
-      )
-      Object.assign(key.shadow.camera, { left: -span, right: span, top: span, bottom: -span })
-      key.shadow.camera.updateProjectionMatrix()
       key.shadow.mapSize.set(2048, 2048)
       key.shadow.normalBias = 0.018
       if (environment.root.userData.fog) scene.fog = environment.root.userData.fog

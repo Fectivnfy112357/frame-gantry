@@ -1,6 +1,7 @@
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
+import { bindDirectionalShadows } from '@framegantry/scene3d/internal'
 import { beginShaderChannelFrame, bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
@@ -601,6 +602,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     renderer.shadowMap.type = THREE.PCFShadowMap
 
     const scene = new THREE.Scene()
+    const shadows = bindDirectionalShadows(THREE, scene)
     // 透明捕获不写 scene.background：它就是被烘进这一块的主题底色。清屏 alpha 置 0，
     // 这一块只交出几何体的覆盖，背景交给 backdrop 层——这是「独立调色」成立的前提。
     // 不透明捕获（缺省）逐位不变：底色照旧由 scene.background 烘进来。
@@ -1258,6 +1260,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           }
           entities.update(absolute)
           frame.finish('entity-updated')
+          shadows.update(camera, renderer.shadowMap.enabled === true)
           mirrors.render()
           ensureLive()
           frame.finish('reflection-rendered')
@@ -1581,6 +1584,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         owners.delete(collect)
         const exclusive = unreferenced(collect()).filter((resource) => !releasedShaders.has(resource))
         const resources: any[] = [
+          shadows,
           ...exclusive,
           mirrors,
           entities,

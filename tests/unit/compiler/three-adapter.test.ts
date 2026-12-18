@@ -76,6 +76,8 @@ function fakeThree() {
     }
   }
   class Scene {
+    addEventListener() {}
+    removeEventListener() {}
     children: unknown[] = []
     background: unknown = null
     add(o: unknown) {
