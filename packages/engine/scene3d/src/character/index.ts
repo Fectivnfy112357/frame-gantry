@@ -28,7 +28,9 @@ export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
   }
 }
 
-export interface GroundActor extends Appearance {
+export interface GroundActor extends Omit<Appearance, 'label'> {
+  /** Explicit identity wins; direct local crowds without an ID use declaration order. */
+  label?: string
   position: Vec3
   pose: 'stand' | 'walk' | 'sit'
   path?: Vec3[]
@@ -75,7 +77,7 @@ const WAKE_INTERVAL_SECONDS = 0.5
 export function groundCast(T: any, actors: GroundActor[]) {
   const root = new T.Group(),
     body = bindHumanAppearance(T)
-  const samples = actors.map((a) => {
+  const samples = actors.map((a, index) => {
     const { position, pose, path, speed = 1, facing = 0 } = a
     if (
       !validPoint(position) ||
@@ -89,7 +91,8 @@ export function groundCast(T: any, actors: GroundActor[]) {
     const curve = path && new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
     const length = curve?.getLength()
     if (curve && !(length > 0 && Number.isFinite(length))) throw new Error('E_ACTOR_PATH')
-    const actor = body(a)
+    const label = a.label ?? JSON.stringify(['crowd', index])
+    const actor = body({ ...a, label })
     root.add(actor.root)
     const origin = new T.Vector3(...position)
     actor.root.position.copy(origin)

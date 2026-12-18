@@ -97,3 +97,35 @@ test('群体的坐站姿态与步行路径按本地时间重建，种子相同�
   assert.throws(() => kit.crowd([{ ...base, pose: 'walk', path: [[0, 0, 0]] }]), /E_ACTOR_PATH/)
   assert.throws(() => g.setTime(NaN), /E_ACTOR_TIME/)
 })
+
+test('带标识的走路演员使用真实骨骼，插入未命名观众后仍按同一标识与秒重放', () => {
+  const look = {
+    position: [0, 0, 0],
+    height: 1.8,
+    seed: 73,
+    outfit: kit.surface({ ...paint, kind: 'cloth' }),
+    skin: new T.MeshStandardMaterial()
+  }
+  const named = {
+    ...look,
+    label: 'commuter',
+    pose: 'walk',
+    path: [
+      [0, 0, 0],
+      [3, 0, 0]
+    ]
+  }
+  const alone = kit.crowd([named])
+  const many = kit.crowd([{ ...look, pose: 'sit' }, named])
+  function walking(g: ReturnType<typeof kit.crowd>, index: number, time: number) {
+    g.setTime(time)
+    const root = g.root.children[index]!
+    root.updateMatrixWorld(true)
+    const knee = root.getObjectByName('kneeL')!
+    return { position: root.position.toArray(), kneeMatrix: knee.matrixWorld.toArray() }
+  }
+  const first = walking(alone, 0, 0.25)
+  assert.deepEqual(walking(many, 1, 0.25), first)
+  assert.notDeepEqual(walking(many, 1, 0.75).kneeMatrix, first.kneeMatrix)
+  assert.deepEqual(walking(many, 1, 0.25), first)
+})
