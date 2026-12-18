@@ -183,7 +183,7 @@ function installSightlineFixture() {
     },
     drawAt(ctx){const {el,frameIndex,slots,theme}=ctx; el.target.material.color.set(theme['color.accent']); el.axis.material.color.set(theme['color.surface']); el.leftRight.material.color.set(theme['color.surface']);
       el.leftRight.position.x=(frameIndex<6?1:-1)*(slots.label==='reverse'?-1:1)*0.55+el.target.position.x;
-      if(slots.label==='stable')el.leftRight.position.x=-0.55;
+      if(slots.label==='stable'||slots.label.startsWith('locked-framing'))el.leftRight.position.x=-0.55;
       if(slots.label==='empty')el.target.visible=el.leftRight.visible=el.axis.visible=false;
       if(slots.label==='empty-draw')el.target.geometry.setDrawRange(0,0);
       if(slots.label==='unknown'){el.axis.material.transparent=true;el.axis.material.opacity=0.6;}
@@ -206,7 +206,7 @@ function installSightlineFixture() {
 async function inspectDirector() {
   installSightlineFixture()
   let defaultFramingShots
-  const build = (name, label, locked = false, unsplit = false, subframe = false) =>
+  const build = (name, label, locked = false, unsplit = false, subframe = false, lockedFraming) =>
     compile(
       {
         ...base('director-' + name, [480, 270]),
@@ -240,16 +240,20 @@ async function inspectDirector() {
             ...(locked !== 'absolute'
               ? {
                   scale: {
-                    subjectHeight: 1.4,
+                    subjectHeight: lockedFraming === undefined ? 1.4 : (1.4 * lockedFraming) / 0.6,
                     referenceHeight: 1.4,
                     unit: 'scene-unit',
-                    ...(label.startsWith('framed')
-                      ? { framing: 0.36 }
-                      : label === 'unfittable'
-                        ? { framing: 0.9 }
-                        : label === 'explicit-default'
-                          ? { framing: 0.6 }
-                          : {})
+                    ...(lockedFraming !== undefined
+                      ? { framing: lockedFraming }
+                      : label.startsWith('framed')
+                        ? { framing: 0.36 }
+                        : label === 'unfittable'
+                          ? { framing: 0.9 }
+                          : label === 'explicit-default'
+                            ? { framing: 0.6 }
+                            : label === 'locked-framing-mismatch'
+                              ? { framing: 0.2 }
+                              : {})
                   }
                 }
               : {}),
@@ -471,7 +475,29 @@ async function inspectDirector() {
     const result = await runAssembly(locked)
     assert.equal(result.frames, 12)
     assert.equal(result.credentialDigest, locked.credentialDigest, 'verified manual camera must not be rewritten')
-    assert.equal((await traceOf(name)).status, 'verified-author-lock')
+    const proof = await traceOf(name)
+    assert.equal(proof.status, 'verified-author-lock')
+    if (lock === 'all') {
+      const sample = proof.measured.flatMap(({ observations }) => observations).find(Boolean)
+      const m = sample.view.viewProjection
+      const { min, max } = sample.subjectBounds
+      const y = [min[0], max[0]].flatMap((x) =>
+        [min[1], max[1]].flatMap((y) =>
+          [min[2], max[2]].map(
+            (z) => (m[1] * x + m[5] * y + m[9] * z + m[13]) / (m[3] * x + m[7] * y + m[11] * z + m[15])
+          )
+        )
+      )
+      const expected = (Math.max(...y) - Math.min(...y)) / 2
+      const explicitName = 'director-locked-explicit-framing-ok'
+      const explicit = await build(explicitName, 'locked-framing-fulfilled', 'all', false, false, expected)
+      const explicitResult = await runAssembly(explicit)
+      assert.equal(explicitResult.credentialDigest, explicit.credentialDigest)
+      const actual = await traceOf(explicitName)
+      assert.equal(actual.status, 'verified-author-lock')
+      for (const [i, row] of actual.measured.entries())
+        assert.ok(row.position.every((n, j) => Math.abs(n - proof.measured[i].position[j]) < 1e-12))
+    }
   }
   for (const [label, lock, reason] of [
     ['unknown', false, /required operation facts conflict/],
@@ -483,6 +509,8 @@ async function inspectDirector() {
     ['empty', false, /no certified draw geometry/],
     ['empty-draw', false, /no certified draw geometry/],
     ['unfittable', false, /required operation facts conflict/],
+    ['locked-framing-mismatch', 'all', /required operation facts conflict with the author-locked views/],
+    ['locked-framing-mismatch', true, /required operation facts conflict/],
     ['unproven-subject', false, /no unique certified draw geometry binding/],
     ['missing', false, /no unique adopted-view binding/]
   ]) {
@@ -492,6 +520,10 @@ async function inspectDirector() {
     assert.ok(!existsSync(frames) || !readdirSync(frames).some((entry) => entry.endsWith('.png')))
     const trace = await traceOf(name)
     assert.equal(trace.status, 'blocked')
+    if (label === 'locked-framing-mismatch' && lock === 'all') {
+      const unobstructed = trace.measured.flatMap(({ observations }) => observations)
+      assert.ok(unobstructed.length && unobstructed.every((o) => o?.clip === 'inside' && o?.visibility === 'visible'))
+    }
     console.log(JSON.stringify({ name, refusal: trace.reason }))
   }
 }
@@ -552,7 +584,11 @@ async function inspectNarration() {
         to,
         subject: 'shot',
         reference: { stage: 'three' },
-        scale: { subjectHeight: 1.4, referenceHeight: 1.4, unit: 'scene-unit' },
+        scale: {
+          subjectHeight: 1.4,
+          referenceHeight: 1.4,
+          unit: 'scene-unit'
+        },
         ...(azimuth === undefined ? {} : { view: { azimuth } }),
         ...(from === 0 ? { response: { stage: 'three', from: 0, to: 3 } } : {})
       }))

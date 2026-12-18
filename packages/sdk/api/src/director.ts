@@ -247,7 +247,11 @@ export async function prepareDirectedAssembly(
     a.ref.objectId === b.ref.objectId &&
     a.ref.resultName === b.ref.resultName
   function framingAt(shot: Shot | undefined, fact: Fact, observations: ObservedShotFraming | undefined) {
-    if (!shot?.scale || !observations?.some(({ from, to }) => fact.frame >= from && fact.frame <= to)) return
+    if (!shot?.scale) return
+    const surveyed = observations?.some(({ from, to }) => fact.frame >= from && fact.frame <= to)
+    // A direction lock does not waive an explicitly required screen proportion.
+    // The implicit scale default remains a distance estimate on unsurveyed views.
+    if (!surveyed && shot.scale.framing === undefined) return
     const subject = subjectAt(shot, fact.frame)
     if (!subject || !sameRef(fact, subject)) return
     return resolveScale(shot.scale, { fov: shot.view?.fov ?? 35, frameHeightPx: height }).framing
