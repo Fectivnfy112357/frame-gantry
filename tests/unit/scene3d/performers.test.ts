@@ -6,7 +6,7 @@ import { deriveInstanceSeed } from '@framegantry/registry'
 import { renderHostHtml } from '@framegantry/compiler'
 import type { RenderPlan } from '@framegantry/schema'
 import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
-import { createPerformers, groundCast, type GroundActor } from '../../../packages/engine/scene3d/src/performers.ts'
+import { createPerformers, groundCast, type GroundActor } from '../../../packages/engine/scene3d/src/character/index.ts'
 import type { Vec3 } from '../../../packages/engine/scene3d/src/model-doc.ts'
 
 const { performers } = createPerformers(T, createScenery(T))

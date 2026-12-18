@@ -11,7 +11,7 @@ import type { DomainContact, ResultRef } from '@framegantry/schema'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
 import type { HallSpec } from './architecture.ts'
-import type { createPerformers, PerformanceSeedScope } from './performers.ts'
+import type { createPerformers, PerformanceSeedScope } from './character/index.ts'
 import type { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 
 type Cast = Parameters<ReturnType<typeof createPerformers>['performers']>[0]

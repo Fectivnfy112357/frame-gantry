@@ -2,7 +2,7 @@ import { createDomainClock, timeOf, type DomainClock } from '@framegantry/det'
 import { VEHICLE_SOLVER_VERSION } from './vehicle-step.ts'
 import type { VehicleSourceClock } from './vehicle-clock.ts'
 import type { RootSample } from '@framegantry/schema'
-import type { PerformanceSeedScope } from '../performers.ts'
+import type { PerformanceSeedScope } from '../character/index.ts'
 import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
 import { createVehicleSession } from './vehicle-session.ts'
 import {

@@ -1,18 +1,30 @@
-import { centeredWaterFootprint } from './environment/water-footprint.ts'
+import { centeredWaterFootprint } from '../environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, rngStream, worldObjectStream, type DomainClock } from '@framegantry/det'
-import type { Vec3 } from './model-doc.ts'
-import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from './motion.ts'
-import { firstSurfaceEntry } from './motion/surface-contact.ts'
-import { bindHumanAppearance, type Appearance } from './character/human-appearance.ts'
-import { prepareDiveAction } from './character/dive-action.ts'
-import { prepareGroundAction } from './character/ground-action.ts'
-import { prepareSwimmingAction } from './character/swimming-action.ts'
-import { layoutCrowdRow, type CrowdRow } from './character/crowd.ts'
+import type { Vec3 } from '../model-doc.ts'
+import { compareDomainContacts, waterContactProvenance, waterTrack, type WakeSample } from '../motion.ts'
+import { firstSurfaceEntry } from '../motion/surface-contact.ts'
+import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
+import { prepareDiveAction } from './dive-action.ts'
+import { prepareGroundAction } from './ground-action.ts'
+import { prepareSwimmingAction } from './swimming-action.ts'
+import { layoutCrowdRow, type CrowdRow } from './crowd.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
-import type { RigidFrame } from './character/rigid-attachment.ts'
-import { prepareSupportConstraint } from './character/support-pose.ts'
-import { carriedRootInFrame } from './motion/carried-motion.ts'
-import type { DiveConstraint } from './character/dive-constraint-sources.ts'
+import type { RigidFrame } from './rigid-attachment.ts'
+import { prepareSupportConstraint } from './support-pose.ts'
+import { carriedRootInFrame } from '../motion/carried-motion.ts'
+import type { DiveConstraint } from './dive-constraint-sources.ts'
+
+import { bindPoseClips } from './pose-driver.ts'
+
+export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
+  return {
+    bindClips: (
+      actor: Parameters<typeof bindPoseClips>[1],
+      joints: Parameters<typeof bindPoseClips>[2],
+      clips: Parameters<typeof bindPoseClips>[3]
+    ) => bindPoseClips(three, actor, joints, clips)
+  }
+}
 
 export interface GroundActor extends Appearance {
   position: Vec3

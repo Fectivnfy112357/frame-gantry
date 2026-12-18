@@ -1,8 +1,9 @@
+import { environmentOperations } from './environment/index.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
 import { createPlanarSurface } from './materials/planar-surface.ts'
 import { createArchitecture } from './architecture.ts'
-import { createPerformers, type PerformanceSeedScope } from './performers.ts'
+import { bindCharacter, createPerformers, type PerformanceSeedScope } from './character/index.ts'
 import { createDirection } from './direction.ts'
 import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 import { createStaging } from './staging.ts'
@@ -120,6 +121,8 @@ export function install(
     const opaqueObjects = new Map<string, WeakRef<object> | null>()
     const kit = {
       ...scenery,
+      character: bindCharacter(THREE),
+      environment: environmentOperations,
       surface,
       ...createPlanarSurface(THREE, graphics),
       coverageSurface: (
