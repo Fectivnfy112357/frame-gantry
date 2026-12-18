@@ -682,6 +682,7 @@ function prepareGame(
 ): Omit<PreparedVehicleWindow, 'checkpoint'> & { checkpoint?: VehicleWindowCheckpoint } {
   const spec = opts.spec
   const v = spec.vehicle
+  const chaseCamera = spec.camera?.mode === 'chase' ? spec.camera : null
   const clock = createDomainClock(opts.clock)
   const { fps, validFrames: durationFrames } = clock
   const sourceTime = vehicleSourceClock(fps, durationFrames, spec.inputs, opts.sourceClock)
@@ -737,12 +738,12 @@ function prepareGame(
       motionFields: Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>,
       stepAt: (frame) => sourceTime.atFrame(frame).step,
       inputPrefixAt,
-      camera: spec.camera
+      camera: chaseCamera
     })
   }
 
   // 表规模：先定存储模式（内存降级是的义务，阈值由调用方给）
-  const perFrameFloats = estimateTable(1, entityCount, !!spec.camera).floats
+  const perFrameFloats = estimateTable(1, entityCount, chaseCamera !== null).floats
   const rawFloats = (to - from) * perFrameFloats
   const limit = opts.maxTableFloats ?? spec.budget.maxTableFloats
   let mode: BakedTable['mode'] = 'per-frame'
@@ -770,20 +771,20 @@ function prepareGame(
 
   const inputTimeline = prepareVehicleInput(sourceTime.inputs, durationFrames, sourceTime.sourceSteps)
   const { overrides } = inputTimeline
-  const cameraTrack = spec.camera ? inputTimeline.cameraTrack(from, to) : new Int8Array()
+  const cameraTrack = chaseCamera ? inputTimeline.cameraTrack(from, to) : null
 
   const waypoints = spec.ai ? spec.ai.waypoints : null
   const track = waypoints ? trackIndex(waypoints) : null
 
   const restart = restored?.checkpoint
   const initialState = restart ? { ...restart.motion } : initialVehicleMotion(v)
-  const chase = vehicleChaseView(spec.camera, restored?.view)
+  const chase = vehicleChaseView(chaseCamera, restored?.view)
   const traceFrom = restart?.nextFrame ?? 0
   let traceRows: ChaseRootRow[] | null = window && to - traceFrom <= VIEW_TRACE_FRAMES ? [] : null
 
   const poses = new Float32Array(storedFrames.length * entityCount * 6)
   const velocities = new Float32Array(storedFrames.length * 3)
-  const cam = spec.camera ? new Float32Array(storedFrames.length * 6) : null
+  const cam = chaseCamera ? new Float32Array(storedFrames.length * 6) : null
   const speeds = new Float32Array(storedFrames.length)
   const spins = new Float32Array(storedFrames.length)
   const nitros = new Float32Array(storedFrames.length)
@@ -922,7 +923,7 @@ function prepareGame(
       traceRows = null
       // Keyframes thin only the published table. A filtered chase view
       // must consume the same adopted samples as a dense table.
-      if (spec.camera && spec.camera.damping > 0) chase.sample(sourceSteps.prospective(offset))
+      if (chaseCamera && chaseCamera.damping > 0) chase.sample(sourceSteps.prospective(offset))
       continue
     }
     // Rendering reads the adopted right side, including a contact exactly
@@ -995,10 +996,9 @@ function prepareGame(
 
   function cameraAt(frame: number): BakedCamera {
     const f = integerFrame(frame)
-    if (!spec.camera || spec.camera.mode !== 'chase') return { kind: 'scene' }
+    if (!cam || !cameraTrack) return { kind: 'scene' }
     // 视角切换：cameraTrack 已展开成「该帧生效值」（默认 0 = 场景相机轨）
     if ((cameraTrack[f - from] as number) === 0) return { kind: 'scene' }
-    if (!cam) return { kind: 'scene' }
     const { a, b, t } = locate(f)
     const ca = a * 6
     const cb2 = b * 6
@@ -1046,7 +1046,8 @@ function prepareGame(
     ])
   )
   digest = fnv(digest, head)
-  for (const c of [...channels, cameraTrack]) digest = fnv(digest, new Uint8Array(c.buffer, c.byteOffset, c.byteLength))
+  for (const c of cameraTrack ? [...channels, cameraTrack] : channels)
+    digest = fnv(digest, new Uint8Array(c.buffer, c.byteOffset, c.byteLength))
 
   const table: BakedTable = {
     mode,
@@ -1055,7 +1056,7 @@ function prepareGame(
     entityIds,
     framesStored: storedFrames.length,
     floatsStored,
-    bytesStored: floatsStored * 4 + cameraTrack.byteLength,
+    bytesStored: floatsStored * 4 + (cameraTrack?.byteLength ?? 0),
     worldVelocityAt(frame) {
       const { a, b, t } = locate(frame)
       const at = (i: number) => lerp(velocities[a * 3 + i]!, velocities[b * 3 + i]!, t)

@@ -229,7 +229,7 @@ export function bindVehicleMotion(
       fromSeconds: (instanceStartFrame + from) / fps,
       toSeconds: (instanceStartFrame + to) / fps
     }
-    const layout = estimateTable(to - from, built.entities.length, !!spec.camera)
+    const layout = estimateTable(to - from, built.entities.length, spec.camera?.mode === 'chase')
     const limit = spec.budget.maxTableFloats
     const terrain = built.terrain
     // The bytes identify elevations; XZ extent and grid shape affect sampling those elevations.

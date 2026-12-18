@@ -2003,3 +2003,75 @@ test('vehicle window adopts the same latest physical checkpoint irrespective of 
     }
   }
 })
+
+test('scene-rig vehicle replay has no chase pose table or switch-array allocation', async () => {
+  const validFrames = 17
+  const clock = { fps: 24, localFrame: 0, projectSeconds: 0, instanceStartFrame: 0, validFrames }
+  const opts = {
+    entities: ENTITIES,
+    clock,
+    spec: specOf(
+      gameDoc({
+        camera: { mode: 'scene', distance: 7, height: 3, lookAhead: 5, damping: 0.5 },
+        inputs: [
+          { frame: 0, action: 'throttle', value: 1 },
+          { frame: 5, action: 'camera', value: 1 }
+        ]
+      })
+    )
+  }
+  const range = { from: 0, to: validFrames }
+  const bakeAndCount = (spec: GameSpec) => {
+    const arrays: { floats: number[]; switches: number[] } = { floats: [], switches: [] }
+    const floats = globalThis.Float32Array
+    const switches = globalThis.Int8Array
+    try {
+      globalThis.Float32Array = new Proxy(floats, {
+        construct(target, args, newTarget) {
+          if (typeof args[0] === 'number') arrays.floats.push(args[0])
+          return Reflect.construct(target, args, newTarget)
+        }
+      })
+      globalThis.Int8Array = new Proxy(switches, {
+        construct(target, args, newTarget) {
+          if (typeof args[0] === 'number') arrays.switches.push(args[0])
+          return Reflect.construct(target, args, newTarget)
+        }
+      })
+      return { ...bakeGameWindow({ ...opts, spec }, range), arrays }
+    } finally {
+      globalThis.Float32Array = floats
+      globalThis.Int8Array = switches
+    }
+  }
+  const sceneRig = bakeAndCount(opts.spec)
+  const none = bakeAndCount({ ...opts.spec, camera: null })
+  const chase = bakeAndCount({ ...opts.spec, camera: { ...opts.spec.camera!, mode: 'chase' } })
+  assert.deepEqual(sceneRig.arrays.floats, none.arrays.floats)
+  assert.deepEqual(sceneRig.arrays.switches, [])
+  assert.deepEqual(none.arrays.switches, [])
+  assert.deepEqual(chase.arrays.switches, [validFrames])
+  assert.equal(chase.arrays.floats.length, sceneRig.arrays.floats.length + 1)
+  const { bytes, floats } = estimateTable(validFrames, ENTITIES.length)
+  assert.equal(sceneRig.table.bytesStored, bytes)
+  assert.equal(sceneRig.checkpoint.chase, null)
+  assert.equal(chase.table.cameraAt(10).kind, 'chase')
+  for (const frame of [16, 0, 10, 5, 16]) {
+    assert.deepEqual(sceneRig.table.cameraAt(frame), { kind: 'scene' })
+    assert.deepEqual(sceneRig.table.poseAt(frame), chase.table.poseAt(frame))
+  }
+
+  // Verify that the formal L2 prepare entry uses the same channel layout.
+  const mount = createDomainMount([])
+  const spec = { ...opts.spec, budget: { maxTableFloats: floats } }
+  const drawn: string[] = []
+  bindVehicleMotion(THREE)(
+    { instancePath: 'race', clock, domain: mount.forInstance('race') },
+    mountedFixture(spec),
+    (state) => drawn.push(state.camera.kind)
+  )
+  await mount.prepare()
+  mount.sample(10 / clock.fps)
+  assert.deepEqual(drawn, ['scene'])
+  await mount.dispose()
+})
