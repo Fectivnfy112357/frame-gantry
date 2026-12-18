@@ -31,12 +31,24 @@ const viewNumbers = (camera: any): number[] => [
 /** A repeated seek is a new publication, not a repeated write to the prior one. */
 export function adoptedView(camera: any, owner: string) {
   let seal: number[] | undefined
+  let unavailable = false
   return {
+    invalidate() {
+      seal = undefined
+      unavailable = true
+    },
     publish() {
-      seal = viewNumbers(camera)
-      if (!seal.every(Number.isFinite)) throw new Error('E_DOMAIN_CAMERA_COMMIT: invalid view at ' + owner)
+      const next = viewNumbers(camera)
+      if (!next.every(Number.isFinite)) {
+        seal = undefined
+        unavailable = true
+        throw new Error('E_DOMAIN_CAMERA_COMMIT: invalid view at ' + owner)
+      }
+      seal = next
+      unavailable = false
     },
     read() {
+      if (unavailable) throw new Error('E_DOMAIN_CAMERA_COMMIT: no adopted view for this sample at ' + owner)
       if (seal) {
         const current = viewNumbers(camera)
         if (current.length !== seal.length || current.some((value, i) => value !== seal![i]))

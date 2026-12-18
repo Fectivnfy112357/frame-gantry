@@ -106,3 +106,19 @@ test('a one-shot Three render hook stays removed after the pass', () => {
   render()
   assert.equal(count, 1)
 })
+
+test('a failed or pending publication never borrows the prior view at the same sample', () => {
+  const camera = new THREE.PerspectiveCamera()
+  const view = adoptedView(camera, 'scene/replay')
+  // During initial mount a consumer can obtain the initial Transforms object.
+  assert.equal(view.read(), camera)
+  view.publish()
+  view.invalidate()
+  assert.throws(view.read, /E_DOMAIN_CAMERA_COMMIT.*scene\/replay/)
+  camera.far = Infinity
+  assert.throws(view.publish, /invalid view/)
+  assert.throws(view.read, /no adopted view for this sample/)
+  camera.far = 2000
+  view.publish()
+  assert.equal(view.read(), camera)
+})

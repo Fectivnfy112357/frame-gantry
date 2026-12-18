@@ -982,6 +982,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       lockView(track, fractional) {
         ensureLive()
+        // Lock may repeat at the very same source second. An unsuccessful lock
+        // or a not-yet-rendered view cannot vouch for the previous draw.
+        finalView.invalidate()
+        cameraPaint = undefined
+        exposureFrame = undefined
+        gradeReceipt = undefined
         if (track && fractional) for (const check of sampledVolumeChecks) check(track)
         camera.copy(componentCamera, false)
         if (track) {
