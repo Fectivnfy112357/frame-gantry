@@ -5,10 +5,10 @@ import { createParticleWindow } from './particles.ts'
 export function createFlowEmitter(input: {
   id: string
   seed: number
-  mouth: Vec3
-  direction: Vec3
+  mouth: Readonly<Vec3>
+  direction: Readonly<Vec3>
   initialSpeed: readonly [number, number]
-  acceleration: Vec3
+  acceleration: Readonly<Vec3>
   startSeconds: number
   stopSeconds: number
   ratePerSecond: number

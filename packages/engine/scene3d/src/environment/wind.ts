@@ -5,9 +5,9 @@ import type { Vec3 } from '@framegantry/schema'
 export function createWindField(input: {
   id: string
   seed: number
-  min: Vec3
-  max: Vec3
-  velocity: Vec3
+  min: Readonly<Vec3>
+  max: Readonly<Vec3>
+  velocity: Readonly<Vec3>
   wavelength: number
   periodSeconds: number
   bendPerSpeed: number
@@ -32,7 +32,7 @@ export function createWindField(input: {
   if (!Number.isFinite(speed)) throw new Error('E_WIND_FIELD: velocity magnitude overflow')
   const direction: Vec3 = speed === 0 ? [0, 0, 0] : [velocity[0] / speed, velocity[1] / speed, velocity[2] / speed]
   const offset = rngStream(input.seed, JSON.stringify(['wind', input.id])).at(0)
-  function read(world: Vec3, seconds: number) {
+  function read(world: Readonly<Vec3>, seconds: number) {
     if (world.length !== 3 || !world.every(Number.isFinite) || !Number.isFinite(seconds))
       throw new Error('E_WIND_SAMPLE: invalid position or source seconds')
     if (world.some((coordinate, axis) => coordinate < min[axis]! || coordinate >= max[axis]!))
@@ -49,12 +49,12 @@ export function createWindField(input: {
     return { strength: speed * ((1 + Math.sin(2 * Math.PI * phase)) / 2), phase }
   }
   return {
-    sampleAt(world: Vec3, seconds: number): Vec3 {
+    sampleAt(world: Readonly<Vec3>, seconds: number): Vec3 {
       const { strength } = read(world, seconds)
       return strength === 0 ? [0, 0, 0] : [direction[0] * strength, direction[1] * strength, direction[2] * strength]
     },
-    strengthAt: (world: Vec3, seconds: number) => read(world, seconds).strength,
-    bendAt(world: Vec3, seconds: number) {
+    strengthAt: (world: Readonly<Vec3>, seconds: number) => read(world, seconds).strength,
+    bendAt(world: Readonly<Vec3>, seconds: number) {
       const { strength, phase } = read(world, seconds)
       const angle = strength * bendPerSpeed
       if (!Number.isFinite(angle)) throw new Error('E_WIND_SAMPLE: unrepresentable bend')

@@ -90,7 +90,7 @@ test('a true stone contact prepares spray matrices without a cast or renderer, a
   assert.equal(spray.capacity, 6)
   const sample = (time: number) => {
     const matrices: number[][] = []
-    const count = spray.sampleAt(time, (index, m: THREE.Matrix4) => {
+    const count = spray.sampleAt(time, (index, m: { toArray(): number[] }) => {
       matrices[index] = m.toArray()
     })
     assert.equal(matrices.length, count)
