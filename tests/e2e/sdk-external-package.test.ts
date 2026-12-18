@@ -422,6 +422,7 @@ describe('Installed package acceptance', () => {
     ['planar figure stance and foreground grip', 'illustration-grip-sdk.mjs'],
     ['collective formation and finite-life particles', 'collective-formation-sdk.mjs'],
     ['environment at the same source second', 'environment-clock-sdk.mjs'],
+    ['wet surface ownership survives cuts without cross-scene leakage', 'rain-ownership-sdk.mjs'],
     ['bounded rotating footprint and a stationary subject', 'rotating-footprint-sdk.mjs'],
     ['character clips are independent of seek order', 'character-clips-sdk.mjs'],
     ['animated children use prepared surfaces across frame rates', 'animated-parts-sdk.mjs']
