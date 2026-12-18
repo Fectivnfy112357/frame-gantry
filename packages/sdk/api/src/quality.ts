@@ -1,4 +1,13 @@
-import { copyFileSync, existsSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { supersampleEnabled, type AssemblyCompileResult } from '@framegantry/compiler'
 import { authoring } from '@framegantry/authoring'
@@ -10,7 +19,14 @@ import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
 import type { AudioMeasurement, GateVerdict, RenderFingerprint } from '@framegantry/schema'
-import { buildHyperframesArgv, loadedModules, planSegments, prepareContactAudio, probePage } from '@framegantry/runtime'
+import {
+  buildHyperframesArgv,
+  loadedModules,
+  planSegments,
+  prepareContactAudio,
+  probePage,
+  readContactAudioEvidence
+} from '@framegantry/runtime'
 import {
   regionSampleKey,
   projectColorSample,
@@ -153,7 +169,7 @@ export async function runAssembly(
   let edited: Awaited<ReturnType<typeof planNarrationEdit>> | undefined
   let finishedEdit = false
   let baselineMaster: string | undefined
-  let preparedAudio: { file: string; events: readonly MixTrackInput[] } | undefined
+  let preparedAudio: { file: string; eventsDigest: string } | undefined
   let baselineContact: readonly MixTrackInput[] = []
   let frameHashes: readonly string[] | undefined
   const blocked = () => verdicts.some((v) => v.status === 'block')
@@ -298,15 +314,19 @@ export async function runAssembly(
       if (quality.audio && soundtrack) {
         const events = await prepareContactAudio(compiled.artifact, compiled.plan)
         const { prepared, ...analysis } = await prepareFixedAudio(
-          [{ src: soundtrack }, ...events],
+          [{ src: soundtrack }, ...events.tracks],
           { frames: compiled.plan.durationFrames, fps: compiled.plan.fps },
           quality.audio,
           mkdtempSync(join(scratch ?? soundtrackDir!, '.audio-goal-'))
         )
-        preparedAudio = { file: prepared, events }
+        preparedAudio = { file: prepared, eventsDigest: events.digest }
         writeFileSync(
           join(outDir, 'audio-preanalysis.json'),
-          JSON.stringify({ stage: 'before-capture', eventCount: events.length, ...analysis }, null, 2) + '\n'
+          JSON.stringify(
+            { stage: 'before-capture', eventCount: events.tracks.length, eventsDigest: events.digest, ...analysis },
+            null,
+            2
+          ) + '\n'
         )
       }
       const rendered = await renderArtifact(compiled.artifact, compiled.plan, {
@@ -319,8 +339,19 @@ export async function runAssembly(
         totalTimeoutMs,
         stallGapMs
       })
-      if (preparedAudio && JSON.stringify(rendered.contactAudio ?? []) !== JSON.stringify(preparedAudio.events))
-        throw new Error('E_DOMAIN_CONTACT_AUDIO: production capture disagrees with the prepared mix events')
+      if (preparedAudio) {
+        const logs =
+          rendered.segments.length > 1
+            ? rendered.segments.map(({ logPath }) => readFileSync(logPath, 'utf8'))
+            : [rendered.first.renderLog.text ?? '']
+        for (const log of logs) {
+          const captured = readContactAudioEvidence(log, compiled.plan, compiled.artifact, { requireComplete: true })
+          if (captured.digest !== preparedAudio.eventsDigest)
+            throw new Error(
+              'E_DOMAIN_CONTACT_AUDIO: production capture disagrees with the identities of prepared mix events'
+            )
+        }
+      }
       reusedSegments.push(...rendered.segments.filter((s) => s.reused).map((s) => s.index))
       frames = rendered.finalFrames.count
       framesDir = rendered.finalFrames.dir

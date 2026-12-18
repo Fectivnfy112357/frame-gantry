@@ -7,7 +7,7 @@ import type { ResultRef, ScreenProjection } from '@framegantry/schema/internal/r
 import { detectChromeVersion, findCaptureBrowser } from './render-env.ts'
 import { EXPECTED_GL_FLAGS } from './render-env.ts'
 import { admitCapture } from './credential.ts'
-import { readContactAudio } from './contact-audio.ts'
+import { readContactAudioEvidence } from './contact-audio.ts'
 
 export interface ProbeOptions {
   indexHtml: string
@@ -131,7 +131,7 @@ export type CameraWitnessFrame = {
  * a whole production film. The capture reader must later verify the same set. */
 export async function prepareContactAudio(artifact: BuildArtifact, plan: RenderPlan) {
   admitCapture(artifact, plan)
-  if (!plan.assets.some(({ kind }) => kind === 'audio')) return []
+  if (!plan.assets.some(({ kind }) => kind === 'audio')) return readContactAudioEvidence('', plan, artifact)
   const timeLimit = plan.thresholds.readinessTimeoutMs
   const { browser } = await launchProbe({})
   try {
@@ -164,7 +164,7 @@ export async function prepareContactAudio(artifact: BuildArtifact, plan: RenderP
           clearTimeout(timer)
         }
       }, timeLimit)
-      return readContactAudio(observed.join('\n'), plan, artifact)
+      return readContactAudioEvidence(observed.join('\n'), plan, artifact, { requireComplete: true })
     } finally {
       try {
         await page?.close()

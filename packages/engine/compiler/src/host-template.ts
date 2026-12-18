@@ -894,7 +894,7 @@ function bootstrap(
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
   if (fontFacts.length) lines.push('    __fgWatchFonts();')
   lines.push(
-    '    CONTACT_AUDIO.forEach(function(track,instance){console.info("__renderSdk:contact-audio-track " + JSON.stringify({instance:instance,asset:track.asset,gain:track.gain,count:track.rows.length,worldOwner:track.worldOwner})); track.rows.forEach(function(event,index){console.info("__renderSdk:contact-audio-event " + JSON.stringify({instance:instance,index:index,event:event}));});}); return true;'
+    '    CONTACT_AUDIO.forEach(function(track,instance){console.info("__renderSdk:contact-audio-track " + JSON.stringify({instance:instance,asset:track.asset,gain:track.gain,count:track.rows.length,worldOwner:track.worldOwner})); track.rows.forEach(function(event,index){console.info("__renderSdk:contact-audio-event " + JSON.stringify({instance:instance,index:index,event:event}));});}); console.info("__renderSdk:contact-audio-complete " + JSON.stringify({tracks:CONTACT_AUDIO.size})); return true;'
   )
   lines.push(
     '  }).catch(async function(e){ window.__renderSdk.ready = null; await disposeInstances(); console.error("__renderSdk:ready-failed " + JSON.stringify([String((e && e.message) || e)])); throw e; });'

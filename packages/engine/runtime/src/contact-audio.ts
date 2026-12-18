@@ -1,4 +1,4 @@
-import type { BuildArtifact, RenderPlan } from '@framegantry/schema'
+import { digestOf, type BuildArtifact, type RenderPlan } from '@framegantry/schema'
 import { logRecords } from './log-records.ts'
 
 type Cue = Readonly<{ time: number; subject: string; part: string; surface: string; crossing: number }>
@@ -12,7 +12,12 @@ function invalid(reason: string): never {
 /** Accept only compiled audio assets and complete adopted-event sets. Each
  * repeated page/segment observes the same prepared events, not new sounds.
  */
-export function readContactAudio(text: string, plan: RenderPlan, artifact: BuildArtifact): ContactMixTrack[] {
+export function readContactAudioEvidence(
+  text: string,
+  plan: RenderPlan,
+  artifact: BuildArtifact,
+  { requireComplete = false }: { requireComplete?: boolean } = {}
+) {
   const tracks = new Map<string, Track>()
   const events = new Map<string, Map<number, Cue>>()
   const label = (v: unknown): v is string => typeof v === 'string' && v.length > 0
@@ -72,6 +77,16 @@ export function readContactAudio(text: string, plan: RenderPlan, artifact: Build
     return true
   })
   if (invalidTracks || invalidEvents) invalid('inconsistent or malformed preparation')
+  if (requireComplete) {
+    const counts = new Set<number>()
+    const malformed = logRecords(text, '__renderSdk:contact-audio-complete ', '', ({ tracks: count }) => {
+      if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return false
+      counts.add(count)
+      return true
+    })
+    if (malformed || counts.size !== 1 || !counts.has(tracks.size))
+      invalid('missing or inconsistent complete contact-audio preparation receipt')
+  }
   const lifetime = plan.durationFrames / plan.fps
   const heard = new Map<string, ContactMixTrack>()
   for (const [instance, { asset, gain, count, worldOwner }] of tracks) {
@@ -98,7 +113,24 @@ export function readContactAudio(text: string, plan: RenderPlan, artifact: Build
       heard.set(key, sound)
     }
   }
-  return [...heard]
-    .sort(([a, x], [b, y]) => x.startSeconds - y.startSeconds || (a < b ? -1 : a > b ? 1 : 0))
-    .map(([, sound]) => sound)
+  const compareKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+  const admitted = [...tracks]
+    .sort(([a], [b]) => compareKey(a, b))
+    .map(([instance, track]) => ({
+      instance,
+      track,
+      events: [...(events.get(instance) ?? [])].sort(([a], [b]) => a - b)
+    }))
+  return {
+    // Record actual identities rather than conflating unrelated events that
+    // happen to map to an identical source, sample position and gain.
+    digest: digestOf(admitted),
+    tracks: [...heard]
+      .sort(([a, x], [b, y]) => x.startSeconds - y.startSeconds || compareKey(a, b))
+      .map(([, sound]) => sound)
+  }
+}
+
+export function readContactAudio(text: string, plan: RenderPlan, artifact: BuildArtifact): ContactMixTrack[] {
+  return readContactAudioEvidence(text, plan, artifact).tracks
 }

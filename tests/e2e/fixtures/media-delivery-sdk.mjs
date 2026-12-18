@@ -327,6 +327,24 @@ assert.equal(existsSync(join(impossibleOut, 'out.mp4')), false)
 // Delaying a supported sound registration into draw makes the prepared set
 // incomplete. Legal source assets do not authorize introducing a late cue.
 const preparedSupport = readFileSync(supportEntry, 'utf8')
+// Same source file, event time and gain, different physical object identity.
+// Both are real host settlements; their identical decoded audio must not
+// collapse the immutable before/after event evidence across candidate works.
+writeFileSync(supportEntry, preparedSupport.replace("id: 'sample'", "id: 'same-sounding-twin'"))
+try {
+  const twin = await contactBuild('contact-with-distinct-identity', masterGoal)
+  const twinFilm = await runAssembly(twin, { ...options, segmentFrames: 24 })
+  assert.ok(twinFilm.outFile)
+  assert.deepEqual(pcm(twinFilm.outFile), mixedWave)
+  const twinAnalysis = JSON.parse(readFileSync(join(twin.outDir, 'audio-preanalysis.json'), 'utf8'))
+  assert.equal(twinAnalysis.eventCount, 1)
+  assert.notEqual(twinAnalysis.eventsDigest, mixedAnalysis.eventsDigest)
+  console.log(
+    JSON.stringify({ sameDecodedSoundDifferentEventIdentity: [mixedAnalysis.eventsDigest, twinAnalysis.eventsDigest] })
+  )
+} finally {
+  writeFileSync(supportEntry, preparedSupport)
+}
 writeFileSync(
   supportEntry,
   preparedSupport.replace('export default {', 'const base = {').concat(`
