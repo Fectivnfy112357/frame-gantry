@@ -12,7 +12,7 @@
  */
 import { resolveResponse } from '@framegantry/authoring/internal'
 import type { ResponseValue } from '@framegantry/authoring/internal'
-import { frameAt, timeOf } from '@framegantry/det'
+import { frameAt } from '@framegantry/det'
 import { canonicalPaths } from '@framegantry/schema'
 import type { AssemblyDoc, AssemblyFault, AssemblyNode } from '@framegantry/schema'
 
@@ -114,16 +114,23 @@ export function bindResponses(doc: AssemblyDoc): ResponseBindings {
   return { declared, faults }
 }
 
-export function sampleResponses(declared: ResponseTrack['shots'], fps: number): ResponseTrack | null {
+export function sampleResponses(
+  declared: ResponseTrack['shots'],
+  fps: number,
+  sampleFrame?: number
+): ResponseTrack | null {
   if (!declared.length) return null
+  if (sampleFrame !== undefined && (!Number.isFinite(sampleFrame) || sampleFrame < 0))
+    throw new Error('E_EXPOSURE_FRAME')
   const byInstance: ResponseTrack['byInstance'] = {}
   for (const { shot, instancePath, from, to, binds, curve, source, value: raw } of declared) {
+    if (sampleFrame !== undefined && (sampleFrame < from || sampleFrame > to)) continue
     const frames = byInstance[instancePath] ?? (byInstance[instancePath] = {})
-    for (let frame = from; frame <= to; frame++) {
+    for (let frame = sampleFrame ?? from, end = sampleFrame ?? to; frame <= end; frame++) {
       const { cutResetSeconds, x, trailLength, trailOpacity, roughnessDelta, materialEmissive } = resolveResponse({
         curve,
         binds,
-        localSeconds: timeOf(frame - from, fps),
+        localSeconds: (frame - from) / fps,
         speed: binds === 'speed' ? raw : 0,
         height: binds === 'height' ? raw : 0
       })

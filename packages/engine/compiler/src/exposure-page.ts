@@ -9,8 +9,14 @@
  * 不是对外契约。没有声明（`subframe` 关）时一个文件都不多产。
  */
 import { readFileSync } from 'node:fs'
+import { sampleResponses, type ResponseTrack } from './response-track.ts'
 const overlays = new WeakMap<object, string>()
 const templates = new WeakMap<object, string>()
+const responseSources = new WeakMap<object, { shots: ResponseTrack['shots']; fps: number }>()
+
+export function attachExposureResponses(artifact: object, shots: ResponseTrack['shots'], fps: number) {
+  if (templates.has(artifact) && shots.length) responseSources.set(artifact, { shots: structuredClone(shots), fps })
+}
 const EXPOSURE_PAGE_PROP = 'exposurePage'
 
 export function attachExposurePage(artifact: object, file: string, overlay?: string): void {
@@ -35,7 +41,22 @@ export function readExposurePage(artifact: object, time?: number, displayReferen
     const marker = '/*FG_EXPOSURE_TIME*/'
     if (!source || source.split(marker).length !== 2) throw new Error('E_EXPOSURE_TEMPLATE')
     // HyperFrames 将起止秒量化到整数帧。所有 seek（包括首次 ready）都必须使用同一个精确姿态。
-    return source.replace(marker, 'f = ' + String(time) + '; verifyExposure = true;')
+    const response = responseSources.get(artifact)
+    const responseMarker = '/*FG_EXPOSURE_RESPONSE*/'
+    const markers = source.split(responseMarker).length - 1
+    if (markers !== Number(response !== undefined)) throw new Error('E_EXPOSURE_TEMPLATE')
+    return source
+      .replace(marker, () => 'f = ' + String(time) + '; verifyExposure = true;')
+      .replace(responseMarker, () =>
+        response
+          ? 'exactResponse = ' +
+            JSON.stringify(sampleResponses(response.shots, response.fps, time)?.byInstance ?? {}).replace(
+              /</g,
+              '\\u003c'
+            ) +
+            ';'
+          : ''
+      )
   }
   const value = (artifact as Record<string, unknown>)[EXPOSURE_PAGE_PROP]
   return typeof value === 'string' ? value : undefined

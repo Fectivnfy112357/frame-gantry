@@ -447,6 +447,14 @@ describe('Installed package acceptance', () => {
     await verifyInstalledScene(projectRoot, 'camera-focus-sdk.mjs', 105_000)
   })
 
+  test(
+    'Installed domains: fractional shot response reaches the actual trail and material',
+    { timeout: 120_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'camera-response-sdk.mjs', 105_000)
+    }
+  )
+
   // Each case keeps its existing child-process watchdog. A group of
   // unrelated browser sessions no longer shares a single startup/decode timer.
   for (const mode of ['clock', 'reopen']) {

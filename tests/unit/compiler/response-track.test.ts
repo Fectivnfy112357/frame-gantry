@@ -118,3 +118,36 @@ test('UT 旧图的 response 只是效果区间（没有 curve）：解算器不�
   assert.equal(sampleResponses(legacy.declared, 24), null)
   assert.deepEqual(legacy.faults, [])
 })
+
+test('exact fractional keys keep closed endpoints and last declaration ownership without filling neighboring keys', () => {
+  const response = bindResponses(
+    doc({
+      from: 4,
+      to: 7,
+      binds: 'height',
+      source: 'altitude',
+      curve: { kind: 'linear', gain: 1, cap: 1 }
+    })
+  ).declared[0]!
+  const next = { ...response, shot: 1, from: 5, to: 6, value: 1 }
+  for (const [frame, shot] of [
+    [3.75, null],
+    [4, 0],
+    [4.25, 0],
+    [5.5, 1],
+    [6, 1],
+    [6.25, 0],
+    [7, 0],
+    [7.25, null]
+  ] as const) {
+    const output = sampleResponses([response, next], 24, frame)!.byInstance
+    if (shot === null) {
+      assert.deepEqual(output, {})
+      continue
+    }
+    assert.deepEqual(Object.keys(output.flight!), [String(frame)])
+    assert.equal(output.flight![frame]!.shot, shot)
+    assert.equal(output.flight![frame]!.frame, frame)
+    assert.equal(output.flight![frame]!.trailLength, shot === 1 ? 1 : 0.5)
+  }
+})

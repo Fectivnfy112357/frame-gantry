@@ -1,3 +1,4 @@
+import { readExposurePage } from '../../packages/engine/compiler/src/exposure-page.ts'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -389,4 +390,36 @@ test('fixed rig and mixed path adopt one host view for authored focus; unsupport
     compileInto('fixed-focus-gap', doc({ camera: gap })),
     /E_DOMAIN_CAMERA_FOCUS_SOURCE:.*camera span/
   )
+})
+
+test('capture materialization precomputes only the exact shutter response key; host still reads the same table shape', async () => {
+  const document = doc()
+  document.components[0]!.startFrame = 2
+  document.components[0]!.durationFrames = 10
+  document.camera!.shots[0]!.response = {
+    stage: 'three',
+    from: 3,
+    to: 7,
+    binds: 'height',
+    source: 'altitude',
+    curve: { kind: 'linear', gain: 1, cap: 1 }
+  }
+  const compiled = await compileInto('sealed-response', document, true)
+  const normal = readFileSync(compiled.artifact.entry, 'utf8')
+  assert.match(normal, /o.inst.rsp\[f\]/)
+  assert.doesNotMatch(normal, /FG_EXPOSURE_RESPONSE/)
+  for (const f of [2.75, 3, 4.5, 7, 7.25]) {
+    const html = readExposurePage(compiled.artifact, f)!
+    assert.match(html, /exactResponse\[o.inst.p\]\)\?\.\[f\]/)
+    const table = JSON.parse(/; exactResponse = ([^;]+);/.exec(html)![1]!)
+    if (f < 3 || f > 7) {
+      assert.deepEqual(table, {})
+      continue
+    }
+    assert.deepEqual(Object.keys(table.flight), [String(f)])
+    assert.equal(table.flight[f].frame, f)
+    assert.equal(table.flight[f].trailLength, 0.5)
+    assert.equal(table.flight[f].trailOpacity, 0.55)
+    assert.equal(table.flight[f].cutResetFrame, null)
+  }
 })

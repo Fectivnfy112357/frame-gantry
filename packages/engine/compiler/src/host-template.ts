@@ -661,7 +661,13 @@ function bootstrap(
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; if(draining) return;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
-    ...(subframe ? ['    var verifyExposure = false; /*FG_EXPOSURE_TIME*/'] : []),
+    ...(subframe
+      ? [
+          responseTrack
+            ? '    var verifyExposure = false, exactResponse = null; /*FG_EXPOSURE_TIME*/ /*FG_EXPOSURE_RESPONSE*/ if (!verifyExposure && !Number.isInteger(f)) throw new Error("E_EXPOSURE_TEMPLATE: fractional response requires a sealed sample");'
+            : '    var verifyExposure = false; /*FG_EXPOSURE_TIME*/'
+        ]
+      : []),
     ...(exposureOverlay ? ['    composeExposure.restoreDisplay();'] : []),
     '    if (VEHICLE_CAPTURE && (f < VEHICLE_CAPTURE.from || f >= VEHICLE_CAPTURE.to)) throw new Error("E_DOMAIN_VEHICLE_CAPTURE: frame outside prepared window " + f);',
     '    window.__renderSdk.frame = f;',
@@ -689,7 +695,9 @@ function bootstrap(
       ? '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") { var ctx = ctxFor(o, f); if(o.inst.p===' +
         JSON.stringify(preview) +
         ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; ctx.localPreviewRuleState=previewRuleState; ctx.localPreviewReverse=previewReverse; ctx.localPreviewMotion=previewMotion; } o.c.drawAt(ctx); }'
-      : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
+      : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f' +
+        (subframe && responseTrack ? ', exactResponse' : '') +
+        '));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
     // 生产者先交位姿；依赖者才能按同一帧读取锁定机位。全部求值成功后才交给渲染适配器。
@@ -792,7 +800,7 @@ function bootstrap(
     // 未知名字由 det.ease 抛 E_EASE_UNKNOWN：drawAt 的 catch 会把它变成该实例本帧的失败日志，
     // 而不是静默画出 inOut。
     '  function rng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 } }',
-    '  function ctxFor(o, f) {',
+    subframe && responseTrack ? '  function ctxFor(o, f, exactResponse) {' : '  function ctxFor(o, f) {',
     '    var el = o.el',
     '    var rand = rng(o.inst.seed + (f - o.inst.s))',
     '    function noteRole(role) {',
@@ -803,7 +811,9 @@ function bootstrap(
     '      if (window.__renderSdk.themeViolations.length <= 20) console.warn("__renderSdk:theme-violation " + JSON.stringify({ instance: o.inst.p, token: role }))',
     '    }',
     // 声明曲线解出的响应值（按绝对帧）；窗口外为 null——没有声明就是没有，不拿 0 冒充
-    '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
+    subframe && responseTrack
+      ? '    var rsp = (exactResponse === null ? o.inst.rsp : exactResponse[o.inst.p])?.[f] ?? null'
+      : '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',
     '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s, clock: { fps: FPS, projectSeconds: f/FPS, instanceStartFrame: o.inst.s, localFrame: f-o.inst.s, validFrames: o.inst.e-o.inst.s }, get instanceSeed(){return readSeed(o.inst)}, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp, results: { read: function(name) { return o.optionalRefs[name] ? null : DOMAIN_MOUNT.read(o.inst.p,name,f/FPS) } },',
     '      style: function (role) { noteRole(role); return cssVar(role) },',

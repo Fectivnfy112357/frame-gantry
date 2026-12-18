@@ -1,3 +1,4 @@
+import { attachExposureResponses } from './exposure-page.ts'
 import type { LocalMediaLayer } from './local-media.ts'
 import { refuseQuality, parseQuality, checkBudget, type ProjectQuality } from '@framegantry/schema'
 import { fileURLToPath } from 'node:url'
@@ -1003,6 +1004,7 @@ export async function compileAssembly(
     },
     side
   )
+  attachExposureResponses(artifact, interpreted.responses, resolved.plan.fps)
   for (const c of resolved.plan.components) {
     const entry = artifact.componentClosure.find((e) => e.id === c.id && e.version === c.version)
     if (entry) c.moduleDigest = entry.moduleDigest
