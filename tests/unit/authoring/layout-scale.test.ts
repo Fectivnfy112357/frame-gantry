@@ -27,7 +27,7 @@ test('图表区分全等、负值、零、缺值，标签重叠明确报告而�
   )
   assert.equal(out.values[0]?.position, 100)
   assert.equal(out.values[2]?.position, null)
-  assert.ok(out.overlaps && out.overlaps.length > 0)
+  assert.ok(out.overlaps.length > 0)
   const flat = scaleSeries({ values: [4, 4, null], range: [0, 50], tickCount: 4, labelExtent: () => 5 })
   assert.equal(flat.kind, 'constant')
   assert.equal(flat.ticks.length, 1)
@@ -56,4 +56,24 @@ test('scale admits the finite numeric extremes without NaN or an Infinity tick l
   )
   assert.equal(tiny.ticks.length, 2)
   assert.throws(() => scaleSeries({ values: [Infinity], range: [0, 10], tickCount: 1 }), /E_DOMAIN_2D_SCALE_INPUT/)
+})
+
+test('an unrepresentable zero outside a finite data domain does not reject its drawable values', () => {
+  const high = Number.MAX_VALUE
+  const close = high * (1 - Number.EPSILON)
+  const narrow = scaleSeries({ values: [close, high], range: [500, 501], tickCount: 2, labelExtent: () => 10 })
+  assert.deepEqual(
+    narrow.values.map((point) => point.position),
+    [500, 501]
+  )
+  assert.ok(Number.isFinite(narrow.zero))
+  assert.equal(narrow.overlaps.length, 1) // Retains the preexisting typed measured-array shape.
+  const invisibleZero = scaleSeries({ values: [close, high], range: [0, high], tickCount: 2 })
+  const notMeasured: null = invisibleZero.overlaps
+  assert.equal(notMeasured, null)
+  assert.equal(invisibleZero.zero, null)
+  assert.deepEqual(
+    invisibleZero.values.map((point) => point.position),
+    [0, high]
+  )
 })
