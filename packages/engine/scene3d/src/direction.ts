@@ -6,7 +6,7 @@ import { projectScreenPoint } from './camera/projection.ts'
 import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
 import { waterEventLedger } from './motion/contact-replay.ts'
 import { prepareSupportedDrop, type SupportedDrop } from './motion/supported-drop.ts'
-import { bindPlanarGrasp, type PlanarGrasp } from './character/planar-grasp.ts'
+import { bindPlanarGraspSet, type PlanarGrasp } from './character/planar-grasp.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
@@ -148,7 +148,7 @@ export function createDirection(
       ? [0.72, 1, 1.18].map((a) => new T.MeshStandardMaterial({ color: color('success').multiplyScalar(a) }))
       : []
     let cast: ReturnType<ReturnType<typeof createPerformers>['performers']> | null = null
-    let grasps: Array<ReturnType<ReturnType<typeof bindPlanarGrasp>['prepare']>> = []
+    let sampleGrasps: ReturnType<ReturnType<typeof bindPlanarGraspSet>['prepare']> | undefined
     let drops: ReturnType<typeof prepareSupportedDrop>[] = []
     const sources = () => [...(cast?.waveSources ?? []), ...drops.map((item) => item.waveSource)]
     let applyFrame: ((clock: DomainClock) => void) | null = null
@@ -266,10 +266,10 @@ export function createDirection(
         )
           throw Error('E_SHOT_FRAME')
         diveConstraints?.verify()
-        const solvedGrasps = grasps.map((grasp) => grasp.sample(clock))
+        const adoptGrasps = sampleGrasps?.(clock)
         pieces?.setFrame(clock)
         cast?.setFrame(clock)
-        for (const [index, grasp] of grasps.entries()) grasp.adopt(solvedGrasps[index]!)
+        adoptGrasps?.()
         for (const item of drops) item.setSeconds(localSecondsOf(clock))
         spray?.setFrame(frame)
         environment.water?.setFrame(clock)
@@ -389,37 +389,19 @@ export function createDirection(
       }
       const graspIdentity = { instancePath: o.instancePath, objectId: 'planar-grasps', resultName: 'joint-bindings' }
       if (declaredGrasps.length) {
-        const owned = new Set<object>()
-        const fixedBaseInputs = new Set<object>()
-        const names = new Set<string>()
-        const bindings = declaredGrasps.map((grasp) => {
-          if (!grasp || names.has(grasp.id)) throw Error('E_POSE_GRASP: duplicate or missing constraint owner')
-          names.add(grasp.id)
-          // The proof checks the entire affine target segment, not just
-          // frame samples. A rotating target has a different swept path.
-          const group = s.pieces?.groups.find(({ id }) => id === grasp.support?.objectId)
+        for (const grasp of declaredGrasps) {
+          // The proof checks the entire affine target segment, not just frame samples.
+          const group = s.pieces?.groups.find(({ id }) => id === grasp.support.objectId)
           if (!group || group.spin?.some((value) => value !== 0))
             throw Error('E_POSE_GRASP: phase requires a translating declared local anchor')
-          const binding = bindPlanarGrasp(T, scene, o.instancePath, secondsLimit, grasp)
-          if (binding.joints.some((joint) => owned.has(joint)))
-            throw Error('E_POSE_GRASP: multiple writers for one joint')
-          // All constraints sample before any writes. A seemingly separate
-          // joint chain is not fixed if another solver moves a base ancestor.
-          if (
-            binding.fixedBaseInputs.some((input) => owned.has(input)) ||
-            binding.joints.some((joint) => fixedBaseInputs.has(joint))
-          )
-            throw Error('E_POSE_GRASP: another constraint writes a fixed-base ancestor')
-          for (const joint of binding.joints) owned.add(joint)
-          for (const input of binding.fixedBaseInputs) fixedBaseInputs.add(input)
-          return binding
-        })
+        }
+        const bindings = bindPlanarGraspSet(T, scene, o.instancePath, secondsLimit, declaredGrasps)
         o.domain.add(
           {
             identity: graspIdentity,
             internal: true,
-            inputVersion: JSON.stringify(bindings.map(({ signature }) => signature)),
-            cache: { seed: null, units: 'm', stepSeconds: null, assets: [], solverVersion: 'planar-grasp-v1' },
+            inputVersion: JSON.stringify(bindings.signature),
+            cache: { seed: null, units: 'm', stepSeconds: null, assets: [], solverVersion: 'planar-grasp-v2' },
             dependencies: [supportIdentity],
             control: declaredGrasps.map(({ id, fromSeconds, toSeconds }) => ({
               objectId: id,
@@ -433,12 +415,12 @@ export function createDirection(
               level: 'L0',
               prepare: ([preparedSupports]: readonly unknown[]) => {
                 if (typeof preparedSupports !== 'function') throw Error('E_POSE_GRASP: missing prepared target')
-                return bindings.map((binding, i) => binding.prepare(preparedSupports(declaredGrasps[i]!.support)))
+                return bindings.prepare((ref) => preparedSupports(ref))
               }
             }
           },
-          (prepared: typeof grasps) => {
-            grasps = prepared
+          (prepared: typeof sampleGrasps) => {
+            sampleGrasps = prepared
           }
         )
       }

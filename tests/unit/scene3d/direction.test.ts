@@ -414,3 +414,115 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
     await dry.domain.dispose()
   }
 })
+
+test('one real rig takes adjacent grasp targets exactly once, in either declaration order', async () => {
+  const runtime = sdk.bind(theme)
+  function mount(reverse: boolean, overlap = false, mode?: 'partial' | 'nested' | 'same-target') {
+    const frames = 48
+    const domain = createDomainMount([
+      { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
+    ])
+    const opts = {
+      ...host(),
+      frames,
+      clock: clockAt(0, frames),
+      domain: domain.forInstance('shot/test')
+    }
+    const root = new T.Group()
+    const shoulder = new T.Bone(),
+      elbow = new T.Bone(),
+      hand = new T.Bone(),
+      tip = new T.Bone()
+    shoulder.name = 'shoulder'
+    elbow.name = 'elbow'
+    hand.name = 'hand'
+    tip.name = 'tip'
+    shoulder.position.y = 1.2
+    elbow.position.y = -0.5
+    hand.position.y = -0.55
+    tip.position.y = -0.2
+    root.add(shoulder)
+    shoulder.add(elbow)
+    elbow.add(hand)
+    hand.add(tip)
+    const marker = new T.Mesh(new T.BoxGeometry(0.1, 0.1, 0.1), new T.MeshBasicMaterial())
+    hand.add(marker)
+    opts.scene.add(root)
+    const skeleton = new T.Skeleton([shoulder, elbow, hand, tip])
+    const rig = { root, skeleton, joints: ['shoulder', 'elbow', 'hand'], asset: 'inline-cpu-rig' }
+    const nested = [new T.Bone(), new T.Bone(), new T.Bone()]
+    for (const [i, bone] of nested.entries()) {
+      bone.name = 'nested-' + i
+      bone.position.y = -0.25
+      ;(i === 0 ? hand : nested[i - 1]!).add(bone)
+    }
+    const nestedRig = { ...rig, skeleton: new T.Skeleton(nested), joints: nested.map((bone) => bone.name) }
+    const ref = (objectId: string) => ({ instancePath: opts.instancePath, objectId, resultName: 'grasp' })
+    const first = { id: 'first', rig, support: ref('low'), fromSeconds: 0.25, toSeconds: 0.75 }
+    const second = {
+      id: 'second',
+      rig: mode === 'partial' ? { ...rig, joints: ['elbow', 'hand', 'tip'] } : mode === 'nested' ? nestedRig : rig,
+      support: ref(mode === 'same-target' ? 'low' : 'high'),
+      fromSeconds: overlap ? 0.5 : 0.75,
+      toSeconds: 1.5
+    }
+    const pad = (id: string, y: number, z: number) => ({
+      id,
+      from: [0, y, z],
+      to: [0, y, z + 0.1],
+      parts: [{ kind: 'box', at: [0, 0, 0], size: [0.3, 0.1, 0.1], material: 'wood', topAnchors: { grasp: [0, 0] } }]
+    })
+    const intent = {
+      camera,
+      sky,
+      planarGrasps: reverse ? [second, first] : [first, second],
+      pieces: {
+        materials: { wood: { kind: 'wood', color: 'color.accent' } },
+        groups: [pad('low', 0.45, 0.23), pad('high', 0.55, 0.58)]
+      }
+    }
+    const get = (seconds: number) => {
+      take.setFrame(clockAt(seconds * 24, frames))
+      return marker.getWorldPosition(new T.Vector3()).toArray()
+    }
+    const take = runtime.direct(opts, intent)
+    return { domain, get }
+  }
+  const readPoints = async (reverse: boolean) => {
+    const { domain, get } = mount(reverse)
+    const expected = (t: number) =>
+      t < 0.75 ? [0, 0.5, 0.23 + (0.1 * t) / (47 / 24)] : [0, 0.6, 0.58 + (0.1 * t) / (47 / 24)]
+    try {
+      await domain.prepare()
+      const sequence = [1.25, 0.25, 0.75, 0.749, 0.75, 1.5, 0.1, 1.25]
+      return sequence.map((t) => {
+        const actual = get(t)
+        const target = t >= 0.25 && t < 1.5 ? expected(t) : [0, 0.15, 0]
+        assert.ok(
+          new T.Vector3(...actual).distanceTo(new T.Vector3(...target)) < 1e-10,
+          JSON.stringify({ t, actual, target })
+        )
+        return actual
+      })
+    } finally {
+      await domain.dispose()
+    }
+  }
+  assert.deepEqual(await readPoints(false), await readPoints(true))
+  function conflict(reverse: boolean) {
+    try {
+      mount(reverse, true)
+    } catch (error) {
+      return String(error)
+    }
+    assert.fail('shared-chain overlapping windows were accepted')
+  }
+  const issue = conflict(false)
+  assert.equal(conflict(true), issue)
+  assert.match(issue, /multiple writers.*low.*high.*overlap.*0\.5,0\.75/)
+  for (const reverse of [false, true]) {
+    assert.throws(() => mount(reverse, false, 'partial'), /partially shared chains/)
+    assert.throws(() => mount(reverse, false, 'nested'), /writes a fixed-base ancestor/)
+    assert.throws(() => mount(reverse, true, 'same-target'), /multiple writers/)
+  }
+})

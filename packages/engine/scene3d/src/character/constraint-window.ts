@@ -13,7 +13,11 @@ const kindPriority: Readonly<Record<Kind, number>> = { support: 0, grip: 1, gaze
 const cmp = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1)
 
 /** Resolve preparation conflicts before adoption. Targets are stable binding identities, not object addresses. */
-export function prepareConstraintWindows<W extends Window>(actor: string, input: readonly W[]) {
+export function prepareConstraintWindows<W extends Window>(
+  actor: string,
+  input: readonly W[],
+  { exclusiveWriter = false }: { exclusiveWriter?: boolean } = {}
+) {
   const ids = new Set<string>()
   const requests = input
     .map((request) => {
@@ -41,13 +45,14 @@ export function prepareConstraintWindows<W extends Window>(actor: string, input:
         !request.hard ||
         other.kind !== request.kind ||
         other.priority !== request.priority ||
-        other.target === request.target
+        (!exclusiveWriter && other.target === request.target)
       )
         continue
       const overlap = [Math.max(request.from, other.from), Math.min(request.to, other.to)]
       if (overlap[0]! < overlap[1]!)
         throw new Error(
           'E_CHARACTER_CONFLICT: ' +
+            (exclusiveWriter ? 'multiple writers for one joint: ' : '') +
             JSON.stringify({
               actor,
               joint: request.joint,

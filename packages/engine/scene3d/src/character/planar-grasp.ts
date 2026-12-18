@@ -33,7 +33,7 @@ const identity: Quat = [0, 0, 0, 1]
 
 /** Prepare an owned fixed-base, two-link grasp. This never writes the base,
  * changes the carried target, or emits a contact from a prediction. */
-export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, duration: number, spec: PlanarGrasp) {
+function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, duration: number, spec: PlanarGrasp) {
   const { id, rig, support, fromSeconds: from, toSeconds: to } = spec
   const error = (code: string, detail: string) => Error(code + ': ' + instance + '/' + id + ': ' + detail)
   if (
@@ -117,18 +117,6 @@ export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string,
   const relative = (frame: RigidFrame) =>
     new T.Vector3(...frame.position).sub(basePosition).applyQuaternion(inverse).sub(offsets[0])
   const names = { upper: rig.joints[0], lower: rig.joints[1], grip: rig.joints[2] }
-  const activeAt = prepareConstraintWindows(instance, [
-    {
-      id,
-      joint: names.grip,
-      kind: 'grip',
-      from,
-      to,
-      priority: 0,
-      hard: true,
-      target: JSON.stringify([support.instancePath, support.objectId, support.resultName])
-    }
-  ])
   return {
     joints: [proximal, distal, grip] as const,
     fixedBaseInputs,
@@ -158,7 +146,7 @@ export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string,
           'phase is unreachable or singular; gap ' + Math.max(minimum - near, far - maximum, 0).toPrecision(5) + ' m'
         )
       return {
-        sample(clock: DomainClock) {
+        sample(seconds: number | null) {
           for (const read of life) read()
           let node: Object3D | null = base
           while (node && node !== rig.root) node = node.parent
@@ -170,8 +158,7 @@ export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string,
             ![proximal, distal, grip].every((joint, i) => unit(joint.scale) && joint.position.equals(offsets[i]!))
           )
             throw error('E_POSE_GRASP', 'bound rig moved, scaled or changed parent; prepare a new phase')
-          const seconds = localSecondsOf(clock)
-          if (!activeAt(seconds).length) return null
+          if (seconds === null) return null
           const target = at(seconds, 'right')
           const local = relative(target)
           const velocity = new T.Vector3(...target.worldVelocity).applyQuaternion(inverse)
@@ -238,6 +225,78 @@ export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string,
           proximal.quaternion.fromArray(pose?.joints[0]?.localRotation ?? identity)
           distal.quaternion.fromArray(pose?.joints[1]?.localRotation ?? identity)
         }
+      }
+    }
+  }
+}
+
+/** Group declaration windows by the actual bound bone chain, not by asset name. */
+export function bindPlanarGraspSet(
+  T: typeof Three,
+  scene: Scene,
+  instance: string,
+  duration: number,
+  specs: readonly PlanarGrasp[]
+) {
+  const names = new Set<string>()
+  type Binding = ReturnType<typeof bindPlanarGrasp>
+  type Member = { spec: PlanarGrasp; bound: Binding }
+  const owners = new Map<Object3D, Member[]>()
+  const groups: Member[][] = []
+  const bindings = [...specs]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((spec) => {
+      if (names.has(spec.id)) throw Error('E_POSE_GRASP: duplicate constraint owner ' + spec.id)
+      names.add(spec.id)
+      const bound = bindPlanarGrasp(T, scene, instance, duration, spec)
+      const known = bound.joints.map((joint) => owners.get(joint)).find((owner) => owner !== undefined)
+      if (known && !known[0]!.bound.joints.every((joint, i) => joint === bound.joints[i]))
+        throw Error('E_POSE_GRASP: multiple writers for one joint in partially shared chains')
+      const member = { spec, bound }
+      if (known) known.push(member)
+      else {
+        const chain = [member]
+        groups.push(chain)
+        for (const joint of bound.joints) owners.set(joint, chain)
+      }
+      return bound
+    })
+  for (const members of groups) {
+    if (members[0]!.bound.fixedBaseInputs.some((input) => owners.has(input)))
+      throw Error('E_POSE_GRASP: another constraint writes a fixed-base ancestor')
+  }
+  const chains = groups.map((members) => ({
+    members,
+    activeAt: prepareConstraintWindows(
+      instance,
+      members.map(({ spec }) => ({
+        id: spec.id,
+        joint: spec.rig.joints[2],
+        kind: 'grip' as const,
+        from: spec.fromSeconds,
+        to: spec.toSeconds,
+        priority: 0,
+        hard: true,
+        target: JSON.stringify([spec.support.instancePath, spec.support.objectId, spec.support.resultName])
+      })),
+      { exclusiveWriter: true }
+    )
+  }))
+  return {
+    signature: bindings.map(({ signature }) => signature),
+    prepare(resolve: (ref: ResultRef) => Anchor) {
+      const prepared = chains.map(({ members, activeAt }) => {
+        const schedule = new Map(members.map(({ spec, bound }) => [spec.id, bound.prepare(resolve(spec.support))]))
+        return { activeAt, schedule, writer: schedule.get(members[0]!.spec.id)! }
+      })
+      return (clock: DomainClock) => {
+        const seconds = localSecondsOf(clock)
+        const states = prepared.map(({ activeAt, schedule, writer }) => {
+          const active = activeAt(seconds)[0]
+          return active ? schedule.get(active.id)!.sample(seconds) : writer.sample(null)
+        })
+        // Do not reset an active chain with a later declaration's inactive sample.
+        return () => prepared.forEach(({ writer }, index) => writer.adopt(states[index]!))
       }
     }
   }
