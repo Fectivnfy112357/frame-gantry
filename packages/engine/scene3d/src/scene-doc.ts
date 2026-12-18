@@ -1,3 +1,4 @@
+import { terrainVertexColors } from './materials/terrain.ts'
 import type { closestSurface, raySurface } from './geometry/intersections.ts'
 import { bindSurfaceQueries } from './geometry/surface-selection.ts'
 import { bindSceneObjectLifetime } from './bindings.ts'
@@ -778,17 +779,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const low = tokenColor(opts, t.colorBand.low, '/terrain/colorBand/low')
     const mid = tokenColor(opts, t.colorBand.mid, '/terrain/colorBand/mid')
     const high = tokenColor(opts, t.colorBand.high, '/terrain/colorBand/high')
-    const colors = new Float32Array(heights.length * 3)
-    const c = new THREE.Color()
-    for (let i = 0; i < heights.length; i++) {
-      const level = value.bands[2 * i]!
-      if (level < 0.5) c.copy(low).lerp(mid, level / 0.5)
-      else c.copy(mid).lerp(high, (level - 0.5) / 0.5)
-      c.lerp(low, value.bands[2 * i + 1]!)
-      colors[i * 3] = c.r
-      colors[i * 3 + 1] = c.g
-      colors[i * 3 + 2] = c.b
-    }
+    const colors = terrainVertexColors(value.bands, [low, mid, high], new THREE.Color())
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,

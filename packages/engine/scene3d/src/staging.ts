@@ -1,9 +1,8 @@
 import { beamPose, routeSamples } from './motion.ts'
 import type { Vec3 } from './model-doc.ts'
-import type { ReflectionHooks } from './scene-doc.ts'
 
 /** 静态件一次入组。活动件由作者挂在独立节点，避免实例化后丢失变换。 */
-export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: ReflectionHooks) {
+export function createStaging(T: any, batch: (meshes: any[]) => any) {
   function structure() {
     const meshes: any[] = []
     const unit = new T.BoxGeometry()
@@ -63,35 +62,5 @@ export function createStaging(T: any, batch: (meshes: any[]) => any, graphics?: 
     }
     return { place, box, beam, rail, stairs, build: () => batch(meshes) }
   }
-  function polishedFloor(id: string, size: [number, number], tint: string) {
-    if (!graphics) throw new Error('E_FLOOR_REFLECTION')
-    const mesh = new T.Mesh(new T.PlaneGeometry(...size).rotateX(-Math.PI / 2), null)
-    graphics.planarReflection({ id, surface: mesh, normal: [0, 1, 0] })
-    mesh.material = graphics.shader({
-      vertex:
-        'varying vec3 vWorld; void main(){vec4 p=modelMatrix*vec4(position,1.); vWorld=p.xyz; gl_Position=projectionMatrix*viewMatrix*p;}',
-      fragment: `varying vec3 vWorld;
-     uniform sampler2D uReflection;
-     uniform mat4 uReflectedVP;
-     uniform vec3 uTint;
-     void main(){
-       vec4 p=uReflectedVP*vec4(vWorld,1.);
-       vec2 uv=p.xy/p.w*.5+.5;
-       vec2 edge=min(uv,1.-uv);
-       float amount=smoothstep(0.,.05,min(edge.x,edge.y));
-       float grazing=1.-abs(normalize(cameraPosition-vWorld).y);
-       vec3 c=mix(uTint,texture2D(uReflection,clamp(uv,0.,1.)).rgb,amount*(.22+.45*grazing*grazing));
-       gl_FragColor=vec4(c,1.);
-       #include <tonemapping_fragment>
-       #include <colorspace_fragment>
-     }`,
-      uniforms: {
-        uTint: { source: 'theme.token', key: tint, type: 'vec3' },
-        uReflection: { source: 'pass.color', pass: id, type: 'sampler2D' },
-        uReflectedVP: { source: 'pass.viewProjection', pass: id, type: 'mat4' }
-      }
-    })
-    return mesh
-  }
-  return { structure, polishedFloor }
+  return { structure }
 }

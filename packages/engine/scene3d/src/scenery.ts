@@ -1,91 +1,8 @@
 import type { Vec3 } from './model-doc.ts'
 import { groundCast, type GroundActor } from './performers.ts'
 
-type Finish = 'wood' | 'metal' | 'glass' | 'cloth' | 'stone'
-interface Surface {
-  kind: Finish
-  color: string
-  scale?: number
-  seed?: number
-  wear?: number
-}
-const finishes: Record<Finish, [number, number, number]> = {
-  wood: [0.68, 0, 0.035],
-  metal: [0.24, 0.9, 0.01],
-  glass: [0.08, 0, 0.002],
-  cloth: [0.94, 0, 0.045],
-  stone: [0.86, 0, 0.07]
-}
-
-function random(seed: number) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-}
-
-/** 只使用注入的 THREE。表面颜色由实例的主题解析器读取。 */
-export function createScenery(T: any, resolveToken?: (key: string) => string | number | null) {
-  function surface({ kind, color, scale = 1, seed = 1, wear = 0 }: Surface) {
-    if (
-      !Object.hasOwn(finishes, kind) ||
-      !Number.isFinite(scale) ||
-      scale <= 0 ||
-      !Number.isFinite(wear) ||
-      wear < 0 ||
-      wear > 1 ||
-      !Number.isInteger(seed)
-    )
-      throw new Error('E_SURFACE_INPUT')
-    const base = resolveToken?.(color)
-    if (typeof base !== 'string') throw new Error('E_MODEL_TOKEN_MISSING: ' + color)
-    const [roughness, metalness, bumpScale] = finishes[kind]
-    const size = 128,
-      bytes = new Uint8Array(size * size * 4)
-    const noise = random(seed)
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const u = (x * Math.PI * 2) / size,
-          v = (y * Math.PI * 2) / size
-        const grain =
-          kind === 'wood'
-            ? Math.sin(u * 14 + Math.sin(v * 2) + 0.7 * Math.sin(3 * u + v))
-            : kind === 'cloth'
-              ? Math.sin(u * 32) * Math.sin(v * 32)
-              : kind === 'metal'
-                ? Math.sin(v * 49)
-                : kind === 'stone'
-                  ? Math.sin(3 * v + Math.cos(4 * u)) * Math.sin(7 * u + Math.sin(5 * v))
-                  : 0
-        const scratch = noise() < wear * 0.12
-        const h = 0.5 + 0.25 * grain + 0.4 * (noise() - 0.5)
-        const i = (x + y * size) * 4
-        bytes[i] = Math.round(255 * (scratch ? 0.1 : h))
-        bytes[i + 1] = Math.round(255 * (scratch ? 1 : 0.76 + 0.24 * h))
-        bytes[i + 2] = Math.round(255 * (scratch ? 0.15 : 1))
-        bytes[i + 3] = 255
-      }
-    const map = new T.DataTexture(bytes, size, size)
-    map.wrapS = map.wrapT = T.RepeatWrapping
-    map.repeat.set(scale, scale)
-    map.magFilter = T.LinearFilter
-    map.minFilter = T.LinearMipmapLinearFilter
-    map.generateMipmaps = true
-    map.needsUpdate = true
-    const material = new T.MeshPhysicalMaterial({
-      color: base,
-      roughness,
-      metalness,
-      bumpScale,
-      bumpMap: map,
-      roughnessMap: map,
-      metalnessMap: map,
-      ...(kind === 'glass' ? { transparent: true, opacity: 0.33, depthWrite: false, clearcoat: 1 } : {})
-    })
-    material.addEventListener('dispose', () => map.dispose())
-    return material
-  }
-
+/** 只使用注入的 THREE。 */
+export function createScenery(T: any) {
   /** Three 在连续路径上平行运输截面，避免逐段独立选轴时翻转。 */
   function sweep(path: Vec3[], outline: [number, number][], steps: number) {
     if (
@@ -191,5 +108,5 @@ export function createScenery(T: any, resolveToken?: (key: string) => string | n
   }
 
   const crowd = (actors: GroundActor[]) => groundCast(T, actors)
-  return { surface, sweep, staticGroup, crowd }
+  return { sweep, staticGroup, crowd }
 }

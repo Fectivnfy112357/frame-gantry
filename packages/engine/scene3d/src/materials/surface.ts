@@ -61,6 +61,8 @@ const presets = {
   }
 } satisfies Record<string, SurfacePreset>
 
+export type BuiltinSurfaceKind = keyof typeof presets
+
 export type SurfaceInput = Readonly<{
   kind: string
   color: string

@@ -1,8 +1,8 @@
 import type { Vec3 } from './model-doc.ts'
 import type { createStaging } from './staging.ts'
-import type { createScenery } from './scenery.ts'
+import type { createSurface } from './materials/surface.ts'
 
-type Kit = Pick<ReturnType<typeof createStaging>, 'structure'> & Pick<ReturnType<typeof createScenery>, 'surface'>
+type Kit = Pick<ReturnType<typeof createStaging>, 'structure'> & { surface: ReturnType<typeof createSurface> }
 
 export interface HallSpec {
   /** 柱心之间的跨度。两侧另有独立的侧廊进深。 */

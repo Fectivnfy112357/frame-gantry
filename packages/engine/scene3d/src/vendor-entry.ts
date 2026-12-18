@@ -1,4 +1,6 @@
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
+import { createSurface } from './materials/surface.ts'
+import { createPlanarSurface } from './materials/planar-surface.ts'
 import { createArchitecture } from './architecture.ts'
 import { createPerformers, type PerformanceSeedScope } from './performers.ts'
 import { createDirection } from './direction.ts'
@@ -104,7 +106,8 @@ export function install(
       diveConstraints.add(built)
       return built
     }
-    const scenery = createScenery(THREE, resolveToken)
+    const scenery = createScenery(THREE)
+    const surface = createSurface(THREE, (name) => resolveToken?.(name) ?? null)
     function readCoverageTint(token: string): string {
       const value = resolveToken?.(token)
       if (typeof value !== 'string') throw new Error('E_COVERAGE_TINT: missing theme color ' + token)
@@ -116,6 +119,8 @@ export function install(
     const opaqueObjects = new Map<string, WeakRef<object> | null>()
     const kit = {
       ...scenery,
+      surface,
+      ...createPlanarSurface(THREE, graphics),
       coverageSurface: (
         input: Parameters<typeof buildCoverageSurface>[1],
         tint: Parameters<typeof buildCoverageSurface>[2]
@@ -126,7 +131,7 @@ export function install(
           ...(tint.roughness !== undefined ? { roughness: tint.roughness } : {})
         }),
       bindings,
-      ...createStaging(THREE, scenery.staticGroup, graphics),
+      ...createStaging(THREE, scenery.staticGroup),
       beamPose: (
         from: Parameters<typeof beamPose>[1],
         to: Parameters<typeof beamPose>[2],

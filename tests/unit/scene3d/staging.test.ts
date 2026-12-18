@@ -181,7 +181,7 @@ test('抛光地面仅绑定平面反射和主题色，缺生产者时拒绝', ()
   assert.deepEqual(registrations, [{ id: 'stone', surface: floor, normal: [0, 1, 0] }])
   assert.deepEqual(Object.keys(floor.material.uniforms).sort(), ['uReflectedVP', 'uReflection', 'uTint'])
   assert.equal(floor.material.uniforms.uTint.key, 'color.surface')
-  assert.throws(() => scene.polishedFloor('stone', [10, 20], 'color.surface'), /E_FLOOR_REFLECTION/)
+  assert.throws(() => scene.polishedFloor('stone', [10, 20], 'color.surface'), /E_DOMAIN_MATERIAL_REFLECTION/)
 })
 
 for (const id of ['pool', 'gallery']) {

@@ -4,11 +4,14 @@ import type { Vec3 } from './model-doc.ts'
 import type { AttachPoint, ResultRef } from '@framegantry/schema'
 import { bindSceneObjectLifetime } from './bindings.ts'
 import type { createStaging } from './staging.ts'
-import type { createScenery } from './scenery.ts'
+import type { BuiltinSurfaceKind, createSurface, SurfaceInput } from './materials/surface.ts'
+import type { createPlanarSurface } from './materials/planar-surface.ts'
 
-type Kit = Pick<ReturnType<typeof createStaging>, 'structure' | 'polishedFloor'> &
-  Pick<ReturnType<typeof createScenery>, 'surface'>
-type Finish = Parameters<Kit['surface']>[0] | { kind: 'luminous'; color: string; power: number }
+type Kit = Pick<ReturnType<typeof createStaging>, 'structure'> &
+  ReturnType<typeof createPlanarSurface> & { surface: ReturnType<typeof createSurface> }
+type Finish =
+  | (Omit<SurfaceInput, 'kind' | 'color'> & { kind: BuiltinSurfaceKind; color: string })
+  | { kind: 'luminous'; color: string; power: number }
 type Part = { material: string; repeat?: { count: number; step: Vec3 } } & (
   | { kind: 'box'; at: Vec3; size: Vec3; topAnchors?: Record<string, [number, number]> }
   | { kind: 'beam'; from: Vec3; to: Vec3; section: [number, number] }

@@ -22,7 +22,7 @@ test('材质表面取主题颜色，按种子生成可重放的凹凸、粗糙�
     a.dispose()
     assert.equal(released, 1)
   }
-  assert.throws(() => kit.surface({ ...paint, kind: 'metal', wear: 2 }), /E_SURFACE_INPUT/)
+  assert.throws(() => kit.surface({ ...paint, kind: 'metal', wear: 2 }), /E_DOMAIN_MATERIAL_RANGE/)
   assert.throws(() => kit.surface({ kind: 'metal', color: 'color.missing' }), /E_MODEL_TOKEN_MISSING/)
 })
 
