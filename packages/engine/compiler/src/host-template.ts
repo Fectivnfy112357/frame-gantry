@@ -88,7 +88,14 @@ export interface HostTemplateInput {
   preloadAssets?: string[]
   faults?: CompileFault[]
   /** 镜头尺度参照解出的逐帧位姿（装配线专用）；缺省时组件自己管相机，行为不变。 */
-  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number; roll?: number }>
+  cameraTrack?: Array<{
+    frame: number
+    position: number[]
+    target: number[]
+    fov: number
+    roll?: number
+    depthOfField?: { near: number; far: number; cocScale: number }
+  }>
   cameraPath?: import('@framegantry/authoring').CameraPlan
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
@@ -484,7 +491,7 @@ function bootstrap(
     ...(cameraPath ? ['  var CAMERA_PATH = ' + JSON.stringify(cameraPath).replace(/</g, '\\u003c') + ';'] : []),
     // 盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，
     // 拿整片相机轨去拒绝会误杀别的段落。window 为 null（没有相机轨）时整段前提校验跳过。
-    '  var CAMERA_POSES = CAMERA_TRACK ? function (s, e) { var out = []; for (var cf = s; cf < e; cf++) { var cp = CAMERA_TRACK[cf]; if (cp) out.push({ frame: cf, position: cp.position, target: cp.target, fov: cp.fov, roll: cp.roll }); } return out; } : null;',
+    '  var CAMERA_POSES = CAMERA_TRACK ? function (s, e) { var out = []; for (var cf = s; cf < e; cf++) { var cp = CAMERA_TRACK[cf]; if (cp) out.push({ frame: cf, position: cp.position, target: cp.target, fov: cp.fov, roll: cp.roll, depthOfField: cp.depthOfField }); } return out; } : null;',
     // 前提被违反的盒体效果升级成「出帧前失败」——不进成片，也不静默空画面。
     '  var FATAL = null;',
     '  function fatal(e) { var m = String((e && e.message) || e || ""); if (m.indexOf("E_BOX_EFFECTS:") === 0 && !FATAL) FATAL = e; throw e; }',

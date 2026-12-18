@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import * as THREE from 'three'
+import { cameraSolve, type CameraPlan } from '../../packages/engine/authoring/src/solve.ts'
+import { installThreeRuntime } from '../../packages/engine/compiler/src/adapters/three-page.ts'
+import type { CameraPose } from '../../packages/engine/compiler/src/adapters/box-effects.ts'
+import { solveCameraTrack } from '../../packages/engine/compiler/src/structure-record.ts'
+import { hostPathTrack } from '../../packages/engine/compiler/src/shot-camera.ts'
+
+test('adopted shot focus drives the actual depth composite, resetting on cut and cold seek', () => {
+  const swatches: Array<{ bands: number[]; hasDepth: boolean }> = []
+  const viewOf = (scene: THREE.Scene) => {
+    const material = (scene.children[0] as THREE.Mesh)?.material as THREE.ShaderMaterial | undefined
+    const u = material?.uniforms
+    if (!u?.uDofNear) return
+    swatches.push({
+      bands: ['uDofNear', 'uDofFar', 'uDofScale', 'uDofLimit'].map((key) => Number(u[key]!.value)),
+      hasDepth: u.uDepth!.value instanceof THREE.DepthTexture
+    })
+  }
+  const host = installThreeRuntime({
+    THREE: {
+      ...THREE,
+      WebGLRenderer: class {
+        shadowMap = {}
+        target: unknown
+        setPixelRatio() {}
+        setSize() {}
+        setRenderTarget(target: unknown) {
+          this.target = target
+        }
+        getRenderTarget() {
+          return this.target
+        }
+        render(scene: THREE.Scene) {
+          viewOf(scene)
+        }
+        dispose() {}
+      }
+    },
+    document: { createElement: () => ({}) },
+    console: { info() {}, error: console.error }
+  } as any)
+  const config = {
+    instancePath: 'scene/focus',
+    width: 144,
+    height: 120,
+    material: {},
+    camera: { position: [0, 3, 7], lookAt: [0, 0, 0], fov: 50, near: 0.1, far: 100 },
+    shadows: { enabled: false },
+    clearColor: '#000000',
+    post: { enabled: true, bloom: { threshold: 1, strength: 0 }, vignette: 0, grain: 0, dof: null }
+  }
+  const plan = {
+    id: 'focus',
+    shots: [
+      { span: [0, 6], rig: 'dolly', dof: { focus: 10, range: 4, aperture: 2 } },
+      { span: [6, 12], rig: 'dolly' },
+      { span: [12, 18], rig: 'dolly', dof: { focus: 4, range: 2, aperture: 1 } }
+    ]
+  } as CameraPlan
+  const sample = (f: number): CameraPose => ({
+    ...cameraSolve(plan, f),
+    position: [0, 3, 7],
+    target: [0, 0, 0],
+    fov: 50
+  })
+  const mount = (dof: { focus: number; aperture: number; range: number } | null) =>
+    host.create({ appendChild() {} }, { ...config, post: { ...config.post, dof } } as any, [
+      sample(0),
+      sample(6),
+      sample(12)
+    ])
+  const consume = (api: ReturnType<typeof mount>, f: number) => {
+    api.lockView(sample(f), !Number.isInteger(f))
+    api.render(f)
+  }
+  const a = mount(null)
+  for (const f of [0, 5.5, 6, 12, 6, 5.5]) consume(a, f)
+  assert.deepEqual(
+    swatches.splice(0).map((entry) => entry.bands),
+    [
+      [8, 12, 0.2, 1],
+      [8, 12, 0.2, 1],
+      [0, 0, 0, 0],
+      [3, 5, 0.25, 1],
+      [0, 0, 0, 0],
+      [8, 12, 0.2, 1]
+    ]
+  )
+  const b = mount({ focus: 15, aperture: 0.5, range: 2 })
+  consume(b, 6)
+  consume(b, 0)
+  consume(b, 6)
+  assert.deepEqual(swatches, [
+    { bands: [13, 17, 0.25, 0.5], hasDepth: true },
+    { bands: [8, 12, 0.2, 1], hasDepth: true },
+    { bands: [13, 17, 0.25, 0.5], hasDepth: true }
+  ])
+  a.dispose()
+  b.dispose()
+})
+
+test('existing declared camera path produces the same boundary for integer and fractional host seeks', () => {
+  const plan = {
+    id: 'path-focus',
+    shots: [
+      { span: [0, 2], rig: 'dolly', dof: { focus: 4, aperture: 1, range: 2 } },
+      { span: [2, 4], rig: 'dolly' }
+    ].map((shot) => ({
+      ...shot,
+      path: {
+        points: [
+          [0, 3, 7],
+          [1, 3, 7]
+        ],
+        tension: 0
+      },
+      lookAt: { kind: 'point', at: [0, 0, 0] }
+    }))
+  } as CameraPlan
+  const prepared = solveCameraTrack({ cameraPlan: plan, durationFrames: 4, fps: 24, cutFrames: [2] })
+  const track = hostPathTrack(plan as Parameters<typeof hostPathTrack>[0], [], prepared, 4)!
+  assert.equal(track.length, 4)
+  assert.deepEqual(
+    track.map((pose) => pose.depthOfField),
+    [
+      cameraSolve(plan, 0).depthOfField,
+      cameraSolve(plan, 1.9).depthOfField,
+      cameraSolve(plan, 2).depthOfField,
+      cameraSolve(plan, 3.9).depthOfField
+    ]
+  )
+  assert.deepEqual(track[1]!.depthOfField, { near: 3, far: 5, cocScale: 0.25 })
+  assert.equal(track[2]!.depthOfField, undefined)
+  const invalid = structuredClone(plan)
+  invalid.shots[0]!.dof!.focus = 0
+  assert.throws(() => cameraSolve(invalid, 0), /E_AUTHORING_DOF_FOCUS/)
+})

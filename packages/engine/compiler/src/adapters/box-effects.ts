@@ -144,6 +144,7 @@ export interface CameraPose {
   target: readonly number[]
   fov: number
   roll?: number
+  depthOfField?: { near: number; far: number; cocScale: number }
   /** 绝对帧号：宿主按实例活动窗口切片时带上，便于定位拒绝原因；没有窗口信息时缺省。 */
   frame?: number
 }

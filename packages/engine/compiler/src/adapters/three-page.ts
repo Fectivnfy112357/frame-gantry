@@ -405,11 +405,12 @@ const COMPOSITE_FRAG = [
   'uniform float uFrame;',
   'uniform float uNear;',
   'uniform float uFar;',
-  'uniform float uDofAperture;',
+  'uniform float uDofLimit;',
+  'uniform float uDofNear;',
+  'uniform float uDofFar;',
+  'uniform float uDofScale;',
   'uniform float uOcclusion;',
   'uniform bool uCaptureAlpha;',
-  'uniform float uDofFocus;',
-  'uniform float uDofRange;',
   'uniform sampler2D uLut;',
   'uniform float uLutDim;',
   'uniform float uLutOn;',
@@ -461,9 +462,9 @@ const COMPOSITE_FRAG = [
   '#ifdef FG_BLOOM',
   '  col += texture2D(uBloom, vUv).rgb * uStrength;',
   '#endif',
-  '  if (uDofAperture > 0.0) {',
+  '  if (uDofScale > 0.0) {',
   '    float dist = linearDepth(texture2D(uDepth, vUv).x);',
-  '    float coc = clamp(abs(dist - uDofFocus) / max(uDofRange, 0.0001) - 1.0, 0.0, 1.0) * uDofAperture;',
+  '    float coc = min(max(max(uDofNear-dist,dist-uDofFar),0.0)*uDofScale,uDofLimit);',
   '    if (coc > 0.0) {',
   '      vec3 acc = vec3(0.0);',
   '      for (int i = 0; i < 8; i++) {',
@@ -545,6 +546,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
   }
 
   function create(el: any, cfg: ThreeInstanceConfig, cameraPoses?: readonly CameraPose[] | null): ThreeAdapterApi {
+    const trackDof = cameraPoses?.some((pose) => pose.depthOfField !== undefined) === true
+    if (trackDof && !cfg.post.enabled)
+      throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: no depth composite at ' + cfg.instancePath)
     const canvas = win.document.createElement('canvas')
     canvas.width = cfg.width
     canvas.height = cfg.height
@@ -633,7 +637,19 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const passes = cfg.post.enabled ? (bloom ? 5 : 2) : 1
     const dof = cfg.post.enabled && cfg.post.dof?.aperture ? cfg.post.dof : null
     const occlusion = cfg.post.enabled ? (cfg.post.occlusion ?? 0) : 0
-    const needsDepth = !!dof || occlusion > 0
+    const needsDepth = trackDof || !!dof || occlusion > 0
+    // The existing theme settings describe a symmetric in-focus span with a
+    // max blur. Convert to the shared interval once, without changing that look.
+    const themeDepth = dof
+      ? {
+          near: dof.focus - Math.max(dof.range, 0.0001),
+          far: dof.focus + Math.max(dof.range, 0.0001),
+          cocScale: dof.aperture / Math.max(dof.range, 0.0001),
+          limit: dof.aperture
+        }
+      : { near: 0, far: 0, cocScale: 0, limit: 0 }
+    let focus: CameraPose['depthOfField']
+
     const shaders = new Set<any>()
     // 中间目标必须是半浮点：8 位 target 会在合成趟之前把 >1 的线性值夹断，
     // 那等于「编码端夹断冒充映射」——映射函数的 HDR 分支永远走不到（实测 gray-y2 被拉到 188 而不是 213）。
@@ -718,9 +734,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uFrame: { value: 0 },
       uNear: { value: cfg.camera.near },
       uFar: { value: cfg.camera.far },
-      uDofAperture: { value: dof ? dof.aperture : 0 },
-      uDofFocus: { value: dof ? dof.focus : 0 },
-      uDofRange: { value: dof ? dof.range : 1 },
+      uDofNear: { value: themeDepth.near },
+      uDofFar: { value: themeDepth.far },
+      uDofScale: { value: themeDepth.cocScale },
+      uDofLimit: { value: themeDepth.limit },
       uLut: { value: lutTexture },
       uLutDim: { value: cfg.grade ? cfg.grade.dim : 2 },
       uLutOn: { value: cfg.grade ? 1 : 0 }
@@ -815,7 +832,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           JSON.stringify({
             instance: cfg.instancePath,
             view: 'main',
-            consumers: [...(dof ? ['dof'] : []), ...(occlusion > 0 ? ['occlusion'] : [])]
+            consumers: [...(dof || trackDof ? ['dof'] : []), ...(occlusion > 0 ? ['occlusion'] : [])]
           })
       )
     if (cfg.post.enabled)
@@ -954,7 +971,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           camera.updateProjectionMatrix()
         }
         camera.updateMatrixWorld(true)
+        if (track?.depthOfField && !needsDepth)
+          throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: no depth composite at ' + cfg.instancePath)
         finalView.publish()
+        focus = track?.depthOfField
       },
       renderer,
       material(token, options) {
@@ -1338,6 +1358,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               compositeUniforms.uFrame!.value = f
               compositeUniforms.uNear!.value = (camera as any).near
               compositeUniforms.uFar!.value = (camera as any).far
+              const depth = focus ?? themeDepth
+              compositeUniforms.uDofNear!.value = depth.near
+              compositeUniforms.uDofFar!.value = depth.far
+              compositeUniforms.uDofScale!.value = depth.cocScale
+              compositeUniforms.uDofLimit!.value = focus ? 1 : themeDepth.limit
               const output = post.draw()
               compositeUniforms.uScene!.value = output.scene.texture
               compositeUniforms.uDepth!.value = needsDepth ? output.scene.depthTexture : output.scene.texture

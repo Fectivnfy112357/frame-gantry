@@ -239,7 +239,10 @@ export interface CameraPlan {
   matches?: Array<{ after: number; mode: 'same-axis' | 'reverse' | 'cross' }>
 }
 
-export function cameraSolve(plan: CameraPlan, frame: number): CameraState & { frame: number; shot: number; s: number } {
+export function cameraSolve(
+  plan: CameraPlan,
+  frame: number
+): CameraState & { frame: number; shot: number; s: number; depthOfField?: ReturnType<typeof cameraDof> } {
   if (typeof plan !== 'object' || plan === null || !Array.isArray(plan.shots) || plan.shots.length === 0) {
     fail('E_AUTHORING_SOLVE_CAMERA', '/shots', 'camera plan needs at least one shot')
   }
@@ -249,6 +252,7 @@ export function cameraSolve(plan: CameraPlan, frame: number): CameraState & { fr
   let index = shots.findIndex((s) => frame >= s.span[0] && frame < s.span[1])
   if (index < 0) index = frame < (at(shots, 0).span[0] as number) ? 0 : shots.length - 1
   const shot = at(shots, index)
+  const depth = shot.dof ? { depthOfField: cameraDof(shot.dof) } : {}
   const span = shot.span[1] - shot.span[0]
   const raw = span <= 0 ? 0 : (frame - shot.span[0]) / span
   const s = clamp01(shot.ease ? ease(shot.ease, clamp01(raw)) : clamp01(raw))
@@ -269,14 +273,12 @@ export function cameraSolve(plan: CameraPlan, frame: number): CameraState & { fr
       roll: pose.roll,
       up: [0, 1, 0]
     }
-    if (shot.dof) cameraDof(shot.dof)
-    return { ...state, frame, shot: index, s }
+    return { ...state, frame, shot: index, s, ...depth }
   }
 
   const target = shot.lookAt?.at ?? ([0, 0, 0] as Vec3)
   const state = cameraRig({ kind: shot.rig, target, distance: 6 })
-  if (shot.dof) cameraDof(shot.dof)
-  return { ...state, frame, shot: index, s }
+  return { ...state, frame, shot: index, s, ...depth }
 }
 
 function clamp01(v: number): number {

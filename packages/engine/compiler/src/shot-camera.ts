@@ -9,6 +9,7 @@
  *  - 差分在镜界处断开（跨镜不做速度差），声明硬切也断开；
  *  - 任一镜缺 `scale` 就整体返回 null：不拿半张图冒充「产位姿」。
  */
+import { authoring } from '@framegantry/authoring'
 import { resolveScale, type ScaleSolution } from '@framegantry/authoring/internal'
 import { fitObservedDistance, type ObservedShotFraming } from '@framegantry/scene3d/internal'
 import type { AssemblyDoc } from '@framegantry/schema'
@@ -22,6 +23,7 @@ export interface ShotPose {
   target: Vec3
   fov: number
   roll?: number
+  depthOfField?: ReturnType<(typeof authoring)['camera.dof']>
 }
 
 export interface ShotTrack {
@@ -141,7 +143,7 @@ export function hostPathTrack(
     return undefined
   let covered = 0
   for (const shot of intents.shots) {
-    if (!shot.path || shot.lookAt?.kind !== 'point' || shot.dof || shot.span[0] !== covered || shot.span[1] <= covered)
+    if (!shot.path || shot.lookAt?.kind !== 'point' || shot.span[0] !== covered || shot.span[1] <= covered)
       return undefined
     covered = shot.span[1]
   }
@@ -150,5 +152,12 @@ export function hostPathTrack(
     const length = Math.hypot(target[0] - position[0], target[1] - position[1], target[2] - position[2])
     if (!Number.isFinite(length) || length === 0 || !Number.isFinite(fov)) return undefined
   }
-  return value.frames.map(({ frame, position, target, fov }) => ({ frame, position, target, fov }))
+  const depth = intents.shots.map((shot) => (shot.dof ? authoring['camera.dof'](shot.dof) : undefined))
+  return value.frames.map(({ frame, shot, position, target, fov }) => ({
+    frame,
+    position,
+    target,
+    fov,
+    ...(depth[shot] ? { depthOfField: depth[shot] } : {})
+  }))
 }
