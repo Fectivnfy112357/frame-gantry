@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { compileAssembly, loadTheme } from '@framegantry/sdk'
@@ -9,8 +9,24 @@ const root = process.cwd()
 const id = 'shot.articulated-strip'
 const dir = join(root, 'components/shots/articulated-strip')
 mkdirSync(join(dir, 'src'), { recursive: true })
-const manifest = JSON.parse(readFileSync(join(root, 'components/shots/sprite-runner/manifest.json'), 'utf8'))
-manifest.id = id
+const manifest = {
+  manifestVersion: '1.2.0',
+  id,
+  version: '1.0.0',
+  granularity: 'shot',
+  modality: 'mixed',
+  inputs: [],
+  children: null,
+  themeTokens: { consumes: [], optional: [] },
+  assets: [],
+  license: { source: 'self (procedural planar parts)', license: 'MIT', redistributable: true },
+  timing: { durationFrames: 48, cutPointsDeclared: [] },
+  randomness: { usesSeed: false },
+  acceptance: { maxStillFrames: 0 },
+  capabilities: { requiresWebGL: true, requiresThree: false, requiresPixi: true, perFrameRender: true },
+  drawContract: { perFrameRender: true, awaitReady: true, deterministic: true },
+  failureHints: {}
+}
 writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest))
 writeFileSync(
   join(dir, 'src/index.ts'),
@@ -52,6 +68,7 @@ export default {
 const themeId = 'dark-grid'
 const browser = await puppeteer.launch({
   executablePath: process.env.FRAMEGANTRY_CONTACT_CHROME,
+  protocolTimeout: 18_000,
   args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
 })
 try {
@@ -77,7 +94,13 @@ try {
         await window.__ready
       })
       const snap = async (frame) => {
-        await page.evaluate((frame, fps) => window.__timelines.strip.time(frame / fps), frame, fps)
+        await page.evaluate(
+          (frame, fps) => {
+            window.__timelines.strip.time(frame / fps)
+          },
+          frame,
+          fps
+        )
         return Buffer.from(await page.screenshot())
       }
       const neutral = await snap(0)
