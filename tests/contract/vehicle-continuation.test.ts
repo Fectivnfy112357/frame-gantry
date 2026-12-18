@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { EMPTY_SOURCE_EVENTS } from '@framegantry/det'
 import { sha256Hex, type BuildArtifact, type RenderPlan } from '@framegantry/schema'
@@ -130,6 +139,43 @@ test('blocked view and track writes are independent from the healthy physical ca
       assert.deepEqual(readFileSync(world), bytes)
     }
     assert.deepEqual(store.before(owner, 2), [], 'do not reuse a view whose optional evidence is unavailable')
+    const files = [world + '.view', world + '.trace']
+    for (const file of files) rmSync(file, { recursive: true })
+    store.seal(owner, proof, 'healthy derived retry')
+    const healthy = files.map((file) => readFileSync(file))
+    for (const [cycle, foreign] of [
+      [0, 1],
+      [1, 0]
+    ] as const) {
+      const outside = join(out, 'foreign-' + foreign)
+      writeFileSync(outside, healthy[foreign]!)
+      for (const file of files) rmSync(file)
+      symlinkSync(files[cycle]!, files[cycle]!)
+      symlinkSync(outside, files[foreign]!)
+      assert.deepEqual(store.before(owner, 2), [], 'do not read even a valid outside cache via a symlink')
+      assert.doesNotThrow(() => store.seal(owner, proof, 'replace links without following them'))
+      assert.ok(files.every((file) => lstatSync(file).isFile()))
+      assert.deepEqual(readFileSync(outside), healthy[foreign])
+      assert.deepEqual(readFileSync(world), bytes)
+    }
+    // Even a stale corrupted election from an earlier writer is irrelevant
+    // to the optional track. Only the physical capsule uses that protocol.
+    writeFileSync(files[1]!, 'broken track')
+    const broken = lstatSync(files[1]!, { bigint: true })
+    const fingerprint = [broken.dev, broken.ino, broken.size, broken.mtimeNs, broken.ctimeNs].join(':')
+    const election = join(
+      dirname(world),
+      '.repair-' + sha256Hex([name.split('/').at(-1)! + '.trace', fingerprint].join(':'))
+    )
+    writeFileSync(election, 'bad elected stream')
+    writeFileSync(files[0]!, JSON.stringify({ body: 'null', digest: sha256Hex('null') }))
+    assert.doesNotThrow(() => store.seal(owner, proof, 'publish optional entries independently'))
+    assert.equal(readFileSync(election, 'utf8'), 'bad elected stream')
+    assert.deepEqual(
+      files.map((file) => readFileSync(file)),
+      healthy
+    )
+    assert.deepEqual(readFileSync(world), bytes)
     const clean = JSON.stringify({ game: { vehicle: doc.game.vehicle } })
     const cleanDigest = sha256Hex(clean)
     writeFileSync(asset, clean)

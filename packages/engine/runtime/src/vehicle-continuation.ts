@@ -1,17 +1,19 @@
 import { randomBytes } from 'node:crypto'
 import {
   closeSync,
+  constants,
   fstatSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
   readSync,
   readdirSync,
   renameSync,
-  statSync,
   rmSync,
-  writeFileSync
+  writeFileSync,
+  type BigIntStats
 } from 'node:fs'
 import { join } from 'node:path'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
@@ -35,30 +37,36 @@ const TRACE_BYTES = VIEW_TRACE_MAX_BASE64 + 1_024
 const DERIVED_BYTES = 48 * 1_024 * 1_024
 const TRACE_KIND = 'vehicle-root-segment/1'
 const CAPSULE_NAME = /^\d{12}-[a-f0-9]{64}\.json$/
-const DERIVED_IO_ERRORS = new Set([
-  'EACCES',
-  'EPERM',
-  'EROFS',
-  'ENOENT',
-  'ENOTDIR',
-  'EISDIR',
-  'EEXIST',
-  'EIO',
-  'ENOSPC',
-  'EDQUOT',
-  'EMFILE',
-  'ENFILE',
-  'EBUSY',
-  'ESTALE',
-  'ENAMETOOLONG'
+const DERIVED_FS_OPERATIONS = new Set([
+  'open',
+  'close',
+  'lstat',
+  'fstat',
+  'scandir',
+  'readdir',
+  'read',
+  'write',
+  'rename',
+  'unlink',
+  'rmdir',
+  'rm'
 ])
 function optionalDerived(channel: 'view' | 'trace', write: () => void) {
   try {
     write()
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | null)?.code
-    if (!code || !DERIVED_IO_ERRORS.has(code)) throw error
-    console.warn('__framegantry:vehicle-derived-cache ' + channel + ' not stored (' + code + ')')
+    // Kernel failures from this optional side effect are not delivery
+    // failures. A malformed program value or an internal invariant still is.
+    const io = error as NodeJS.ErrnoException | null
+    if (
+      !(io instanceof Error) ||
+      typeof io.errno !== 'number' ||
+      !io.code ||
+      !io.syscall ||
+      !DERIVED_FS_OPERATIONS.has(io.syscall)
+    )
+      throw error
+    console.warn('__framegantry:vehicle-derived-cache ' + channel + ' not stored (' + io.code + ')')
   }
 }
 
@@ -73,40 +81,51 @@ type Capsule = {
 type Snapshot<T> = { fingerprint: string; entry?: T }
 type Reader<T> = (path: string) => Snapshot<T> | undefined
 
+const fileFingerprint = (file: BigIntStats) => [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':')
+const cacheReadFlags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
 function hashedSnapshot<T>(
   path: string,
   limit: number,
   accept: (value: unknown) => T | undefined
 ): Snapshot<T> | undefined {
+  let pathStat: BigIntStats
   let fd: number
   try {
-    fd = openSync(path, 'r')
+    // Never follow a symlink or read a special entry. The opened descriptor
+    // must still own the regular inode observed above, even on a racing path.
+    pathStat = lstatSync(path, { bigint: true })
+    if (!pathStat.isFile() || pathStat.size > BigInt(limit)) return { fingerprint: fileFingerprint(pathStat) }
+    fd = openSync(path, cacheReadFlags)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
     throw error
   }
   try {
     const file = fstatSync(fd, { bigint: true })
-    const fingerprint = [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':')
-    if (!file.isFile() || file.size > BigInt(limit)) return { fingerprint }
+    if (!file.isFile() || file.dev !== pathStat.dev || file.ino !== pathStat.ino) return
+    const fingerprint = fileFingerprint(file)
+    if (file.size > BigInt(limit)) return { fingerprint }
+    // Bound the actual descriptor read, including a corrupt file that
+    // grows after the stat. A rename cannot affect this opened inode.
+    const bytes = Buffer.allocUnsafe(Number(file.size) + 1)
+    let count = 0
+    while (count < bytes.length) {
+      const n = readSync(fd, bytes, count, bytes.length - count, null)
+      if (!n) break
+      count += n
+    }
+    if (count !== bytes.length - 1) return { fingerprint }
+    let body: unknown
     try {
-      // Bound the actual descriptor read, including a corrupt file that
-      // grows after the stat. A rename cannot affect this opened inode.
-      const bytes = Buffer.allocUnsafe(Number(file.size) + 1)
-      let count = 0
-      while (count < bytes.length) {
-        const n = readSync(fd, bytes, count, bytes.length - count, null)
-        if (!n) break
-        count += n
-      }
-      if (count !== bytes.length - 1) return { fingerprint }
-      const wrapped = JSON.parse(bytes.toString('utf8', 0, count)) as { body: string; digest: string }
-      if (typeof wrapped.body !== 'string' || sha256Hex(wrapped.body) !== wrapped.digest) return { fingerprint }
-      const entry = accept(JSON.parse(wrapped.body))
-      return { fingerprint, ...(entry === undefined ? {} : { entry }) }
-    } catch {
+      const wrapped = JSON.parse(bytes.toString('utf8', 0, count)) as { body?: unknown; digest?: unknown } | null
+      if (typeof wrapped?.body !== 'string' || sha256Hex(wrapped.body) !== wrapped.digest) return { fingerprint }
+      body = JSON.parse(wrapped.body)
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
       return { fingerprint }
     }
+    const entry = accept(body)
+    return { fingerprint, ...(entry === undefined ? {} : { entry }) }
   } finally {
     closeSync(fd)
   }
@@ -124,7 +143,9 @@ function capsuleReader(name: string, scope: Scope, ownerId: string): Reader<Caps
     hashedSnapshot(path, CAPSULE_BYTES, (raw) => {
       const entry = raw as Capsule
       if (
-        entry.format === CAPSULE_FORMAT &&
+        entry?.format === CAPSULE_FORMAT &&
+        entry.scope &&
+        entry.checkpoint?.state &&
         digestOf(entry.scope) === digestOf(scope) &&
         /^[a-f0-9]{64}$/.test(entry.capture?.credential) &&
         /^[a-f0-9]{64}$/.test(entry.capture?.log) &&
@@ -145,7 +166,7 @@ function traceReader(name: string): Reader<TraceRecord> {
     hashedSnapshot(path, TRACE_BYTES, (raw) => {
       const row = raw as TraceRecord
       if (
-        row.kind === TRACE_KIND &&
+        row?.kind === TRACE_KIND &&
         row.name === name &&
         row.trace &&
         (row.trace.from === 0
@@ -165,7 +186,8 @@ function roomForDerived(dir: string, bytes: number) {
   for (const file of readdirSync(dir)) {
     if (!file.endsWith('.trace') && !file.endsWith('.view')) continue
     try {
-      bytes += statSync(join(dir, file)).size
+      const item = lstatSync(join(dir, file))
+      if (item.isFile()) bytes += item.size
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     }
@@ -176,7 +198,7 @@ function roomForDerived(dir: string, bytes: number) {
 function readChase(dir: string, name: string, damping: number): ViewBasis | undefined {
   const rec = hashedSnapshot(join(dir, viewFile(name)), CAPSULE_BYTES, (raw) => {
     const value = raw as { name: string; version: string; basis: ViewBasis }
-    if (value.name === name && value.version === VEHICLE_VIEW_VERSION && value.basis?.damping === damping) {
+    if (value?.name === name && value.version === VEHICLE_VIEW_VERSION && value.basis?.damping === damping) {
       const camera = vehicleChaseView({ damping, distance: 0, height: 0, lookAhead: 0 }, value.basis)
       if (camera.compatible) return camera.checkpoint() ?? undefined
     }
@@ -378,7 +400,8 @@ export function vehicleContinuation(
           rmSync(part, { force: true })
         }
       }
-      publish(name, data, capsuleReader(name, scope, checkpoint.owner.objectId))
+      const current = capsuleReader(name, scope, checkpoint.owner.objectId)
+      if (!current(join(dir, name))?.entry) publish(name, data, current)
 
       // The mutable latest chase seed is a separate, bounded cache entry;
       // replacing it cannot overwrite the physical state or root samples.
@@ -419,8 +442,9 @@ export function vehicleContinuation(
           if (bytes.length <= TRACE_BYTES) {
             const reader = traceReader(name)
             const existing = reader(join(dir, filename))?.entry
-            if (!existing && roomForDerived(dir, bytes.length)) publish(filename, bytes, reader)
-            else if (existing && trace.from < existing.trace.from && roomForDerived(dir, bytes.length))
+            // Use the same atomic replace as the view seed. Derived data
+            // is dispensable, not a participant in physical repair election.
+            if ((!existing || trace.from < existing.trace.from) && roomForDerived(dir, bytes.length))
               replaceDerived(join(dir, filename), bytes)
           }
         }

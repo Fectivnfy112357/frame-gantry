@@ -138,6 +138,8 @@ const name = readdirSync(archive, { recursive: true }).find(
 assert.ok(name)
 const physicsFile = join(archive, name)
 const bytes = readFileSync(physicsFile)
+const outputs = [physicsFile + '.view', physicsFile + '.trace']
+const previousDerived = outputs.map((file) => readFileSync(file))
 for (const suffix of ['.view', '.trace']) {
   const blocked = physicsFile + suffix
   rmSync(blocked)
@@ -147,6 +149,20 @@ const noDerived = await at('both-derived-targets-blocked', late, late + 1)
 assert.deepEqual(noDerived.actual.finalFrames.frameFileSha256, warm.actual.finalFrames.frameFileSha256)
 assert.deepEqual(readFileSync(physicsFile), bytes)
 assert.deepEqual(noDerived.receipt.checkpoint.state.contactPrefix, warm.receipt.checkpoint.state.contactPrefix)
+for (const [cycle, external] of [
+  [0, 1],
+  [1, 0]
+]) {
+  const elsewhere = join(project, 'external-cache-fixture-' + external)
+  writeFileSync(elsewhere, previousDerived[external])
+  for (const file of outputs) rmSync(file, { force: true, recursive: true })
+  symlinkSync(outputs[cycle], outputs[cycle])
+  symlinkSync(elsewhere, outputs[external])
+  const isolated = await at('cache-links-' + cycle, late, late + 1)
+  assert.deepEqual(isolated.actual.finalFrames.frameFileSha256, warm.actual.finalFrames.frameFileSha256)
+  assert.deepEqual(readFileSync(physicsFile), bytes)
+  assert.deepEqual(readFileSync(elsewhere), previousDerived[external])
+}
 console.log(
   JSON.stringify({
     physicalSeconds: 87,
@@ -155,6 +171,7 @@ console.log(
     boundaryEditAdopts: editAt.receipt.adopted.nextFrame,
     nextFrameEditAdopts: editAfter.receipt.adopted.nextFrame,
     stillPublishesWithBothDerivedTargetsBlocked: true,
+    publishesWithBothKindsOfDerivedSymlinksWithoutChangingExternalFiles: true,
     realLongResumeSteps: warm.receipt.steps,
     realLongColdSteps: cold.receipt.steps,
     actualFramePngSha256: warm.actual.finalFrames.frameFileSha256
