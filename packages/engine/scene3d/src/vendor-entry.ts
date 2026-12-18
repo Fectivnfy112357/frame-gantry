@@ -8,7 +8,6 @@ import { createDiveConstraintSources } from './character/dive-constraint-sources
 import { createStaging } from './staging.ts'
 import { createScenery } from './scenery.ts'
 import { waterTrack } from './motion/water-contact-track.ts'
-import { staticGroup } from './geometry/batching.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { createModelDoc } from './model-doc.ts'
@@ -119,7 +118,7 @@ export function install(
     // An ID can only claim its enrolled mesh during this mount. Reused
     // names cannot revive proof for another object generation.
     const opaqueObjects = new Map<string, WeakRef<object> | null>()
-    const { motion: componentMotion, ...componentOperations } = bindComponentDomains(THREE)
+    const { motion: componentMotion, geom } = bindComponentDomains(THREE)
     const { motion: scheduledMotion, ...otherDomains } = domains
     const kit = {
       ...scenery,
@@ -144,8 +143,8 @@ export function install(
         )
       },
       bindings,
-      ...createStaging(THREE, (meshes) => staticGroup(THREE, meshes)),
-      ...componentOperations,
+      ...createStaging(THREE, geom.batch),
+      geom,
       observeOpaqueMesh(mesh: any) {
         let scene = mesh
         while (scene?.parent) scene = scene.parent

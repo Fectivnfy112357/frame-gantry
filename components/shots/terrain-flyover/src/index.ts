@@ -34,22 +34,21 @@ export default {
         cell.receiveShadow = true
         cell.castShadow = true
         scene.add(cell)
-        cells.push({ mesh: cell, baseZ: cell.position.z })
+        cells.push({ mesh: cell, baseZ: cell.position.z, surfaceId: 'cell-' + (ix * GRID + iz) })
       }
     }
 
     // A conservative clearance envelope stays valid as cells translate along Z.
     // Sample the actual cell tops at mount, not the procedural height formula.
+    const ground = spatial.geom.query(cells.map(({ mesh, surfaceId }) => ({ mesh, surfaceId })))
     const envelope = Math.max(
-      ...cells.map(({ mesh }, i) => {
+      ...cells.map(({ mesh, surfaceId }) => {
         mesh.updateWorldMatrix(true, false)
         const x = mesh.matrixWorld.elements[12]
         const y = mesh.matrixWorld.elements[13]
         const z = mesh.matrixWorld.elements[14]
-        const [hit] = spatial.geom
-          .query([{ mesh, surfaceId: 'cell-' + i }])
-          .ray({ origin: [x, y + 10, z], direction: [0, -1, 0], maxDistance: 20 })
-        if (!hit) throw new Error('E_FLYOVER_CLEARANCE: cell ' + i)
+        const [hit] = ground.ray({ origin: [x, y + 10, z], direction: [0, -1, 0], maxDistance: 20 }, surfaceId)
+        if (!hit) throw new Error('E_FLYOVER_CLEARANCE: ' + surfaceId)
         return hit.worldPoint[1]
       })
     )
