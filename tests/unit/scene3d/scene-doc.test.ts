@@ -257,17 +257,33 @@ test('水面高光使用首个主光的方向和强度，缺少主光时跟随�
     terrain: null,
     entities: []
   })
-  const read = (lights: unknown[]) =>
-    sceneApi.build({ ...doc, lights }, { clock: clockAt(0) }).water!.mesh.material.uniforms
-  const direct = read([
-    { id: 'key', type: 'sun', direction: [0, 3, -4] },
+  const read = (lights: unknown[]) => sceneApi.build({ ...doc, lights }, { clock: clockAt(0) })
+  const built = read([
+    { id: 'key', type: 'sun', direction: [0, 3, -4], shadow: true },
     { id: 'secondary', type: 'sun', direction: [0, 1, 0] }
   ])
+  const direct = built.water!.mesh.material.uniforms
+  const adopted = new THREE_CORE.Vector3(0, 0.6, -0.8)
+  const skyDisc = built.root.getObjectByName('sky').material.uniforms.uSunDir.value
+  const key = built.lights.find(({ id }) => id === 'key')!.light
+  const secondary = built.lights.find(({ id }) => id === 'secondary')!.light
+  assert.ok(skyDisc.distanceTo(adopted) < 1e-6)
+  assert.equal(key.castShadow, true)
+  built.root.updateMatrixWorld(true)
+  key.shadow.updateMatrices(key)
+  const towardSun = key.shadow.camera.getWorldDirection(new THREE_CORE.Vector3()).negate()
+  assert.ok(towardSun.distanceTo(adopted) < 1e-6)
+  assert.deepEqual(secondary.position.clone().normalize().toArray(), [0, 1, 0])
   assert.ok(direct.uSun.value.distanceTo(new THREE_CORE.Vector3(0, 0.6, -0.8)) < 1e-6)
   assert.deepEqual(direct.uSunColor.value.toArray(), [1.4, 1.4, 1.4])
   assert.equal(direct.uAmp.value, 0)
   assert.equal(direct.uImpacts, undefined)
-  const sky = read([])
+  const withoutLights = read([])
+  const sky = withoutLights.water!.mesh.material.uniforms
+  assert.deepEqual(
+    sky.uSun.value.toArray(),
+    withoutLights.root.getObjectByName('sky').material.uniforms.uSunDir.value.toArray()
+  )
   assert.ok(Math.abs(sky.uSun.value.y - Math.sin((32 * Math.PI) / 180)) < 1e-6)
   assert.ok(Math.abs(Math.atan2(sky.uSun.value.x, sky.uSun.value.z) - (40 * Math.PI) / 180) < 1e-6)
 })

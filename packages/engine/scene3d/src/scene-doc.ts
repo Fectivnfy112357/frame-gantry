@@ -843,7 +843,9 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     w: WaterSpec,
     { waveSources, interactionGroup, clock }: SceneBuildInput,
     terrain: BuiltScene['terrain'],
-    owner: any
+    owner: any,
+    sunDirection: Vec3,
+    primarySun?: { color: any; intensity: number }
   ): BuiltScene['water'] {
     if (!clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
     const fps = createDomainClock(clock).fps
@@ -913,8 +915,10 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       uWaveLength: { value: w.wavelength ?? 6 },
       uWaterHalfSize: { value: new THREE.Vector2(footprint.halfWidth, footprint.halfDepth) },
       uColor: { value: tokenColor(opts, w.color, '/water/color') },
-      uSun: { value: new THREE.Vector3(0, 1, 0) },
-      uSunColor: { value: new THREE.Color('#ffffff') }
+      uSun: { value: new THREE.Vector3(...sunDirection) },
+      uSunColor: {
+        value: primarySun ? primarySun.color.clone().multiplyScalar(primarySun.intensity) : new THREE.Color('#ffffff')
+      }
     })
     const phaseAt = (input: DomainClock): number => {
       const clock = createDomainClock(input)
@@ -1164,12 +1168,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
 
     if (!doc.water && (input.waveSources || input.interactionGroup !== undefined))
       fail('E_SCENE_SHAPE', '/water', 'water interactions require a surface')
-    const water = doc.water ? buildWater(doc.water, input, terrain, root) : null
-    if (water) {
-      const mat = water.mesh.material
-      mat.uniforms.uSun.value.set(...sunVector)
-      if (sun) mat.uniforms.uSunColor.value.copy(sun.light.color).multiplyScalar(sun.light.intensity)
-    }
+    const water = doc.water ? buildWater(doc.water, input, terrain, root, sunVector, sun?.light) : null
 
     const models = input.models ?? {}
     const entities: BuiltEntity[] = []
