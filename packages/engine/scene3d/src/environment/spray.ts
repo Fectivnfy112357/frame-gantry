@@ -6,25 +6,19 @@ import { prepareEffectWindow } from './effect-window.ts'
 import { ageWithinLifetime } from './particles.ts'
 
 const HALF_GRAVITY = 4.905
+// Visual streak window from the shipped pool/support-study composition look.
+const STREAK_SECONDS = 1 / 144
 const launchFactor = (index: number) => 0.17 + 0.44 * ((Math.imul(index + 1, 0x6c8e9cf5) >>> 0) / 4294967296)
 
 /** Prepared spray owns only the indices and matrix numerics, not GPU buffers. */
 export function prepareSpray(
   T: any,
   sources: Array<{ contacts: DomainContact[]; source: WaterContactSource }>,
-  fps: number,
   count: number,
   radius: number
 ) {
   if (
-    !(
-      Array.isArray(sources) &&
-      Number.isSafeInteger(count) &&
-      count > 0 &&
-      fps > 0 &&
-      radius > 0 &&
-      Number.isFinite(fps + radius)
-    ) ||
+    !(Array.isArray(sources) && Number.isSafeInteger(count) && count > 0 && radius > 0 && Number.isFinite(radius)) ||
     sources.some(
       (group) => !group || !Array.isArray(group.contacts) || typeof group.source?.isInitialOverlap !== 'function'
     )
@@ -75,7 +69,7 @@ export function prepareSpray(
         orientation.setFromUnitVectors(up, speed > 0 ? tangent.normalize() : up)
         const r = 0.72 + ((i * 37) % 53) / 44
         // 运动方向的短拖尾，近顶点时回到近球形。
-        stretch.set(r, r + Math.min(2.6, speed / (radius * fps * 6)), r)
+        stretch.set(r, r + Math.min(2.6, (speed / radius) * STREAK_SECONDS), r)
         m.makeRotationFromQuaternion(orientation)
           .scale(stretch)
           .setPosition(...drop.position)

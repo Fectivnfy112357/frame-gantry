@@ -217,7 +217,6 @@ export function createDirection(
         ? mountSpray(
             T,
             waveSources,
-            fps,
             s.spray.count,
             s.spray.radius,
             () => new T.MeshBasicMaterial({ color: color('text').multiplyScalar(1.55) })

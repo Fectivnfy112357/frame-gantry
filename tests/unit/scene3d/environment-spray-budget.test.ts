@@ -36,7 +36,7 @@ test('adopted spray rejects over-budget overlaps before allocating any render re
     }
   }
   const prepare = (sources: [typeof a, typeof b] | [typeof a] | [], count: number) =>
-    mountSpray(T, sources, fps, count, 0.03, () => {
+    mountSpray(T, sources, count, 0.03, () => {
       materials++
       return new THREE.MeshBasicMaterial()
     })
@@ -80,7 +80,6 @@ test('landed spray releases its reserved rows before a later burst and never rea
   const spray = mountSpray(
     THREE,
     [burst('first', 0), burst('second', 36)],
-    fps,
     count,
     0.03,
     () => new THREE.MeshBasicMaterial()

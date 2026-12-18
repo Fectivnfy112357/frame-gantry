@@ -137,7 +137,7 @@ test('a true stone contact prepares spray matrices without a cast or renderer, a
     24
   )
   const source = { contacts: rock.entries, source: rock.contactSource('shot') }
-  const spray = prepareSpray(THREE, [source, source], 24, 6, 0.03)
+  const spray = prepareSpray(THREE, [source, source], 6, 0.03)
   assert.equal(spray.capacity, 6)
   const sample = (time: number) => {
     const matrices: number[][] = []

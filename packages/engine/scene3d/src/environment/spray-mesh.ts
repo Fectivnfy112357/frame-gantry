@@ -4,12 +4,11 @@ import { prepareSpray } from './spray.ts'
 export function mountSpray(
   T: any,
   sources: Parameters<typeof prepareSpray>[1],
-  fps: number,
   count: number,
   radius: number,
   material: () => any
 ) {
-  const prepared = prepareSpray(T, sources, fps, count, radius)
+  const prepared = prepareSpray(T, sources, count, radius)
   if (!prepared.capacity) return null
   const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material(), prepared.capacity)
   root.frustumCulled = false
