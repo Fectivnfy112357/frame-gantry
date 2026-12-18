@@ -171,7 +171,7 @@ test('camera.dof rejects authored intervals and scales that cannot reach float u
     [Number.MAX_VALUE, Number.MAX_VALUE],
     [4, 1e-12],
     [0.001, 0.001]
-  ]) {
+  ] as const) {
     assert.throws(() => authoring['camera.dof']({ focus, aperture: 1, range }), /E_AUTHORING_DOF_RANGE/)
   }
   for (const aperture of [Number.MAX_VALUE, Number.MIN_VALUE]) {
