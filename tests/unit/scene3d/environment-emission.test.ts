@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { createFlowEmitter } from '../../../packages/engine/scene3d/src/environment/flow.ts'
 import { createWindField } from '../../../packages/engine/scene3d/src/environment/wind.ts'
 import { prepareSpray } from '../../../packages/engine/scene3d/src/environment/spray.ts'
+import { createPrecipitationEmitter } from '../../../packages/engine/scene3d/src/environment/precipitation.ts'
+import { bindSurfaceQueries } from '../../../packages/engine/scene3d/src/geometry/surface-selection.ts'
 import { waterTrack } from '../../../packages/engine/scene3d/src/motion.ts'
 
 test('wind reversal reverses local bending while leaving a named geometry anchor unchanged', () => {
@@ -71,6 +73,10 @@ test('an isolated nozzle changes flow direction, with half-open emission and no 
     [1, 2]
   )
   assert.throws(() => createFlowEmitter({ ...input, direction: [0, 1, 0], ratePerSecond: 10_000 }), /PARTICLE_BUDGET/)
+  assert.throws(
+    () => createFlowEmitter({ ...input, direction: [0, 1, 0], startSeconds: 1e16, stopSeconds: 1e16 + 4 }),
+    /numeric precision|source-time precision/
+  )
 })
 
 test('a true stone contact prepares spray matrices without a cast or renderer, and seeks cold', () => {
@@ -102,4 +108,70 @@ test('a true stone contact prepares spray matrices without a cast or renderer, a
   assert.ok(captured.every((m) => m[13]! > 0))
   assert.deepEqual(sample(10), [])
   assert.deepEqual(sample(0.51), captured)
+})
+
+test('rain reads real bound shelter and dry-ground triangles without emitting surface contacts', () => {
+  function scene(withShelter: boolean, withWind: boolean) {
+    const plane = (y: number, size: number, front = true) => {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(size, size).rotateX(front ? -Math.PI / 2 : Math.PI / 2),
+        new THREE.MeshBasicMaterial()
+      )
+      mesh.position.y = y
+      mesh.updateWorldMatrix(true, false)
+      return mesh
+    }
+    const queries = bindSurfaceQueries(THREE, [
+      { surfaceId: 'dry-yard', mesh: plane(0, 24) },
+      { surfaceId: 'back-facing-trim', mesh: plane(2, 12, false) },
+      { surfaceId: 'unrelated-yard', mesh: plane(3.5, 12) },
+      ...(withShelter ? [{ surfaceId: 'canopy', mesh: plane(3, 2) }] : [])
+    ])
+    return createPrecipitationEmitter({
+      id: 'rain-band',
+      seed: 23,
+      origin: [0, 4, 0],
+      size: [0.3, 0.3],
+      yaw: Math.PI / 3,
+      fallSpeed: 2,
+      startSeconds: 0,
+      stopSeconds: 0.25,
+      ratePerSecond: 4,
+      lifeSeconds: 3,
+      shelters: withShelter ? ['canopy'] : [],
+      receivers: ['dry-yard', 'back-facing-trim'],
+      wind: withWind
+        ? createWindField({
+            id: 'crosswind',
+            seed: 9,
+            min: [-2, 1, -2],
+            max: [2, 6, 2],
+            velocity: [2, 0, 0],
+            wavelength: 10,
+            periodSeconds: 2,
+            bendPerSpeed: 0.01
+          })
+        : undefined,
+      ray: queries.ray
+    })
+  }
+  const covered = scene(true, false)
+  const open = scene(false, false)
+  const windy = scene(false, true)
+  const roof = covered.sampleAt(0.25)[0]!.landing!
+  const yard = open.sampleAt(0.25)[0]!.landing!
+  assert.equal(roof.kind, 'shelter')
+  assert.equal(roof.surfaceId, 'canopy')
+  assert.equal(roof.age, 0.5)
+  assert.equal(yard.kind, 'receiver')
+  assert.equal(yard.surfaceId, 'dry-yard')
+  assert.equal(yard.age, 2)
+  assert.deepEqual(covered.sampleAt(0.5), [])
+  assert.equal(open.sampleAt(0.5)[0]!.point[1], 3)
+  assert.deepEqual(open.sampleAt(2), [])
+  assert.equal(open.sampleAt(0.25)[0]!.landing!.surfaceId, 'dry-yard')
+  const blown = windy.sampleAt(0.25)[0]!
+  assert.ok(blown.point[0] > open.sampleAt(0.25)[0]!.point[0])
+  assert.ok(blown.landing!.point[0] > yard.point[0])
+  assert.equal(blown.landing!.surfaceId, 'dry-yard')
 })

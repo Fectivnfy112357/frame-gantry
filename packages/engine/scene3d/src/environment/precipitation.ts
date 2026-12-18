@@ -1,3 +1,7 @@
+import type { SurfaceHit, Vec3 } from '@framegantry/schema'
+import { rngStream } from '@framegantry/det'
+import { createParticleWindow } from './particles.ts'
+
 export type ShelterPose = { readonly x: number; readonly z: number; readonly yaw: number }
 export type Rect = { min: readonly [number, number]; max: readonly [number, number] }
 
@@ -84,4 +88,116 @@ export function preparePrecipitationShelters(
     })
   }
   return { moving, posesAt, shadowsAt }
+}
+
+/**
+ * Fixed shelter/ground read for precipitation geometry. This produces drop
+ * positions and coverage candidates, never an adopted motion contact.
+ */
+export function createPrecipitationEmitter(input: {
+  id: string
+  seed: number
+  origin: Readonly<Vec3>
+  size: readonly [number, number]
+  yaw: number
+  fallSpeed: number
+  startSeconds: number
+  stopSeconds: number
+  ratePerSecond: number
+  lifeSeconds: number
+  shelters: readonly string[]
+  receivers: readonly string[]
+  wind?: { sampleAt(point: Readonly<Vec3>, seconds: number): Vec3 }
+  ray(query: { origin: Vec3; direction: Vec3; maxDistance: number }): readonly SurfaceHit[]
+}) {
+  const origin = [...input.origin] as Vec3
+  const [width, depth] = input.size
+  const { yaw, fallSpeed, lifeSeconds, ray, wind } = input
+  const shelters = new Set(input.shelters)
+  const receivers = new Set(input.receivers)
+  if (
+    !input.id ||
+    origin.length !== 3 ||
+    ![...origin, width, depth, yaw, fallSpeed].every(Number.isFinite) ||
+    width <= 0 ||
+    depth <= 0 ||
+    fallSpeed <= 0 ||
+    shelters.size !== input.shelters.length ||
+    receivers.size !== input.receivers.length ||
+    [...shelters].some((id) => !id || receivers.has(id)) ||
+    [...receivers].some((id) => !id)
+  )
+    throw new Error('E_PRECIPITATION_SOURCE: invalid finite emitter or surface ownership')
+  const cos = Math.cos(yaw)
+  const sin = Math.sin(yaw)
+  const random = rngStream(input.seed, JSON.stringify(['precipitation', input.id]))
+  const window = createParticleWindow(input)
+  type Landing = Readonly<{
+    kind: 'shelter' | 'receiver'
+    surfaceId: string
+    point: Vec3
+    age: number
+  }>
+  function launch(index: number, seconds: number) {
+    // Separate two named index channels to avoid exceeding safe integer via multiplication.
+    const x = (random.at(index) - 0.5) * width
+    const z = (across.at(index) - 0.5) * depth
+    const start: Vec3 = [origin[0] + x * cos + z * sin, origin[1], origin[2] - x * sin + z * cos]
+    const ambient = wind?.sampleAt(start, seconds)
+    const vx = ambient?.[0] ?? 0
+    const vz = ambient?.[2] ?? 0
+    const speed = Math.hypot(vx, fallSpeed, vz)
+    const maxDistance = speed * lifeSeconds
+    if (![...start, speed, maxDistance].every(Number.isFinite) || speed <= 0 || maxDistance <= 0)
+      throw new Error('E_PRECIPITATION_SAMPLE: nonfinite launch or fall reach')
+    const velocity: Vec3 = [vx, -fallSpeed, vz]
+    const direction: Vec3 = [vx / speed, -fallSpeed / speed, vz / speed]
+    const candidates = ray({ origin: start, direction, maxDistance })
+    let best: SurfaceHit | undefined
+    for (const hit of candidates) {
+      const shelter = shelters.has(hit.surfaceId)
+      if (!shelter && !receivers.has(hit.surfaceId)) continue
+      if (
+        !Number.isFinite(hit.distance) ||
+        hit.distance < 0 ||
+        !hit.worldPoint.every(Number.isFinite) ||
+        !hit.worldNormal.every(Number.isFinite)
+      )
+        throw new Error('E_PRECIPITATION_SAMPLE: invalid bound hit')
+      if (hit.distance >= maxDistance) continue
+      const [nx, ny, nz] = hit.worldNormal
+      if (!shelter && nx * direction[0] + ny * direction[1] + nz * direction[2] >= 0) continue
+      // A coincident authored shelter wins over a receiver, irrespective of adapter order.
+      if (
+        !best ||
+        hit.distance < best.distance ||
+        (hit.distance === best.distance &&
+          (shelter !== shelters.has(best.surfaceId) ? shelter : hit.surfaceId < best.surfaceId))
+      )
+        best = hit
+    }
+    const landing: Landing | null = best
+      ? {
+          kind: shelters.has(best.surfaceId) ? 'shelter' : 'receiver',
+          surfaceId: best.surfaceId,
+          point: [...best.worldPoint] as Vec3,
+          age: best.distance / speed
+        }
+      : null
+    return { start, velocity, landing }
+  }
+  const across = rngStream(input.seed, JSON.stringify(['precipitation-across', input.id]))
+  return {
+    sampleAt(seconds: number) {
+      const drops: { index: number; point: Vec3; landing: Landing | null }[] = []
+      window.forEachAt(seconds, (index, age, bornSeconds) => {
+        const { start, velocity, landing } = launch(index, bornSeconds)
+        if (landing && age >= landing.age) return
+        const point: Vec3 = [start[0] + velocity[0] * age, start[1] + velocity[1] * age, start[2] + velocity[2] * age]
+        if (!point.every(Number.isFinite)) throw new Error('E_PRECIPITATION_SAMPLE: nonfinite drop position')
+        drops.push({ index, point, landing })
+      })
+      return drops
+    }
+  }
 }

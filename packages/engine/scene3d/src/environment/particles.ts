@@ -10,14 +10,14 @@ export function createParticleWindow(input: {
   const { startSeconds, stopSeconds, ratePerSecond, lifeSeconds } = input
   const maximumAlive = Math.ceil(lifeSeconds * ratePerSecond)
   const duration = stopSeconds - startSeconds
-  const count = Math.ceil(duration * ratePerSecond)
+  const period = 1 / ratePerSecond
   if (
     ![startSeconds, stopSeconds, ratePerSecond, lifeSeconds].every(Number.isFinite) ||
     duration <= 0 ||
     ratePerSecond <= 0 ||
     lifeSeconds <= 0 ||
-    !Number.isSafeInteger(count) ||
-    count < 1
+    !Number.isFinite(period) ||
+    !Number.isFinite(duration)
   )
     throw new Error('E_ENVIRONMENT_EMISSION: invalid source interval or rate')
   if (!Number.isSafeInteger(maximumAlive) || maximumAlive > PARTICLE_BUDGET)
@@ -26,8 +26,6 @@ export function createParticleWindow(input: {
   // Clear numerical ties using represented emission times, not overlaid time
   // rounding. Both searches are monotonic on the same indexed producer.
   const bornAt = (index: number) => startSeconds + index / ratePerSecond
-  if (count > 1 && (bornAt(0) === bornAt(1) || bornAt(count - 2) === bornAt(count - 1)))
-    throw new Error('E_ENVIRONMENT_EMISSION: adjacent births lose source-time precision')
   function firstThat(test: (index: number) => boolean, hi: number) {
     let lo = 0
     while (lo < hi) {
@@ -37,14 +35,25 @@ export function createParticleWindow(input: {
     }
     return lo
   }
+  const maxIndex = Number.MAX_SAFE_INTEGER
+  if (bornAt(maxIndex) < stopSeconds)
+    throw new Error('E_ENVIRONMENT_EMISSION: emission index exceeds numeric precision')
+  const count = firstThat((index) => bornAt(index) >= stopSeconds, maxIndex)
+  // Each represented birth must be separable from its neighbors over the
+  // prepared interval, not just at one endpoint.
+  if (count > 1 && period <= Number.EPSILON * Math.max(Math.abs(startSeconds), Math.abs(stopSeconds), duration))
+    throw new Error('E_ENVIRONMENT_EMISSION: adjacent births lose source-time precision')
   return {
-    forEachAt(seconds: number, visit: (index: number, age: number) => void) {
+    forEachAt(seconds: number, visit: (index: number, age: number, bornSeconds: number) => void) {
       if (!Number.isFinite(seconds)) throw new Error('E_ENVIRONMENT_EMISSION: invalid sample time')
       if (seconds < startSeconds) return
       const end = firstThat((index) => bornAt(index) > seconds || bornAt(index) >= stopSeconds, count)
       const start = firstThat((index) => seconds - bornAt(index) < lifeSeconds, end)
       if (end - start > PARTICLE_BUDGET) throw new Error('E_GAME_PARTICLE_BUDGET: particle count exceeds shared budget')
-      for (let index = start; index < end; index++) visit(index, seconds - bornAt(index))
+      for (let index = start; index < end; index++) {
+        const birth = bornAt(index)
+        visit(index, seconds - birth, birth)
+      }
     }
   }
 }
