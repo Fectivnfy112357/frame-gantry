@@ -159,9 +159,9 @@ tests/
 |---|---|---|
 | [motion.ts](../../packages/engine/scene3d/src/motion.ts) | beamPose、routeSamples 分别进 geometry/alignment.ts、geometry/route.ts。waterTrack 中时间插值进 motion/trajectory.ts，命中进 motion/contact.ts，dropletSample 与 dropletAt 进 environment/spray.ts | 更新 vendor-entry、performers 及所有直接引用。最后一个函数迁出后删除 motion.ts。纯轨迹不能读取演员、主题或渲染器 |
 | [scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) | 高度样本进 terrain/field.ts，索引和顶点进 terrain/mesh.ts，查面进 terrain/query.ts。相机、天空、水面和灯光按下游任务分别迁出 | 保留解析与构建入口。先切换 buildScene 与游戏烘焙，再去除内联高度插值和重复建网。只构造一份地表数据 |
-| [architecture.ts](../../packages/engine/scene3d/src/architecture.ts)、platform.ts、staging.ts、set-pieces.ts、scenery.ts | 跨度与支点进 architecture/structure.ts，路径重复进 geometry/route.ts，批处理进 geometry/batching.ts | 厅堂布局、跳台组合、钟表和固定配色迁到实际镜头组件配置。保留复用的工厂，删掉对应硬编码分支 |
-| [performers.ts](../../packages/engine/scene3d/src/performers.ts) | 先隔离随机流，再拆 character/rig.ts、locomotion.ts、grip.ts、pose.ts 和 crowd.ts。部件矩阵在姿态确定后统一写入 | 角色只交付根与末端轨迹。删除角色内发射尾迹、按人数推进跳水者随机值及直接决定水面响应的逻辑 |
-| [water.ts](../../packages/engine/scene3d/src/water.ts) 与 direction.ts | 水域几何定义进 environment/water.ts，波源时间窗进 environment/waves.ts，专用着色代码按用途放 environment 或 materials | 保留 compiler 对反射目标、纹理与绘制顺序的所有权。移除以演员存在作为创建扰动的唯一条件 |
+| [architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts)、platform.ts、staging.ts、set-pieces.ts、scenery.ts | 跨度与支点进 architecture/structure.ts，路径重复进 geometry/route.ts，批处理进 geometry/batching.ts | 厅堂布局、跳台组合、钟表和固定配色迁到实际镜头组件配置。保留复用的工厂，删掉对应硬编码分支 |
+| [performers.ts](../../packages/engine/scene3d/src/character/index.ts) | 先隔离随机流，再拆 character/rig.ts、locomotion.ts、grip.ts、pose.ts 和 crowd.ts。部件矩阵在姿态确定后统一写入 | 角色只交付根与末端轨迹。删除角色内发射尾迹、按人数推进跳水者随机值及直接决定水面响应的逻辑 |
+| [water.ts](../../packages/engine/scene3d/src/environment/water.ts) 与 direction.ts | 水域几何定义进 environment/water.ts，波源时间窗进 environment/waves.ts，专用着色代码按用途放 environment 或 materials | 保留 compiler 对反射目标、纹理与绘制顺序的所有权。移除以演员存在作为创建扰动的唯一条件 |
 | [game-doc.ts](../../packages/engine/scene3d/src/game-doc.ts) | 车辆模型进 motion/vehicle.ts，跨模型复用的采样进 motion/replay.ts | 保留输入解析、容量估算和烘焙入口。先证明另一类物体需要同一状态布局，再提取读写逻辑。二维 game/sim 继续独立运行 |
 | [direction.ts](../../packages/engine/scene3d/src/direction.ts) 与 vendor-entry.ts | 先提取材质选择、灯光范围和镜头姿态，再把 hall、platforms、cast 等组合移入对应组件 | vendor-entry 负责注入和绑定，direction 负责挂载与采样。移除题材分支前通过公开装配验证原有镜头能力 |
 | [二维插画](../../packages/engine/authoring/src/geometry/illustration.ts)、[像素合成](../../packages/engine/raster/src/illustration.ts) | 前者组合部件与材质，后者消费局部蒙版。造型与动作目标由组件或装配输入提供 | 同步静帧 SDK、页面适配器和用例。不得由动作推断道具或在栅格内固定水线 |
@@ -460,7 +460,7 @@ tests/
 | 无建筑，实例种子 42，4 秒，身高 1.8 米，水位 0，水面 30 × 30，起跳帧 0，位置 [0,2,0]，速度 [2,3,0]，分别 24 和 60 fps | 两次接触约在 0.989922 秒，X 约 2.327328 米。第 1 秒的默认水面相位分别为 1.44 和 3.60 | 保留运动对照。相同角速度在同一秒得到同相位，检查 24、30、60、120 fps 与分数帧。角速度以弧度每秒表达，不能按视频帧数放大 |
 | 改为位置 [0,7,0]、速度 [0,2,-4]、24 fps，水域由 30 × 30 缩到 2 × 2 | 两次都在约 1.401162 秒产生事件，Z 约 −5.922185 米。小水域只覆盖 [−1,1] | 大水域保留入水，小水域的事件、泡沫、喷溅与波源都应消失。单独验证不相交时物体本身仍正常运动 |
 | 24 帧项目，仅一个从 0 持续 10 帧的实例，无显式切点。用 buildInstanceTree 的结果构造 plan，分别在 10、11 开新段 | 实例 endFrame 为 10，[allowedCutFrames](../../packages/engine/runtime/src/segments.ts) 返回 [11]。从 10 切开报 `E_SEGMENT_CUT_UNALIGNED`，从 11 切开成功 | 组件生效区间是 [0,10)，应认可 10。保留捕获范围两端包含的定义。用首段 0 至 9 和次段 10 至 23 与不分段结果逐帧比对，另测显式切点、溶解中点与技术切分 |
-| [performers](../../packages/engine/scene3d/src/performers.ts) 直接输入首行的 24 fps 条件，单一服装，角色 ID 为 athlete，不指定身高。沿 [−5,1,1] 至 [5,1,1] 分别放 0、1、5 位观众，朝向 0 | 入水帧依次为 23.793157、23.795270、23.807509。明确指定身高 1.8 米时三次均为 23.758133。共享游标让观众消耗的随机数影响后续角色 | 固定项目、实例路径、对象 ID 和输入后，增删无关观众不应改变该角色的身体参数和触水时间。显式改变身高仍应影响结果 |
+| [performers](../../packages/engine/scene3d/src/character/index.ts) 直接输入首行的 24 fps 条件，单一服装，角色 ID 为 athlete，不指定身高。沿 [−5,1,1] 至 [5,1,1] 分别放 0、1、5 位观众，朝向 0 | 入水帧依次为 23.793157、23.795270、23.807509。明确指定身高 1.8 米时三次均为 23.758133。共享游标让观众消耗的随机数影响后续角色 | 固定项目、实例路径、对象 ID 和输入后，增删无关观众不应改变该角色的身体参数和触水时间。显式改变身高仍应影响结果 |
 | [二维碰撞](../../packages/engine/game/src/collide.ts) 中单位方块从 (0,0) 每帧向右移动 4，目标单位方块在 (2,0)，查一帧 | sweepAabb 返回 null，符合现有逐整帧重叠定义，但会漏掉帧间穿越 | 明确区分离散重叠与连续进入。需连续接触的消费者用相对速度与各轴进入、离开区间求交，首次触边在 0.25 帧。只贴边未进入仍需按事件语义区分 |
 
 不要按测试结果倒填常量。跳水位置是现状观测，运动参数改变时应重新计算。用简单质点的闭式落地时间检验重力，再独立检查带关节的手部世界坐标与边界。另设不经过手部轨迹的石块，避免生产者和判据共用同一条插值曲线。
@@ -493,7 +493,7 @@ flowchart TD
 - [打包器](../../packages/engine/compiler/src/bundle.ts) 将三维及曲面布尔依赖绑定到宿主的同一份 Three。Pixi 滤镜同样共享宿主实例。[宿主](../../packages/engine/compiler/src/host-template.ts) 安装 Scene3D、建立实例适配器并绑定主题读权限。GSAP 传入时间位置，Pixi 停止自己的 ticker。
 - [Scene3D](../../packages/engine/scene3d/src/vendor-entry.ts) 在 makeApi 中注入 Three 给模型、场景、构件、建筑和演员。比如 [beamPose](../../packages/engine/scene3d/src/motion.ts) 用 Vector3 与 Matrix4 构造正交基，完全可在 CPU 上运行。[场景编排](../../packages/engine/scene3d/src/direction.ts) 同时创建材质、挂载根节点并调用各自的 setFrame。
 - 每帧宿主先执行组件 drawAt，再应用存在的装配相机轨，最后调用 threeApi.render。[Three 适配器](../../packages/engine/compiler/src/adapters/three-page.ts) 创建 WebGLRenderer，执行镜像、主画面、可选泛光和合成。一次宿主渲染可能有多趟 GPU 绘制。不要让领域模块直接创建第二个 renderer 或启动时钟。
-- [Shader 绑定](../../packages/engine/compiler/src/adapters/shader-bindings.ts) 已有时钟、相机、主题、资产、实体和反射通道。[水体 Shader](../../packages/engine/scene3d/src/water.ts) 在 GPU 执行顶点扰动和片元反射。CPU 和 GPU 可以共同完成一个领域任务，CPU 事件以声明的碰撞面为准，不能把视觉波峰当成已求解的物理接触面。
+- [Shader 绑定](../../packages/engine/compiler/src/adapters/shader-bindings.ts) 已有时钟、相机、主题、资产、实体和反射通道。[水体 Shader](../../packages/engine/scene3d/src/environment/water.ts) 在 GPU 执行顶点扰动和片元反射。CPU 和 GPU 可以共同完成一个领域任务，CPU 事件以声明的碰撞面为准，不能把视觉波峰当成已求解的物理接触面。
 
 ## 技术复用清单
 
@@ -507,7 +507,7 @@ flowchart TD
 | 梁、法线、局部轴、旋转、投影、包围盒 | 直接复用 Three 的 Vector3、Matrix4、Quaternion、Box3、Plane 等。保留 beamPose 的平行退化处理与截面约定 | 平行参考轴、零长度、父级缩放、镜像和负行列式分别测试。禁止给所有数学类型再包一层同构对象 |
 | 几何生成、合批和空间查询，[model-doc](../../packages/engine/scene3d/src/model-doc.ts)、[scenery](../../packages/engine/scene3d/src/scenery.ts) | 沿用 BufferGeometry、ExtrudeGeometry、InstancedMesh、BatchedMesh 和已接入的 three-bvh-csg。复杂静态网格的高频查询可评估现有 three-mesh-bvh | 简单矩形水面先做局部范围判断。只有重复查询收益覆盖建树和更新成本才接 BVH。保持透明排序、材质回调、阴影、可动节点与布尔降级证据 |
 | 二维形状、布尔、偏移和笔画，[geometry](../../packages/engine/authoring/src/geometry) | 保留二维拓扑、锚点和可达性计算，复用 SVG、Canvas 与矢量层绘制。三维 CSG 不替代二维布尔 | 共线重叠、自交、切点和空洞要有明确结果或具名错误。不能把栅格填充当成闭合轮廓成功 |
-| 角色，[平面连杆](../../packages/engine/authoring/src/linkage)、[performers](../../packages/engine/scene3d/src/performers.ts) | 复用二维 linkageFk、两段 linkageIk 和附着，人物比例由人物领域定义。三维先复用 Object3D 层级与四元数。有真实绑定资产时评估 Bone、SkinnedMesh、AnimationMixer | 当前程序角色属于分部件变换与实例化。骨骼蒙皮、动作混合、重定向还需独立证据。动画采样服从指定时间，不逐帧累积 delta |
+| 角色，[平面连杆](../../packages/engine/authoring/src/linkage)、[performers](../../packages/engine/scene3d/src/character/index.ts) | 复用二维 linkageFk、两段 linkageIk 和附着，人物比例由人物领域定义。三维先复用 Object3D 层级与四元数。有真实绑定资产时评估 Bone、SkinnedMesh、AnimationMixer | 当前程序角色属于分部件变换与实例化。骨骼蒙皮、动作混合、重定向还需独立证据。动画采样服从指定时间，不逐帧累积 delta |
 | 多边形、抖动、像素和纹理 | [polygon](../../packages/engine/raster/src/polygon.ts) 已用 @thi.ng/rasterize，[dither](../../packages/engine/raster/src/dither.ts) 已用 @thi.ng/pixel-dither，PNG 沿用 pngjs。实时精灵和滤镜优先使用 [Pixi 适配器](../../packages/engine/compiler/src/adapters/pixi-page.ts) | 保留调色板、亚像素覆盖、材质分块、透明边缘和颜色空间。对同名滤镜先对照阈值、坐标与采样，不能默认与 CPU 输出逐像素相同 |
 | 水面、镜像、粒子、噪声 | 复用 [反射通道](../../packages/engine/compiler/src/adapters/planar-reflection.ts)、[实体纹理](../../packages/engine/compiler/src/adapters/entity-data.ts)、[粒子采样](../../packages/engine/game/src/particles.ts) 和 GLSL。CPU 算事件，GPU 做密集变形与着色 | 不在客户端逐像素循环。保留平面裁剪、排除自身、同帧最终相机、无消费者不分配、资源释放。二维粒子与弹道水滴只共享相同的时间和种子规则 |
 | 物理与回放 | 解析运动、[初态重放](../../packages/engine/game/src/sim.ts)、[车辆状态表](../../packages/engine/scene3d/src/game-doc.ts) 分别复用。优先修具体碰撞缺口 | 暂缓新增通用刚体、布料或流体依赖。只有真实堆叠、摩擦、双向耦合等需求无法覆盖，才比较算法、固定步长、初始化、内存、安装包和冷定位成本 |
@@ -520,10 +520,10 @@ flowchart TD
 | 现有实现 | 诊断 | 目标归属与改法 |
 |---|---|---|
 | [direction.ts](../../packages/engine/scene3d/src/direction.ts) 的 Shot、direct | 中心接口认识 hall、platforms、spectators、swimmers、dives、spray，且选择肤色、衣物、木板、主光阴影范围和 2048 贴图 | 编排层只保留实例、时钟、对象引用、采样顺序和资源登记。外观交给主题及角色预设，阴影配置交摄影与适配器，领域配置在装配时展开。新增题材不扩中央字段 |
-| [architecture.ts](../../packages/engine/scene3d/src/architecture.ts) 的 hall、profile、pendant、clockX | 跨度和开间能变化，但固定坡顶剖面、单侧回廊、看台、每隔开间的吊灯、钟与拱门的关系构成特定设计 | 抽柱网、跨距、分段剖面、桁架、立面分格、层级与锚点。历史玻璃大厅保留为可选组合。用无钟、双侧回廊、平顶厂房证明形态可变 |
-| [platform.ts](../../packages/engine/scene3d/src/platform.ts) 的 platform、rails、chute | 自动选长边、栏杆固定在负侧、滑道终点要求 Z 增大。改朝向会影响合法输入。支撑高度还决定构件密度 | 用局部坐标、边标识、路径与附着点定义走道和坡道。错缝、木色和支撑样式由预设配置。整体旋转后长度、连接与高度差保持 |
+| [architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 的 hall、profile、pendant、clockX | 跨度和开间能变化，但固定坡顶剖面、单侧回廊、看台、每隔开间的吊灯、钟与拱门的关系构成特定设计 | 抽柱网、跨距、分段剖面、桁架、立面分格、层级与锚点。历史玻璃大厅保留为可选组合。用无钟、双侧回廊、平顶厂房证明形态可变 |
+| [platform.ts](../../packages/engine/scene3d/src/architecture/platform.ts) 的 platform、rails、chute | 自动选长边、栏杆固定在负侧、滑道终点要求 Z 增大。改朝向会影响合法输入。支撑高度还决定构件密度 | 用局部坐标、边标识、路径与附着点定义走道和坡道。错缝、木色和支撑样式由预设配置。整体旋转后长度、连接与高度差保持 |
 | [staging.ts](../../packages/engine/scene3d/src/staging.ts)、[set-pieces.ts](../../packages/engine/scene3d/src/set-pieces.ts) | 梁、栏杆、楼梯和可变换编组有复用价值。静态构件、喷溅、地板反射混在一个工厂，spin 以每帧角度表达 | 按几何、运动、表面响应归属拆分。保留静态组和活动组的差别。重复布局先计算局部变换，避免逐帧重建 |
-| [performers.ts](../../packages/engine/scene3d/src/performers.ts) 的 anatomy、groundCast、performers | 人体比例、服装细节、相向交谈、泳姿、腾空求交和批次更新同处。转体采用 0.91π 和飞行时间的 0.88，属于编排选择 | 领域保留关节、目标、姿态采样和变换。动作片段持有转角、节奏与伸展。抛体仅求根运动，手部经世界变换后送入接触计算。个体外观由稳定对象标识派生 |
+| [performers.ts](../../packages/engine/scene3d/src/character/index.ts) 的 anatomy、groundCast、performers | 人体比例、服装细节、相向交谈、泳姿、腾空求交和批次更新同处。转体采用 0.91π 和飞行时间的 0.88，属于编排选择 | 领域保留关节、目标、姿态采样和变换。动作片段持有转角、节奏与伸展。抛体仅求根运动，手部经世界变换后送入接触计算。个体外观由稳定对象标识派生 |
 | [motion.ts](../../packages/engine/scene3d/src/motion.ts) 的 waterTrack、[scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) 的 buildWater | 只测高度穿越，缺少水域几何。水面按帧推进，游姿按秒推进，尾迹按取整的帧间隔发射 | 将轨迹插值、有限面求交、入水与持续尾迹、波纹响应分开。用持续时间计算发射时刻，事件分发前统一判定边界 |
 | [二维插画组合](../../packages/engine/authoring/src/geometry/illustration.ts) 的历史实现 `composeFigure` 与 `design` | stroll 自动带伞，floating 同时决定构图和水，sing、pray 决定手臂层序。姿势、道具、环境存在隐式绑定 | 把这些组合移到插画预设。道具按手腕附着，前后关系由姿态或显式层序决定。保留手工曲线作为造型资产，验证空手散步、静立持伞 |
 | [栅格插画](../../packages/engine/raster/src/illustration.ts) 的 renderIllustration | scene.water 在图像归一化高度 0.43 附近开始特定扰动和发光，构图变化后无法表达另一条水线 | 水下蒙版、方向、强度由插画场景提供。栅格层只按覆盖与效果参数采样。二维风格化水纹无需引入三维水面 |
@@ -814,7 +814,7 @@ flowchart TD
 
 | 当前计算分散的位置 | 目标计算归属 | 独立验证 |
 |---|---|---|
-| [performers](../../packages/engine/scene3d/src/performers.ts) 的腾空、[motion](../../packages/engine/scene3d/src/motion.ts) 的水滴、[staging](../../packages/engine/scene3d/src/staging.ts) 的存活时间预筛 | 同一世界单位下的恒加速度位置、速度和有效时间查询归 motion/trajectory。人物叠加末端姿态，喷溅选择初速分布。预筛从同一运动模型取得保守时间界限 | 以相同初态比较不同消费者在起点、顶点、落点的结果，独立解析解作参照。改变加速度后不能提前剔除仍可见的水滴 |
+| [performers](../../packages/engine/scene3d/src/character/index.ts) 的腾空、[motion](../../packages/engine/scene3d/src/motion.ts) 的水滴、[staging](../../packages/engine/scene3d/src/staging.ts) 的存活时间预筛 | 同一世界单位下的恒加速度位置、速度和有效时间查询归 motion/trajectory。人物叠加末端姿态，喷溅选择初速分布。预筛从同一运动模型取得保守时间界限 | 以相同初态比较不同消费者在起点、顶点、落点的结果，独立解析解作参照。改变加速度后不能提前剔除仍可见的水滴 |
 | 手指、石块和雨滴与有限水面相交 | 表面域给出范围与变换，motion/contact 计算穿越时刻、法线及相对速度。环境域决定波纹和喷溅 | 冻结接触实现，更换轨迹来源。作用点轨迹、碰撞模型与表面运动相同时，对照命中时刻、位置、法线与相对速度。分别保留主体与部位身份，响应强度可因面积和质量改变 |
 | 地形网格、轮点、支撑脚和相机净空 | terrain/query 依据与可见面一致的索引和空间变换求命中。调用方决定选哪个支撑面 | 用[非共面单元反例](#三维地形的实现与验收)对照独立射线，验证格内、跨边与未命中。只测格点无法发现插值差异 |
 
@@ -824,7 +824,7 @@ flowchart TD
 
 ### 人物动作怎样自由组合
 
-[performers.ts](../../packages/engine/scene3d/src/performers.ts) 的站、走、坐与泳姿分支，以及 [character-action](../../components/shots/character-action/src/index.ts) 的部件驱动，展示了两种既有做法。目标是让行走、持杯、挥手和注视能够共享一个角色。通用运动学仍有能力边界，特殊舞蹈可以使用离线动作资产，不能承诺仅凭一个动词生成未定义的表演。
+[performers.ts](../../packages/engine/scene3d/src/character/index.ts) 的站、走、坐与泳姿分支，以及 [character-action](../../components/shots/character-action/src/index.ts) 的部件驱动，展示了两种既有做法。目标是让行走、持杯、挥手和注视能够共享一个角色。通用运动学仍有能力边界，特殊舞蹈可以使用离线动作资产，不能承诺仅凭一个动词生成未定义的表演。
 
 | 目标位置，均相对 scene3d/src/character | 输入和结果 | 不承担的职责 |
 |---|---|---|

@@ -45,7 +45,7 @@
 
 以宿主提供的 `opts.instancePath` 创建 `source = track.contactSource(opts.instancePath)`，将每条轨迹的事件、尾迹和该来源一起传给 `buildScene(doc, {clock: ctx.clock, waveSources: [{contacts: track.entries, wakes: track.wake(intervalFrames, depth), source}]})`；不同轨迹分别放一组。每帧调用 `built.water.setFrame(ctx.clock)` 按绝对时间查取四秒寿命内的解析波纹，波源活跃区间不含右端；冷跳直接定位到仍活跃的波源。用 `spray([{contacts: track.entries, source}], fps, count, radius, material)` 生成水滴实例。水面和喷溅通过来源查询排除初始浸没的虚假冲击，缺来源或不匹配时拒绝；尾迹可持续产生。用 `dropletAt(event, index, f/fps-event.seconds)` 读取已确认的新冲击水滴位置，返回 null 时隐藏。事件序列化时须同时保存来源 `version`，恢复后对相同完整轨迹调用 `track.bindContactSource(instancePath, version)`；版本不符不得复用。同一实例、同一来源版本的相同事件重复到达，只生成一份波源和喷溅；同一事件身份对应不同版本或不同数值时拒绝。居中静止水平水面使用实际网格尺寸判定落点与尾迹，域外不会新增水面扰动或喷溅；这不等同于移动水面或侧界求交。
 
-[水面着色器](../../packages/engine/scene3d/src/water.ts) 在网格上计算长波、径向冲击和泡沫强度，在像素上计算短波坡度与视角相关的镜面反射。太阳高光使用第一个 `sun` 的方向、颜色和强度，未声明时按 `sky.sun` 方向使用白光。将 `amplitude` 设为零可关闭背景波动，独立的接触事件仍会扰动水面。波纹与水滴都支持倒序定位，未模拟流体耦合或水下折射。
+[水面着色器](../../packages/engine/scene3d/src/environment/water.ts) 在网格上计算长波、径向冲击和泡沫强度，在像素上计算短波坡度与视角相关的镜面反射。太阳高光使用第一个 `sun` 的方向、颜色和强度，未声明时按 `sky.sun` 方向使用白光。将 `amplitude` 设为零可关闭背景波动，独立的接触事件仍会扰动水面。波纹与水滴都支持倒序定位，未模拟流体耦合或水下折射。
 
 可将 [实体位置组](../rendering/assets.md#绑定着色器输入) 名称作为 `buildScene(doc, {clock: ctx.clock, interactionGroup:'actors'})` 传入，和 waveSources 一起使用或单独启用。水面在世界坐标水平放置时，对水面至水下半个项目单位以内的可见接触点产生局部持续扰动。位于水面上方、隐藏或远离水面的接触点没有效果。提高水面网格的分段数可表现更小的扰动。
 

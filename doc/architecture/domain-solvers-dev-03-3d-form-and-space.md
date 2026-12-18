@@ -281,7 +281,7 @@ export function attachWorldAt(
 
 `AttachPoint` 不在本册声明：A1 之后只有 `schema/src/results.ts` 一份，本册 `import type` 取用。`Quat` 同在那里，是只读元组；三个返回的 `Vec3` 也是元组，需要交给 Three 时在边界处转成 `Quaternion`／`Vector3`。函数签名留 03（A1 明确函数不进冻结面）。04 与 07 按同一形状消费，本册不另出签名。
 
-**现状锚点**：[staging.ts](../../packages/engine/scene3d/src/staging.ts) 的 `rail(path, height, spacing, width, material, closed)` 只产出立柱与扶手的网格，**不交出任一握点或曲线**；[platform.ts](../../packages/engine/scene3d/src/platform.ts) 把栏杆写死在 `point(a, y, -width * 0.46)`（负侧、固定高度 1、间距 1.15）。所以「栏杆握点」今天只能由消费者从几何上反推——正是设计 L647 要消掉的做法。
+**现状锚点**：[staging.ts](../../packages/engine/scene3d/src/staging.ts) 的 `rail(path, height, spacing, width, material, closed)` 只产出立柱与扶手的网格，**不交出任一握点或曲线**；[platform.ts](../../packages/engine/scene3d/src/architecture/platform.ts) 把栏杆写死在 `point(a, y, -width * 0.46)`（负侧、固定高度 1、间距 1.15）。所以「栏杆握点」今天只能由消费者从几何上反推——正是设计 L647 要消掉的做法。
 
 **禁止**：从网格反查附着点；用一个附着点驱动整只手或整台相机；循环附着；同名 `pointId` 在同一实例内重复时不报错。
 
@@ -362,9 +362,9 @@ export function prepareStatic(input: unknown, clock: DomainClock): StaticPrepare
 | `E_SWEEP_SECTION` | 截面面积为 0 | 同上 |
 | `E_RAIL_HEIGHT` | 栏杆高度非正 | [staging.ts](../../packages/engine/scene3d/src/staging.ts) `rail` |
 | `E_STAIRS` | 台阶数为非正整数、坡长为零、宽度非正 | 同上 `stairs` |
-| `E_PLATFORM` | 平台尺寸非正、台面低于基线 | [platform.ts](../../packages/engine/scene3d/src/platform.ts) `platform` |
+| `E_PLATFORM` | 平台尺寸非正、台面低于基线 | [platform.ts](../../packages/engine/scene3d/src/architecture/platform.ts) `platform` |
 | `E_CHUTE` | 滑道终点不低于起点或 Z 不增 | 同上 |
-| `E_HALL_DIMENSIONS` | 跨度、侧廊、净高、开间越界 | [architecture.ts](../../packages/engine/scene3d/src/architecture.ts) `hall` |
+| `E_HALL_DIMENSIONS` | 跨度、侧廊、净高、开间越界 | [architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) `hall` |
 | `E_MODEL_*` | 模型描述的结构错误（带 pointer） | [model-doc.ts](../../packages/engine/scene3d/src/model-doc.ts) |
 
 要求：迁移后每个错误都要带**输入指针**（`/nodes/beam-3` 这种），并复用 [model-doc.ts](../../packages/engine/scene3d/src/model-doc.ts) 的 `ModelDocError`（`code + pointer`）形态，不裸抛 `new Error("E_X")`。码的拼写与编号按 01 的 D4（`E_DOMAIN_<域>_<情形>`）裁定；**D4 未裁前，本册只要求三件事——有码、带输入指针、四类退化彼此可区分，不固定拼写**。这样 D1 不必等 D4 就能开工，也让「码表未裁定」不会把一个可开工步骤卡住。
