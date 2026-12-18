@@ -81,7 +81,12 @@ function steerDeclared(input: readonly IndividualState[], policy: StepPolicy, ti
     if (!Number.isFinite(seconds) || !Number.isFinite(next) || !(next > seconds))
       throw Error('E_COLLECTIVE_FIELD_TIME: source step cannot be represented')
   }
-  const cells = new Map<string, IndividualState[]>()
+  // An inactive neighbor policy must neither quantize world positions nor
+  // evaluate a force channel whose zero multiplier could mask invalid math.
+  const separate = policy.separation > 0 && minSeparation > 0
+  const alignNeighbors = policy.alignment > 0
+  const gather = policy.cohesion > 0
+  const cells = separate || alignNeighbors || gather ? new Map<string, IndividualState[]>() : null
   const ordered = stableById(input)
   const cellOf = (p: Point) => {
     const [x, y, z] = mapPoint((i) => Math.floor(p[i] / radius))
@@ -92,33 +97,36 @@ function steerDeclared(input: readonly IndividualState[], policy: StepPolicy, ti
   for (const item of ordered) {
     validatePoint(item.position)
     validatePoint(item.velocity)
+    if (!cells) continue
     const cell = key(...cellOf(item.position))
     const row = cells.get(cell)
     if (row) row.push(item)
     else cells.set(cell, [item])
   }
   return ordered.map(({ id, position, velocity }) => {
-    const [cx, cy, cz] = cellOf(position)
     const force: [number, number, number] = [0, 0, 0]
     const align: [number, number, number] = [0, 0, 0]
     const center: [number, number, number] = [0, 0, 0]
     let nearby = 0
-    for (let x = cx - 1; x <= cx + 1; x++) {
-      for (let y = cy - 1; y <= cy + 1; y++) {
-        for (let z = cz - 1; z <= cz + 1; z++) {
-          for (const other of cells.get(key(x, y, z)) ?? []) {
-            if (other.id === id) continue
-            const [dx, dy, dz] = mapPoint((axis) => position[axis] - other.position[axis])
-            const gap = [dx, dy, dz] as const
-            const distance = Math.hypot(...gap)
-            if (distance > radius) continue
-            nearby++
-            for (const axis of axes) {
-              align[axis] += other.velocity[axis] - velocity[axis]
-              center[axis] -= gap[axis]
-              if (distance < minSeparation) {
-                const direction = distance === 0 ? (axis === 0 ? (id < other.id ? -1 : 1) : 0) : gap[axis] / distance
-                force[axis] += policy.separation * (minSeparation - distance) * direction
+    if (cells) {
+      const [cx, cy, cz] = cellOf(position)
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        for (let y = cy - 1; y <= cy + 1; y++) {
+          for (let z = cz - 1; z <= cz + 1; z++) {
+            for (const other of cells.get(key(x, y, z)) ?? []) {
+              if (other.id === id) continue
+              const [dx, dy, dz] = mapPoint((axis) => position[axis] - other.position[axis])
+              const gap = [dx, dy, dz] as const
+              const distance = Math.hypot(...gap)
+              if (distance > radius) continue
+              nearby++
+              for (const axis of axes) {
+                if (alignNeighbors) align[axis] += other.velocity[axis] - velocity[axis]
+                if (gather) center[axis] -= gap[axis]
+                if (separate && distance < minSeparation) {
+                  const direction = distance === 0 ? (axis === 0 ? (id < other.id ? -1 : 1) : 0) : gap[axis] / distance
+                  force[axis] += policy.separation * (minSeparation - distance) * direction
+                }
               }
             }
           }

@@ -77,6 +77,20 @@ test('fixed assignment chooses the stable ID on a tie and retains identity throu
   assert.deepEqual(formation.assignments, assignment)
 })
 
+test('a runtime-invalid assignment mode or occupancy cannot turn into an ordered or shared formation', () => {
+  const initial = [{ id: 'a', position: [0, 0, 0] as const, velocity: [0, 0, 0] as const }]
+  const targets = [{ id: 'door', position: [1, 2, 3] as const }]
+  const common = { initial, targets, startSeconds: 0, arrivalSeconds: new Map([['door', 1]]) }
+  assert.throws(
+    () => prepareFormation({ ...common, mode: 'shortest' as never, occupancy: 'unique' }),
+    /E_COLLECTIVE_ASSIGNMENT: invalid assignment mode/
+  )
+  assert.throws(
+    () => prepareFormation({ ...common, mode: 'ordered', occupancy: 'bounded' as never }),
+    /E_COLLECTIVE_ASSIGNMENT: invalid occupancy/
+  )
+})
+
 test('center and zero radius are defined, and disabling an external field does not read it', () => {
   const vortex = {
     kind: 'vortex',
@@ -236,4 +250,41 @@ test('field discriminants are closed and callbacks cannot mutate the prepared de
     radius: 2
   }
   assert.throws(() => sampleField(unknown, zero, 0), /E_COLLECTIVE_FIELD: unknown kind/)
+})
+
+test('steering does not quantize the world if no neighborhood contribution is enabled', () => {
+  const far = 2 ** 60
+  const individual = { id: 'far', position: [far, 0, 0] as const, velocity: [0, 4, 0] as const }
+  const policy = {
+    stepSeconds: 0.5,
+    radius: 0.25,
+    minSeparation: 0,
+    separation: 5,
+    alignment: 0,
+    cohesion: 0
+  }
+  assert.deepEqual(steerOnce([individual], policy), [{ id: 'far', position: [far, 2, 0], velocity: [0, 4, 0] }])
+  assert.throws(() => steerOnce([individual], { ...policy, cohesion: 1 }), /unrepresentable cell/)
+})
+
+test('one enabled neighborhood contribution never reads the disabled force channels', () => {
+  const m = Number.MAX_VALUE
+  const initial = [
+    { id: 'a', position: [0, 0, 0] as const, velocity: [0, m, 0] as const },
+    { id: 'b', position: [0.5, 0, 0] as const, velocity: [0, -m, 0] as const }
+  ]
+  const policy = {
+    stepSeconds: 0.5,
+    radius: 2,
+    minSeparation: 1,
+    separation: 4,
+    alignment: 0,
+    cohesion: 0
+  }
+  const expected = [
+    { id: 'a', position: [-0.5, m / 2, 0], velocity: [-1, m, 0] },
+    { id: 'b', position: [1, -m / 2, 0], velocity: [1, -m, 0] }
+  ]
+  assert.deepEqual(steerOnce(initial, policy), expected)
+  assert.deepEqual(steerOnce([...initial].reverse(), policy), expected)
 })

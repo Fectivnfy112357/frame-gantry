@@ -8,6 +8,8 @@ export function assignTargets(
   mode: 'ordered' | 'nearest',
   occupancy: 'unique' | 'shared'
 ): readonly Assignment[] {
+  if (mode !== 'ordered' && mode !== 'nearest') throw Error('E_COLLECTIVE_ASSIGNMENT: invalid assignment mode')
+  if (occupancy !== 'unique' && occupancy !== 'shared') throw Error('E_COLLECTIVE_ASSIGNMENT: invalid occupancy')
   const orderedIndividuals = stableById(individuals)
   const orderedTargets = stableById(targets)
   for (const item of [...orderedIndividuals, ...orderedTargets]) validatePoint(item.position)
