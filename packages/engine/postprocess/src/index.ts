@@ -1,7 +1,7 @@
-import { readdirSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { EncodeSpec } from '@framegantry/schema'
-import { mux } from './mux.ts'
+import { OUTPUT_SAMPLE_RATE, type EncodeSpec } from '@framegantry/schema'
+import { audioEndSample, countSequenceFrames, mux } from './mux.ts'
 import { probeMedia } from './probe.ts'
 import { measureAudio } from './measure.ts'
 import { prepareAudioForMux } from './audio-preparation.ts'
@@ -67,7 +67,7 @@ export async function postprocess(i: PostprocessInput): Promise<{
     // 混音失败是编排错误，不能继续使用单轨出片。
     if (i.audioTracks?.length) {
       const duration =
-        i.mixDurationSeconds ?? readdirSync(i.framesDir).filter((f) => /^frame_\d{6}\.png$/.test(f)).length / i.fps
+        i.mixDurationSeconds ?? audioEndSample(countSequenceFrames(i.framesDir), i.fps) / OUTPUT_SAMPLE_RATE
       if (!Number.isFinite(duration) || duration <= 0) {
         throw new Error('E_MIX_DURATION: audioTracks given without a positive mixDurationSeconds')
       }

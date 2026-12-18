@@ -371,6 +371,14 @@ async function renderLayerPasses(
  * 仍是「一个整片帧目录」——分段不改变任何判据的输入形态。
  * 硬链失败（跨设备/不支持）退回复制：宁可多占盘，也不让「分段」变成「渲不出来」。
  */
+/** Soundtrack targets and encoding do not change what the capture page draws. */
+function capturePlanDigest(plan: RenderPlan): string {
+  const { thresholds, encodeSpec, ...capture } = plan
+  const { lufs, truePeakDbtp, lufsTolerance, ...renderThresholds } = thresholds ?? DEFAULT_THRESHOLDS
+  void [encodeSpec, lufs, truePeakDbtp, lufsTolerance]
+  return fingerprintPlanDigest({ ...capture, thresholds: renderThresholds })
+}
+
 async function renderSegmented(
   artifact: BuildArtifact,
   plan: RenderPlan,
@@ -427,7 +435,7 @@ async function renderSegmented(
     // 不是「目录存在」——目录存在但被中途杀掉时帧数不足，必须重渲，否则会把半段当整段。
     const metaPath = join(dir, 'segment.meta.json')
     const planDigest = digestOf({
-      plan: fingerprintPlanDigest(plan),
+      plan: capturePlanDigest(plan),
       argv: opts.argv,
       hostVersion: HF_EXPECTED_VERSION,
       workers: opts.workers,
@@ -930,7 +938,7 @@ async function renderSegmentedExposure(
   const identity = digestOf({
     version: 1,
     credentialDigest,
-    plan: fingerprintPlanDigest(plan),
+    plan: capturePlanDigest(plan),
     // Read sealed in-memory template content, not a caller-supplied HTML path.
     page: readExposurePage(artifact, 0),
     displayReference: hasDisplayReferencePage(artifact) ? readExposurePage(artifact, 0, true) : null,

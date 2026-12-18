@@ -1,5 +1,5 @@
-import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { copyFileSync, existsSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
 import { supersampleEnabled, type AssemblyCompileResult } from '@framegantry/compiler'
 import { authoring } from '@framegantry/authoring'
 import { observedFingerprint } from '@framegantry/gates/publish/delivery-evidence'
@@ -22,7 +22,7 @@ import {
   scanSequence,
   validateOutput
 } from '@framegantry/validator'
-import { encodeFrames, toolVersion, type MixTrackInput } from '@framegantry/postprocess'
+import { encodeFrames, mustRun, toolVersion, type MixTrackInput } from '@framegantry/postprocess'
 import { renderArtifact } from './assembly-render.ts'
 import { prepareDirectedAssembly } from './director.ts'
 import {
@@ -72,6 +72,29 @@ function assemblyContext(compiled: AssemblyCompileResult, argv: string[], envDri
   }
 }
 
+async function freezeSoundtrack(src: string, dir: string): Promise<{ path: string; sha256: string }> {
+  const original = resolve(src)
+  try {
+    if (!statSync(original).isFile()) throw new Error('not a regular audio file')
+    const before = await hashNarrationSource(original)
+    const path = join(dir, basename(original))
+    copyFileSync(original, path)
+    const sha256 = await hashNarrationSource(path)
+    if (before !== sha256) throw new Error('source audio changed during preparation')
+    const { stdout } = await mustRun(
+      'ffprobe',
+      ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', path],
+      { timeoutMs: 15000 }
+    )
+    if (!/^\d+$/.test(stdout.trim()) || Number(stdout.trim()) < 1) throw new Error('no readable audio stream')
+    return { path, sha256 }
+  } catch (cause) {
+    throw new Error('E_MEDIA_SOUNDTRACK: ' + src + ': ' + (cause instanceof Error ? cause.message : String(cause)), {
+      cause
+    })
+  }
+}
+
 export async function auditPublication(ctx: Omit<GateContext, 'stage' | 'requiredGateIds'>) {
   registerAllGates()
   return runGates('PUB', { ...ctx, requiredGateIds: activeGateIds(), stage: 'PUB' })
@@ -116,6 +139,8 @@ export async function runAssembly(
   const verdicts: GateVerdict[] = []
   let execution: GateContext | undefined
   let scratch: string | undefined
+  let soundtrackDir: string | undefined
+  let frozenSoundtrack: Awaited<ReturnType<typeof freezeSoundtrack>> | undefined
   let edited: Awaited<ReturnType<typeof planNarrationEdit>> | undefined
   let finishedEdit = false
   let baselineMaster: string | undefined
@@ -150,6 +175,10 @@ export async function runAssembly(
     for (const [key, value] of Object.entries({ segmentFrames, totalTimeoutMs, stallGapMs })) {
       if (value !== undefined && (!Number.isSafeInteger(value) || value < 1))
         throw new QualityError(11, key + ' must be a positive integer')
+    }
+    if (quality.audio && narrationEdit === undefined) {
+      soundtrackDir = mkdtempSync(join(outDir, '.soundtrack-'))
+      frozenSoundtrack = await freezeSoundtrack(quality.audio.src, soundtrackDir)
     }
     if (narrationEdit !== undefined) {
       if (preflight || format !== 'mp4' || resume || envDrift)
@@ -392,9 +421,9 @@ export async function runAssembly(
       if (format === 'mp4' && colors.every((c) => c.status === 'pass')) {
         const targetFile = join(captureOut, 'out.mp4')
         if (!edited) outFile = targetFile
-        const soundtrack = edited?.audio ?? quality.audio?.src
+        const soundtrack = edited?.audio ?? frozenSoundtrack?.path
         if (!edited && quality.audio && !envDrift && hasNarrationLocks(original))
-          baselineMaster = await hashNarrationSource(quality.audio.src).catch(() => undefined)
+          baselineMaster = frozenSoundtrack?.sha256
         const contactTracks = rendered.contactAudio
         if (baselineMaster) baselineContact = contactTracks ?? []
         if (contactTracks?.length) {
@@ -416,8 +445,26 @@ export async function runAssembly(
           outFile: targetFile,
           fps: compiled.plan.fps,
           encodeSpec: context.plan.encodeSpec,
-          durationFrames: frames
+          durationFrames: frames,
+          ...(resume && !edited ? { videoCacheDir: join(outDir, '.video-stage') } : {})
         })
+        if (encoded.videoReused !== undefined)
+          writeFileSync(
+            join(outDir, 'delivery-stages.json'),
+            JSON.stringify(
+              {
+                capture: { credential: compiled.credentialDigest, reusedSegments },
+                video: { reused: encoded.videoReused },
+                audio: {
+                  decoded: encoded.audio?.source === 'decoded-final',
+                  requested: Boolean(soundtrack || contactTracks?.length),
+                  masterSha256: frozenSoundtrack?.sha256 ?? null
+                }
+              },
+              null,
+              2
+            ) + '\n'
+          )
         if (check) {
           const [ffmpegVersion, ffprobeVersion] = await Promise.all([toolVersion('ffmpeg'), toolVersion('ffprobe')])
           if (ffmpegVersion) renderEnv.ffmpegVersion = ffmpegVersion
@@ -517,6 +564,7 @@ export async function runAssembly(
     }
     throw error
   } finally {
+    if (soundtrackDir) rmSync(soundtrackDir, { recursive: true, force: true })
     if (scratch && !finishedEdit) rmSync(scratch, { recursive: true, force: true })
     // 开发入口只记已发生的运行；捕获失败也要覆盖同一目录里上一次的证据。
     const fingerprint: Partial<RenderFingerprint> = {

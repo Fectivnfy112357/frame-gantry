@@ -558,3 +558,30 @@ async function verifyInstalledScene(projectRoot: string, fixture: string, timeou
   })
   assert.equal(result.status, 0, fixture + ': ' + result.stdout + result.stderr + (result.error?.message ?? ''))
 }
+
+test('仓外 SDK 真实素材取样及独立媒体阶段恢复（不借引擎源码）', { timeout: 300_000 }, async () => {
+  const tempRoot = await mkdtemp(join(tmpdir(), 'framegantry-installed-media-'))
+  try {
+    const pack = join(tempRoot, 'pack')
+    const project = join(tempRoot, 'project')
+    await Promise.all([mkdir(pack), mkdir(project)])
+    const packageBuild = spawnSync(process.execPath, ['src/tooling/scripts/package-sdk.mjs', pack, '1.0.0-local.dev'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      timeout: 180_000
+    })
+    assert.equal(packageBuild.status, 0, packageBuild.stdout + packageBuild.stderr)
+    await writeFile(join(project, 'package.json'), JSON.stringify({ private: true, type: 'module' }))
+    const installed = spawnSync(
+      'npm',
+      ['install', join(pack, 'framegantry-sdk-1.0.0-local.dev.tgz'), '--no-audit', '--no-fund'],
+      { cwd: project, encoding: 'utf8', timeout: 180_000 }
+    )
+    assert.equal(installed.status, 0, installed.stdout + installed.stderr)
+    assert.equal(await exists(join(project, 'packages/engine')), false)
+    await verifyInstalledScene(project, 'local-media-sdk.mjs', 90_000)
+    await verifyInstalledScene(project, 'media-delivery-sdk.mjs', 120_000)
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true })
+  }
+})

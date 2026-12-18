@@ -270,3 +270,68 @@ test('一帧 MP4 保留精确 AAC 样本终点及独立的视频时间基', asyn
     assert.equal(audio.duration_ts, samples, 'exact audio duration at ' + fps + ' fps')
   }
 })
+
+test('30000/1001 的五张实际编码图像使 48 kHz AAC 在 8,008 个有效样本结束', async () => {
+  mkdirSync('out/e2e', { recursive: true })
+  const dir = mkdtempSync(resolve('out/e2e/ntsc-clock-'))
+  try {
+    const png = PNG.sync.write(new PNG({ width: 64, height: 36, fill: true }))
+    for (let n = 1; n <= 5; n++) writeFileSync(join(dir, 'frame_' + String(n).padStart(6, '0') + '.png'), png)
+    const src = join(dir, 'tone.wav')
+    execFileSync('ffmpeg', [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=977:duration=0.2:sample_rate=48000',
+      src
+    ])
+    const file = join(dir, 'ntsc.mp4')
+    const { encodeFrames } = await import('@framegantry/postprocess')
+    await encodeFrames({
+      fps: 30_000 / 1001,
+      framesDir: dir,
+      durationFrames: 5,
+      outFile: file,
+      audioTracks: [{ src }],
+      encodeSpec: {
+        codec: 'h264',
+        pix_fmt: 'yuv420p',
+        colorPrimaries: 'bt709',
+        colorTransfer: 'bt709',
+        colorMatrix: 'bt709',
+        streamLayout: 'video+audio'
+      }
+    })
+    const { streams, frames } = JSON.parse(
+      execFileSync(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-show_streams',
+          '-show_frames',
+          '-show_entries',
+          'stream=codec_type,avg_frame_rate,time_base,duration_ts,start_pts:frame=media_type,best_effort_timestamp',
+          '-of',
+          'json',
+          file
+        ],
+        { encoding: 'utf8' }
+      )
+    )
+    assert.equal(streams[0].avg_frame_rate, '30000/1001')
+    const [n, d] = streams[0].time_base.split('/').map(BigInt)
+    const pictured = frames.filter((frame: { media_type: string }) => frame.media_type === 'video')
+    assert.equal(pictured.length, 5)
+    pictured.forEach((frame: { best_effort_timestamp: number }, i: number) =>
+      assert.equal(BigInt(frame.best_effort_timestamp) * n * 30_000n, BigInt(i) * d * 1001n)
+    )
+    assert.equal(streams[1].time_base, '1/48000')
+    assert.equal(streams[1].start_pts, 0)
+    assert.equal(streams[1].duration_ts, 8008)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

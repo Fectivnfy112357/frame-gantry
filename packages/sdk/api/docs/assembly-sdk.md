@@ -398,6 +398,31 @@ console.log(compiled.localPreviewEntry)
 
 `lockedId` 只保留选定候选，不强行覆盖必看约束。成功结果给出 `choices`、`rejections` 与总代价；无解返回 `ok: false`、首个不可行窗口的起始帧和排除原因，不生成机位轨。该步骤不自动调整时长、采集可见性或估算构图与运动代价。
 
+## 离线本地视频平面
+
+在 `compileAssembly` 的选项中临时提供一层本地视频，不修改装配 JSON：
+
+```ts
+const compiled = await compileAssembly(doc, {
+  root, outDir, themeId, theme,
+  mediaLayer: {
+    instancePath: 'window',
+    video: 'assets/window.mp4',
+    mask: 'assets/window.png',
+    sourceStartFrame: 2,
+    rect: { x: 20, y: 25, w: 128, h: 64 }
+  },
+  quality: { audio: { src: 'narration.wav', lufs: -24, truePeakDbtp: -1, toleranceLu: 8 } }
+})
+const result = await runAssembly(compiled, { format: 'mp4' })
+```
+
+这里的 `window` 是已声明的 DOM 实例，不使用缩放设计空间。视频与遮罩必须在同一组件清单登记，分别用现有 `other` 和 `texture` 类型，路径只能指向组件内的本地资产。视频支持从零起始、与整数项目帧率一致的恒定节拍 H.264 MP4，8 位限幅 BT.709。遮罩为与源画面同尺寸、带显式 alpha 的 PNG。`rect` 相对实例显示矩形，以输出像素计；省略时占整个实例。合成按实例的半开时间窗，从 `sourceStartFrame`（缺省 0）逐帧读，窗外不重复末帧。视频自身音轨不混入成片；用已有 `quality.audio` 提交该项目时轴上的配音或主声。
+
+这是平面叠加，不投射三维阴影、不重建深度、不参与实时预览或子帧曝光。该层活动时不以仅有三维几何的观察证明最终画面中的必看对象。非法来源、颜色或时间表、缺失遮罩与越界源窗在编译拒绝，编译后换掉文件则无法通过捕获凭据验证。
+
+多段恢复仍用原来的 `segmentFrames` 与 `resume`。帧、视频编码及音轨分别确认；仅改主音轨或其响度时，已验证的帧和视频可复用。成片发布前验证显示时间戳及音频样本边界，不能以“文件存在”代替验收。`delivery-stages.json` 给出本次帧段与独立视频阶段实际是否复用。
+
 ## 阶段与空值
 
 - 阶段由清单 `modality/capabilities` 决定；three 需要 `requiresThree`。未知阶段不换臂。

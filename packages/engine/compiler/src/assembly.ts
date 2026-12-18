@@ -1,3 +1,4 @@
+import type { LocalMediaLayer } from './local-media.ts'
 import { refuseQuality, parseQuality, checkBudget, type ProjectQuality } from '@framegantry/schema'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync } from 'node:fs'
@@ -669,6 +670,8 @@ export function throwAssemblyFaults(faults: AssemblyFault[]): never {
 }
 
 export interface AssemblyCompileOptions {
+  /** One offline, explicitly planar local footage layer; not persisted into Assembly JSON. */
+  mediaLayer?: LocalMediaLayer
   /** Emit an independent local-only preview for a supported sprite or race instance. */
   localPreviewInstance?: string
   quality?: ProjectQuality
@@ -745,6 +748,13 @@ export async function compileAssembly(
   input: unknown,
   opts: AssemblyCompileOptions & { [observeCamera]?: boolean; [directedCuts]?: boolean }
 ): Promise<AssemblyCompileResult> {
+  if (
+    opts.mediaLayer !== undefined &&
+    (opts.localPreviewInstance !== undefined || opts.subframe || opts.displayReferenceInstances?.length)
+  )
+    throw new Error(
+      'E_MEDIA_LAYER: this planar video consumer is for normal offline capture, not local preview or subframe exposure'
+    )
   const parsed = parseAssembly(input)
   if (!parsed.ok) throwAssemblyFaults(parsed.faults)
   const doc = parsed.doc
@@ -949,6 +959,7 @@ export async function compileAssembly(
       worldOwners: resolveWorldOwners(doc, resolved.instances),
       subframe: opts.subframe,
       localPreviewInstance: opts.localPreviewInstance,
+      mediaLayer: opts.mediaLayer,
       cameraWitness: opts[observeCamera],
       displayReferenceInstances: opts.displayReferenceInstances
     },

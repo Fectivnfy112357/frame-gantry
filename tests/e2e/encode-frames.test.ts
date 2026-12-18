@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import type { EncodeSpec } from '@framegantry/schema'
 import { mkdirSync, mkdtempSync, rmSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { concatSegments, encodeFrames } from '@framegantry/postprocess'
@@ -398,6 +398,55 @@ test('晚到的解码失败保留最后一份有效成片，成功重试才替�
     assert.equal(retry.frames, 3)
     assert.notDeepEqual(readFileSync(outFile), previous)
     assert.ok(!readdirSync(dir).some((name) => name.startsWith('.encode-')))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('缺帧、非规范同号和有重叠的编码区间明确拒绝且保留原成片', async () => {
+  mkdirSync('out/e2e', { recursive: true })
+  const dir = mkdtempSync(resolve('out/e2e/encode-frame-inventory-'))
+  try {
+    const folder = join(dir, 'pictures')
+    mkdirSync(folder)
+    const png = PNG.sync.write(new PNG({ width: 32, height: 32, fill: true }))
+    const frame = (name: string) => writeFileSync(join(folder, name), png)
+    frame('frame_000001.png')
+    frame('frame_000002.png')
+    const options = {
+      outFile: join(dir, 'movie.mp4'),
+      framesDir: folder,
+      fps: 24,
+      durationFrames: 2,
+      encodeSpec: {
+        codec: 'h264',
+        pix_fmt: 'yuv420p',
+        colorPrimaries: 'bt709',
+        colorTransfer: 'bt709',
+        colorMatrix: 'bt709',
+        streamLayout: 'video'
+      } satisfies EncodeSpec
+    }
+    await encodeFrames(options)
+    const before = readFileSync(options.outFile)
+    frame('frame_2.png')
+    await assert.rejects(encodeFrames(options), /E_FRAME_SEQUENCE/)
+    rmSync(join(folder, 'frame_2.png'))
+    const segment = { frames: 2, startFrame: 0, endFrame: 1, dir: folder }
+    await assert.rejects(
+      encodeFrames({
+        ...options,
+        segments: [
+          { ...segment, index: 0 },
+          { ...segment, index: 1 }
+        ]
+      }),
+      /E_ENCODE_PARTITION/
+    )
+    rmSync(join(folder, 'frame_000002.png'))
+    frame('frame_000003.png')
+    await assert.rejects(encodeFrames(options), /E_FRAME_SEQUENCE/)
+    assert.deepEqual(readFileSync(options.outFile), before)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

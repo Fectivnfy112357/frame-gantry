@@ -1,12 +1,20 @@
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import type { EncodeSpec, MediaProbe } from '@framegantry/schema'
-import { mux, concatEncodedSegments, countSequenceFrames } from './mux.ts'
+import { OUTPUT_SAMPLE_RATE, type EncodeSpec, type MediaProbe } from '@framegantry/schema'
+import {
+  mux,
+  concatEncodedSegments,
+  countSequenceFrames,
+  verifyFinalClock,
+  audioEndSample,
+  muxVideoTrack
+} from './mux.ts'
 import { probeMedia, countFrames } from './probe.ts'
 import { measureAudio } from './measure.ts'
 import type { AudioTarget } from './loudnorm.ts'
 import { prepareAudioForMux } from './audio-preparation.ts'
 import { mixAudioFile, type MixTrackInput } from './mix.ts'
+import { encodeVideoStage } from './video-stage.ts'
 
 export interface SegmentEncodeInput {
   index: number
@@ -38,6 +46,8 @@ export interface FilmResult {
   /** 解码后实测的音频八项（音频质量 的输入）；未测到就是 null，不得当 0 */
   audio?: Awaited<ReturnType<typeof measureAudio>> | null
   audioError?: string | null
+  /** Optional private stage observation, independent of frame capture reuse. */
+  videoReused?: boolean
 }
 
 export interface EncodeFramesOptions {
@@ -60,6 +70,8 @@ export interface EncodeFramesOptions {
    * 逐段施加与整片施加等价（同一个 LUT、同一个域），但**含显示参考层**。
    */
   grade?: { cubeFile: string } | null
+  /** SDK resume uses a private video-only cache; unrelated to project schemas. */
+  videoCacheDir?: string
 }
 
 /**
@@ -83,13 +95,59 @@ export async function encodeFrames(o: EncodeFramesOptions): Promise<FilmResult> 
 
 async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promise<FilmResult> {
   const segmentInputs = o.segments ?? []
+  const declared = validateEncodeInput(o, segmentInputs)
   const reports: SegmentEncodeReport[] = []
   let probe: MediaProbe | undefined
   let audio: Awaited<ReturnType<typeof measureAudio>> | null = null
   let audioError: string | null | undefined
+  let videoReused: boolean | undefined
   const target = o.target ?? { lufs: null, truePeakDbtp: null }
 
-  if (segmentInputs.length > 1) {
+  if (o.videoCacheDir && !segmentInputs.length && o.framesDir) {
+    const video = await encodeVideoStage({
+      framesDir: o.framesDir,
+      frames: declared,
+      fps: o.fps,
+      spec: o.encodeSpec,
+      grade: o.grade,
+      cacheDir: o.videoCacheDir
+    })
+    videoReused = video.reused
+    const scratch = mkdtempSync(join(dirname(o.outFile), '.mux-'))
+    try {
+      const requested = o.encodeSpec.streamLayout === 'video+audio'
+      const duration = requested ? audioEndSample(declared, o.fps) / OUTPUT_SAMPLE_RATE : 0
+      const audioInput =
+        requested && o.audioTracks?.length
+          ? await mixAudioFile(o.audioTracks, duration, join(scratch, 'mix.wav'))
+          : requested
+            ? (o.audio ?? null)
+            : null
+      const prepared = await prepareAudioForMux(audioInput, join(scratch, 'normalized.wav'), target)
+      audioError = prepared.error
+      await muxVideoTrack(video.file, prepared.input, o.fps, declared, o.encodeSpec, stagedFile)
+      probe = await probeMedia(stagedFile)
+      if (requested && probe.streams.some((s) => s.codecType === 'audio')) {
+        try {
+          audio = await measureAudio(stagedFile)
+          if (audio.source !== 'decoded-final') throw new Error('E_ESTIMATE_AS_RESULT')
+        } catch (error) {
+          audio = null
+          audioError = error instanceof Error ? error.message : String(error)
+        }
+      }
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
+    reports.push({
+      index: 0,
+      file: o.outFile,
+      dir: o.framesDir,
+      startFrame: 0,
+      endFrame: declared - 1,
+      frames: declared
+    })
+  } else if (segmentInputs.length > 1) {
     // 边渲边编：每段单独编码成 mp4 再 concat。段内不带音轨（音轨在 concat 时混入），
     // 每段首帧强制 IDR —— 否则 concat 后接缝处会多出可辨的预测残差。
     const files: string[] = []
@@ -120,7 +178,7 @@ async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promi
     let normalizeError: string | null
     try {
       const requested = o.encodeSpec.streamLayout === 'video+audio'
-      const plannedDuration = segmentFrameCounts.reduce((total, frames) => total + frames, 0) / o.fps
+      const plannedDuration = audioEndSample(declared, o.fps) / OUTPUT_SAMPLE_RATE
       const audioInput =
         requested && o.audioTracks?.length
           ? await mixAudioFile(o.audioTracks, plannedDuration, join(scratch, 'mix.wav'))
@@ -198,12 +256,18 @@ async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promi
     throw Error('E_MUX_AUDIO: prepared contact audio is missing from ' + o.outFile)
 
   const frames = await countFrames(stagedFile)
-  const expectedFrames =
-    o.durationFrames ?? (segmentInputs.length > 0 ? segmentInputs.reduce((a, s) => a + s.frames, 0) : frames)
+  const expectedFrames = declared
   if (expectedFrames > 0 && frames !== expectedFrames)
     throw new Error(
       'E_FRAMECOUNT_MISMATCH: ' + o.outFile + ' has ' + frames + ' decoded frames, expected ' + expectedFrames
     )
+
+  await verifyFinalClock(
+    stagedFile,
+    o.fps,
+    expectedFrames,
+    Boolean((o.audio || o.audioTracks?.length) && o.encodeSpec.streamLayout === 'video+audio')
+  )
 
   return {
     status: o.status ?? 'unverified',
@@ -213,8 +277,45 @@ async function encodeFramesTo(o: EncodeFramesOptions, stagedFile: string): Promi
     segments: reports,
     ...(probe ? { probe } : {}),
     audio,
+    ...(videoReused === undefined ? {} : { videoReused }),
     ...(audioError === undefined ? {} : { audioError })
   }
+}
+
+function validateEncodeInput(o: EncodeFramesOptions, segments: readonly SegmentEncodeInput[]): number {
+  const progress = new Set<number>()
+  let next = segments[0]?.startFrame ?? 0
+  let frames = 0
+  for (const segment of segments) {
+    const { index, startFrame, endFrame } = segment
+    if (
+      !Number.isSafeInteger(index) ||
+      index < 0 ||
+      progress.has(index) ||
+      !Number.isSafeInteger(startFrame) ||
+      !Number.isSafeInteger(endFrame) ||
+      startFrame < 0 ||
+      startFrame !== next ||
+      endFrame + 1 - startFrame !== segment.frames ||
+      segment.frames < 1
+    )
+      throw new Error('E_ENCODE_PARTITION: invalid, repeated or noncontiguous video segment ' + index)
+    const actual = countSequenceFrames(segment.dir)
+    if (actual !== segment.frames)
+      throw new Error(
+        'E_FRAMECOUNT_MISMATCH: ' + segment.dir + ' has ' + actual + ' frames, expected ' + segment.frames
+      )
+    progress.add(index)
+    frames += actual
+    next = endFrame + 1
+  }
+  if (!segments.length) {
+    if (!o.framesDir) throw new Error('E_ENCODE_NO_INPUT: give framesDir or segments')
+    frames = countSequenceFrames(o.framesDir)
+  }
+  if (o.durationFrames !== undefined && o.durationFrames !== frames)
+    throw new Error('E_FRAMECOUNT_MISMATCH: ' + o.outFile + ' has ' + frames + ' frames, expected ' + o.durationFrames)
+  return frames
 }
 
 async function probeOf(file: string): Promise<MediaProbe | undefined> {

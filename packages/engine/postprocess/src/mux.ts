@@ -3,6 +3,15 @@ import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
 import { mustRun, ToolError } from './ffmpeg.ts'
+import {
+  frameBoundary,
+  frameRateArg,
+  mediaRate,
+  movieTimescale,
+  nearestPositive,
+  positiveFraction,
+  type Rational
+} from './media-clock.ts'
 
 const MEDIA_TIMEOUT_MS = 300000
 
@@ -36,7 +45,7 @@ export function encoderArgs(encodeSpec: EncodeSpec, fps: number): string[] {
     '-pix_fmt',
     encodeSpec.pix_fmt,
     '-r',
-    String(fps),
+    frameRateArg(fps),
     '-colorspace',
     encodeSpec.colorMatrix,
     '-color_primaries',
@@ -69,7 +78,17 @@ export function audioArgs(encodeSpec: EncodeSpec, hasAudio: boolean, endSample?:
 /** 帧序列 → mp4 的完整参数。 */
 export function muxArgs(i: MuxInput, audioEndSample?: number): string[] {
   const pattern = join(i.framesDir, 'frame_%06d.png')
-  const args = ['-hide_banner', '-nostats', '-y', '-framerate', String(i.fps), '-start_number', '1', '-i', pattern]
+  const args = [
+    '-hide_banner',
+    '-nostats',
+    '-y',
+    '-framerate',
+    frameRateArg(i.fps),
+    '-start_number',
+    '1',
+    '-i',
+    pattern
+  ]
   const hasAudio = Boolean(i.audio && i.encodeSpec.streamLayout === 'video+audio')
   if (hasAudio) args.push('-i', i.audio!, '-map', '0:v:0', '-map', '1:a:0')
   if (i.lutCube) args.push('-vf', 'lut3d=' + i.lutCube)
@@ -77,14 +96,14 @@ export function muxArgs(i: MuxInput, audioEndSample?: number): string[] {
   args.push(...audioArgs(i.encodeSpec, hasAudio, audioEndSample))
   // MP4 edit durations use the movie clock; a millisecond clock can round
   // away part of an otherwise exact AAC endpoint. Keep the video track clock.
-  if (audioEndSample !== undefined && hasAudio) args.push('-movie_timescale', String(OUTPUT_SAMPLE_RATE))
+  if (audioEndSample !== undefined && hasAudio) args.push('-movie_timescale', movieTimescale(i.fps, OUTPUT_SAMPLE_RATE))
   if (i.forceKeyframeAtStart) args.push('-force_key_frames', '0')
   args.push(i.outFile)
   return args
 }
 
-function audioEndSample(frames: number, fps: number): number {
-  const end = Math.round((frames * OUTPUT_SAMPLE_RATE) / fps)
+export function audioEndSample(frames: number, fps: number): number {
+  const end = frameBoundary(frames, mediaRate(fps), OUTPUT_SAMPLE_RATE)
   if (!Number.isSafeInteger(end) || end <= 0)
     throw new Error('E_MIX_DURATION: video extent cannot be represented on the output sample clock')
   return end
@@ -92,10 +111,13 @@ function audioEndSample(frames: number, fps: number): number {
 
 /** image2 reads the contiguous, one-based sequence. */
 export function countSequenceFrames(directory: string): number {
-  const names = new Set(readdirSync(directory))
-  let frames = 0
-  while (names.has('frame_' + String(frames + 1).padStart(6, '0') + '.png')) frames++
-  return frames
+  const names = readdirSync(directory).filter((name) => /^frame_\d+\.png$/.test(name))
+  const canonical = new Set(names)
+  for (let frame = 1; frame <= names.length; frame++) {
+    if (!canonical.has('frame_' + String(frame).padStart(6, '0') + '.png'))
+      throw new Error('E_FRAME_SEQUENCE: missing, duplicate or out-of-range numbered frame in ' + directory)
+  }
+  return names.length
 }
 
 async function runMux(args: string[]) {
@@ -117,6 +139,27 @@ export async function mux(i: MuxInput): Promise<string> {
       : undefined
   await runMux(muxArgs(i, endSample))
   return i.outFile
+}
+
+/** Attach a whole synchronized audio mix without recomputing a verified video stream. */
+export async function muxVideoTrack(
+  video: string,
+  audio: string | null,
+  fps: number,
+  frames: number,
+  encodeSpec: EncodeSpec,
+  outFile: string
+): Promise<void> {
+  const hasAudio = Boolean(audio && encodeSpec.streamLayout === 'video+audio')
+  const args = ['-hide_banner', '-nostats', '-y', '-i', video]
+  if (hasAudio) args.push('-i', audio!)
+  args.push('-map', '0:v:0')
+  if (hasAudio) args.push('-map', '1:a:0')
+  args.push('-c:v', 'copy')
+  args.push(...audioArgs(encodeSpec, hasAudio, hasAudio ? audioEndSample(frames, fps) : undefined))
+  if (hasAudio) args.push('-movie_timescale', movieTimescale(fps, OUTPUT_SAMPLE_RATE))
+  args.push(outFile)
+  await runMux(args)
 }
 
 export interface ConcatInput {
@@ -152,19 +195,9 @@ export function concatArgs(i: ConcatInput, endSample?: number): string[] {
     i.encodeSpec.colorTransfer
   )
   args.push(...audioArgs(i.encodeSpec, hasAudio, endSample))
-  if (hasAudio && endSample !== undefined) args.push('-movie_timescale', String(OUTPUT_SAMPLE_RATE))
+  if (hasAudio && endSample !== undefined) args.push('-movie_timescale', movieTimescale(i.fps, OUTPUT_SAMPLE_RATE))
   args.push(i.outFile)
   return args
-}
-
-type Fraction = { numerator: bigint; denominator: bigint }
-
-function positiveFraction(value: unknown): Fraction | null {
-  if (typeof value !== 'string' || !/^\d+\/\d+$/.test(value)) return null
-  const [n, d] = value.split('/') as [string, string]
-  const numerator = BigInt(n)
-  const denominator = BigInt(d)
-  return numerator > 0n && denominator > 0n ? { numerator, denominator } : null
 }
 
 async function inspectSegment(file: string, i: ConcatInput) {
@@ -211,7 +244,7 @@ async function inspectSegment(file: string, i: ConcatInput) {
   if (
     !rate ||
     !average ||
-    Number(rate.numerator) / Number(rate.denominator) !== i.fps ||
+    rate.numerator * mediaRate(i.fps).denominator !== mediaRate(i.fps).numerator * rate.denominator ||
     rate.numerator * average.denominator !== average.numerator * rate.denominator
   )
     return fail('frame rate disagrees with the requested constant video clock')
@@ -346,15 +379,9 @@ export async function concatSegments(i: ConcatInput): Promise<string> {
   return concatEncodedSegments(i, counts, reference)
 }
 
-type ExternalVideoClock = { readonly frameTicks: bigint; readonly timeBase: Fraction }
+type ExternalVideoClock = { readonly frameTicks: bigint; readonly timeBase: Rational }
 const MICROS_PER_SECOND = 1_000_000
 const MAX_MEDIA_TICKS = (1n << 63n) - 1n
-
-// AV_ROUND_NEAR_INF for nonnegative times (the concat cursor never goes negative).
-function nearestPositive(numerator: bigint, denominator: bigint): bigint {
-  const quotient = numerator / denominator
-  return quotient + ((numerator % denominator) * 2n >= denominator ? 1n : 0n)
-}
 
 function externalBoundaryMicros(frames: number, { frameTicks, timeBase }: ExternalVideoClock): number {
   const { numerator, denominator } = timeBase
@@ -398,7 +425,7 @@ export async function concatEncodedSegments(
     if (!Number.isSafeInteger(frames)) throw new Error('E_CONCAT_CLOCK: unsafe cumulative frame count')
     const next = externalClock
       ? externalBoundaryMicros(frames, externalClock)
-      : Math.round((frames * MICROS_PER_SECOND) / i.fps)
+      : frameBoundary(frames, mediaRate(i.fps), MICROS_PER_SECOND)
     if (!Number.isSafeInteger(next) || next <= boundary)
       throw new Error('E_CONCAT_CLOCK: segment extent cannot be represented on the concat clock')
     const duration = next - boundary
@@ -415,4 +442,59 @@ export async function concatEncodedSegments(
   writeFileSync(listFile, lines.join('\n') + '\n')
   await runMux(concatArgs({ ...i, listFile }, hasAudio ? audioEndSample(frames, i.fps) : undefined))
   return i.outFile
+}
+
+/**
+ * A decoded frame count alone cannot reveal a shifted or duplicated
+ * presentation instant. Check the final container's actual stream clocks
+ * and packet grid before the caller replaces the deliverable.
+ */
+export async function verifyFinalClock(file: string, fps: number, frames: number, hasAudio: boolean): Promise<void> {
+  const stableInteger = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n)
+  const result = await mustRun(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-show_streams',
+      '-show_entries',
+      'stream=codec_type,time_base,start_pts,duration_ts,sample_rate',
+      '-of',
+      'json',
+      file
+    ],
+    { timeoutMs: MEDIA_TIMEOUT_MS }
+  )
+  const { streams } = JSON.parse(result.stdout) as { streams?: Array<Record<string, unknown>> }
+  const video = streams?.find((s) => s.codec_type === 'video')
+  const audio = streams?.find((s) => s.codec_type === 'audio')
+  if (!video || video.start_pts !== 0 || streams?.length !== (hasAudio ? 2 : 1))
+    throw new Error('E_MEDIA_PRESENTATION: missing expected stream or nonzero video origin: ' + file)
+  const time = positiveFraction(video.time_base)
+  const rate = mediaRate(fps)
+  if (!time || !stableInteger(video.duration_ts))
+    throw new Error('E_MEDIA_PRESENTATION: unknown video track extent: ' + file)
+  const tickNumerator = rate.denominator * time.denominator
+  const tickDenominator = rate.numerator * time.numerator
+  const ticks = tickNumerator / tickDenominator
+  if (!ticks || tickNumerator % tickDenominator || BigInt(video.duration_ts) !== BigInt(frames) * ticks)
+    throw new Error('E_MEDIA_PRESENTATION: video duration disagrees with frame clock: ' + file)
+  try {
+    await inspectSegmentClock(file, frames, ticks)
+  } catch (cause) {
+    throw new Error('E_MEDIA_PRESENTATION: video packets do not cover the frame clock: ' + file, { cause })
+  }
+  if (hasAudio) {
+    const time = positiveFraction(audio?.time_base)
+    if (
+      !audio ||
+      audio.start_pts !== 0 ||
+      Number(audio.sample_rate) !== OUTPUT_SAMPLE_RATE ||
+      !time ||
+      !stableInteger(audio.duration_ts) ||
+      BigInt(audio.duration_ts) * time.numerator * BigInt(OUTPUT_SAMPLE_RATE) !==
+        BigInt(audioEndSample(frames, fps)) * time.denominator
+    )
+      throw new Error('E_MEDIA_PRESENTATION: audio origin or endpoint disagrees with the shared sample clock: ' + file)
+  }
 }

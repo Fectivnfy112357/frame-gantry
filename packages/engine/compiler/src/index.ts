@@ -41,6 +41,7 @@ import {
 } from '@framegantry/schema/internal/layers'
 import type { CaptureLayerId, LayerCaptureEntry } from '@framegantry/schema/internal/layers'
 import { renderHostHtml, type HostInstance, type HostTemplateInput } from './host-template.ts'
+import { prepareLocalMediaLayer, type LocalMediaLayer } from './local-media.ts'
 import { attachExposurePage } from './exposure-page.ts'
 import { coversCodepoint, readFontFacts } from './font-file.ts'
 import type { FontFactForPage } from './font-ready.ts'
@@ -144,6 +145,7 @@ export {
 export type { CompileFault } from './host-template.ts'
 
 export interface CompileOptions {
+  mediaLayer?: LocalMediaLayer
   localPreviewInstance?: string
   cameraWitness?: boolean
   quality?: import('@framegantry/schema').ProjectQuality
@@ -587,7 +589,16 @@ export async function compilePlan(
       ...(opts.faults?.includes('no-media-id') ? {} : { id: 'media_' + (i + 1) + '_' + m.role })
     }
   })
+  const videoLayer = await prepareLocalMediaLayer(
+    opts.mediaLayer,
+    hostInstances,
+    plannedAssets,
+    opts.componentDirs,
+    workDir,
+    plan
+  )
   const hostInput = {
+    ...(videoLayer ? { videoLayer } : {}),
     ...(opts.quality?.screenStep !== undefined ? { screenStep: opts.quality.screenStep } : {}),
     plan,
     instances: hostInstances,

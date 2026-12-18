@@ -1,3 +1,4 @@
+import type { PreparedLocalMediaLayer } from './local-media.ts'
 import { EXPOSURE_DOM_PAGE_INLINE } from './exposure-dom.ts'
 import type { RenderPlan, ResultRef } from '@framegantry/schema'
 import type { ThreeInstanceConfig } from './adapters/three.ts'
@@ -73,6 +74,7 @@ export interface HostTemplateInput {
   vendorScripts?: string[]
   extraCss: string
   media?: Array<{ src: string; id?: string; durationSec?: number }>
+  videoLayer?: PreparedLocalMediaLayer
   hasNoTimelineFlag?: boolean
   themeTokens?: Record<string, string>
   /** 静态可枚举的资产映射：<componentId>#<logicalPath> → URL（唯一产源是编译器） */
@@ -236,6 +238,50 @@ export function renderHostHtml(input: HostTemplateInput): string {
     })
     .join('\n')
 
+  const videoLayer = input.videoLayer
+  const layerVideoHtml =
+    videoLayer && (layerFilter === undefined || layerFilter === 'dom')
+      ? (() => {
+          const {
+            rect: { x, y, w, h },
+            mask,
+            video,
+            fps,
+            startFrame,
+            endFrame,
+            sourceStartFrame
+          } = videoLayer
+          return (
+            '<div data-fg-video-layer="" style="position:absolute;pointer-events:none;z-index:3;' +
+            'left:' +
+            x +
+            'px;top:' +
+            y +
+            'px;width:' +
+            w +
+            'px;height:' +
+            h +
+            'px;overflow:hidden;mask-size:100% 100%;mask-repeat:no-repeat;mask-mode:alpha;mask-image:url(' +
+            esc(mask) +
+            ')">' +
+            '<video muted preload="auto" id="media_' +
+            (media.length + 1) +
+            '_video" src="' +
+            esc(video) +
+            '" data-start="' +
+            startFrame / fps +
+            '" data-duration="' +
+            (endFrame - startFrame) / fps +
+            '" data-media-start="' +
+            sourceStartFrame / fps +
+            '" data-volume="0" style="position:absolute;left:0;top:0;width:' +
+            w +
+            'px;height:' +
+            h +
+            'px;object-fit:fill"></video></div>'
+          )
+        })()
+      : ''
   const vendorScripts = (input.vendorScripts ?? []).map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
   const scripts = scriptFiles.map((f) => '<script src="' + esc(f) + '"></script>').join('\n')
   // required 资产用 preload 表达「被引用」：编译器只在文件确实落盘时才发条目。
@@ -303,6 +349,7 @@ export function renderHostHtml(input: HostTemplateInput): string {
       ? '    <div id="__backdrop" style="display:none"></div>'
       : '    <div id="__backdrop"></div>',
     stageChildren,
+    ...(layerVideoHtml ? [layerVideoHtml] : []),
     ...media.map(
       (m) =>
         '    <' +
@@ -349,7 +396,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.localPreviewIdentity,
       subframe ? input.cameraPath : undefined,
       input.worldOwners,
-      input.cameraWitness
+      input.cameraWitness,
+      input.videoLayer
     ),
     '</script>',
     '</body></html>',
@@ -375,7 +423,8 @@ function bootstrap(
   localPreviewIdentity = '',
   cameraPath?: HostTemplateInput['cameraPath'],
   worldOwners?: HostTemplateInput['worldOwners'],
-  cameraWitness = false
+  cameraWitness = false,
+  videoLayer?: PreparedLocalMediaLayer
 ): string {
   const data = instances.map((i) => ({
     p: i.instancePath,
@@ -763,7 +812,12 @@ function bootstrap(
       '      if(bounds.x!==0 || bounds.y!==0 || bounds.width!==projection.viewport.width || bounds.height!==projection.viewport.height || bounds.width!==COMP_W || bounds.height!==COMP_H) return null;',
       // Single-canvas evidence cannot certify paint from other layers. A hidden
       // wrapper is safe only if no descendant resets its inherited visibility.
-      '      var overlapping=Object.values(components).some(function(v){',
+      ...(videoLayer
+        ? ['      var footageActive=frame>=' + videoLayer.startFrame + ' && frame<' + videoLayer.endFrame + ';']
+        : []),
+      '      var overlapping=' +
+        (videoLayer ? 'footageActive || ' : '') +
+        'Object.values(components).some(function(v){',
       '        if(frame<v.inst.s||frame>=v.inst.e)return false; var css=getComputedStyle(v.el);',
       '        if(css.backgroundColor!=="rgba(0, 0, 0, 0)"||css.backgroundImage!=="none"||css.opacity!=="1"||css.transform!=="none"||css.boxShadow!=="none")return true;',
       '        return Array.from(v.el.children).some(function(child){if(child===canvas || getComputedStyle(child).display==="none")return false; return [child].concat(Array.from(child.querySelectorAll("*"))).some(function(n){var style=getComputedStyle(n);return style.visibility!=="hidden" && style.display!=="none" && n.getClientRects().length>0;});});',

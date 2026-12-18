@@ -123,17 +123,7 @@ export async function mixAudioFile(
   const graph = mixFilterGraph(tracks, durationSeconds)
   const args = ['-hide_banner', '-nostats', '-y']
   for (const src of graph.inputs) args.push('-i', src)
-  args.push(
-    '-filter_complex',
-    graph.filterComplex,
-    '-map',
-    '[' + graph.label + ']',
-    '-ac',
-    '2',
-    '-t',
-    String(durationSeconds),
-    out
-  )
+  args.push('-filter_complex', graph.filterComplex, '-map', '[' + graph.label + ']', '-ac', '2', out)
   await mustRun('ffmpeg', args, { timeoutMs: 300000 })
   return out
 }

@@ -143,6 +143,10 @@ export interface PlanComponent {
 
 `results@0.4.0` 的数据形状由 [results.ts](../../packages/engine/schema/src/results.ts) 定义。跨实例引用只含 `instancePath`、`objectId` 与 `resultName`；组件实例的可选 `resultRefs` 用消费方名称映射这些引用。同实例对象仍在镜头内绑定。绑定和采样的可用性不由声明本身保证。
 
+## SDK 本地媒体
+
+`compileAssembly` 的一次性 `mediaLayer` 只绑定已声明实例与现有清单资产，沿用装配起止和捕获凭据，不进入 Project、Assembly 或 RenderPlan 的冻结字段。支持范围、参数及错误行为见[离线本地视频平面](../../packages/sdk/api/docs/assembly-sdk.md#离线本地视频平面)。成片编码用同一绝对时钟算帧、样本及区间，静态图层不代替实际解码验证。
+
 ## 版本变更
 
 `npm run spec:sync` 对照本文和 schema，双向检查上述四组字段名。它不比较字段类型或行为。运行时校验、[冻结快照](../../packages/engine/schema/contracts) 和 [版本说明](releases.md) 分别约束取值、版本与重新生成方式。清单和计划遇到未知版本直接拒绝。
