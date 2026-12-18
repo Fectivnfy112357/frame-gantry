@@ -1,4 +1,5 @@
 import { fail } from '../errors.ts'
+import { filledBands, filledSpanAt } from './filled-area.ts'
 
 type Point = readonly [number, number]
 type Ring = readonly Point[]
@@ -13,17 +14,29 @@ type CoverageSamples = {
   errorNote: string
 }
 type Affine = readonly [number, number, number, number, number, number]
+type Contours = Readonly<{ rings: readonly Ring[]; fillRule: 'nonzero' | 'evenodd' }>
 type Region =
   | { id: string; kind: 'boundary'; path: Ring; closed?: boolean }
   | { id: string; kind: 'area'; boundary: Ring; holes?: readonly Ring[] }
   | { id: string; kind: 'coverage'; mask: CoverageSamples }
+  | ({ id: string; kind: 'outline' } & Contours)
 
 export interface PointTargetSet {
-  unit: 'design' | 'pixel'
-  transform: Affine
-  regions: ReadonlyArray<{ id: string; boundary: Ring; holes: readonly Ring[]; area: number; share: number }>
-  points: ReadonlyArray<{ x: number; y: number; regionId: string; pointId: string }>
-  unplaced: null | { requested: number; placed: number; reason: 'min-spacing' | 'area' }
+  readonly unit: 'design' | 'pixel'
+  readonly transform: Affine
+  readonly regions: ReadonlyArray<
+    Readonly<{
+      id: string
+      boundary: Ring
+      holes: readonly Ring[]
+      /** An oriented fill cannot be described as one outer ring and a list of holes. */
+      outline?: Contours
+      area: number
+      share: number
+    }>
+  >
+  readonly points: ReadonlyArray<Readonly<{ x: number; y: number; regionId: string; pointId: string }>>
+  readonly unplaced: null | Readonly<{ requested: number; placed: number; reason: 'min-spacing' | 'area' }>
 }
 
 type Edge = { a: Point; b: Point }
@@ -32,6 +45,7 @@ type Prepared = {
   area: number
   boundary: Ring
   holes: readonly Ring[]
+  outline?: Contours
   read(u: number, v: number): Point
 }
 const bad = (why: string): never => fail('E_DOMAIN_2D_SAMPLE_INPUT', '/targets', why)
@@ -43,8 +57,6 @@ function verify(r: Ring, min: number) {
 function edges(r: Ring, loop: boolean): Edge[] {
   return r.slice(0, loop ? r.length : r.length - 1).map((a, i) => ({ a, b: r[(i + 1) % r.length]! }))
 }
-const crosses = ({ a, b }: Edge, y: number) => a[1] > y !== b[1] > y
-const xAt = ({ a, b }: Edge, y: number) => mix(a[0], b[0], (y - a[1]) / (b[1] - a[1]))
 function locate<T extends { end: number }>(runs: readonly T[], n: number): T {
   let left = 0,
     right = runs.length - 1
@@ -123,62 +135,58 @@ function choose(by: Region): Prepared {
         }
       }
     }
-    case 'area': {
-      const rings = [by.boundary, ...(by.holes ?? [])]
-      rings.forEach((r) => verify(r, 3))
-      const all = rings.flatMap((r) => edges(r, true))
-      const rows = [...new Set(rings.flat().map((p) => p[1]))].sort((a, b) => a - b)
-      let area = 0
-      // Each band of a simple polygon with disjoint holes has a fixed sequence
-      // of boundary edges. Integrate its linear widths exactly, with no grid bias.
-      const bands = rows.slice(1).flatMap((hi, i) => {
-        const lo = rows[i]!,
-          mid = (lo + hi) / 2
-        const hit = all.filter((e) => crosses(e, mid)).sort((a, b) => xAt(a, mid) - xAt(b, mid))
-        if (hit.length % 2) bad('unpaired contour intersections')
-        const intervals: Array<readonly [Edge, Edge]> = []
-        for (let j = 0; j < hit.length; j += 2) intervals.push([hit[j]!, hit[j + 1]!])
-        const width = (at: number) => intervals.reduce((n, [l, r]) => n + xAt(r, at) - xAt(l, at), 0)
-        const w0 = width(lo),
-          w1 = width(hi)
-        if (w0 < 0 || w1 < 0) bad('contours intersect inside an ordinate band')
-        const size = ((w0 + w1) * (hi - lo)) / 2
-        if (!size) return []
-        const start = area
-        area += size
-        return [{ lo, hi, w0, w1, start, end: area, intervals }]
-      })
-      return {
-        measure: area,
-        area,
-        boundary: copy(by.boundary),
-        holes: (by.holes ?? []).map(copy),
-        read(u, v) {
-          const target = u * area,
-            band = locate(bands, target)
-          const goal = (target - band.start) / (band.hi - band.lo)
-          let a = 0,
-            b = 1
-          for (let j = 0; j < 48; j++) {
-            const t = (a + b) / 2
-            if (band.w0 * t + ((band.w1 - band.w0) * t * t) / 2 < goal) a = t
-            else b = t
-          }
-          const t = (a + b) / 2,
-            y = mix(band.lo, band.hi, t)
-          let offset = v * mix(band.w0, band.w1, t)
-          for (const [l, r] of band.intervals) {
-            const left = xAt(l, y),
-              width = xAt(r, y) - left
-            if (offset < width) return [left + offset, y]
-            offset -= width
-          }
-          return bad('curve integration did not resolve a point')
-        }
-      }
+    case 'area':
+      return byArea([by.boundary, ...(by.holes ?? [])], 'evenodd', copy(by.boundary), (by.holes ?? []).map(copy))
+    case 'outline': {
+      const rings = by.rings.map(copy)
+      return { ...byArea(rings, by.fillRule, [], []), outline: { rings, fillRule: by.fillRule } }
     }
   }
 }
+function byArea(rings: readonly Ring[], rule: Contours['fillRule'], boundary: Ring, holes: readonly Ring[]): Prepared {
+  if (rule !== 'nonzero' && rule !== 'evenodd') bad('invalid contour fill rule')
+  rings.forEach((ring) => verify(ring, 3))
+  const { area, bands } = filledBands(rings, rule)
+  return {
+    measure: area,
+    area,
+    boundary,
+    holes,
+    read(u, v) {
+      const target = u * area
+      const band = locate(bands, target)
+      const portion = (target - band.start) / (band.end - band.start)
+      const goal = (portion * (band.w0 + band.w1)) / 2
+      let a = 0,
+        b = 1
+      // Invert the integral of the linear width distribution within the band.
+      for (let j = 0; j < 48; j++) {
+        const t = (a + b) / 2
+        if (band.w0 * t + ((band.w1 - band.w0) * t * t) / 2 < goal) a = t
+        else b = t
+      }
+      let y = mix(band.lo, band.hi, (a + b) / 2)
+      if (!(band.lo < y && y < band.hi)) {
+        // An exact cumulative-area break can land at a collapsed tip.
+        // Read inside the adopted band, not from the neighboring ring.
+        const near = y <= band.lo ? 2 ** -40 : 1 - 2 ** -40
+        y = mix(band.lo, band.hi, near)
+        if (!(band.lo < y && y < band.hi)) y = mix(band.lo, band.hi, 0.5)
+      }
+      const spans = band.spans.map((span) => filledSpanAt(span, y))
+      const total = spans.reduce((width, [left, right]) => width + Math.max(0, right - left), 0)
+      if (!Number.isFinite(total) || !(total > 0)) return bad('curve integration did not resolve a point')
+      let offset = v * total
+      for (const [left, right] of spans) {
+        const width = Math.max(0, right - left)
+        if (offset < width) return [left + offset, y]
+        offset -= width
+      }
+      return bad('curve integration did not resolve a point')
+    }
+  }
+}
+
 const idOrder = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1)
 
 export function sampleTargets(input: {
@@ -240,7 +248,14 @@ export function sampleTargets(input: {
     unit,
     transform: [...transform],
     points: output,
-    regions: plan.map(({ id, prepared: { boundary, holes, area }, share }) => ({ id, boundary, holes, area, share })),
+    regions: plan.map(({ id, prepared: { boundary, holes, outline, area }, share }) => ({
+      id,
+      boundary,
+      holes,
+      ...(outline ? { outline } : {}),
+      area,
+      share
+    })),
     unplaced:
       output.length === requested
         ? null
