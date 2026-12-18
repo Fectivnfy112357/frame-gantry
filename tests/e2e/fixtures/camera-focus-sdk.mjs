@@ -33,7 +33,9 @@ for (const id of ['shot-focus', 'theme-only', 'sharp-control']) {
     assemblyVersion: 'qpa/1.1.0',
     composition: { id, width, height, fps, durationFrames: 12, seed: 7 },
     theme: { base: themeId },
-    components: [{ path: 'flight', stage: 'three', component: { id: 'shot.scale-flight', version: '1.0.0' } }],
+    components: [
+      { path: 'flight', stage: 'three', component: { id: 'shot.scale-flight', version: '1.0.0' }, slots: { speed: 2 } }
+    ],
     camera: {
       shots: [{ from: 0, to: 11, subject: 'flight', reference: { stage: 'three' } }],
       plan: {
