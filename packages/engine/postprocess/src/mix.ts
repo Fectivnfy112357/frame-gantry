@@ -118,12 +118,16 @@ export function mixFilterGraph(tracks: readonly MixTrackInput[], durationSeconds
 export async function mixAudioFile(
   tracks: readonly MixTrackInput[],
   durationSeconds: number,
-  out: string
+  out: string,
+  options: { preserveHeadroom?: boolean } = {}
 ): Promise<string> {
   const graph = mixFilterGraph(tracks, durationSeconds)
   const args = ['-hide_banner', '-nostats', '-y']
+  if (options.preserveHeadroom) args.push('-xerror')
   for (const src of graph.inputs) args.push('-i', src)
-  args.push('-filter_complex', graph.filterComplex, '-map', '[' + graph.label + ']', '-ac', '2', out)
+  args.push('-filter_complex', graph.filterComplex, '-map', '[' + graph.label + ']', '-ac', '2')
+  if (options.preserveHeadroom) args.push('-c:a', 'pcm_f32le')
+  args.push(out)
   await mustRun('ffmpeg', args, { timeoutMs: 300000 })
   return out
 }

@@ -10,7 +10,7 @@ import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
 import type { AudioMeasurement, GateVerdict, RenderFingerprint } from '@framegantry/schema'
-import { buildHyperframesArgv, loadedModules, planSegments, probePage } from '@framegantry/runtime'
+import { buildHyperframesArgv, loadedModules, planSegments, prepareContactAudio, probePage } from '@framegantry/runtime'
 import {
   regionSampleKey,
   projectColorSample,
@@ -22,7 +22,7 @@ import {
   scanSequence,
   validateOutput
 } from '@framegantry/validator'
-import { encodeFrames, mustRun, toolVersion, type MixTrackInput } from '@framegantry/postprocess'
+import { encodeFrames, mustRun, prepareFixedAudio, toolVersion, type MixTrackInput } from '@framegantry/postprocess'
 import { renderArtifact } from './assembly-render.ts'
 import { commitAssemblyFilm } from './media-publication.ts'
 import { prepareDirectedAssembly } from './director.ts'
@@ -153,6 +153,7 @@ export async function runAssembly(
   let edited: Awaited<ReturnType<typeof planNarrationEdit>> | undefined
   let finishedEdit = false
   let baselineMaster: string | undefined
+  let preparedAudio: { file: string; events: readonly MixTrackInput[] } | undefined
   let baselineContact: readonly MixTrackInput[] = []
   let frameHashes: readonly string[] | undefined
   const blocked = () => verdicts.some((v) => v.status === 'block')
@@ -293,6 +294,21 @@ export async function runAssembly(
       verdicts.push(...(await runGates('C', { ...context, probe, stage: 'C', priorVerdicts: verdicts })))
     }
     if (!preflight && !blocked()) {
+      const soundtrack = edited?.audio ?? frozenSoundtrack?.path
+      if (quality.audio && soundtrack) {
+        const events = await prepareContactAudio(compiled.artifact, compiled.plan)
+        const { prepared, ...analysis } = await prepareFixedAudio(
+          [{ src: soundtrack }, ...events],
+          { frames: compiled.plan.durationFrames, fps: compiled.plan.fps },
+          quality.audio,
+          mkdtempSync(join(scratch ?? soundtrackDir!, '.audio-goal-'))
+        )
+        preparedAudio = { file: prepared, events }
+        writeFileSync(
+          join(outDir, 'audio-preanalysis.json'),
+          JSON.stringify({ stage: 'before-capture', eventCount: events.length, ...analysis }, null, 2) + '\n'
+        )
+      }
       const rendered = await renderArtifact(compiled.artifact, compiled.plan, {
         root: context.toolchainRoot,
         outDir: captureOut,
@@ -303,6 +319,8 @@ export async function runAssembly(
         totalTimeoutMs,
         stallGapMs
       })
+      if (preparedAudio && JSON.stringify(rendered.contactAudio ?? []) !== JSON.stringify(preparedAudio.events))
+        throw new Error('E_DOMAIN_CONTACT_AUDIO: production capture disagrees with the prepared mix events')
       reusedSegments.push(...rendered.segments.filter((s) => s.reused).map((s) => s.index))
       frames = rendered.finalFrames.count
       framesDir = rendered.finalFrames.dir
@@ -439,17 +457,11 @@ export async function runAssembly(
           context.plan = { ...context.plan, encodeSpec: { ...context.plan.encodeSpec, streamLayout: 'video+audio' } }
         }
         const encoded = await encodeFrames({
-          ...(quality.audio
-            ? {
-                audio: soundtrack,
-                target: { lufs: quality.audio.lufs, truePeakDbtp: quality.audio.truePeakDbtp }
-              }
-            : {}),
-          ...(contactTracks?.length
-            ? {
-                audioTracks: soundtrack ? [{ src: soundtrack }, ...contactTracks] : contactTracks
-              }
-            : {}),
+          ...(preparedAudio
+            ? { audio: preparedAudio.file }
+            : contactTracks?.length
+              ? { audioTracks: contactTracks }
+              : {}),
           framesDir,
           outFile: targetFile,
           fps: compiled.plan.fps,

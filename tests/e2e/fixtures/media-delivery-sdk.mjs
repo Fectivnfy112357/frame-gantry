@@ -111,7 +111,7 @@ ffmpeg([
   '-f',
   'lavfi',
   '-i',
-  'sine=frequency=541:sample_rate=48000:duration=0.2',
+  'sine=frequency=541:sample_rate=48000:duration=0.4',
   '-af',
   'apad=whole_len=48000',
   badAudio
@@ -263,12 +263,13 @@ contactDoc.components[0].startFrame = 22
 contactDoc.components[0].durationFrames = 6
 contactDoc.components.unshift({ ...assembly.components[0], startFrame: 0, durationFrames: 22 })
 const contactTheme = loadTheme(root, contactDoc.theme.base)
-const contactBuild = (name) =>
+const contactBuild = (name, audio) =>
   compileAssembly(contactDoc, {
     root,
     themeId: contactDoc.theme.base,
     theme: contactTheme,
-    outDir: join(root, 'out', name)
+    outDir: join(root, 'out', name),
+    ...(audio ? { quality: { audio } } : {})
   })
 for (const [name, segmentFrames] of [['contact-absolute'], ['contact-seam', 24]]) {
   const compiled = await contactBuild(name)
@@ -289,3 +290,156 @@ for (const [name, segmentFrames] of [['contact-absolute'], ['contact-seam', 24]]
   assert.ok(rms(wave, 550000, 560000) < 2)
   console.log(JSON.stringify({ contact: name, time, sample: marker, decodedSamples: wave.length / 2 }))
 }
+
+// A real browser producer supplies one adopted contact to the full 48 kHz
+// mix before capture, then the production capture must prove the same event.
+const projectMaster = join(root, 'contact-with-bed.wav')
+ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=719:sample_rate=48000:duration=14', projectMaster])
+const masterGoal = { src: projectMaster, lufs: -26, truePeakDbtp: -1, toleranceLu: 5 }
+const mixedBuild = await contactBuild('contact-with-target', masterGoal)
+const mixedFilm = await runAssembly(mixedBuild, { ...options, segmentFrames: 24 })
+assert.ok(mixedFilm.outFile, JSON.stringify(mixedFilm.verdicts.filter(({ status }) => status === 'block')))
+assert.ok(mixedFilm.verdicts.some(({ ruleId, status }) => ruleId === 'G21/AUD-OK' && status === 'pass'))
+const mixedAnalysis = JSON.parse(readFileSync(join(mixedBuild.outDir, 'audio-preanalysis.json'), 'utf8'))
+assert.equal(mixedAnalysis.eventCount, 1)
+assert.equal(mixedAnalysis.samples, 672000)
+assert.equal(mixedAnalysis.stage, 'before-capture')
+const mixedWave = pcm(mixedFilm.outFile)
+assert.ok(Math.abs(mixedWave.readInt16LE(576000 * 2)) > 5 * rms(mixedWave, 550000, 560000))
+console.log(
+  JSON.stringify({ mixWithRealContact: mixedAnalysis, decodedSample576000: mixedWave.readInt16LE(576000 * 2) })
+)
+
+const impossible = join(root, 'high-crest-bed.wav')
+ffmpeg(['-f', 'lavfi', '-i', "aevalsrc='0.007*sin(2*PI*437*t)+if(eq(n,24000),0.92,0)':s=48000:d=1", impossible])
+const impossibleOut = join(root, 'out', 'infeasible-target')
+await assert.rejects(
+  runAssembly(
+    await build(impossibleOut, { ...target, src: impossible, lufs: -6, truePeakDbtp: -4, toleranceLu: 1 }),
+    options
+  ),
+  /E_MEDIA_AUDIO_TARGET: keeping dynamics and AAC headroom allows at most/
+)
+assert.equal(existsSync(join(impossibleOut, 'hyperframes.log')), false)
+assert.equal(existsSync(join(impossibleOut, 'frames/frame_000001.png')), false)
+assert.equal(existsSync(join(impossibleOut, 'out.mp4')), false)
+
+// Delaying a supported sound registration into draw makes the prepared set
+// incomplete. Legal source assets do not authorize introducing a late cue.
+const preparedSupport = readFileSync(supportEntry, 'utf8')
+writeFileSync(
+  supportEntry,
+  preparedSupport.replace('export default {', 'const base = {').concat(`
+export default {
+  mount(el, ctx) { el.startAfterPreparation = () => base.mount(el, ctx); },
+  drawAt(draw) {
+    if (draw.clock.localFrame >= 1 && draw.el.startAfterPreparation) draw.el.startAfterPreparation();
+    if (draw.el.take) base.drawAt(draw);
+  }
+}
+`)
+)
+try {
+  const late = await contactBuild('late-contact', masterGoal)
+  await assert.rejects(runAssembly(late, { ...options, segmentFrames: 24 }), /E_DOMAIN_CONTACT_AUDIO|E_COMPONENT_DRAW/)
+  assert.equal(existsSync(join(late.outDir, 'out.mp4')), false)
+} finally {
+  writeFileSync(supportEntry, preparedSupport)
+}
+
+// A conventional declared author asset is also consumed by this actual
+// visual component. Its sample RMS changes the real painted meter width.
+const visualRoot = join(root, 'components/layouts/sound-picture')
+mkdirSync(join(visualRoot, 'assets'), { recursive: true })
+mkdirSync(join(visualRoot, 'src'), { recursive: true })
+const monitored = join(visualRoot, 'assets/monitor.wav')
+const template = JSON.parse(
+  readFileSync(join(root, 'node_modules/@framegantry/sdk/components/layouts/title-card/manifest.json'), 'utf8')
+)
+const visualId = 'layout.sound-picture'
+const arrangeVisual = (firstAmplitude) => {
+  ffmpeg([
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    "aevalsrc='if(lt(n,48000)," + firstAmplitude + ",0.12)*sin(2*PI*521*t)':s=48000:d=2",
+    monitored
+  ])
+  writeFileSync(
+    join(visualRoot, 'manifest.json'),
+    JSON.stringify({
+      ...template,
+      id: visualId,
+      inputs: [],
+      assets: [
+        {
+          path: 'assets/monitor.wav',
+          kind: 'audio',
+          required: true,
+          sha256: sha(monitored),
+          bytes: statSync(monitored).size
+        }
+      ]
+    })
+  )
+}
+writeFileSync(
+  join(visualRoot, 'src/index.ts'),
+  `
+export default {
+  async mount(el, ctx) {
+    const source = await fetch(ctx.asset('assets/monitor.wav'))
+    if (!source.ok) throw Error('missing audio reader source')
+    const audio = new OfflineAudioContext(1, 48000, 48000)
+    const decoded = await audio.decodeAudioData(await source.arrayBuffer())
+    el.samples = decoded.getChannelData(0)
+    ctx.dom.tree({ children: [
+      { id: 'bg', style: { inset: true, background: 'color.surface' } },
+      { id: 'level', style: { x: 0, y: 0, h: 240, w: 0, background: 'color.accent' } }
+    ] })
+  },
+  drawAt({ el, clock, dom }) {
+    const start = Math.round(clock.localFrame * el.samples.length / 24)
+    const slice = el.samples.subarray(start, start + 4000)
+    const level = slice.length ? Math.sqrt(slice.reduce((sum,value) => sum+value*value, 0)/slice.length) : 0
+    dom.get('level').set({w: Math.min(320,Math.round(level*1200))})
+  }
+};
+`
+)
+const soundFrames = { ...assembly, composition: { ...assembly.composition, fps: 12, id: 'audio-driven' } }
+soundFrames.components = [{ path: 'visual-audio', stage: 'dom', component: { id: visualId, version: '1.0.0' } }]
+const visualOut = join(root, 'out', 'audio-driven')
+const visualBuild = () =>
+  compileAssembly(soundFrames, {
+    root,
+    themeId,
+    theme,
+    outDir: visualOut,
+    quality: { audio: { ...target, src: monitored } }
+  })
+const visualPixels = (movie) => ffmpeg(['-i', movie, '-map', '0:v:0', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+const center = (picture, frame) => {
+  const at = (frame * 320 * 240 + 120 * 320 + 160) * 3
+  return Array.from(picture.subarray(at, at + 3))
+}
+arrangeVisual(0.055)
+const quiet = await runAssembly(await visualBuild(), options)
+assert.ok(quiet.outFile, JSON.stringify(quiet.verdicts.filter(({ status }) => status === 'block')))
+const quietPicture = visualPixels(quiet.outFile)
+arrangeVisual(0.26)
+const loud = await runAssembly(await visualBuild(), options)
+assert.ok(loud.outFile, JSON.stringify(loud.verdicts.filter(({ status }) => status === 'block')))
+assert.deepEqual(loud.reusedSegments, [], 'changed registered source must invalidate capture, unlike master-only gain')
+const loudPicture = visualPixels(loud.outFile)
+const shade = [
+  [center(quietPicture, 3), center(loudPicture, 3)],
+  [center(quietPicture, 19), center(loudPicture, 19)]
+]
+assert.ok(
+  shade[0][1].some((c, i) => Math.abs(c - shade[0][0][i]) > 60),
+  JSON.stringify(shade)
+)
+assert.deepEqual(shade[1][0], shade[1][1], 'unchanged real sample window preserves the displayed pixel')
+console.log(JSON.stringify({ audioDrivenPicture: shade, reuse: loud.reusedSegments }))

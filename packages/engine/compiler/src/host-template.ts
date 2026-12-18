@@ -511,7 +511,7 @@ function bootstrap(
     // fill 的目标是铺底容器，不是实例自己的整帧 div：实例 div 铺满画布，往它上面写背景
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
-    '  var components = {}; function stageContactSound(inst,asset,gain,events){if(CONTACT_AUDIO.has(inst.p)||typeof asset!=="string"||!asset||!Number.isFinite(gain)||gain<0||!Array.isArray(events)) throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid track " + inst.p); resolveAsset(inst.cid,asset,inst.p); var rows=events.map(function(event){if(!event||event.kind!=="enter"||!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>=(inst.e-inst.s)/FPS)throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid adopted contact " + inst.p); return { time:inst.s/FPS+event.seconds, subject:event.subjectId, part:event.partId, surface:event.surfaceId, crossing:event.crossingIndex };}); CONTACT_AUDIO.set(inst.p,{asset:asset,gain:gain,worldOwner:WORLD_AUDIO_OWNERS.get(inst.p)||null,rows:rows}); }',
+    '  var components = {}, CONTACT_AUDIO_SEALED = false; function stageContactSound(inst,asset,gain,events){if(CONTACT_AUDIO_SEALED)throw new Error("E_DOMAIN_CONTACT_AUDIO: sound cannot be introduced after preparation "+inst.p); if(CONTACT_AUDIO.has(inst.p)||typeof asset!=="string"||!asset||!Number.isFinite(gain)||gain<0||!Array.isArray(events)) throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid track " + inst.p); resolveAsset(inst.cid,asset,inst.p); var rows=events.map(function(event){if(!event||event.kind!=="enter"||!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>=(inst.e-inst.s)/FPS)throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid adopted contact " + inst.p); return { time:inst.s/FPS+event.seconds, subject:event.subjectId, part:event.partId, surface:event.surfaceId, crossing:event.crossingIndex };}); CONTACT_AUDIO.set(inst.p,{asset:asset,gain:gain,worldOwner:WORLD_AUDIO_OWNERS.get(inst.p)||null,rows:rows}); }',
     '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS);' +
       (cameraWitness ? ' var CAMERA_PROJECTIONS = new WeakMap(), CAMERA_WITNESS_FRAME = null;' : ''),
     '  var DRAW_ORDER = [];',
@@ -865,7 +865,7 @@ function bootstrap(
   lines.push(
     '    var prepared = await DOMAIN_MOUNT.prepare(); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); });'
   )
-  lines.push('    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components));')
+  lines.push('    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components)); CONTACT_AUDIO_SEALED = true;')
   lines.push('    window.__renderSdk.ready = r;')
   // 首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。

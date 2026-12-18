@@ -21,7 +21,7 @@ import {
   type AssemblyCompileResult
 } from '@framegantry/compiler'
 import { scanFrames } from '@framegantry/runtime'
-import { encodeFrames, mustRun, probeMedia, type MixTrackInput } from '@framegantry/postprocess'
+import { encodeFrames, prepareFixedAudio, mustRun, probeMedia, type MixTrackInput } from '@framegantry/postprocess'
 import {
   ASSEMBLY_LIMITS,
   digestOf,
@@ -422,15 +422,19 @@ export async function planNarrationEdit(
   // original audio. Comparing only two hashes copied from the same receipt
   // would accept a substitute movie of the same dimensions and duration.
   const reference = join(staging, 'reference.mp4')
+  const referenceMix = await prepareFixedAudio(
+    [{ src: master }, ...contact],
+    { frames: n, fps },
+    compiled.quality.audio!,
+    staging
+  )
   await encodeFrames({
     framesDir: frames.dir,
     outFile: reference,
     fps,
     durationFrames: n,
     encodeSpec: { ...compiled.plan.encodeSpec, streamLayout: 'video+audio' },
-    audio: master,
-    target: { lufs: compiled.quality.audio!.lufs, truePeakDbtp: compiled.quality.audio!.truePeakDbtp },
-    ...(contact.length ? { audioTracks: [{ src: master }, ...contact] } : {})
+    audio: referenceMix.prepared
   })
   if ((await decodedFilmIdentity(reference, compiled.plan, timeoutMs)) !== prior.decodedStreams)
     refuseNarration('old movie cannot be reproduced from the verified project frames and soundtrack')

@@ -2,10 +2,12 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'node:http'
 import { readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, normalize, resolve } from 'node:path'
-import type { ProbeReport } from '@framegantry/schema'
+import type { BuildArtifact, ProbeReport, RenderPlan } from '@framegantry/schema'
 import type { ResultRef, ScreenProjection } from '@framegantry/schema/internal/results'
 import { detectChromeVersion, findCaptureBrowser } from './render-env.ts'
 import { EXPECTED_GL_FLAGS } from './render-env.ts'
+import { admitCapture } from './credential.ts'
+import { readContactAudio } from './contact-audio.ts'
 
 export interface ProbeOptions {
   indexHtml: string
@@ -123,6 +125,56 @@ export type CameraWitnessFrame = {
   position: [number, number, number]
   fov: number
   observations: Array<CameraObservation | null>
+}
+
+/** Inspect the same admitted host's prepared-event channel, before rendering
+ * a whole production film. The capture reader must later verify the same set. */
+export async function prepareContactAudio(artifact: BuildArtifact, plan: RenderPlan) {
+  admitCapture(artifact, plan)
+  if (!plan.assets.some(({ kind }) => kind === 'audio')) return []
+  const timeLimit = plan.thresholds.readinessTimeoutMs
+  const { browser } = await launchProbe({})
+  try {
+    const served = await serveWorkDir(dirname(artifact.entry))
+    let page: Awaited<ReturnType<typeof browser.newPage>> | undefined
+    try {
+      page = await browser.newPage()
+      await page.setViewport({ width: plan.compositionWidth, height: plan.compositionHeight })
+      const observed: string[] = []
+      page.on('console', (entry) => {
+        if (entry.text().startsWith('__renderSdk:contact-audio-')) observed.push(entry.text())
+      })
+      await page.goto(served.url + '/' + basename(artifact.entry), {
+        waitUntil: 'domcontentloaded',
+        timeout: timeLimit
+      })
+      await page.evaluate(async (timeout) => {
+        const host = window as Window & { __ready?: Promise<boolean> }
+        if (!host.__ready) throw new Error('E_DOMAIN_CONTACT_AUDIO: prepared-event host is missing')
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          const ready = await Promise.race([
+            host.__ready,
+            new Promise((_, reject) => {
+              timer = setTimeout(() => reject(new Error('E_DOMAIN_CONTACT_AUDIO: preparation timed out')), timeout)
+            })
+          ])
+          if (ready !== true) throw new Error('E_DOMAIN_CONTACT_AUDIO: preparation did not finish')
+        } finally {
+          clearTimeout(timer)
+        }
+      }, timeLimit)
+      return readContactAudio(observed.join('\n'), plan, artifact)
+    } finally {
+      try {
+        await page?.close()
+      } finally {
+        await served.close()
+      }
+    }
+  } finally {
+    await browser.close().catch(() => undefined)
+  }
 }
 
 /** Own one local browser; each candidate builds and draws through its actual narrowed view. */

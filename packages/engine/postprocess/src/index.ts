@@ -23,6 +23,7 @@ export {
 } from './mux.ts'
 export * from './probe.ts'
 export * from './measure.ts'
+export * from './audio-goal.ts'
 export * from './mix.ts'
 export * from './encode.ts'
 export * from './grade.ts'
