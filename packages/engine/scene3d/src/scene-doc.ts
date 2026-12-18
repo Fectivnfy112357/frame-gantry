@@ -9,7 +9,14 @@ import { createAtmosphere, SKY_VERT, SKY_FRAG } from './environment/atmosphere.t
 import { prepareWaterWaves } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
-import { WATER_VERT, WATER_FRAG, createWaterSurface, parseWaterAsset } from './environment/water.ts'
+import {
+  WATER_VERT,
+  WATER_FRAG,
+  createWaterSurface,
+  parseWaterAsset,
+  type WaterBodySpec,
+  type WaterChannelDemands
+} from './environment/water.ts'
 import type { DomainContact } from '@framegantry/schema'
 import type { WakeSample } from './environment/wake.ts'
 import type { WaterContactSource } from './motion/contact-replay.ts'
@@ -58,20 +65,7 @@ export interface TerrainSpec {
   colorBand: { low: string; mid: string; high: string }
 }
 
-export interface WaterSpec {
-  /** 水面世界高度（米） */
-  level: number
-  reflection?: { kind: 'planar'; id: string; scale?: number }
-  /** 水面平面尺寸 [x, z] */
-  size: [number, number]
-  color: string
-  /** 波高与波长（世界单位）；默认值只影响观感，不影响确定性 */
-  amplitude?: number
-  wavelength?: number
-  /** 角速度（弧度/秒）；相位 = 局部秒 × 它，不按视频帧数放大，不做跨帧累加 */
-  speed?: number
-  segments?: number
-}
+export type WaterSpec = WaterBodySpec & WaterChannelDemands
 
 export interface SkySpec {
   kind: 'gradient'
@@ -415,7 +409,9 @@ export function normalizeSceneWorld(raw: Record<string, unknown>): SceneWorld {
   if (raw.units !== undefined && raw.units !== 'm')
     fail('E_SCENE_UNITS', '/units', 'only metres are supported; convert elsewhere instead of mixing units')
   const terrain = raw.terrain === null ? null : normalizeTerrain(raw.terrain, '/terrain')
-  const water = raw.water === undefined || raw.water === null ? null : parseWaterAsset(raw.water, '/water')
+  const parsedWater = raw.water === undefined || raw.water === null ? null : parseWaterAsset(raw.water, '/water')
+  // Keep the normalized SceneDoc wire shape; channel demands are adopted separately at mount.
+  const water = parsedWater ? { ...parsedWater.body, ...parsedWater.channelDemands } : null
   const sky = normalizeSky(raw.sky, '/sky')
   if (!Array.isArray(raw.lights)) fail('E_SCENE_SHAPE', '/lights', 'lights must be an array')
   const lights = raw.lights.map((l, i) => normalizeLight(l, '/lights/' + i))
@@ -657,7 +653,8 @@ export function createSceneDoc(opts: SceneBuildOptions): {
   }
 
   function buildWater(
-    w: WaterSpec,
+    w: WaterBodySpec,
+    { reflection }: WaterChannelDemands,
     { waveSources, interactionGroup, clock }: SceneBuildInput,
     terrain: BuiltScene['terrain'],
     owner: any,
@@ -697,7 +694,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
           }
         : {})
     })
-    const r = w.reflection
+    const r = reflection
     let mat
     if (r || interactionGroup !== undefined) {
       const graphics = opts.graphics
@@ -985,7 +982,11 @@ export function createSceneDoc(opts: SceneBuildOptions): {
 
     if (!doc.water && (input.waveSources || input.interactionGroup !== undefined))
       fail('E_SCENE_SHAPE', '/water', 'water interactions require a surface')
-    const water = doc.water ? buildWater(doc.water, input, terrain, root, sunVector, sun?.light) : null
+    let water: BuiltScene['water'] = null
+    if (doc.water) {
+      const { reflection, ...body } = doc.water
+      water = buildWater(body, { reflection }, input, terrain, root, sunVector, sun?.light)
+    }
 
     const models = input.models ?? {}
     const entities: BuiltEntity[] = []

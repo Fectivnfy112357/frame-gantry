@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
-import { createWaterSurface } from '../../../packages/engine/scene3d/src/environment/water.ts'
+import { createWaterSurface, parseWaterAsset } from '../../../packages/engine/scene3d/src/environment/water.ts'
 import { createAtmosphere } from '../../../packages/engine/scene3d/src/environment/atmosphere.ts'
-import { createSceneDoc } from '../../../packages/engine/scene3d/src/scene-doc.ts'
+import { createSceneDoc, validateSceneDoc } from '../../../packages/engine/scene3d/src/scene-doc.ts'
 
 test('a still water reference plane reads a source-time parent transform without extending its footprint', () => {
   const pose = (seconds: number, yaw = Math.PI / 6) =>
@@ -72,6 +72,19 @@ test('the actual scene uses one primary sun for the sky, directional light and w
     entities: [],
     camera: { type: 'fixed', position: [10, 4, 10], lookAt: [0, 0, 0], fov: 45 }
   }
+  const withMirror = { ...draft.water, reflection: { kind: 'planar', id: 'mirror', scale: 0.5 } }
+  assert.deepEqual(parseWaterAsset(withMirror, '/water'), {
+    body: draft.water,
+    channelDemands: { reflection: withMirror.reflection }
+  })
+  const authored = { ...draft, water: withMirror }
+  assert.deepEqual(JSON.parse(JSON.stringify(validateSceneDoc(authored).water)), withMirror)
+  for (const [size, axis] of [
+    [[0, 14], 0],
+    [[14, -1], 1]
+  ] as const) {
+    assert.throws(() => api.build({ ...draft, water: { ...draft.water, size } }), new RegExp('/water/size/' + axis))
+  }
   const built = api.build(draft, {
     clock: { fps: 24, instanceStartFrame: 0, localFrame: 0, projectSeconds: 0, validFrames: 24 }
   })
@@ -92,6 +105,17 @@ test('the actual scene uses one primary sun for the sky, directional light and w
   assert.ok(Math.abs(built.water!.surface.depthAt([0, 0], 0)! - (2 - hit.worldPoint[1])) < 1e-12)
   assert.equal(built.water!.surface.depthAt([6.5, 0], 0), null)
   assert.equal(built.water!.surface.heightAt([7.1, 0], 0), null)
+  const priorDepth = built.water!.surface.depthAt([0, 0], 0)
+  built.water!.mesh.position.y = -2
+  assert.equal(built.water!.surface.depthAt([0, 0], 0), 0, 'the same high point is dry at the lower still level')
+  built.water!.mesh.position.y = 2
+  assert.equal(built.water!.surface.depthAt([0, 0], 0), priorDepth)
+  built.root.position.set(10, 10, -4)
+  built.root.rotation.y = Math.PI / 6
+  assert.equal(built.water!.surface.heightAt([10, -4], 0), 12, 'read the adopted water parent transform once')
+  assert.equal(built.water!.surface.depthAt([10, -4], 0), priorDepth, 'read the same adopted terrain under water')
+  built.water!.mesh.removeFromParent()
+  assert.throws(() => built.water!.surface.heightAt([10, -4], 0), /E_/)
 })
 
 test('atmosphere transmits distant light less than nearby light without changing sun direction', () => {

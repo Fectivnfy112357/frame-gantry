@@ -1,4 +1,3 @@
-import type { WaterSpec } from '../scene-doc.ts'
 import { ID, fail, int, isObject, onlyKeys, num, token, vec } from '../validate.ts'
 import { centeredWaterFootprint } from './water-footprint.ts'
 import { WATER_WAVE_LIFE_SECONDS } from './wave-window.ts'
@@ -150,30 +149,52 @@ void main(){
 
 const WATER_KEYS = ['reflection', 'level', 'size', 'color', 'amplitude', 'wavelength', 'speed', 'segments']
 
-export function parseWaterAsset(raw: unknown, where: string): WaterSpec {
+export interface WaterBodySpec {
+  /** 水面世界高度（米） */
+  level: number
+  /** 水面平面尺寸 [x, z] */
+  size: [number, number]
+  color: string
+  /** 波高与波长（世界单位）；默认值只影响观感，不影响确定性 */
+  amplitude?: number
+  wavelength?: number
+  /** 角速度（弧度/秒）；相位 = 局部秒 × 它，不按视频帧数放大，不做跨帧累加 */
+  speed?: number
+  segments?: number
+}
+export interface WaterChannelDemands {
+  reflection?: { kind: 'planar'; id: string; scale?: number }
+}
+
+export function parseWaterAsset(
+  raw: unknown,
+  where: string
+): { body: WaterBodySpec; channelDemands: WaterChannelDemands } {
   if (!isObject(raw)) fail('E_SCENE_SHAPE', where, 'water must be an object')
   onlyKeys(raw, WATER_KEYS, where)
   const size = vec(raw.size, 2, where + '/size') as [number, number]
-  const out: WaterSpec = {
+  size.forEach((axis, index) => num(axis, where + '/size/' + index, { positive: true }))
+  const body: WaterBodySpec = {
     level: num(raw.level, where + '/level'),
     size,
     color: token(raw.color, where + '/color')
   }
+  const channelDemands: WaterChannelDemands = {}
   if (raw.reflection !== undefined) {
     const r = raw.reflection
     if (!isObject(r)) fail('E_SCENE_SHAPE', where + '/reflection', 'expected planar reflection')
     onlyKeys(r, ['kind', 'id', 'scale'], where + '/reflection')
     if (r.kind !== 'planar' || typeof r.id !== 'string' || !ID.test(r.id))
       fail('E_SCENE_SHAPE', where + '/reflection', 'expected planar reflection id')
-    out.reflection = { kind: 'planar', id: r.id }
+    channelDemands.reflection = { kind: 'planar', id: r.id }
     if (r.scale !== undefined)
-      out.reflection.scale = num(r.scale, where + '/reflection/scale', { positive: true, max: 1 })
+      channelDemands.reflection.scale = num(r.scale, where + '/reflection/scale', { positive: true, max: 1 })
   }
-  if (raw.amplitude !== undefined) out.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
-  if (raw.wavelength !== undefined) out.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
-  if (raw.speed !== undefined) out.speed = num(raw.speed, where + '/speed', { min: 0 })
-  if (raw.segments !== undefined) out.segments = int(raw.segments, where + '/segments', 8, 256)
-  return out
+  if (raw.amplitude !== undefined) body.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
+  if (raw.wavelength !== undefined) body.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
+  if (raw.speed !== undefined) body.speed = num(raw.speed, where + '/speed', { min: 0 })
+  if (raw.segments !== undefined) body.segments = int(raw.segments, where + '/segments', 8, 256)
+  return { body, channelDemands }
 }
 
 export function waterPhaseAt(seconds: number, angularSpeed: number) {
