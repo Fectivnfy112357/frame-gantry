@@ -59,8 +59,8 @@ for (const id of ['shot-focus', 'theme-only', 'sharp-control']) {
     themeId,
     theme: {
       ...theme,
-      tokens: {
-        ...theme.tokens,
+      semantic: {
+        ...theme.semantic,
         'post.grain.amount': '0',
         'post.bloom.strength': '0',
         ...(id === 'sharp-control' ? { 'post.dof.aperture': '0' } : {})
