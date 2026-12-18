@@ -454,3 +454,72 @@ test('静止水域按实际尺寸接纳跳水事件，不夹取域外落点', ()
   const atEdge = performers(cast, [2 * Math.abs(inside.impacts[0]!.worldPoint[0]), 8])
   assert.deepEqual(atEdge.impacts, inside.impacts)
 })
+
+test('distinct tilted carriers keep their actual soles locked across replay and reject incomplete stance frames', () => {
+  const anchorFor = (objectId: string, seconds: number) => {
+    const first = objectId === 'ramp'
+    return {
+      position: [first ? 2 + seconds : -3 - seconds, (first ? 0.3 : 1.1) + seconds * 0.2, 0] as Vec3,
+      quaternion: new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), first ? -0.25 : 0.32).toArray(),
+      worldVelocity: [first ? 1 : -1, 0.2, 0] as Vec3,
+      worldAngularVelocity: [0, 0, 0] as Vec3
+    }
+  }
+  let unavailable = false
+  const casts = [24, 60].map((fps) => {
+    const clock = (t: number) => clockAt(t * fps, fps, fps * 2)
+    const group = performers(
+      {
+        ...spec,
+        clock: clock(0),
+        stances: ['ramp', 'lift'].map((objectId, i) => ({
+          id: objectId,
+          height: i ? 1.93 : 1.56,
+          support: { instancePath: 'shot/test', objectId, resultName: 'foot' },
+          fromSeconds: 0.25,
+          toSeconds: 0.75,
+          foot: i ? ('right' as const) : ('left' as const),
+          pelvis: [0.66, 0.04]
+        }))
+      },
+      undefined,
+      (ref) => (t) => {
+        if (unavailable && ref.objectId === 'lift') throw Error('support snapshot unavailable')
+        return anchorFor(ref.objectId, t)
+      }
+    )
+    const read = (t: number) =>
+      group.root.children
+        .filter((node: any) => node.name.startsWith('support-actor:'))
+        .map((body: any) => {
+          const id = body.name.split(':')[1]
+          const marker = group.root.getObjectByName('support-endpoint:' + id)
+          const foot = body.getObjectByName(id === 'ramp' ? 'footL' : 'footR')
+          const shoe = foot.children[0]
+          const sole = foot.localToWorld(new T.Vector3(0, shoe.position.y - shoe.scale.y, shoe.position.z))
+          const bound = new T.Vector3(...anchorFor(id, t).position)
+          return { body, marker, sole, bound }
+        })
+    assert.ok(read(0).every(({ body, marker }: any) => !body.visible && !marker.visible))
+    group.setFrame(clock(0.5))
+    const half = read(0.5).map(({ body, marker, sole, bound }: any) => {
+      assert.ok(body.visible && marker.visible)
+      assert.ok(sole.distanceTo(bound) < 1e-12)
+      assert.ok(marker.position.distanceTo(sole) < 1e-12)
+      return { root: body.position.toArray(), sole: sole.toArray() }
+    })
+    unavailable = true
+    assert.throws(() => group.setFrame(clock(0.6)), /snapshot unavailable/)
+    for (const [i, { body }] of read(0.5).entries()) assert.deepEqual(body.position.toArray(), half[i]!.root)
+    unavailable = false
+    group.setFrame(clock(0.75))
+    assert.ok(read(0.75).every(({ body, marker }: any) => !body.visible && !marker.visible))
+    group.setFrame(clock(0.5))
+    assert.deepEqual(
+      read(0.5).map(({ sole }: any) => sole.toArray()),
+      half.map(({ sole }: { sole: number[] }) => sole)
+    )
+    return half
+  })
+  assert.deepEqual(casts[0], casts[1])
+})

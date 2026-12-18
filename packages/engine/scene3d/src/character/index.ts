@@ -221,6 +221,7 @@ export function createPerformers(
       }> = []
     if (typeof spec.instancePath !== 'string' || !spec.instancePath) throw new Error('E_PERFORMER_SCOPE')
     const samples: Array<(frame: number, seconds: number) => void> = []
+    const prepareStances: Array<(seconds: number) => () => void> = []
     const ground: GroundActor[] = []
     for (const row of spec.spectators ?? []) {
       for (const { memberId, garment, ...motion } of layoutCrowdRow(T, seed, row)) {
@@ -305,6 +306,7 @@ export function createPerformers(
       const at = supportFor(support)
       const { actor, contact } = athlete(stance)
       contact.name = 'support-endpoint:' + stance.id
+      actor.root.name = 'support-actor:' + stance.id
       // The named actor owns a separate draw group so the admitted source
       // interval, not a dummy pose, controls its presence.
       root.add(actor.root)
@@ -327,15 +329,22 @@ export function createPerformers(
         return { root, pose: constraint.sample(seconds, root, support) }
       }
       sample(fromSeconds)
-      samples.push((_, seconds) => {
-        actor.root.visible = seconds >= fromSeconds && seconds < toSeconds
-        if (!actor.root.visible) return
+      prepareStances.push((seconds) => {
+        if (seconds < fromSeconds || seconds >= toSeconds)
+          return () => {
+            actor.root.visible = false
+            contact.visible = false
+          }
         const state = sample(seconds)
-        actor.root.position.set(...state.root.position)
-        actor.root.quaternion.set(...state.root.quaternion)
-        for (const [i, node] of [leg.thigh, leg.knee, leg.foot].entries())
-          node.quaternion.set(...state.pose.joints[i]!.localRotation)
-        contact.position.set(...state.pose.endpoints[0]!.worldPoint)
+        return () => {
+          actor.root.position.set(...state.root.position)
+          actor.root.quaternion.set(...state.root.quaternion)
+          for (const [i, node] of [leg.thigh, leg.knee, leg.foot].entries())
+            node.quaternion.set(...state.pose.joints[i]!.localRotation)
+          contact.position.set(...state.pose.endpoints[0]!.worldPoint)
+          actor.root.visible = true
+          contact.visible = true
+        }
       })
     }
     for (const dive of spec.dives ?? []) {
@@ -396,7 +405,10 @@ export function createPerformers(
         throw new Error('E_ACTOR_TIME')
       const f = clock.localFrame
       const seconds = localSecondsOf(clock)
+      // A failed live support must not leave one actor in the new frame and another in the old one.
+      const adoptStances = prepareStances.map((prepare) => prepare(seconds))
       for (const sample of samples) sample(f, seconds)
+      for (const adopt of adoptStances) adopt()
       sync()
     }
     setFrame(initialClock)
