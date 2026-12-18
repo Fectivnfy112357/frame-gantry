@@ -106,17 +106,22 @@ function paint(st, p, clock) {
   const R = st.R
   const img = R.create(st.w, st.h, st.surface)
   const frame = clock.localFrame
-  const parts = p.particlesAtPhase(
-    st.field,
-    { fps: clock.fps, frames: clock.validFrames, holdSeconds: 0 },
-    frame,
-    p.PARTICLE_BUDGET
-  )
-  for (let i = 0; i < parts.length; i++) {
-    const s = parts[i]
-    const life = s.life < 0.05 ? 0.05 : s.life > 1 ? 1 : s.life
-    // 透明度在调色板内合成：往底色混，不引入 alpha 通道之外的第二套颜色
-    disc(img, R, s.x, s.y, 1 + s.life * 2, mix(st.surface, st.accent, life))
+  // No live particles means neither allocating a sample table nor leaving an
+  // expired mark in the raster. The background and comet still own this image.
+  if (frame < st.field.lifeFrames) {
+    const parts = p.particlesAtPhase(
+      st.field,
+      { fps: clock.fps, frames: clock.validFrames, holdSeconds: 0 },
+      frame,
+      p.PARTICLE_BUDGET
+    )
+    for (let i = 0; i < parts.length; i++) {
+      const s = parts[i]
+      if (!(s.life > 0)) continue
+      const life = s.life < 0.05 ? 0.05 : s.life > 1 ? 1 : s.life
+      // 透明度在调色板内合成：往底色混，不引入 alpha 通道之外的第二套颜色
+      disc(img, R, s.x, s.y, 1 + s.life * 2, mix(st.surface, st.accent, life))
+    }
   }
   const comet = st.cometFrames[Math.max(0, Math.floor(frame))]
   if (comet) {
