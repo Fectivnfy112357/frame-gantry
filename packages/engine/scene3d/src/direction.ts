@@ -1,4 +1,5 @@
 import { mountSpray } from './environment/spray-mesh.ts'
+import { requireWaterSurface } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
 import { projectScreenPoint } from './camera/projection.ts'
@@ -82,7 +83,7 @@ export function createDirection(
       return new T.Color(hex)
     }
     const finish = (kind: string, name: string, wear = 0) => k.surface({ kind, color: 'color.' + name, seed, wear })
-    if (!s.water && (s.cast?.swimmers?.length || s.cast?.dives?.length || s.spray)) throw Error('E_PERFORMER_WATER')
+    if (s.spray) requireWaterSurface(s.water, o.instancePath, '/spray')
     const plane = s.water ?? floor
     if (s.drops?.length && !plane)
       throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
@@ -208,11 +209,8 @@ export function createDirection(
         scene.add(wetGround.mesh)
       }
       if (cast) scene.add(cast.root)
-      // Only actors with a declared water action have a point proxy in this
-      // shader. A support stance's latched sole is for pose/projection, not
-      // a foam source (nor does a dry floor acquire a water entity group).
-      const waterActors = new Set([...(s.cast?.swimmers ?? []), ...(s.cast?.dives ?? [])].map(({ id }) => id))
-      const waterBodies = s.water ? (cast?.contacts ?? []).filter(({ id }) => waterActors.has(id)) : []
+      // Consume only the endpoint proxies emitted by declared aquatic actions.
+      const waterBodies = cast?.aquaticContacts ?? []
       const interactionGroup = waterBodies.length ? surface + 'Contacts' : undefined
       if (interactionGroup) o.entityGroup({ id: interactionGroup, entities: waterBodies })
       const spray = s.spray
@@ -465,7 +463,7 @@ export function createDirection(
             contactPlane: plane && [plane.level, plane.size],
             diveKeepouts: diveConstraints?.members
           }),
-          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v6' },
+          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v7' },
           dependencies: requested.length ? [supportIdentity, ...(declaredGrasps.length ? [graspIdentity] : [])] : [],
           control: [],
           window,
@@ -483,15 +481,13 @@ export function createDirection(
                     instancePath: o.instancePath,
                     seed,
                     clock: initialClock,
-                    surface,
-                    level: s.water?.level ?? 0,
+                    ...(s.water && { water: { id: surface, level: s.water.level, size: s.water.size } }),
                     skin: skins[1],
                     skins,
                     hair: finish('cloth', 'muted'),
                     outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
                     trim: finish('cloth', 'text')
                   },
-                  s.water?.size,
                   readSupport,
                   diveConstraints?.members
                 )

@@ -11,3 +11,10 @@ export function centeredWaterFootprint(size: readonly [number, number]) {
     contains: (x: number, z: number) => Math.abs(x) <= halfWidth && Math.abs(z) <= halfDepth
   }
 }
+
+/** Fail at the consumer's declaration, not because an unrelated scene has no water. */
+export function requireWaterSurface<T>(surface: T | undefined, instancePath: string, consumer: string): T {
+  if (surface !== undefined) return surface
+  const code = 'E_DOMAIN_WATER_NO_SURFACE'
+  throw Object.assign(new Error(code + ': ' + instancePath + ' ' + consumer + ' requires /water'), { code })
+}

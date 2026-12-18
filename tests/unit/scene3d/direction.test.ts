@@ -63,11 +63,63 @@ test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光�
   }
   assert.throws(() => shot.setFrame(clockAt(5)), /E_SHOT_FRAME/)
   assert.throws(() => scene.direct(host(), { camera, sky, water: { ...water, segments: 257 } }), /E_SCENE_NUMBER/)
-  assert.throws(() => scene.direct(host(), { camera, sky, cast: { swimmers: [{}] } }), /E_PERFORMER_WATER/)
   assert.throws(
     () => scene.direct(host(), { camera, sky, platforms: [{ center: [0, 0, 0], size: [2, 3], base: 1 }] }),
     /E_SHOT_INPUT: unknown \/platforms/
   )
+})
+test('无水的陆地走坐正常，仅主动声明的水动作或喷溅因缺水报错', async () => {
+  const scene = sdk.bind(theme)
+  const newTake = () => {
+    const domain = createDomainMount([
+      { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
+    ])
+    const interaction: unknown[] = []
+    const o = {
+      ...host(),
+      domain: domain.forInstance('shot/test'),
+      entityGroup: (s: unknown) => interaction.push(s)
+    }
+    return { domain, o, interaction }
+  }
+  const dry = newTake()
+  try {
+    const walk = { from: [-1, 0, 1], to: [1, 0, 1], count: 2, walk: 1, facing: 0 }
+    const take = scene.direct(dry.o, { camera, sky, cast: { spectators: [walk, { ...walk, sit: true }] } })
+    await dry.domain.prepare()
+    const groups: Array<{ children: Array<InstanceType<typeof T.InstancedMesh>> }> = dry.o.scene.children
+    const geometry = groups.flatMap(({ children }) => children).filter((node) => node instanceof T.InstancedMesh)
+    assert.ok(geometry.length > 0)
+    const transforms = () => geometry.map(({ instanceMatrix }) => [...instanceMatrix.array])
+    const first = transforms()
+    take.setFrame(clockAt(4))
+    assert.notDeepEqual(transforms(), first)
+    take.setFrame(clockAt(0))
+    assert.deepEqual(transforms(), first)
+    assert.equal(dry.o.scene.getObjectByName('water'), undefined)
+    assert.deepEqual(dry.interaction, [])
+    assert.deepEqual(take.impacts, [])
+  } finally {
+    await dry.domain.dispose()
+  }
+  const missing = newTake()
+  try {
+    scene.direct(missing.o, {
+      camera,
+      sky,
+      cast: { swimmers: [{ id: 'swimmer', from: [0, 0, 0], to: [2, 0, 0] }] }
+    })
+    await assert.rejects(missing.domain.prepare(), {
+      code: 'E_DOMAIN_WATER_NO_SURFACE',
+      message: /shot\/test \/cast.*requires \/water/
+    })
+    assert.deepEqual(missing.interaction, [])
+  } finally {
+    await missing.domain.dispose()
+  }
+  assert.throws(() => scene.direct(host(), { camera, sky, spray: { count: 2, radius: 0.01 } }), {
+    code: 'E_DOMAIN_WATER_NO_SURFACE'
+  })
 })
 test('物理接触面互斥，同高或异高都在任何资源挂载前拒绝', () => {
   const scene = sdk.bind(theme)

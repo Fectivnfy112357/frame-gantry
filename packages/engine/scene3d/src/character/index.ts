@@ -1,5 +1,5 @@
 import { sampleWake, type WakeSample } from '../environment/wake.ts'
-import { centeredWaterFootprint } from '../environment/water-footprint.ts'
+import { centeredWaterFootprint, requireWaterSurface } from '../environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, rngStream, worldObjectStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from '../model-doc.ts'
 import { compareDomainContacts, waterContactProvenance, type WaterContactSource } from '../motion/contact-replay.ts'
@@ -45,8 +45,7 @@ interface Cast {
   instancePath: string
   clock: DomainClock
   seed: number
-  level: number
-  surface: string
+  water?: { level: number; id: string; size: readonly [number, number] }
   skin: any
   skins?: any[]
   hair: any
@@ -158,13 +157,16 @@ export function createPerformers(
   const declaredOwners = new Map(world?.bindings?.map(({ instancePath, ownerKey }) => [instancePath, ownerKey]))
   function performers(
     spec: Cast,
-    waterSize?: readonly [number, number],
     supportFor?: (ref: ResultRef) => (seconds: number, side: 'left' | 'right') => RigidFrame,
     diveKeepouts: readonly DiveConstraint[] = []
   ) {
-    const { level, surface, outfits, hair, skin, trim, seed } = spec
-    const footprint = waterSize ? centeredWaterFootprint(waterSize) : undefined
-    const inWater = (p: Vec3) => !footprint || footprint.contains(p[0], p[2])
+    const { outfits, hair, skin, trim, seed } = spec
+    const water =
+      spec.swimmers?.length || spec.dives?.length
+        ? requireWaterSurface(spec.water, spec.instancePath, '/cast aquatic action')
+        : undefined
+    const footprint = water && centeredWaterFootprint(water.size)
+    const inWater = (p: Vec3) => footprint!.contains(p[0], p[2])
     const initialClock = createDomainClock(spec.clock)
     const { fps, validFrames: durationFrames } = initialClock
     if (!(
@@ -173,8 +175,7 @@ export function createPerformers(
       Number.isSafeInteger(durationFrames) &&
       durationFrames > 1 &&
       Number.isSafeInteger(seed) &&
-      Number.isFinite(level) &&
-      surface &&
+      (!water || (Number.isFinite(water.level) && water.id)) &&
       outfits?.length
     ))
       throw new Error('E_PERFORMERS_INPUT')
@@ -213,6 +214,7 @@ export function createPerformers(
       }
     }
     const contacts: { id: string; object: any }[] = []
+    const aquaticContacts: typeof contacts = []
     const impacts: DomainContact[] = [],
       wakes: WakeSample[] = [],
       waveSources: Array<{
@@ -236,19 +238,22 @@ export function createPerformers(
     const crowd = kit.crowd(ground)
     rigs.add(crowd.root)
     samples.push((_, seconds) => crowd.setTime(seconds))
-    function athlete(a: Athlete) {
+    function athlete(a: Athlete, aquatic = false) {
       if (typeof a.id !== 'string' || !a.id.trim() || contacts.some((c) => c.id === a.id))
         throw new Error('E_PERFORMER_ID: ' + a.id)
       const look = appearance(a.id, a)
       const actor = body(look)
       const contact = new T.Object3D()
-      contacts.push({ id: a.id, object: contact })
+      const target = { id: a.id, object: contact }
+      contacts.push(target)
+      if (aquatic) aquaticContacts.push(target)
       root.add(contact)
       rigs.add(actor.root)
       return { actor, contact }
     }
     for (const swim of spec.swimmers ?? []) {
-      const { actor, contact } = athlete(swim)
+      const { level, id: surface, size: waterSize } = water!
+      const { actor, contact } = athlete(swim, true)
       const { from, to, stroke = 'crawl' } = swim
       if (!validPoint(from) || !validPoint(to) || !['crawl', 'breast'].includes(stroke)) throw new Error('E_SWIM_PATH')
       const yaw = Math.atan2(to[0] - from[0], to[2] - from[2])
@@ -267,13 +272,11 @@ export function createPerformers(
       const entries = path.entries.filter((contact) => inWater(contact.worldPoint))
       const trackWakes = sampleWake(path.surfaceTimeline, WAKE_INTERVAL_SECONDS, 0.25, inWater)
       const accepted = [...new Set([...entries, ...trackWakes.map((wake) => wake.contact)])]
-      const source = footprint
-        ? waterContactProvenance(
-            JSON.stringify([unboundedSource.version, waterSize]),
-            accepted,
-            accepted.find((contact) => unboundedSource.isInitialOverlap(contact))
-          ).contactSource(spec.instancePath)
-        : unboundedSource
+      const source = waterContactProvenance(
+        JSON.stringify([unboundedSource.version, waterSize]),
+        accepted,
+        accepted.find((contact) => unboundedSource.isInitialOverlap(contact))
+      ).contactSource(spec.instancePath)
       wakes.push(...trackWakes)
       waveSources.push({ contacts: entries, wakes: trackWakes, source })
       // 划水速率用米/秒：路径长度 ÷ 局部秒，不按帧数换算
@@ -349,6 +352,7 @@ export function createPerformers(
       })
     }
     for (const dive of spec.dives ?? []) {
+      const { level, id: surface, size: waterSize } = water!
       const { id, launch, velocity, takeoff } = dive
       if (
         !validPoint(launch) ||
@@ -358,7 +362,7 @@ export function createPerformers(
         velocity[1] <= 0
       )
         throw new Error('E_DIVE_LAUNCH')
-      const { actor, contact } = athlete(dive)
+      const { actor, contact } = athlete(dive, true)
       contact.name = 'dive-endpoint:' + id
       const takeoffSeconds = secondsOf(takeoff)
       const action = prepareDiveAction(T, actor, { id, launch, velocity, takeoffSeconds, fps, level, diveKeepouts })
@@ -413,7 +417,7 @@ export function createPerformers(
       sync()
     }
     setFrame(initialClock)
-    return { root, setFrame, wakes, contacts, impacts, waveSources }
+    return { root, setFrame, wakes, contacts, aquaticContacts, impacts, waveSources }
   }
   return { performers }
 }

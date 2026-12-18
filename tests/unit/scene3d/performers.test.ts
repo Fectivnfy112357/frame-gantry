@@ -20,8 +20,7 @@ const clockAt = (frame: number, fps = 30, validFrames = 100) => ({
 const spec = {
   instancePath: 'shot/test',
   clock: clockAt(0),
-  level: 0.4,
-  surface: 'basin',
+  water: { level: 0.4, id: 'basin', size: [100, 100] as const },
   seed: 67,
   skin: new T.MeshStandardMaterial(),
   hair: new T.MeshStandardMaterial(),
@@ -75,7 +74,7 @@ test('两只手的真实网格末端与入水事件重合，改变跳台和起�
 test('最终双掌速度来自当前关节与主动旋转，不能把根速度或屏幕采样差当作接触速度', () => {
   const inputs = { ...dive, height: 1.81, launch: [0, 0.42, 0] as Vec3, velocity: [0.8, 2.2, 2.4] as Vec3 }
   for (const seed of [5, 123]) {
-    const a = performers({ ...spec, level: 0, seed, dives: [inputs] })
+    const a = performers({ ...spec, water: { ...spec.water, level: 0 }, seed, dives: [inputs] })
     const event = a.impacts[0]!
     assert.ok(event)
     const span = 0.00001
@@ -227,7 +226,12 @@ test('对角栈道上组间留空、伙伴相向，双向步行不超出横向�
 })
 
 test('角色身高、触水时间和位置不受无关输入影响，自身种子变化生效', async () => {
-  const role = { ...spec, clock: clockAt(0, 24, 96), level: 0, seed: deriveInstanceSeed(42, 'shot/athlete') }
+  const role = {
+    ...spec,
+    clock: clockAt(0, 24, 96),
+    water: { ...spec.water, level: 0 },
+    seed: deriveInstanceSeed(42, 'shot/athlete')
+  }
   const clothing = new T.MeshStandardMaterial()
   const otherClothing = new T.MeshStandardMaterial({ color: '#ff0000' })
   const athlete = {
@@ -412,7 +416,12 @@ test('同一秒的尾迹数与位置不随 24、25、30、60、120 fps 变化', 
 
 test('解析手轨迹跨越真实片尾时不提前发布入水，延长片段后共享同一根与速度', () => {
   const nearFence = { ...dive, launch: [0, 6.702825, 0] as Vec3, velocity: [1, 3, 0] as Vec3, takeoff: 0 }
-  const short = performers({ ...spec, level: 0, clock: clockAt(0, 24, 36), dives: [nearFence] })
+  const short = performers({
+    ...spec,
+    water: { ...spec.water, level: 0 },
+    clock: clockAt(0, 24, 36),
+    dives: [nearFence]
+  })
   short.setFrame(clockAt(35.999999, 24, 36))
   assert.ok(short.contacts[0]!.object.position.y > 0, 'the analytic hand is still above water')
   assert.deepEqual(short.impacts, [])
@@ -422,7 +431,12 @@ test('解析手轨迹跨越真实片尾时不提前发布入水，延长片段�
   const exact = (3 + Math.sqrt(3 ** 2 + 2 * 9.81 * height(0))) / 9.81
   assert.ok(exact > 1.5 && exact < 1.50001)
   for (const fps of [24, 60]) {
-    const long = performers({ ...spec, level: 0, clock: clockAt(0, fps, 2 * fps), dives: [nearFence] })
+    const long = performers({
+      ...spec,
+      water: { ...spec.water, level: 0 },
+      clock: clockAt(0, fps, 2 * fps),
+      dives: [nearFence]
+    })
     assert.equal(long.impacts.length, 1)
     const event = long.impacts[0]!
     assert.ok(Math.abs(event.seconds - exact) < 1e-12)
@@ -441,9 +455,9 @@ test('静止水域按实际尺寸接纳跳水事件，不夹取域外落点', ()
     launch: [x, 2, z] as [number, number, number],
     velocity: [0, 2, 0] as [number, number, number]
   }
-  const cast = { ...spec, level: 0, dives: [offCenter] }
-  const outside = performers(cast, [4, 8])
-  const inside = performers(cast, [12, 8])
+  const cast = { ...spec, water: { ...spec.water, level: 0 }, dives: [offCenter] }
+  const outside = performers({ ...cast, water: { ...cast.water, size: [4, 8] } })
+  const inside = performers({ ...cast, water: { ...cast.water, size: [12, 8] } })
   assert.equal(outside.impacts.length, 0)
   assert.deepEqual(
     outside.waveSources.flatMap((s) => s.contacts),
@@ -451,7 +465,10 @@ test('静止水域按实际尺寸接纳跳水事件，不夹取域外落点', ()
   )
   assert.equal(inside.impacts.length, 1)
   assert.ok(inside.impacts[0]!.worldPoint[0] >= 3)
-  const atEdge = performers(cast, [2 * Math.abs(inside.impacts[0]!.worldPoint[0]), 8])
+  const atEdge = performers({
+    ...cast,
+    water: { ...cast.water, size: [2 * Math.abs(inside.impacts[0]!.worldPoint[0]), 8] }
+  })
   assert.deepEqual(atEdge.impacts, inside.impacts)
 })
 
@@ -482,7 +499,6 @@ test('distinct tilted carriers keep their actual soles locked across replay and 
           pelvis: [0.66, 0.04]
         }))
       },
-      undefined,
       (ref) => (t) => {
         if (unavailable && ref.objectId === 'lift') throw Error('support snapshot unavailable')
         return anchorFor(ref.objectId, t)

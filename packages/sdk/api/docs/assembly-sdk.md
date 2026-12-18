@@ -61,7 +61,7 @@ console.log(result.exitCode, result.frames, result.outFile)
 | camera、sky | 必填。固定机位传 position、lookAt，路径传 points、lookAt 和 ease。天空传渐变色 token 与 sun 的 elevation、azimuth（度） | 机位插值、雾、主光、阴影与水面高光。路径在最后一帧到达终点 |
 | samples | 可选。泳馆请求 4，省略即不启用 MSAA | 宿主在主场景的半浮点颜色和深度附件上启用相同采样数。不支持时报 `E_SCENE_MSAA`，不会切换到软件 |
 | hall、platforms | 大厅跨度、进深、开间和楼层高度。平台顶面中心 center、水平尺寸 size、支撑底高 base，可附栏杆、楼梯和滑道 | 屋架、天窗、装饰、看台、木板、支撑与静态合批 |
-| cast | spectators 传起止点、人数、朝向（弧度）、横向离散距离 spread 和步行比例 walk。swimmers 传泳姿与起止点。dives 传起跳帧、位置和初速度（米每秒） | 关节运动、分组实例化、泳道尾迹与手部触水时间。水上动作缺 water 报 `E_PERFORMER_WATER` |
+| cast | spectators 传起止点、人数、朝向（弧度）、横向离散距离 spread 和步行比例 walk。swimmers 传泳姿与起止点。dives 传起跳帧、位置和初速度（米每秒） | 关节运动、分组实例化、泳道尾迹与手部触水时间。只有显式水上动作或喷溅需要 water，缺少时报告 `E_DOMAIN_WATER_NO_SURFACE`；陆地表演不需要 water |
 | water、spray | 水位、尺寸、波幅、波长、角速度 speed（弧度/秒）、分段数和可选平面反射。喷溅传每次粒子数和半径 | 水面网格每轴 8 至 256 段。相位 = 局部秒 × 角速度，因此 buildScene 必须传宿主项目时钟。泡沫、水滴、扩散波共用入水事件，`el.take.impacts` 可查事件 |
 | pieces | 材质字典、构件组 groups、可选 floor。组内用 repeat 声明数量与步长，用 from、to、spin（弧度/秒）声明组位移和角速度 | 生成重复几何，按项目时钟求组变换，按进度求地面倒影 |
 
