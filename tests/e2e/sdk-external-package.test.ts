@@ -431,6 +431,16 @@ describe('Installed package acceptance', () => {
     })
   }
 
+  test(
+    'Installed domains: registered glyph contours become visible formation targets',
+    { timeout: 120_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'typography-formation-sdk.mjs', 105_000, [
+        join(repoRoot, 'tests/fixtures/fonts')
+      ])
+    }
+  )
+
   // Each case keeps its existing child-process watchdog. A group of
   // unrelated browser sessions no longer shares a single startup/decode timer.
   for (const mode of ['clock', 'reopen']) {
