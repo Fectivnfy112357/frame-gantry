@@ -90,8 +90,9 @@ export function dropletSample(entry: DomainContact, index: number, seconds: numb
   const angle = index * 2.399963229728653
   const normalSpeed = Math.abs(entry.relativeVelocity[1])
   const launch = normalSpeed * (0.17 + 0.44 * ((Math.imul(index + 1, 0x6c8e9cf5) >>> 0) / 4294967296))
+  // A landed particle no longer belongs to the half-open flight interval.
+  if (seconds >= launch / 4.905) return null
   const height = seconds * (launch - 4.905 * seconds)
-  if (height < 0) return null
   const spread = normalSpeed * (0.07 + 0.32 * ((Math.imul(index + 1, 0x9e3779b9) >>> 0) / 4294967296))
   const vx = Math.cos(angle) * spread + entry.relativeVelocity[0] * 0.2
   const vz = Math.sin(angle) * spread + entry.relativeVelocity[2] * 0.2

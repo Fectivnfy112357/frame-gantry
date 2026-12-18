@@ -20,9 +20,9 @@ export function mountSpray(
   })
   return {
     root,
-    setFrame(frame: number) {
+    atSeconds(seconds: number) {
       if (!live) throw new Error('E_SPRAY_STALE: spray was removed')
-      const count = prepared.sampleAt(frame / fps, (index, matrix) => root.setMatrixAt(index, matrix))
+      const count = prepared.sampleAt(seconds, (index, matrix) => root.setMatrixAt(index, matrix))
       root.count = count
       root.instanceMatrix.clearUpdateRanges()
       if (count) {
