@@ -75,6 +75,8 @@ ffmpeg(
     'bt709',
     '-color_trc',
     'bt709',
+    '-x264-params',
+    'colorprim=bt709:transfer=bt709:colormatrix=bt709',
     '-frames:v',
     String(expectedRGB.length),
     video

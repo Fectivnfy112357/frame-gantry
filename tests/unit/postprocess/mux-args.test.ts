@@ -110,7 +110,7 @@ test('分段拼接显式映射整片音轨，复制视频并保留采样时钟',
     8008
   )
   assert.ok(containsSeq(args, ['-i', '/film.wav', '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy']))
-  assert.ok(containsSeq(args, ['-movie_timescale', '48000']))
+  assert.ok(containsSeq(args, ['-movie_timescale', '240000']))
   assert.ok(args.includes('aresample=48000,apad,atrim=end_sample=8008'))
   assert.ok(!args.includes('-shortest'))
   assert.ok(!args.includes('libx264'))

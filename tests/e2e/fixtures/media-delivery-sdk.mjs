@@ -34,7 +34,7 @@ const assembly = {
       path: 'card',
       stage: 'dom',
       component: { id: 'layout.title-card', version: '1.0.0' },
-      slots: { title: 'Picture and sound', kicker: 'Recovery on the same output clock' }
+      slots: { title: 'Picture and sound', kicker: 'Recovery clock' }
     }
   ]
 }

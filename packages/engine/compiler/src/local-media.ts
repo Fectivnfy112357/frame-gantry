@@ -115,7 +115,7 @@ async function readVideoExtent(path: string, resource: string, fps: number) {
         'v:0',
         '-show_frames',
         '-show_entries',
-        'frame=best_effort_timestamp',
+        'frame=best_effort_timestamp:frame_side_data=',
         '-of',
         'flat',
         path
