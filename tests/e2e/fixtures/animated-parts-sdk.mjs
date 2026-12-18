@@ -51,15 +51,23 @@ export default {
     const st = ctx.el.articulated
     const {fps,localFrame} = ctx.clock
     const shape = st.pose(localFrame/fps)
-    const img = st.raster.create(640,360,[16,18,25,255])
-    function paint(id, material, width) {
-      const part=shape.get(id)
-      const a=Array.from({length:25},(_,i)=>part.point(i/24,width))
-      const b=Array.from({length:25},(_,i)=>part.point((24-i)/24,-width))
-      st.raster.fillPolygon(img,[...a,...b].map(p=>[p.x,p.y]),material)
+    function layer(id, color, width) {
+      const part = shape.get(id)
+      const a = Array.from({length:25}, (_,i) => part.point(i/24, width))
+      const b = Array.from({length:25}, (_,i) => part.point((24-i)/24, -width))
+      return {id, contour:[...a,...b].map(({x,y}) => [x,y]), colors:[color]}
     }
-    paint('strip',[60,173,224,255],8)
-    paint('tip',[237,170,90,255],5)
+    const img = st.raster.compositeMaterials({
+      width:640, height:360, background:'#101219', subsamples:2,
+      layers:[layer('strip','#3cade0',8), layer('tip','#edaa5a',5)]
+    })
+    function expectColor(id, rgba) {
+      const {x,y} = shape.get(id).point(.5, 0)
+      const color = st.raster.pixelAt(img, Math.floor(x), Math.floor(y))
+      if (!color.every((v,i) => v === rgba[i])) throw Error('Missing painted part: '+id+' '+color)
+    }
+    expectColor('strip',[60,173,224,255])
+    expectColor('tip',[237,170,90,255])
     st.texture.commit(img)
   }
 }
