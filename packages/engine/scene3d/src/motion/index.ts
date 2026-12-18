@@ -73,35 +73,38 @@ function bindMountedWorld(built: BuiltScene) {
     if (retired !== undefined) return
     retired = id
   }
-  function watchValue(target: object, key: PropertyKey, id: string, message: string) {
+  function refuseWrite(id: string, label: string): never {
+    retire(id)
+    throw Error('E_GAME_CONSTRAINT_STATIC: ' + id + ': ' + label + ' is immutable; rebuild the scene')
+  }
+  function own<T extends object>(value: T, id: string, label: string): T {
+    // The owner is a copy, not the caller's object or a Three prototype.
+    // Mutating, replacing or splicing a vector/size never changes that copy.
+    Object.freeze(value)
+    return new Proxy(value, {
+      set(target, key, next: unknown) {
+        if (Object.is(next, Reflect.get(target, key))) return true
+        return refuseWrite(id, label)
+      },
+      defineProperty: () => refuseWrite(id, label),
+      deleteProperty: () => refuseWrite(id, label),
+      setPrototypeOf: () => refuseWrite(id, label)
+    })
+  }
+  function installValue(target: object, key: PropertyKey, id: string, label: string, value: unknown) {
     const original = Object.getOwnPropertyDescriptor(target, key)
     if (!original || !original.configurable || !('value' in original))
       throw Error('E_GAME_CONSTRAINT_OWNER: cannot protect ' + id + '/' + String(key))
     Object.defineProperty(target, key, {
       configurable: true,
       enumerable: original.enumerable,
-      get: () => original.value,
+      get: () => value,
       set(next: unknown) {
-        if (Object.is(next, original.value)) return
-        retire(id)
-        throw Error('E_GAME_CONSTRAINT_STATIC: ' + id + ': ' + message + '; rebuild the scene')
+        if (Object.is(next, value)) return
+        refuseWrite(id, label)
       }
     })
     restore.push(() => Object.defineProperty(target, key, original))
-  }
-  function watchCollider(entry: (typeof entries)[number]) {
-    const { id, physics } = entry
-    const stable = 'mounted collider is immutable'
-    watchValue(entry, 'physics', id, stable)
-    // Use the immutable scene-owned declaration, not a per-step recomputed hash.
-    watchValue(physics, 'motion', id, stable)
-    watchValue(physics, 'collider', id, stable)
-    const collider = physics.collider
-    watchValue(collider, 'shape', id, stable)
-    if (collider.shape === 'box') {
-      watchValue(collider, 'size', id, stable)
-      for (const key of [0, 1, 2]) watchValue(collider.size, key, id, stable)
-    } else watchValue(collider, 'radius', id, stable)
   }
   const ids = new Set(entries.map(({ id }) => id))
   function release() {
@@ -112,10 +115,17 @@ function bindMountedWorld(built: BuiltScene) {
     for (const entry of entries) {
       const { id, object } = entry
       if (object.parent !== built.root) throw Error('E_GAME_CONSTRAINT_OWNER: ' + id)
-      watchValue(entry, 'object', id, 'mounted static owner is immutable')
-      watchValue(object, 'position', id, 'mounted position is immutable')
-      for (const key of ['x', 'z']) watchValue(object.position, key, id, 'mounted position is immutable')
-      watchCollider(entry)
+      installValue(entry, 'object', id, 'mounted static owner', object)
+      installValue(object, 'position', id, 'mounted position', own(object.position.clone(), id, 'mounted position'))
+      const { motion, collider } = entry.physics
+      const shape = structuredClone(collider)
+      if (shape.shape === 'box') shape.size = own(shape.size, id, 'mounted collider size')
+      const physical = own(
+        { motion, collider: own(shape, id, 'mounted collider') },
+        id,
+        'mounted collision declaration'
+      )
+      installValue(entry, 'physics', id, 'mounted collision declaration', physical)
       const removed = () => retire(id)
       object.addEventListener('removed', removed)
       restore.push(() => object.removeEventListener('removed', removed))
@@ -172,8 +182,8 @@ export function bindLiveVehicle(T: any) {
             spin: wheelSpin,
             hud: {
               frame,
-              speedMs: speed,
-              speedKmh: speed * 3.6,
+              speedMs: Math.abs(speed),
+              speedKmh: Math.abs(speed) * 3.6,
               nitro,
               progress: frame / Math.max(1, validated.validFrames - 1),
               steering: steerNow
@@ -200,7 +210,6 @@ export function bindVehicleMotion(
     const clock = createDomainClock(o.clock)
     const { fps, validFrames, instanceStartFrame } = clock
     const objectId = spec.vehicle.entity
-    const { entities, constraintRevision } = mountedVehicleWorld(built)
     const owner = { instancePath: o.instancePath as string, objectId }
     const ownerKey = authoredOwners.get(owner.instancePath)
     const worldSourceKey =
@@ -220,11 +229,13 @@ export function bindVehicleMotion(
       fromSeconds: (instanceStartFrame + from) / fps,
       toSeconds: (instanceStartFrame + to) / fps
     }
-    const layout = estimateTable(to - from, entities.length, !!spec.camera)
+    const layout = estimateTable(to - from, built.entities.length, !!spec.camera)
     const limit = spec.budget.maxTableFloats
     const terrain = built.terrain
     // The bytes identify elevations; XZ extent and grid shape affect sampling those elevations.
     const terrainVersion = terrain ? JSON.stringify([terrain.digest, terrain.size, terrain.segments]) : undefined
+    if (typeof o.domain?.add !== 'function') throw new Error('E_DOMAIN_MOTION_GAME: scene requires domain preparation')
+    const { entities, constraintRevision } = mountedVehicleWorld(built)
     o.domain.add(
       {
         identity: { instancePath: o.instancePath, objectId, resultName: 'vehicle' },

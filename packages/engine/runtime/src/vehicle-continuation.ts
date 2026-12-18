@@ -35,6 +35,32 @@ const TRACE_BYTES = VIEW_TRACE_MAX_BASE64 + 1_024
 const DERIVED_BYTES = 48 * 1_024 * 1_024
 const TRACE_KIND = 'vehicle-root-segment/1'
 const CAPSULE_NAME = /^\d{12}-[a-f0-9]{64}\.json$/
+const DERIVED_IO_ERRORS = new Set([
+  'EACCES',
+  'EPERM',
+  'EROFS',
+  'ENOENT',
+  'ENOTDIR',
+  'EISDIR',
+  'EEXIST',
+  'EIO',
+  'ENOSPC',
+  'EDQUOT',
+  'EMFILE',
+  'ENFILE',
+  'EBUSY',
+  'ESTALE',
+  'ENAMETOOLONG'
+])
+function optionalDerived(channel: 'view' | 'trace', write: () => void) {
+  try {
+    write()
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | null)?.code
+    if (!code || !DERIVED_IO_ERRORS.has(code)) throw error
+    console.warn('__framegantry:vehicle-derived-cache ' + channel + ' not stored (' + code + ')')
+  }
+}
 
 type Scope = { fps: number; instance: Owner; project: string; clock: VehicleCaptureClock | null }
 type Capsule = {
@@ -365,36 +391,40 @@ export function vehicleContinuation(
           rmSync(part, { force: true })
         }
       }
-      if (
-        chase &&
-        vehicleChaseView({ damping: chase.damping, distance: 0, height: 0, lookAhead: 0 }, chase).checkpoint()
-      ) {
-        const bytes = envelope({ name, version: VEHICLE_VIEW_VERSION, basis: chase })
-        const file = join(dir, viewFile(name))
+      optionalDerived('view', () => {
         if (
-          bytes.length <= CAPSULE_BYTES &&
-          (readChase(dir, name, chase.damping) || roomForDerived(dir, bytes.length))
+          chase &&
+          vehicleChaseView({ damping: chase.damping, distance: 0, height: 0, lookAhead: 0 }, chase).checkpoint()
         ) {
-          replaceDerived(file, bytes)
+          const bytes = envelope({ name, version: VEHICLE_VIEW_VERSION, basis: chase })
+          const file = join(dir, viewFile(name))
+          if (
+            bytes.length <= CAPSULE_BYTES &&
+            (readChase(dir, name, chase.damping) || roomForDerived(dir, bytes.length))
+          ) {
+            replaceDerived(file, bytes)
+          }
         }
-      }
-      const parent = adopted ? checkpointName(adopted) : null
-      if (
-        trace &&
-        trace.from === (adopted?.nextFrame ?? 0) &&
-        parent !== undefined &&
-        readViewTrace(trace, physical.nextFrame)
-      ) {
-        const bytes = envelope({ kind: TRACE_KIND, name, parent, trace } satisfies TraceRecord)
-        const filename = traceFile(name)
-        if (bytes.length <= TRACE_BYTES) {
-          const reader = traceReader(name)
-          const existing = reader(join(dir, filename))?.entry
-          if (!existing && roomForDerived(dir, bytes.length)) publish(filename, bytes, reader)
-          else if (existing && trace.from < existing.trace.from && roomForDerived(dir, bytes.length))
-            replaceDerived(join(dir, filename), bytes)
+      })
+      optionalDerived('trace', () => {
+        const parent = adopted ? checkpointName(adopted) : null
+        if (
+          trace &&
+          trace.from === (adopted?.nextFrame ?? 0) &&
+          parent !== undefined &&
+          readViewTrace(trace, physical.nextFrame)
+        ) {
+          const bytes = envelope({ kind: TRACE_KIND, name, parent, trace } satisfies TraceRecord)
+          const filename = traceFile(name)
+          if (bytes.length <= TRACE_BYTES) {
+            const reader = traceReader(name)
+            const existing = reader(join(dir, filename))?.entry
+            if (!existing && roomForDerived(dir, bytes.length)) publish(filename, bytes, reader)
+            else if (existing && trace.from < existing.trace.from && roomForDerived(dir, bytes.length))
+              replaceDerived(join(dir, filename), bytes)
+          }
         }
-      }
+      })
     }
   }
 }

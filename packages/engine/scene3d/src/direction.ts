@@ -402,6 +402,7 @@ export function createDirection(
       const graspIdentity = { instancePath: o.instancePath, objectId: 'planar-grasps', resultName: 'joint-bindings' }
       if (declaredGrasps.length) {
         const owned = new Set<object>()
+        const fixedBaseInputs = new Set<object>()
         const names = new Set<string>()
         const bindings = declaredGrasps.map((grasp) => {
           if (!grasp || names.has(grasp.id)) throw Error('E_POSE_GRASP: duplicate or missing constraint owner')
@@ -414,7 +415,15 @@ export function createDirection(
           const binding = bindPlanarGrasp(T, scene, o.instancePath, secondsLimit, grasp)
           if (binding.joints.some((joint) => owned.has(joint)))
             throw Error('E_POSE_GRASP: multiple writers for one joint')
+          // All constraints sample before any writes. A seemingly separate
+          // joint chain is not fixed if another solver moves a base ancestor.
+          if (
+            binding.fixedBaseInputs.some((input) => owned.has(input)) ||
+            binding.joints.some((joint) => fixedBaseInputs.has(joint))
+          )
+            throw Error('E_POSE_GRASP: another constraint writes a fixed-base ancestor')
           for (const joint of binding.joints) owned.add(joint)
+          for (const input of binding.fixedBaseInputs) fixedBaseInputs.add(input)
           return binding
         })
         o.domain.add(

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
 
 const root = process.cwd()
@@ -131,6 +131,22 @@ for (const row of [long, warm, cold]) {
 }
 assert.deepEqual(warm.receipt.checkpoint.state.motion, cold.receipt.checkpoint.state.motion)
 assert.deepEqual(warm.actual.finalFrames.frameFileSha256, cold.actual.finalFrames.frameFileSha256)
+const archive = join(project, 'persistent', '.vehicle-continuation')
+const name = readdirSync(archive, { recursive: true }).find(
+  (file) => basename(file).startsWith(String(late + 2).padStart(12, '0') + '-') && file.endsWith('.json')
+)
+assert.ok(name)
+const physicsFile = join(archive, name)
+const bytes = readFileSync(physicsFile)
+for (const suffix of ['.view', '.trace']) {
+  const blocked = physicsFile + suffix
+  rmSync(blocked)
+  mkdirSync(blocked)
+}
+const noDerived = await at('both-derived-targets-blocked', late, late + 1)
+assert.deepEqual(noDerived.actual.finalFrames.frameFileSha256, warm.actual.finalFrames.frameFileSha256)
+assert.deepEqual(readFileSync(physicsFile), bytes)
+assert.deepEqual(noDerived.receipt.checkpoint.state.contactPrefix, warm.receipt.checkpoint.state.contactPrefix)
 console.log(
   JSON.stringify({
     physicalSeconds: 87,
@@ -138,6 +154,7 @@ console.log(
     firstContactPrefix: first.receipt.checkpoint.state.contactPrefix,
     boundaryEditAdopts: editAt.receipt.adopted.nextFrame,
     nextFrameEditAdopts: editAfter.receipt.adopted.nextFrame,
+    stillPublishesWithBothDerivedTargetsBlocked: true,
     realLongResumeSteps: warm.receipt.steps,
     realLongColdSteps: cold.receipt.steps,
     actualFramePngSha256: warm.actual.finalFrames.frameFileSha256

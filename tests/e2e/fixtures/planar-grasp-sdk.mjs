@@ -112,7 +112,12 @@ const asset = (name, first, second, style) => {
 const manifest = JSON.parse(readFileSync(join(example, 'components/shots/support-study/manifest.json'), 'utf8'))
 manifest.id = 'shot.planar-grasp-proof'
 manifest.inputs = [
-  { name: 'case', type: 'enum', required: true, enum: ['rig', 'arm', 'unreachable', 'cross-inner', 'two-owners'] }
+  {
+    name: 'case',
+    type: 'enum',
+    required: true,
+    enum: ['rig', 'arm', 'unreachable', 'cross-inner', 'two-owners', 'independent', 'nested-base', 'nested-reverse']
+  }
 ]
 manifest.assets = [asset('rig', 0.73, 0.57, 'character'), asset('arm', 0.38, 0.91, 'mechanical')]
 writeFileSync(join(component, 'manifest.json'), JSON.stringify(manifest))
@@ -121,7 +126,9 @@ writeFileSync(
   `
 export default {
   async mount(el, ctx) {
-    const arm = ctx.slots.case !== 'rig'
+    const paired = ['independent','nested-base','nested-reverse'].includes(ctx.slots.case)
+    const nested = ctx.slots.case === 'nested-base' || ctx.slots.case === 'nested-reverse'
+    const arm = !paired && ctx.slots.case !== 'rig'
     const model = arm ? await ctx.model(ctx.asset('assets/arm.gltf')) : await ctx.model(ctx.asset('assets/rig.gltf'))
     ctx.scene.add(model.scene)
     const asset = arm ? 'assets/arm.gltf' : 'assets/rig.gltf'
@@ -129,6 +136,13 @@ export default {
       asset, joints: ['proximal', 'distal', 'grip'] }
     const support = { instancePath: ctx.instancePath, objectId: 'carrier', resultName: 'grasp' }
     const grasp = { id: 'end-effector', rig, support, fromSeconds: 0.04, toSeconds: 1.65 }
+    const other = paired ? await ctx.model(ctx.asset('assets/arm.gltf')) : null
+    if (other) {
+      if (nested) model.scene.getObjectByName('grip').add(other.scene)
+      else ctx.scene.add(other.scene)
+    }
+    const second = other && { ...grasp, id: 'second-grip', rig: { root: nested ? model.scene : other.scene,
+      skeleton: other.scene.getObjectByName('skeleton-mesh').skeleton, asset: 'assets/arm.gltf', joints: ['proximal','distal','grip'] } }
     const inner = ctx.slots.case === 'cross-inner'
     const far = ctx.slots.case === 'unreachable'
     const y = inner ? 1.32 : 0.61
@@ -140,7 +154,8 @@ export default {
         id: 'carrier', from: [0,y,inner ? -0.94 : far ? 2.4 : 0.25], to: [0,y,inner ? 1.02 : far ? 2.6 : 0.73],
         parts: [{ kind: 'box', at: [0,.02,0], size: [.6,.12,.30], material: 'wood', topAnchors: { grasp: [0,0] } }]
       }] },
-      planarGrasps: ctx.slots.case === 'two-owners' ? [grasp, { ...grasp, id: 'same-bones' }] : [grasp]
+      planarGrasps: ctx.slots.case === 'two-owners' ? [grasp, { ...grasp, id: 'same-bones' }]
+        : ctx.slots.case === 'nested-reverse' ? [second, grasp] : second ? [grasp, second] : [grasp]
     })
     const carrier = ctx.scene.children.find((child) => !children.has(child)).children[0]
     const v = () => new ctx.three.Vector3()
@@ -156,6 +171,7 @@ export default {
         .applyMatrix4(new ctx.three.Matrix4().fromArray(acceptedView.inverseWorld))
         .applyMatrix4(new ctx.three.Matrix4().fromArray(acceptedView.projection))
       return { target: target.toArray(), end: visible.toArray(), error: visible.distanceTo(target),
+        ...(other && {otherError: other.scene.getObjectByName('visible-end-effector').getWorldPosition(v()).distanceTo(target)}),
         screen: [(projected.x + 1) * ctx.composition.width / 2, (1 - projected.y) * ctx.composition.height / 2],
         lengths: [world('proximal').distanceTo(world('distal')), world('distal').distanceTo(visible)] }
     }
@@ -170,7 +186,16 @@ const browser = await puppeteer.launch({
 })
 try {
   const results = {}
-  for (const variant of ['rig', 'arm', 'unreachable', 'cross-inner', 'two-owners']) {
+  for (const variant of [
+    'rig',
+    'arm',
+    'unreachable',
+    'cross-inner',
+    'two-owners',
+    'independent',
+    'nested-base',
+    'nested-reverse'
+  ]) {
     const doc = JSON.parse(readFileSync(join(example, 'support-study.json'), 'utf8'))
     doc.composition.id = 'grasp-proof'
     doc.components[0].path = 'grasp-proof'
@@ -196,9 +221,16 @@ try {
           return { ok: false, message: String(error), counters: window.__renderSdk.renderCounts }
         }
       })
-      if (variant !== 'rig' && variant !== 'arm') {
+      if (!['rig', 'arm', 'independent'].includes(variant)) {
         assert.equal(ready.ok, false)
-        assert.match(ready.message, variant === 'two-owners' ? /multiple writers/ : /E_POSE_GRASP_REACH/)
+        assert.match(
+          ready.message,
+          variant === 'two-owners'
+            ? /multiple writers/
+            : variant.startsWith('nested-')
+              ? /writes a fixed-base ancestor/
+              : /E_POSE_GRASP_REACH/
+        )
         assert.ok(Object.values(ready.counters).every((draws) => draws === 0))
         results[variant] = ready
         continue
@@ -258,6 +290,7 @@ try {
       assert.equal(new Set(rows.map(({ png }) => png)).size, rows.length)
       const error = Math.max(...rows.map(({ error }) => error))
       assert.ok(error < 1e-8)
+      if (variant === 'independent') assert.ok(rows.every(({ otherError }) => otherError < 1e-8))
       results[variant] = {
         frames: rows.length,
         error,

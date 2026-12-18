@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { EMPTY_SOURCE_EVENTS } from '@framegantry/det'
 import { sha256Hex, type BuildArtifact, type RenderPlan } from '@framegantry/schema'
 import { vehicleContinuation } from '../../packages/engine/runtime/src/vehicle-continuation.ts'
+import { encodeViewTrace } from '../../packages/engine/scene3d/src/motion/vehicle-view-history.ts'
 
 test('checksums reject a broken capsule; competing repairs admit one healthy same-name result', async () => {
   const out = mkdtempSync(join(tmpdir(), 'fg-vehicle-continuation-'))
@@ -81,6 +82,67 @@ test('checksums reject a broken capsule; competing repairs admit one healthy sam
       readdirSync(directory, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.json')),
       [capsule]
     )
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+})
+
+test('blocked view and track writes are independent from the healthy physical capsule', () => {
+  const out = mkdtempSync(join(tmpdir(), 'fg-vehicle-derived-'))
+  const asset = join(out, 'scene.json')
+  const doc = { game: { vehicle: { entity: 'kart' }, camera: { damping: 0.3 } } }
+  const data = JSON.stringify(doc)
+  const digest = sha256Hex(data)
+  writeFileSync(asset, data)
+  const plan = {
+    fps: 24,
+    compositionId: 'race',
+    assets: [{ componentId: 'shot.game-race', logicalPath: 'assets/scene.json', sha256: digest }]
+  } as RenderPlan
+  const artifact = { assetFiles: [{ sha256: digest, diskPath: asset }] } as BuildArtifact
+  const owner = { instancePath: 'car', startFrame: 0, endFrame: 100 }
+  const proof = {
+    owner: { instancePath: 'car', objectId: 'kart' },
+    state: {
+      source: 'world',
+      nextFrame: 2,
+      sourceStep: 1,
+      inputPrefix: 'inputs',
+      contactPrefix: EMPTY_SOURCE_EVENTS,
+      chase: { position: [0, 1, 1] as [number, number, number], heading: [0, 1] as [number, number], damping: 0.3 },
+      viewTrace: encodeViewTrace(0, [
+        [0, 1, 0, 0],
+        [0, 1, 1, 0]
+      ])
+    }
+  }
+  try {
+    const store = vehicleContinuation(out, plan, artifact, 'a'.repeat(64))
+    store.seal(owner, proof, 'initial')
+    const dir = join(out, '.vehicle-continuation')
+    const name = readdirSync(dir, { recursive: true, encoding: 'utf8' }).find((entry) => entry.endsWith('.json'))!
+    const world = join(dir, name)
+    const bytes = readFileSync(world)
+    for (const kind of ['view', 'trace']) {
+      rmSync(world + '.' + kind)
+      mkdirSync(world + '.' + kind)
+      assert.doesNotThrow(() => store.seal(owner, proof, 'cannot store ' + kind))
+      assert.deepEqual(readFileSync(world), bytes)
+    }
+    assert.deepEqual(store.before(owner, 2), [], 'do not reuse a view whose optional evidence is unavailable')
+    const clean = JSON.stringify({ game: { vehicle: doc.game.vehicle } })
+    const cleanDigest = sha256Hex(clean)
+    writeFileSync(asset, clean)
+    const noView = vehicleContinuation(
+      out,
+      {
+        ...plan,
+        assets: [{ ...plan.assets[0]!, sha256: cleanDigest }]
+      } as RenderPlan,
+      { assetFiles: [{ sha256: cleanDigest, diskPath: asset }] } as BuildArtifact,
+      'b'.repeat(64)
+    )
+    assert.equal(noView.before(owner, 2)[0]?.state.source, 'world')
   } finally {
     rmSync(out, { recursive: true, force: true })
   }

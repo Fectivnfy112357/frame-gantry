@@ -70,6 +70,9 @@ export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string,
   )
     throw error('E_POSE_GRASP', 'expected direct rigid joints with rest links on local -Y')
   const base = declaredBase
+  const fixedBaseInputs: Object3D[] = []
+  for (let reader: Object3D | null = base; reader && reader !== scene; reader = reader.parent)
+    fixedBaseInputs.push(reader)
   function checkAncestry() {
     let node: Object3D | null = base
     while (node && node !== rig.root) node = node.parent
@@ -115,6 +118,7 @@ export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string,
   const names = { upper: rig.joints[0], lower: rig.joints[1], grip: rig.joints[2] }
   return {
     joints: [proximal, distal, grip] as const,
+    fixedBaseInputs,
     signature: [
       id,
       rig.asset,

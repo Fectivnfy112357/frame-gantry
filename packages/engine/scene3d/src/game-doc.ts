@@ -736,7 +736,7 @@ function prepareGame(
     // cut mode and look target never enter the world/checkpoint source key.
     const { wheelNodes: _wheelNodes, ...dynamics } = v
     source = checkpointIdentity([
-      'vehicle-window-v8',
+      'vehicle-window-v9',
       window.worldSourceKey ?? null,
       VEHICLE_SOLVER_VERSION,
       fps,
@@ -920,7 +920,7 @@ function prepareGame(
         vy,
         Math.cos(heading) * speed - Math.sin(heading) * lateral
       ],
-      scalars: [speed, wheelSpin, nitro, progressNow, steerNow],
+      scalars: [Math.abs(speed), wheelSpin, nitro, progressNow, steerNow],
       camera: camera ? [...camera.position, ...camera.lookAt] : null
     })
   }

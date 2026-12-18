@@ -7,13 +7,14 @@ import {
   type HorizontalConstraintSource
 } from './horizontal-contact.ts'
 
-export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v8'
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v9'
 
 export interface VehicleMotionState {
   x: number
   y: number
   z: number
   heading: number
+  /** Signed longitudinal velocity; the HUD displays its magnitude. */
   speed: number
   lateral: number
   vy: number
@@ -63,11 +64,17 @@ export function solveVehicleMotion(
     fail('E_GAME_STEP_STATE', '/game/vehicle', 'invalid fixed step or input')
 
   const boosting = nitroInput > 0 && nitro > 0
-  let accel = (v.engineForce / v.mass) * throttle
-  if (brake > 0 && speed > 0) accel -= (v.brakeForce / v.mass) * brake
-  if (boosting) accel += (v.engineForce / v.mass) * v.nitro.boost * nitroInput
-  accel -= v.drag * speed
-  speed = Math.max(0, speed + accel * dt)
+  const thrust = (v.engineForce / v.mass) * throttle
+  const stopping = brake > 0 ? (v.brakeForce / v.mass) * brake : 0
+  const boosted = boosting ? (v.engineForce / v.mass) * v.nitro.boost * nitroInput : 0
+  if (speed >= 0) {
+    const accel = thrust - (speed > 0 ? stopping : 0) + boosted - v.drag * speed
+    speed = Math.max(0, speed + accel * dt)
+  } else {
+    // Contacts can send the vehicle backwards even though the controls
+    // only drive forwards. Drag/brake oppose that adopted motion.
+    speed = Math.min(0, speed + (stopping - v.drag * speed) * dt) + (thrust + boosted) * dt
+  }
   const cap = v.maxSpeed * (boosting ? 1 + v.nitro.boost : 1)
   if (speed > cap) speed = cap
 
@@ -99,7 +106,7 @@ export function solveVehicleMotion(
   z = terminal.z
   if (horizontal.affected) {
     wheelSpin += (horizontal.travelX * fx + horizontal.travelZ * fz) / v.wheelRadius
-    speed = Math.max(0, terminal.vx * fx + terminal.vz * fz)
+    speed = terminal.vx * fx + terminal.vz * fz
     lateral = terminal.vx * rx + terminal.vz * rz
   } else {
     wheelSpin += (speed * dt) / v.wheelRadius
@@ -151,7 +158,7 @@ export function solveVehicleMotion(
         ...previous,
         x: point.x,
         z: point.z,
-        speed: Math.max(0, point.vx * beforeFx + point.vz * beforeFz),
+        speed: point.vx * beforeFx + point.vz * beforeFz,
         lateral: point.vx * beforeFz - point.vz * beforeFx
       }
     },
@@ -176,7 +183,7 @@ export function solveVehicleMotion(
         y: yy,
         z: point.z,
         heading,
-        speed: Math.max(0, point.vx * fx + point.vz * fz),
+        speed: point.vx * fx + point.vz * fz,
         lateral: point.vx * rx + point.vz * rz,
         vy: yy === support && segmentVy < 0 ? 0 : segmentVy,
         wheelSpin: startSpin + distance / v.wheelRadius,

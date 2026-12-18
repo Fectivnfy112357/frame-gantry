@@ -1811,10 +1811,75 @@ test('静态目录的正常步只读变更位，所有绑定随真实场景拆�
   restarted.adopt(1, keys)
   assert.equal(restarted.receipt().eventCount, 1, 'a new authored world really adopts the changed static position')
   const invalid = mountedFixture(spec, null, [base, obstacle(0), obstacle(1)])
-  Object.defineProperty(invalid.entities[2]!.object.position, 'x', { value: 99, configurable: false })
+  Object.defineProperty(invalid.entities[2]!.object, 'position', { configurable: false })
   assert.throws(() => bind(invalid, clock, () => {}), /E_GAME_CONSTRAINT_OWNER: cannot protect far-1/)
   invalid.entities[1]!.object.position.z = 35
   assert.equal(invalid.entities[1]!.object.position.z, 35, 'failed enrollment rolls its own changes back')
+})
+
+test('静态目录拒绝修改或剪切盒子尺寸；原作者数组不与已挂牌世界共享', () => {
+  const spec = specOf(gameDoc())
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 4 }
+  const keys = { left: false, right: false, jump: true }
+  for (const splice of [false, true]) {
+    const built = mountedFixture(spec, null, [
+      ENTITIES[0]!,
+      { ...ENTITIES[1]!, id: 'static-box', position: [0, 0.45, 8], collider: { shape: 'box', size: [1, 1, 1] } }
+    ])
+    const staticBox = built.entities[1]!
+    const raw = staticBox.physics.collider
+    assert.equal(raw.shape, 'box')
+    const oldPosition = staticBox.object.position
+    const run = bindLiveVehicle(THREE)(built, clock, () => {})()
+    run.adopt(0, keys)
+    const stateBefore = run.receipt()
+    const registered = staticBox.physics.collider
+    assert.equal(registered.shape, 'box')
+    oldPosition.z = -100
+    raw.size.splice(0, 3, 200, 200, 200)
+    assert.equal(staticBox.object.position.z, 8)
+    assert.deepEqual(registered.size, [1, 1, 1])
+    assert.throws(() => {
+      if (splice) registered.size.splice(0, 3, 20, 20, 20)
+      else registered.size[0] = 20
+    }, /E_GAME_CONSTRAINT_STATIC: static-box/)
+    assert.deepEqual(registered.size, [1, 1, 1])
+    assert.throws(() => run.adopt(1, keys), /E_GAME_CONSTRAINT_MISSING: static-box/)
+    assert.deepEqual(run.receipt(), stateBefore)
+  }
+})
+
+test('侧向擦碰后的有符号纵向速度与事件一致，跨到下一步也不会消失', () => {
+  const v = specOf(gameDoc({ vehicle: vehicle({ grip: 0, drag: 0 }) })).vehicle
+  const prior = { ...initialVehicleMotion(v), heading: 0, lateral: 5, speed: 1 }
+  const coast = { throttle: 0, brake: 0, nitro: 0, steer: 0 }
+  const model = { vehicle: v, dt: 0.5, ground: () => 0, collisionCircles: [{ x: 3, z: 4, radius: 5 }] }
+  const expectVector = (x: readonly number[], y: readonly number[]) =>
+    x.every((value, i) => Math.abs(value - y[i]!) < 1e-12)
+  const read = ({ lateral, speed }: typeof prior) => [lateral, speed]
+  const beginning = solveVehicleMotion(prior, coast, model)
+  assert.equal(beginning.horizontalContacts[0]?.seconds, 0)
+  const accepted = beginning.horizontalContacts[0]!.outgoing
+  assert.ok(expectVector(accepted, [0.952, -0.714]))
+  assert.ok(expectVector(read(beginning.atStart()), accepted))
+  assert.ok(expectVector(read(beginning.at(0.25)), accepted))
+  assert.ok(expectVector(read(beginning.end), accepted))
+  const middle = solveVehicleMotion(prior, coast, { ...model, collisionCircles: [{ x: 4.25, z: 4.25, radius: 5 }] })
+  const impact = middle.horizontalContacts[0]!
+  assert.ok(Math.abs(impact.seconds - 0.25) < 1e-12)
+  assert.ok(expectVector(read(middle.at(0.125)), [5, 1]))
+  assert.ok(expectVector(read(middle.at(impact.seconds)), impact.outgoing))
+  assert.ok(expectVector(read(middle.end), impact.outgoing))
+  const later = solveVehicleMotion(beginning.end, coast, { ...model, collisionCircles: [] })
+  assert.equal(later.atStart().speed, beginning.end.speed)
+  assert.equal(later.end.speed, beginning.end.speed)
+  assert.ok(later.end.z < beginning.end.z)
+  const braked = solveVehicleMotion(beginning.end, { ...coast, brake: 1 }, { ...model, collisionCircles: [] })
+  assert.equal(
+    Math.abs(braked.end.speed),
+    0,
+    'braking can arrest collision-induced backwards motion without driving forwards'
+  )
 })
 
 test('实际车辆换阻尼只重建显示前缀，不再调用已经采用的物理地面采样', () => {
