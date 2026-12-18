@@ -99,3 +99,20 @@ test('reflection preserves the world translation of a moving surface and the rel
   assert.deepEqual(reflectContactVelocity([1, 0, 0], [0, 1, 0], [3, 4, 5], 1), [4, 4, 5])
   assert.throws(() => reflectContactVelocity([1, -2, 0], zero, zero, 1), /E_CONTACT_RESPONSE/)
 })
+
+test('affine contacts refuse different sides collapsing to one source second without rejecting different surfaces', () => {
+  const from = 2 ** 52
+  const source = { from, to: from + 2 }
+  const medium = { ...box, min: [0.75, -1, -1] as Vec3, max: [1.25, 1, 1] as Vec3 }
+  const path = { ...subject, source, position: zero, velocity: [1, 0, 0] as Vec3 }
+  assert.throws(() => prepareAffineContacts({ ...path, surfaces: [medium] }), /E_CONTACT_TIME: aliased affine crossing/)
+  const blocking = { ...medium, mode: 'blocking' } as const
+  const stops = prepareAffineContacts({ ...path, surfaces: [{ ...blocking, id: 'other' }, blocking] })(source)
+  assert.deepEqual(
+    stops.map(({ event }) => [event.seconds, event.surfaceId]),
+    [
+      [from + 1, 'box'],
+      [from + 1, 'other']
+    ]
+  )
+})

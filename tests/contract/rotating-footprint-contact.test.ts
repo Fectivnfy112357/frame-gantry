@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { prepareRotatingFootprintContacts } from '../../packages/engine/scene3d/src/motion/rotating-contact.ts'
+import { bindComponentDomains } from '../../packages/engine/scene3d/src/domains.ts'
 import type { Vec3 } from '@framegantry/schema'
 const input = {
   identity: { subjectId: 'marker', partId: 'origin', surfaceId: 'pool' },
@@ -180,4 +181,65 @@ test('integer right triangles graze the rotated footprint without entering', () 
         assert.deepEqual(read(source), [])
       }
     }
+})
+
+test('component contact preserves initial-face ownership across rotation modes at the identical source pose', () => {
+  const { rotatingContacts } = bindComponentDomains({}).motion
+  const candidates = [
+    { halfSize: [1, 2] as const, point: [0, -4, 0] as Vec3, normal: [-1, 0, 0] },
+    { halfSize: [2, 1] as const, point: [0, -4, 0] as Vec3, normal: [0, 0, -1] },
+    { halfSize: [1, 1] as const, point: [0, 0, 0] as Vec3, normal: [0, 1, 0] }
+  ]
+  for (const { halfSize, point, normal } of candidates) {
+    const bound = { ...input, point, halfSize }
+    const first = rotatingContacts({ ...bound, radiansPerSecond: 0 })(input.source)[0]!
+    assert.deepEqual(first.event.worldNormal, normal)
+    for (const radiansPerSecond of [-1, 1]) {
+      const query = rotatingContacts({ ...bound, radiansPerSecond })
+      const [initial] = query({ from: 0, to: 0.5 })
+      assert.equal(initial!.isInitialOverlap, true)
+      assert.equal(initial!.event.crossingIndex, first.event.crossingIndex)
+      assert.deepEqual(initial!.event.worldPoint, first.event.worldPoint)
+      assert.deepEqual(initial!.event.worldNormal, first.event.worldNormal)
+      const [x, , z] = initial!.event.worldPoint
+      const reverseSurface = [-radiansPerSecond * z, 0, radiansPerSecond * x].map((v) => (v === 0 ? 0 : v))
+      assert.deepEqual(initial!.event.relativeVelocity, reverseSurface)
+      assert.deepEqual(query({ from: 0.5, to: 1 }), [])
+    }
+  }
+})
+
+test('component contact refuses distinct crossings collapsed to one source second', () => {
+  const { rotatingContacts } = bindComponentDomains({}).motion
+  const source = { from: 0, to: 2 }
+  const ordinary = { ...input, source, radiansPerSecond: Math.PI / 2 }
+  const records = rotatingContacts(ordinary)(source)
+  assert.equal(records.length, 2)
+  assert.ok(records[0]!.event.seconds > 0.5 && records[1]!.event.seconds < 1.5)
+  const from = 2 ** 52
+  assert.throws(
+    () => rotatingContacts({ ...ordinary, source: { from, to: from + 2 } }),
+    /E_CONTACT_TIME: aliased rotating crossing/
+  )
+})
+
+test('component contact keeps reentry ordinals under exact split and reverse queries', () => {
+  const { rotatingContacts } = bindComponentDomains({}).motion
+  const source = { from: 3, to: 4 }
+  const read = rotatingContacts({ ...input, source, radiansPerSecond: 2 * Math.PI })
+  const whole = read(source)
+  assert.deepEqual(
+    whole.map(({ event }) => [event.kind, event.crossingIndex]),
+    [
+      ['enter', 0],
+      ['exit', 0],
+      ['enter', 1],
+      ['exit', 1]
+    ]
+  )
+  const split = whole[2]!.event.seconds
+  const tail = read({ from: split, to: source.to })
+  assert.deepEqual(tail, whole.slice(2))
+  assert.deepEqual([...read({ from: source.from, to: split }), ...tail], whole)
+  assert.deepEqual(read(source), whole)
 })

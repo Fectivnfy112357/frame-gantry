@@ -82,8 +82,13 @@ function solveSurface(
   function record(kind: 'enter' | 'exit', t: number, face: Face, initial: boolean) {
     if (!(t >= 0 && t < duration)) return
     const seconds = source.from + t
-    if (!Number.isFinite(seconds) || seconds >= source.to || (t > 0 && seconds === source.from))
-      throw Error('E_CONTACT_TIME: interior crossing aliases source boundary')
+    if (
+      !Number.isFinite(seconds) ||
+      seconds >= source.to ||
+      (t > 0 && seconds === source.from) ||
+      (result.length && seconds <= result.at(-1)!.event.seconds)
+    )
+      throw Error('E_CONTACT_TIME: aliased affine crossing')
     const worldPoint: Vec3 = [...start]
     const worldNormal: Vec3 = [0, 0, 0]
     for (const axis of axes) worldPoint[axis] += t * velocity[axis]

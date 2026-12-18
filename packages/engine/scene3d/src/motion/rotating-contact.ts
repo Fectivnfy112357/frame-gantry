@@ -177,7 +177,8 @@ export function prepareRotatingFootprintContacts(input: {
   let crossingIndex = 0
   function record(kind: 'enter' | 'exit', t: number, worldPoint: Vec3, worldNormal: Vec3, initial: boolean) {
     const seconds = from + t
-    if (seconds >= to || (t > 0 && seconds === from)) throw Error('E_CONTACT_TIME: aliased rotating crossing')
+    if (seconds >= to || (t > 0 && seconds === from) || (records.length && seconds <= records.at(-1)!.event.seconds))
+      throw Error('E_CONTACT_TIME: aliased rotating crossing')
     const relativeVelocity = velocity(worldPoint).map((n) => (n === 0 ? 0 : -n)) as Vec3
     records.push(
       Object.freeze({
@@ -204,10 +205,11 @@ export function prepareRotatingFootprintContacts(input: {
       zGap = hz - Math.abs(dz)
     if (topGap <= xGap && topGap <= zGap) record('enter', 0, [point[0], level, point[2]], [0, 1, 0], true)
     else if (xGap <= zGap) {
-      const sign = dx < 0 ? -1 : 1
+      // Match affine slab tie order at the same source pose.
+      const sign = dx <= 0 ? -1 : 1
       record('enter', 0, [pivot[0] + sign * hx, point[1], point[2]], [sign, 0, 0], true)
     } else {
-      const sign = dz < 0 ? -1 : 1
+      const sign = dz <= 0 ? -1 : 1
       record('enter', 0, [point[0], point[1], pivot[2] + sign * hz], [0, 0, sign], true)
     }
   }
