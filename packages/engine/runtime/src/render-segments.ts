@@ -382,6 +382,22 @@ function capturePlanDigest(plan: RenderPlan): string {
   return fingerprintPlanDigest({ ...capture, thresholds: renderThresholds })
 }
 
+// Single and segmented capture select the same scoped continuation candidates.
+function captureCheckpoints(
+  live: VehicleRenderCheckpoint | undefined,
+  existing: readonly VehicleRenderCheckpoint[]
+): readonly VehicleRenderCheckpoint[] {
+  return [...(live ? [live] : []), ...existing].filter(
+    (row, index, entries) =>
+      entries.findIndex(
+        (candidate) =>
+          candidate.state.nextFrame === row.state.nextFrame &&
+          candidate.state.inputPrefix === row.state.inputPrefix &&
+          candidate.state.source === row.state.source
+      ) === index
+  )
+}
+
 async function renderSegmented(
   artifact: BuildArtifact,
   plan: RenderPlan,
@@ -424,7 +440,10 @@ async function renderSegmented(
       .filter(({ startFrame, endFrame }) => startFrame <= seg.end && endFrame > seg.start)
       .map(({ instancePath, startFrame, endFrame }) => {
         const owner = { instancePath, startFrame, endFrame }
-        return { ...owner, previous: checkpoints.get(instancePath) ?? continuation?.before(owner, seg.start) }
+        return {
+          ...owner,
+          previous: captureCheckpoints(checkpoints.get(instancePath), continuation?.before(owner, seg.start) ?? [])
+        }
       })
     const readReceipt = (log: string, nonce: string) =>
       vehicleReceiptsIn(log, nonce, seg.start, seg.end + 1, { outputFps: plan.fps, sourceClock }, owners)
@@ -572,7 +591,7 @@ async function renderSegmented(
           artifact,
           seg.start,
           seg.end + 1,
-          owners.flatMap(({ previous }) => (previous ? [previous] : [])),
+          owners.flatMap(({ previous }) => previous),
           sourceClock
         )
       : undefined
@@ -1129,12 +1148,20 @@ async function renderArtifactInner(
           )
           .map(({ instancePath, startFrame, endFrame }) => {
             const owner = { instancePath, startFrame, endFrame }
-            return { ...owner, previous: continuation?.before(owner, singleStart) }
+            return { ...owner, previous: captureCheckpoints(undefined, continuation?.before(owner, singleStart) ?? []) }
           })
       : []
   const perform = async (args: string[], folder: string, logPath: string) => {
-    const job = sourceClock ? vehicleCapturePage(artifact, singleStart, singleEnd + 1, [], sourceClock) : undefined
-    if (sourceClock && !job)
+    const job = owners.length
+      ? vehicleCapturePage(
+          artifact,
+          singleStart,
+          singleEnd + 1,
+          owners.flatMap(({ previous }) => previous),
+          sourceClock
+        )
+      : undefined
+    if (owners.length && !job)
       throw new Error('E_DOMAIN_VEHICLE_CAPTURE: admitted capture page cannot transport its vehicle clock')
     try {
       const actualArgv = job

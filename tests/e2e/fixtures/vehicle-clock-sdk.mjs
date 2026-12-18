@@ -147,16 +147,20 @@ try {
     assert.ok(warm[0].contacts.every(({ step }) => step >= 15))
     assert.deepEqual(warm[1].checkpoint.state.motion, cold[1].checkpoint.state.motion)
     if (fps === 60) {
-      const firstHalf = await run('reopen', true, vehicleClock, [segments[0]])
-      assert.equal(firstHalf.finalFrames.count, mid)
-      scene.game.inputs.push({ frame: 20, action: 'steer', value: 1 })
+      // Store completed source steps 20 and 40. An edit at source
+      // step 30 invalidates the later checkpoint, not the earlier one.
+      const part = (start, end) => [{ index: 0, start, end, frames: end - start + 1 }]
+      const early = await run('reopen', true, vehicleClock, part(0, 10))
+      assert.equal(early.finalFrames.count, 11)
+      await run('reopen', true, vehicleClock, part(11, 20))
+      scene.game.inputs.push({ frame: 6, action: 'steer', value: 1 })
       writeScene()
       const revised = await compileAssembly(doc, { root, outDir: join(path, 'revised-build'), theme, themeId })
       assert.notEqual(revised.credentialDigest, compiled.credentialDigest)
       const retained = await run('reopen', true, vehicleClock, [segments[1]], revised)
       const regenerated = await run('reopen-cold', false, vehicleClock, [segments[1]], revised)
       assert.deepEqual(retained.finalFrames.frameFileSha256, regenerated.finalFrames.frameFileSha256)
-      assert.ok(inspect(retained)[0].steps < inspect(regenerated)[0].steps)
+      assert.equal(inspect(regenerated)[0].steps - inspect(retained)[0].steps, 20)
       scene.game.inputs[0].value = 0.5
       writeScene()
       const changedPrefix = await compileAssembly(doc, {

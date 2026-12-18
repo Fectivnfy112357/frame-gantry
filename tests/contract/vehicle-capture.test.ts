@@ -18,8 +18,8 @@ test('捕获宿主按合成区间求实际实例源帧，只有准备成功后�
   assert.throws(() => job.receipts(), /not all selected vehicle windows/)
   const vehicle = job.forVehicle('race', 'kart')!
   assert.deepEqual(
-    { from: vehicle.from, to: vehicle.to, checkpoint: vehicle.checkpoint },
-    { from: 13, to: 38, checkpoint }
+    { from: vehicle.from, to: vehicle.to, checkpoints: vehicle.checkpoints },
+    { from: 13, to: 38, checkpoints: [checkpoint] }
   )
   assert.throws(() => vehicle.stage({ owner, state: { nextFrame: 37 } }, 24), /invalid vehicle preparation receipt/)
   vehicle.stage({ owner, state: { nextFrame: 38 } }, 25)
@@ -28,7 +28,7 @@ test('捕获宿主按合成区间求实际实例源帧，只有准备成功后�
 })
 
 test('窗口起点不匹配、错误来源、超界范围不会准备或报告成功', () => {
-  assert.equal(prepareVehicleCapture(json([]), 160, instances).forVehicle('race', 'kart')!.checkpoint, undefined)
+  assert.equal(prepareVehicleCapture(json([]), 160, instances).forVehicle('race', 'kart')!.checkpoints, undefined)
   assert.throws(
     () => prepareVehicleCapture(json([{ owner, state: { nextFrame: 14 } }]), 160, instances),
     /checkpoint extends outside the prefix/

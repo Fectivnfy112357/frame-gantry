@@ -960,7 +960,7 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
     from: 20,
     to: durationFrames,
     terrainVersion,
-    checkpoint: JSON.parse(persisted)
+    checkpoints: [JSON.parse(persisted)]
   })
   assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'continued generation did not re-run the prefix')
   assert.equal(continued.table.framesStored, durationFrames - 20)
@@ -979,7 +979,7 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
   assert.equal(groundCalls, (durationFrames - 20) * (4 + 8), 'seeking the prepared window does not advance simulation')
   assert.throws(() => continued.table.cameraAt(19), { code: 'E_GAME_WINDOW_MISS' })
   assert.throws(() => initial.table.poseAt(20), { code: 'E_GAME_WINDOW_MISS' })
-  const restart = { from: 20, to: durationFrames, terrainVersion, checkpoint: initial.checkpoint }
+  const restart = { from: 20, to: durationFrames, terrainVersion, checkpoints: [initial.checkpoint] }
   assert.throws(() => bakeGameWindow(continuedOpts, { ...restart, terrainVersion: 'height-v2' }), {
     code: 'E_GAME_WINDOW_CHECKPOINT'
   })
@@ -1050,7 +1050,7 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
   type Receipt = { checkpoint: VehicleCaptureCheckpoint; steps: number }
   type Sample = Parameters<Parameters<ReturnType<typeof bindVehicleMotion>>[2]>[0]
   const make = (
-    range?: { from: number; to: number; checkpoint?: VehicleCaptureCheckpoint },
+    range?: { from: number; to: number; checkpoints?: readonly VehicleCaptureCheckpoint[] },
     name = 'race',
     ownerKey = 'installed-author-vehicle'
   ) => {
@@ -1097,8 +1097,11 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     const [receipt] = initial.receipts
     assert.equal(receipt!.steps, 6)
     const checkpoint = JSON.parse(encodeCheckpointJson(receipt!.checkpoint))
-    assert.throws(() => make({ from: 7, to: 17, checkpoint }, 'other-race'), /E_DOMAIN_MOTION_CHECKPOINT_OWNER/)
-    const continued = make({ from: 7, to: 17, checkpoint })
+    assert.throws(
+      () => make({ from: 7, to: 17, checkpoints: [checkpoint] }, 'other-race'),
+      /E_DOMAIN_MOTION_CHECKPOINT_OWNER/
+    )
+    const continued = make({ from: 7, to: 17, checkpoints: [checkpoint] })
     candidates.push(continued)
     await continued.mount.prepare()
     assert.equal(continued.receipts[0]!.steps, 10)
@@ -1114,16 +1117,16 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     assert.equal(continued.receipts.length, 1)
     // Missing an intermediate receipt must not expose prefix frames or
     // change pose, velocity, HUD or chase history in the resumed window.
-    const replayed = make({ from: 11, to: 17, checkpoint })
+    const replayed = make({ from: 11, to: 17, checkpoints: [checkpoint] })
     const stale = make({
       from: 11,
       to: 17,
-      checkpoint: { ...checkpoint, state: { ...checkpoint.state, inputPrefix: 'another input history' } }
+      checkpoints: [{ ...checkpoint, state: { ...checkpoint.state, inputPrefix: 'another input history' } }]
     })
     const cold = make({ from: 11, to: 17 })
     // Even at the identical local address with the identical inputs, a
     // different declared object cannot adopt the other entity's work.
-    const reassigned = make({ from: 11, to: 17, checkpoint }, 'race', 'other-author-vehicle')
+    const reassigned = make({ from: 11, to: 17, checkpoints: [checkpoint] }, 'race', 'other-author-vehicle')
     candidates.push(replayed, stale, cold, reassigned)
     for (const candidate of [replayed, stale, cold, reassigned]) {
       await candidate.mount.prepare()
@@ -1242,7 +1245,11 @@ test('车辆擦撞后重查剩余步长：旧路径上的障碍不再阻挡；�
   ])
   assert.deepEqual(getKart(a), getKart(b))
   const prefix = bakeGameWindow(withSecond, { from: 0, to: 2 })
-  const cold = bakeGameWindow(withSecond, { from: 2, to: 4, checkpoint: JSON.parse(JSON.stringify(prefix.checkpoint)) })
+  const cold = bakeGameWindow(withSecond, {
+    from: 2,
+    to: 4,
+    checkpoints: [JSON.parse(JSON.stringify(prefix.checkpoint))]
+  })
   for (const f of [3, 2, 3]) {
     assert.deepEqual(cold.table.poseAt(f), a.poseAt(f))
     assert.deepEqual(cold.table.worldVelocityAt(f), a.worldVelocityAt(f))
@@ -1254,7 +1261,7 @@ test('车辆擦撞后重查剩余步长：旧路径上的障碍不再阻挡；�
       bakeGameWindow(withSecond, {
         from: 2,
         to: 4,
-        checkpoint: { ...prefix.checkpoint, source: JSON.stringify(formerSource) }
+        checkpoints: [{ ...prefix.checkpoint, source: JSON.stringify(formerSource) }]
       }),
     { code: 'E_GAME_WINDOW_CHECKPOINT' }
   )
@@ -1372,7 +1379,7 @@ test('同一创作输入与物理步长在不同交付帧率下共享整步世�
     assert.deepEqual(low.worldVelocityAt(a), high.worldVelocityAt(b))
   }
   const first = bakeGameWindow(make(24), { from: 0, to: 24 })
-  const resumed = bakeGameWindow(make(24), { from: 24, to: 26, checkpoint: first.checkpoint })
+  const resumed = bakeGameWindow(make(24), { from: 24, to: 26, checkpoints: [first.checkpoint] })
   assert.equal(first.steps, 116)
   assert.equal(resumed.steps, 11)
   assert.deepEqual(resumed.table.worldVelocityAt(24), high.worldVelocityAt(60))
@@ -1386,7 +1393,7 @@ test('同一创作输入与物理步长在不同交付帧率下共享整步世�
   assert.ok(z(offGrid, 1) > z(through, 2) && z(offGrid, 1) < z(through, 3))
   assert.throws(() => offGrid.poseAt(1.5), { code: 'E_GAME_SUBFRAME' })
   const prefix = bakeGameWindow(make(50), { from: 0, to: 2 })
-  const resumedOffGrid = bakeGameWindow(make(50), { from: 2, to: 4, checkpoint: prefix.checkpoint })
+  const resumedOffGrid = bakeGameWindow(make(50), { from: 2, to: 4, checkpoints: [prefix.checkpoint] })
   assert.deepEqual(resumedOffGrid.table.poseAt(3), offGrid.poseAt(3))
   assert.deepEqual(resumedOffGrid.table.worldVelocityAt(3), offGrid.worldVelocityAt(3))
   assert.equal(resumedOffGrid.steps, 6, 'restore recalculates only the overlapping source step and requested suffix')
@@ -1463,13 +1470,13 @@ test('独立时钟在整步边界读到即时接触，不消费下一步末态�
   assert.equal(before.steps, 2)
   assert.equal(before.checkpoint.motion.speed, 2, 'checkpoint retains the completed step, before the next contact')
   assert.equal(before.checkpoint.contactPrefix.count, 0, 'right-side lookahead does not commit its contact')
-  const resumed = bakeGameWindow(opts, { from: 2, to: 4, checkpoint: before.checkpoint })
+  const resumed = bakeGameWindow(opts, { from: 2, to: 4, checkpoints: [before.checkpoint] })
   const full = bakeGameWindow(opts, { from: 0, to: 4 })
   const rebuilt = bakeGameWindow(opts, {
     from: 2,
     to: 4,
     recoverPrefix: true,
-    checkpoint: { ...before.checkpoint, contactPrefix: { count: -1, digest: 0 } }
+    checkpoints: [{ ...before.checkpoint, contactPrefix: { count: -1, digest: 0 } }]
   })
   assert.equal(resumed.checkpoint.contactPrefix.count, 2)
   assert.deepEqual(before.contacts, [])
@@ -1498,9 +1505,12 @@ test('独立时钟在整步边界读到即时接触，不消费下一步末态�
       ]
     })
   )
-  assert.throws(() => bakeGameWindow({ ...opts, spec: newInput }, { from: 2, to: 4, checkpoint: before.checkpoint }), {
-    code: 'E_GAME_WINDOW_CHECKPOINT'
-  })
+  assert.throws(
+    () => bakeGameWindow({ ...opts, spec: newInput }, { from: 2, to: 4, checkpoints: [before.checkpoint] }),
+    {
+      code: 'E_GAME_WINDOW_CHECKPOINT'
+    }
+  )
 })
 
 test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改道路约束或积累参数必须拒绝', () => {
@@ -1517,7 +1527,7 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
   const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 40 }
   const opts = { spec, entities: ENTITIES, clock }
   const head = bakeGameWindow(opts, { from: 0, to: 20 })
-  const range = { from: 20, to: 40, checkpoint: head.checkpoint }
+  const range = { from: 20, to: 40, checkpoints: [head.checkpoint] }
   const effect: BakeEntityInput = { id: 'badge', position: [0, 2, 1], rotation: [0, 0, 0], motion: 'static' }
   const changed = {
     ...opts,
@@ -1559,7 +1569,7 @@ test('改切镜输入、注视点或无碰撞装饰不重算车辆前缀，改�
     () =>
       bakeGameWindow(moreDamping, {
         ...range,
-        checkpoint: { ...head.checkpoint, viewRows: null },
+        checkpoints: [{ ...head.checkpoint, viewRows: null }],
         recoverPrefix: true
       }),
     { code: 'E_GAME_VIEW_HISTORY' }
@@ -1641,7 +1651,7 @@ test('实际车辆换阻尼只重建显示前缀，不再调用已经采用的�
   const prefix = bakeGameWindow({ ...base, spec: input, heightAt }, { ...range, from: 0, to: 30 })
   const next = { ...base, spec: { ...input, camera: { ...camera, damping: 0.87 } }, heightAt }
   queries = 0
-  const reused = bakeGameWindow(next, { ...range, checkpoint: prefix.checkpoint, recoverPrefix: true })
+  const reused = bakeGameWindow(next, { ...range, checkpoints: [prefix.checkpoint], recoverPrefix: true })
   const warmQueries = queries
   queries = 0
   const cold = bakeGameWindow(next, { ...range, recoverPrefix: true })

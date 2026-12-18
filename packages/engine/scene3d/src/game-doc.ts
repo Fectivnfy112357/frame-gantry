@@ -377,7 +377,7 @@ interface VehicleWindow {
   to: number
   terrainVersion?: string
   worldSourceKey?: readonly [worldKey: string, ownerKey: string, objectKey: string]
-  checkpoint?: VehicleWindowCheckpoint
+  checkpoints?: readonly VehicleWindowCheckpoint[]
   /** Host may replay from an earlier compatible checkpoint or from the initial state. */
   recoverPrefix?: boolean
 }
@@ -708,7 +708,7 @@ function prepareGame(
 
   const from = window?.from ?? 0
   const to = window?.to ?? durationFrames
-  let restart = window?.checkpoint
+  let restart: VehicleWindowCheckpoint | undefined
   let source: string | undefined
   if (window) {
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > durationFrames)
@@ -739,26 +739,25 @@ function prepareGame(
       ...(opts.sourceClock ? [opts.sourceClock.authoredFps, opts.sourceClock.physicsFps] : [])
     ])
     const fields = Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>
-    const candidate = restart
-    const stateValid =
-      candidate !== undefined &&
-      Number.isSafeInteger(candidate.nextFrame) &&
-      candidate.nextFrame > 0 &&
-      (window.recoverPrefix ? candidate.nextFrame <= from : candidate.nextFrame === from) &&
-      candidate.source === source &&
-      candidate.inputPrefix === inputPrefixAt(candidate.nextFrame) &&
-      validSourceEventPrefix(candidate.contactPrefix) &&
-      candidate.motion &&
-      fields.every((key) => Number.isFinite(candidate.motion[key]))
-    if (!stateValid) {
-      if (!window.recoverPrefix && (from > 0 || restart !== undefined))
-        fail(
-          'E_GAME_WINDOW_CHECKPOINT',
-          '/game/window',
-          'checkpoint does not match the source, input prefix, state and next frame'
-        )
-      restart = undefined
-    }
+    const candidates = [...(window.checkpoints ?? [])].sort((a, b) => b.nextFrame - a.nextFrame)
+    const sealedSource = source
+    restart = candidates.find(
+      (candidate) =>
+        Number.isSafeInteger(candidate.nextFrame) &&
+        candidate.nextFrame > 0 &&
+        (window.recoverPrefix ? candidate.nextFrame <= from : candidate.nextFrame === from) &&
+        candidate.source === sealedSource &&
+        candidate.inputPrefix === inputPrefixAt(candidate.nextFrame) &&
+        validSourceEventPrefix(candidate.contactPrefix) &&
+        candidate.motion &&
+        fields.every((key) => Number.isFinite(candidate.motion[key]))
+    )
+    if (!restart && !window.recoverPrefix && (from > 0 || candidates.length))
+      fail(
+        'E_GAME_WINDOW_CHECKPOINT',
+        '/game/window',
+        'checkpoint does not match the source, input prefix, state and next frame'
+      )
   }
 
   // 表规模：先定存储模式（内存降级是的义务，阈值由调用方给）

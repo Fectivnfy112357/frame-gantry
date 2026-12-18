@@ -95,24 +95,25 @@ export function prepareVehicleCapture(
   const byOwner = new Map(selected.map((instance) => [instance.p, instance]))
   if (!selected.length) fail('no active vehicle instance')
   if (byOwner.size !== selected.length) fail('duplicate vehicle owner')
-  const checkpoints = new Map<string, VehicleCaptureState>()
+  const checkpoints = new Map<string, VehicleCaptureState[]>()
   for (const cp of request.checkpoints) {
     if (!cp?.owner || typeof cp.owner.instancePath !== 'string' || typeof cp.owner.objectId !== 'string' || !cp.state)
       fail('invalid checkpoint envelope')
     const path = cp.owner.instancePath
-    if (checkpoints.has(path) || !byOwner.has(path)) fail('unexpected checkpoint owner')
-    checkpoints.set(path, cp)
-  }
-  for (const instance of selected) {
+    const instance = byOwner.get(path)
+    if (!instance) return fail('unexpected checkpoint owner')
+    const predictions = checkpoints.get(path) ?? []
     const start = Math.max(instance.s, from) - instance.s
-    const checkpoint = checkpoints.get(instance.p)
+    const frame = cp.state.nextFrame
+    if (!Number.isSafeInteger(frame) || frame <= 0 || frame > start)
+      fail('checkpoint extends outside the prefix of ' + path)
     if (
-      checkpoint &&
-      (!Number.isSafeInteger(checkpoint.state.nextFrame) ||
-        checkpoint.state.nextFrame <= 0 ||
-        checkpoint.state.nextFrame > start)
+      predictions.length >= 24 ||
+      predictions.some((item) => encodeCheckpointJson(item.state) === encodeCheckpointJson(cp.state))
     )
-      fail('checkpoint extends outside the prefix of ' + instance.p)
+      fail('unexpected checkpoint owner or repeated prefix')
+    predictions.push(cp)
+    checkpoints.set(path, predictions)
   }
   function receipts() {
     if (report.size !== selected.length) fail('not all selected vehicle windows were prepared')
@@ -126,24 +127,23 @@ export function prepareVehicleCapture(
       if (!instance) return undefined
       if (used.has(instancePath)) fail('duplicate vehicle preparation')
       used.add(instancePath)
-      const checkpoint = checkpoints.get(instancePath)
-      if (checkpoint && checkpoint.owner.objectId !== objectId) fail('checkpoint object mismatch')
+      const candidates = checkpoints.get(instancePath) ?? []
+      if (candidates.some(({ owner }) => owner.objectId !== objectId)) fail('checkpoint object mismatch')
       const localStart = Math.max(instance.s, from) - instance.s
       const localEnd = Math.min(instance.e, to) - instance.s
       const vehicleProfile = profile?.instancePath === instancePath ? profile : undefined
       const grid = vehicleProfile && relateTimeGrids(outputFps!, vehicleProfile.physicsFps)
       const sourceRate = vehicleProfile?.physicsFps ?? outputFps
       const throughFrame = localEnd - 1
-      const prefixFrame = (checkpoint?.state.nextFrame ?? 1) - 1
       const coldSteps = grid ? grid.floor(throughFrame) + 1 : throughFrame
-      const prefixStep = grid?.floor(prefixFrame) ?? prefixFrame
+      const candidateSteps = candidates.map(({ state }) => grid?.floor(state.nextFrame - 1) ?? state.nextFrame - 1)
       const firstOwnedFrame = Math.max(0, localStart - 1)
       const firstOwnedStep = grid?.floor(firstOwnedFrame) ?? firstOwnedFrame
       const endStep = grid?.floor(throughFrame) ?? throughFrame
       return {
         from: localStart,
         to: localEnd,
-        ...(checkpoint ? { checkpoint } : {}),
+        ...(candidates.length ? { checkpoints: candidates } : {}),
         ...(vehicleProfile ? { sourceClock: vehicleProfile } : {}),
         stage(next: VehicleCaptureState, steps: number, contacts: readonly CommittedContact[] = []) {
           if (
@@ -152,7 +152,7 @@ export function prepareVehicleCapture(
             next.state.nextFrame !== localEnd ||
             // A healthy checkpoint consumes only its suffix; stale or
             // absent checkpoints replay from zero, including any right-side sample.
-            (steps !== coldSteps && steps !== coldSteps - prefixStep) ||
+            (steps !== coldSteps && !candidateSteps.some((prefix) => steps === coldSteps - prefix)) ||
             report.has(instancePath)
           )
             fail('invalid vehicle preparation receipt')

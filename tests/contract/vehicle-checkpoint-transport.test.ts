@@ -58,7 +58,14 @@ function logOf(record: unknown): string {
 
 test('只复用实际捕获同一边界与拥有者的检查点；完整步数和有符号零必须保留', () => {
   const duplicate = logOf(record) + '\n' + logOf(record)
-  const revived = vehicleReceiptIn(duplicate, nonce, 7, 16, 'race')
+  const previous = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 7 } }
+  const known = { outputFps: 24, previous: [previous] }
+  const revived = vehicleReceiptIn(duplicate, nonce, 7, 16, 'race', known)
+  assert.equal(
+    vehicleReceiptIn(duplicate, nonce, 7, 16, 'race'),
+    undefined,
+    'a short pass needs an admitted source prefix'
+  )
   assert.ok(revived)
   assert.equal(vehicleReceiptIn(logOf(record).split('\n').slice(1).join('\n'), nonce, 7, 16, 'race'), undefined)
   assert.deepEqual(revived, { checkpoint, contacts: [] })
@@ -139,7 +146,8 @@ test('派生捕获页仅填入已校验模板的数据槽，并且清理时不�
 test('物理时钟配置必须与捕获收据一致，物理步数独立于交付帧数', () => {
   const sourceClock = { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
   const log = (steps: number) => logOf({ ...record, sourceClock, receipts: [{ checkpoint, steps, contacts: [] }] })
-  const expected = { outputFps: 50, sourceClock }
+  const previous = { ...checkpoint, state: { ...checkpoint.state, nextFrame: 7 } }
+  const expected = { outputFps: 50, sourceClock, previous: [previous] }
   // Output frame 6 adopted through tick 14; frame 15 needs 36 and a right sample.
   assert.deepEqual(vehicleReceiptIn(log(23), nonce, 7, 16, 'race', expected), { checkpoint, contacts: [] })
   assert.equal(vehicleReceiptIn(log(22), nonce, 7, 16, 'race', expected), undefined)
@@ -183,7 +191,7 @@ test('片段恢复要求已提交接触和检查点来自同一完整收据', ()
       7,
       16,
       'race',
-      { outputFps: 24, previous }
+      { outputFps: 24, previous: [previous] }
     )
   }
   assert.deepEqual(read([event]), { checkpoint: accepted, contacts: [event] })

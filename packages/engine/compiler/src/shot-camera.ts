@@ -55,34 +55,108 @@ function poseAt(
   }
 }
 
-/** Eight corners of the admitted subject must fit the actual view frustum.
- * Preserve author's minimum subject-scale distance and do not adjust author locks. */
-function fitDistance(pose: ReturnType<typeof poseAt>, framing: ObservedShotFraming[number]): number {
-  const length = Math.hypot(...pose.position)
-  const forward = pose.position.map((n) => n / length)
+const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, n, i) => sum + n * b[i]!, 0)
+
+function frameProjection(offset: readonly number[], rollDeg: number, fov: number, aspect: number) {
+  const length = Math.hypot(...offset)
+  const forward = offset.map((n) => n / length)
   const horizontal = Math.hypot(forward[0]!, forward[2]!)
-  if (!Number.isFinite(length) || horizontal <= 1e-6 || framing.aspect <= 0)
-    throw new Error('E_CAMERA_SELECTION: cannot frame the admitted subject at this elevation/aspect')
+  if (!Number.isFinite(length) || horizontal <= 1e-6 || !Number.isFinite(aspect) || aspect <= 0) return undefined
   const right = [forward[2]! / horizontal, 0, -forward[0]! / horizontal]
   const up = [forward[1]! * right[2]!, forward[2]! * right[0]! - forward[0]! * right[2]!, -forward[1]! * right[0]!]
-  const roll = (pose.roll * Math.PI) / 180
+  const roll = (rollDeg * Math.PI) / 180
   const cos = Math.cos(roll),
     sin = Math.sin(roll)
   const xAxis = right.map((n, i) => n * cos + up[i]! * sin)
   const yAxis = up.map((n, i) => n * cos - right[i]! * sin)
-  const tanY = Math.tan((pose.fov * Math.PI) / 360)
-  const tanX = tanY * framing.aspect
-  const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, n, i) => sum + n * b[i]!, 0)
-  let distance = length
-  for (const x of [-1, 1])
-    for (const y of [-1, 1])
-      for (const z of [-1, 1]) {
-        const p = [x * framing.halfExtents[0], y * framing.halfExtents[1], z * framing.halfExtents[2]]
-        const depth = dot(p, forward)
-        distance = Math.max(distance, depth + Math.max(Math.abs(dot(p, xAxis)) / tanX, Math.abs(dot(p, yAxis)) / tanY))
-      }
-  if (!Number.isFinite(distance)) throw new Error('E_CAMERA_SELECTION: cannot certify a finite subject distance')
-  return distance * (1 + Number.EPSILON)
+  const tanY = Math.tan((fov * Math.PI) / 360)
+  return {
+    length,
+    corner: (p: readonly number[]) => ({
+      z: dot(p, forward),
+      x: dot(p, xAxis) / (tanY * aspect),
+      y: dot(p, yAxis) / tanY
+    })
+  }
+}
+
+type ProjectedCorner = { x: number; y: number; z: number }
+function projectedCorners(
+  projection: NonNullable<ReturnType<typeof frameProjection>>,
+  min: readonly number[],
+  max: readonly number[],
+  target: readonly number[]
+): ProjectedCorner[] {
+  return [min[0]!, max[0]!].flatMap((x) =>
+    [min[1]!, max[1]!].flatMap((y) =>
+      [min[2]!, max[2]!].map((z) => projection.corner([x - target[0]!, y - target[1]!, z - target[2]!]))
+    )
+  )
+}
+
+function projectedFrame(corners: readonly ProjectedCorner[], distance: number) {
+  let minY = Infinity,
+    maxY = -Infinity,
+    fit = true
+  for (const { x, y, z } of corners) {
+    const depth = distance - z
+    if (depth <= 0) return undefined
+    const u = x / depth,
+      v = y / depth
+    if (![u, v].every(Number.isFinite)) return undefined
+    minY = Math.min(minY, v)
+    maxY = Math.max(maxY, v)
+    fit = fit && Math.abs(u) <= 1 + 1e-12 && Math.abs(v) <= 1 + 1e-12
+  }
+  return { height: (maxY - minY) / 2, fit }
+}
+
+/** Recheck that the subject really obeys the authored framing from the adopted
+ * viewport, not only at the surveyed bounding-box center. */
+export function readShotFraming(
+  pose: { position: Vec3; target: Vec3; fov: number; roll?: number },
+  bounds: { min: Vec3; max: Vec3 },
+  aspect: number
+) {
+  const projection = frameProjection(
+    pose.position.map((value, axis) => value - pose.target[axis]!),
+    pose.roll ?? 0,
+    pose.fov,
+    aspect
+  )
+  if (!projection) return undefined
+  return projectedFrame(projectedCorners(projection, bounds.min, bounds.max, pose.target), projection.length)
+}
+
+/** Use actual frustum occupancy. An impossible explicit proportion yields a
+ * safe distance for evidence collection but must not be adopted. */
+function fitDistance(
+  pose: ReturnType<typeof poseAt>,
+  framing: ObservedShotFraming[number],
+  proportion?: number
+): number {
+  const projection = frameProjection(pose.position, pose.roll, pose.fov, framing.aspect)
+  if (!projection) throw new Error('E_CAMERA_SELECTION: cannot frame the admitted subject at this elevation/aspect')
+  const extents = framing.halfExtents
+  const corners = projectedCorners(
+    projection,
+    extents.map((x) => -x),
+    extents,
+    [0, 0, 0]
+  )
+  const minimum = Math.max(...corners.map(({ x, y, z }) => z + Math.max(Math.abs(x), Math.abs(y))), 1e-8) * (1 + 1e-12)
+  if (proportion === undefined) return Math.max(minimum, projection.length)
+  let low = minimum
+  if ((projectedFrame(corners, low)?.height ?? 0) <= proportion) return low
+  let high = Math.max(low * 2, projection.length)
+  while ((projectedFrame(corners, high)?.height ?? 0) > proportion) high *= 2
+  if (!Number.isFinite(high)) throw new Error('E_CAMERA_SELECTION: cannot certify a finite subject distance')
+  for (let step = 0; step < 56; step++) {
+    const mid = (low + high) / 2
+    if (projectedFrame(corners, mid)!.height > proportion) low = mid
+    else high = mid
+  }
+  return high
 }
 
 export function solveShotTrack(
@@ -99,6 +173,7 @@ export function solveShotTrack(
   const frames: CameraFrameFact[] = []
   const speeds: CameraSpeedFact[] = []
   const cutBreaks = new Set<number>()
+  const distances = new Map<string, number>()
   for (const [i, shot] of shots.entries()) {
     const scale = resolveScale(shot.scale!, { fov: shot.view?.fov ?? 35, frameHeightPx: opts.frameHeightPx })
     scales.push({ shot: i, from: shot.from, to: shot.to, scale })
@@ -117,7 +192,13 @@ export function solveShotTrack(
     const framing = opts.observed?.find(({ from, to }) => frame >= from && frame <= to)
     const target = framing?.center ?? [0, 0, 0]
     const magnitude = Math.hypot(...pose.position)
-    const factor = framing ? fitDistance(pose, framing) / magnitude : 1
+    let factor = 1
+    if (framing) {
+      const key = index + ':' + framing.from
+      const distance = distances.get(key) ?? fitDistance(pose, framing, shot.scale?.framing)
+      distances.set(key, distance)
+      factor = distance / magnitude
+    }
     const position: Vec3 = [
       target[0] + pose.position[0] * factor,
       target[1] + pose.position[1] * factor,

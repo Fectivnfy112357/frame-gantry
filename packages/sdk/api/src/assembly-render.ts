@@ -83,6 +83,9 @@ export async function renderArtifact(
   })
 }
 
+const capturedContactDigests = new WeakMap<object, string>()
+export const readCapturedContactDigest = (rendered: object) => capturedContactDigests.get(rendered)
+
 /** 原始捕获记录保留在 first，调用方按 finalFrames 读取实际调色后的帧。 */
 export async function renderPreparedArtifact(...args: Parameters<typeof capture>) {
   const [artifact, plan, opts] = args
@@ -162,10 +165,7 @@ export async function renderPreparedArtifact(...args: Parameters<typeof capture>
   }
   const finalFrames = dir === frames ? result.first.frames : scanFrames(dir)
   if (finalFrames.count !== result.first.frames.count) throw new Error('E_FINAL_FRAME_COUNT')
-  return {
-    ...result,
-    finalFrames,
-    contactDigest: receipt.digest,
-    ...(receipt.tracks.length ? { contactAudio: receipt.tracks } : {})
-  }
+  const output = { ...result, finalFrames, ...(receipt.tracks.length ? { contactAudio: receipt.tracks } : {}) }
+  capturedContactDigests.set(output, receipt.digest)
+  return output
 }

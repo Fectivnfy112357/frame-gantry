@@ -5,6 +5,7 @@ import {
   compileDirectedAssembly,
   compileCameraWitness,
   DEFAULT_SHOT_AZIMUTH,
+  readShotFraming,
   readCameraPlanningInput,
   type AssemblyCompileResult,
   type ObservedShotFraming
@@ -30,6 +31,21 @@ type Candidate = {
 
 function observationState(observed: CameraWitnessFrame['observations'][number]): CameraFactObservation['state'] {
   return !observed ? 'unknown' : observed.clip !== 'inside' ? 'outside' : observed.visibility
+}
+
+function adoptedObservation(
+  frame: CameraWitnessFrame | undefined,
+  observation: CameraWitnessFrame['observations'][number],
+  shot: Shot | undefined
+): CameraFactObservation['state'] {
+  const state = observationState(observation)
+  const intended = shot?.scale?.framing
+  if (state !== 'visible' || intended === undefined) return state
+  if (!frame || !observation?.subjectBounds) return 'unknown'
+  const { width, height } = observation.viewport
+  const projected = readShotFraming(frame, observation.subjectBounds, width / height)
+  if (!projected?.fit || Math.abs(projected.height - intended) > 1 / height) return 'outside'
+  return 'visible'
 }
 
 function frameRequests(from: number, to: number, facts: readonly Fact[]) {
@@ -265,7 +281,12 @@ export async function prepareDirectedAssembly(
       )
       const rejected = requests.flatMap(({ frame, requests }, i) =>
         requests.flatMap((fact, j) => {
-          const state = observationState(measured[i]?.frame === frame ? (measured[i]?.observations[j] ?? null) : null)
+          const selected = measured[i]?.frame === frame ? measured[i] : undefined
+          const state = adoptedObservation(
+            selected,
+            selected?.observations[j] ?? null,
+            authored.find(({ from, to }) => frame >= from && frame <= to)
+          )
           return state === 'visible' ? [] : [{ ...fact, reason: state }]
         })
       )
@@ -406,7 +427,7 @@ export async function prepareDirectedAssembly(
             throw new Error('E_CAMERA_WITNESS: source frame or request changed during observation')
           for (const [k, { id, frame }] of requested.requests.entries()) {
             const sample = row.observations[k]!
-            const state = observationState(sample)
+            const state = adoptedObservation(row, sample, shots[i])
             observations.push({ id, frame, state })
             if (state === 'visible' && sample?.point) {
               const x = sample.point[0] / sample.viewport.width - 0.5
@@ -530,19 +551,37 @@ export async function prepareDirectedAssembly(
             const before = points[a]!,
               after = points[b]!
             // Same relative-camera continuity choice used to select actual views.
-            const p = before.position.map((val, i) => val - before.target[i]!)
-            const q = after.position.map((val, i) => val - after.target[i]!)
-            cost += Math.hypot(...p.map((x, i) => x - q[i]!)) / Math.max(Math.hypot(...p), Math.hypot(...q), 1)
+            const previousFact = Math.max(
+              -Infinity,
+              ...facts.filter(({ frame }) => frame < from).map(({ frame }) => frame)
+            )
+            const nextFact = Math.min(Infinity, ...facts.filter(({ frame }) => frame >= from).map(({ frame }) => frame))
+            const room = Math.max(1, Math.min(from - previousFact, nextFact - from + 1))
+            const distance = Math.max(
+              Math.hypot(...before.position.map((value, i) => value - before.target[i]!)),
+              Math.hypot(...after.position.map((value, i) => value - after.target[i]!)),
+              1
+            )
+            const transition = Math.hypot(...before.position.map((value, i) => value - after.position[i]!)) / distance
+            cost += transition / room
           }
           return cost
         }
         const visible = requests.every(
           ({ frame, requests }, i) =>
             sampled[i]?.frame === frame &&
-            requests.every((_, j) => observationState(sampled[i]?.observations[j] ?? null) === 'visible')
+            requests.every(
+              (_, j) =>
+                adoptedObservation(
+                  sampled[i],
+                  sampled[i]?.observations[j] ?? null,
+                  alternative.find(({ from, to }) => frame >= from && frame <= to)
+                ) === 'visible'
+            )
         )
         const candidateCost = visible ? measure(sampled, alternative) : Infinity
         const originalCost = measure(expected, final)
+        durationAlternatives[0]!.cost = originalCost
         const wins = candidateCost < originalCost - 1e-12
         durationAlternatives.push({
           cut: alternative.slice(1).map(({ from }) => from),

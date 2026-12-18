@@ -3,6 +3,8 @@ import { basename, join, resolve } from 'node:path'
 import {
   supersampleEnabled,
   readVehicleCaptureClock,
+  readCompiledCaptureOrigin,
+  hasIssuedCaptureCredential,
   type AssemblyCompileResult,
   type VehicleCaptureClock
 } from '@framegantry/compiler'
@@ -15,7 +17,7 @@ import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
 import type { AudioMeasurement, GateVerdict, RenderFingerprint } from '@framegantry/schema'
-import { buildHyperframesArgv, loadedModules, planSegments, prepareContactAudio, probePage } from '@framegantry/runtime'
+import { admitCapture, buildHyperframesArgv, loadedModules, planSegments, prepareContactAudio, probePage } from '@framegantry/runtime'
 import {
   regionSampleKey,
   projectColorSample,
@@ -35,7 +37,7 @@ import {
   AudioGoalRefusal,
   type MixTrackInput
 } from '@framegantry/postprocess'
-import { renderPreparedArtifact } from './assembly-render.ts'
+import { renderPreparedArtifact, readCapturedContactDigest } from './assembly-render.ts'
 import { commitAssemblyFilm } from './media-publication.ts'
 import { prepareDirectedAssembly } from './director.ts'
 import {
@@ -132,6 +134,12 @@ export async function runAssembly(
   let frames = 0
   let outFile: string | undefined
   let framesDir: string | undefined
+  // Resolve identity before trusting a copied wrapper or any author-lock
+  // fields on it. Only the current compiler's admitted origin can plan a view.
+  admitCapture(compiled.artifact, compiled.plan)
+  if (!hasIssuedCaptureCredential(compiled.artifact))
+    throw new Error('E_CAPTURE_CREDENTIAL_ORIGIN: use an artifact issued by the current compiler')
+  compiled = readCompiledCaptureOrigin(compiled.artifact) ?? compiled
   const original = compiled
   const { quality, root, toolchainRoot, outDir } = compiled
   const {
@@ -384,7 +392,7 @@ export async function runAssembly(
         totalTimeoutMs,
         stallGapMs
       })
-      if (preparedEventDigest !== undefined && rendered.contactDigest !== preparedEventDigest)
+      if (preparedEventDigest !== undefined && readCapturedContactDigest(rendered) !== preparedEventDigest)
         throw new Error(
           'E_DOMAIN_CONTACT_AUDIO: production capture disagrees with the identities of prepared mix events'
         )

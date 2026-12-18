@@ -86,7 +86,7 @@ interface VehicleReceiptOwner {
   instancePath: string
   startFrame: number
   endFrame: number
-  previous?: VehicleRenderCheckpoint
+  previous?: readonly VehicleRenderCheckpoint[]
 }
 interface ReceiptClock {
   outputFps: number
@@ -228,7 +228,7 @@ export function vehicleReceiptsIn(
         steps > coldSteps ||
         typeof checkpoint?.owner?.objectId !== 'string' ||
         !checkpoint.owner.objectId ||
-        (previous && previous.owner.objectId !== checkpoint.owner.objectId) ||
+        previous?.some(({ owner }) => owner.objectId !== checkpoint.owner.objectId) ||
         checkpoint?.state?.nextFrame !== localTo ||
         typeof checkpoint.state.source !== 'string' ||
         typeof checkpoint.state.inputPrefix !== 'string' ||
@@ -238,17 +238,23 @@ export function vehicleReceiptsIn(
       // Each available adjacent prefix authorizes only its owner's next
       // checksum. A cold/older prefix can be rebuilt without transporting
       // the earlier contacts again, but that history isn't reverified here.
+      const used = previous?.find(
+        ({ owner, state }) =>
+          owner.instancePath === instancePath &&
+          state.source === checkpoint.state.source &&
+          state.nextFrame <= localFrom &&
+          steps === coldSteps - at(state.nextFrame - 1)
+      )
+      if (steps !== coldSteps && !used) return undefined
       const prefix = checkpoint.state.contactPrefix
       if (!validSourceEventPrefix(prefix) || prefix.count < contacts.length) return undefined
       let verified =
         localFrom === 0
           ? EMPTY_SOURCE_EVENTS
           : steps === suffixSteps &&
-              previous?.state.nextFrame === localFrom &&
-              previous.owner.instancePath === instancePath &&
-              previous.state.source === checkpoint.state.source &&
-              validSourceEventPrefix(previous.state.contactPrefix)
-            ? previous.state.contactPrefix
+              used?.state.nextFrame === localFrom &&
+              validSourceEventPrefix(used.state.contactPrefix)
+            ? used.state.contactPrefix
             : undefined
       if (verified) {
         const encoder = new TextEncoder()

@@ -42,11 +42,13 @@ export function mount(
     const motion = createMotion?.()
     const rules = source && createPreviewRules(source.rules, source.targets, source.bodyIds)
     let sample: PreviewMotion | undefined
+    let priorFlags: Readonly<Record<string, boolean>> = {}
     const session = createPreviewSession(
       fps,
       frames,
       8,
       (tick, input) => {
+        const prior = rules?.state() ?? {}
         let settle: (() => void) | undefined
         let nextSample: PreviewMotion | undefined
         if (rules && source) {
@@ -78,18 +80,19 @@ export function mount(
         settle?.()
         picks?.()
         sample = nextSample
+        priorFlags = prior
       },
       prefix
     )
-    return { rules, session, motion, sample: () => sample }
+    return { rules, session, motion, sample: () => sample, before: () => priorFlags }
   }
-  let { rules, session, motion, sample } = prepareRun()
+  let { rules, session, motion, sample, before } = prepareRun()
   let inherited = 0
   let releaseOnResume = false
   let reverse = false
   let visibleFrame = 0
   let intervalShownAt: number | undefined
-  let stateBeforeInterval: Readonly<Record<string, boolean>> = {}
+  let presentedPhase = 1
   const authoredMotionLocks = source?.rules.some(({ effect }) => effect === 'lock-motion')
   let shownInput: InputState = { left: false, right: false, jump: false }
   const inputTiming = new Map<
@@ -110,6 +113,21 @@ export function mount(
   motion?.present(0)
   let view = present(0, shownInput, {}, reverse, sample())
   picking.publish(0, view)
+
+  function redrawPublished() {
+    const adopted = sample()
+    let state = rules?.state() ?? {}
+    let movement = adopted
+    if (authoredMotionLocks && rules && source && adopted && presentedPhase < 1) {
+      const accepted = rules.movement()
+      if (!accepted) throw new Error('E_PREVIEW_RULE: no accepted trajectory for presentation')
+      const changedAt = accepted.trajectory.length === 2 ? accepted.trajectory[1]!.from : 0
+      if (presentedPhase < changedAt) state = before()
+      movement = source.sampleMotion(adopted.frame, shownInput, rules.readAt(visibleFrame, presentedPhase))
+    }
+    view = present(visibleFrame, shownInput, state, reverse, movement)
+    picking.publish(visibleFrame, view)
+  }
   const receipt = () => ({
     ...session.receipt(),
     inheritedTicks: inherited,
@@ -238,23 +256,15 @@ export function mount(
       // proof that a display panel has scanned out the previous frame.
       for (const sequence of awaitingFrame) inputTiming.get(sequence)!.nextAnimationUs = now
       awaitingFrame = []
-      const before = rules?.state() ?? {}
       const state = session.pulse(now)
       if (state) {
         motion?.present(state.frame)
-        const adopted = sample()
+        const lastInput = shownInput
+        shownInput = state.input
+        visibleFrame = state.frame
         intervalShownAt = now
-        stateBeforeInterval = before
-        view =
-          authoredMotionLocks && source && rules && adopted
-            ? present(
-                state.frame,
-                state.input,
-                before,
-                reverse,
-                source.sampleMotion(adopted.frame, state.input, rules.readAt(state.frame, 0))
-              )
-            : present(state.frame, state.input, rules?.state() ?? {}, reverse, adopted)
+        presentedPhase = authoredMotionLocks && !state.complete ? 0 : 1
+        redrawPublished()
         const submittedUs = clock()
         const latest = new Map(state.applied.map((decision) => [decision.action, decision.sequence]))
         for (const decision of state.applied) {
@@ -264,7 +274,7 @@ export function mount(
           observation.debt = state.debt
           if (
             latest.get(decision.action) !== decision.sequence ||
-            shownInput[decision.action] === state.input[decision.action]
+            lastInput[decision.action] === state.input[decision.action]
           ) {
             observation.outcome = 'coalesced'
           } else {
@@ -274,9 +284,6 @@ export function mount(
             awaitingFrame.push(decision.sequence)
           }
         }
-        shownInput = state.input
-        visibleFrame = state.frame
-        picking.publish(visibleFrame, view)
         status.textContent =
           'Frame ' +
           state.frame +
@@ -290,17 +297,9 @@ export function mount(
           play.disabled = pause.disabled = true
           return
         }
-      } else if (authoredMotionLocks && source && rules && intervalShownAt !== undefined) {
-        const adopted = sample()
-        if (adopted) {
-          const phase = Math.min(1, ((now - intervalShownAt) * fps) / 1_000_000)
-          const movement = source.sampleMotion(adopted.frame, shownInput, rules.readAt(visibleFrame, phase))
-          const accepted = rules.movement()!
-          const changedAt = accepted.trajectory.length === 2 ? accepted.trajectory[1]!.from : 0
-          const visibleRules = phase >= changedAt ? rules.state() : stateBeforeInterval
-          view = present(visibleFrame, shownInput, visibleRules, reverse, movement)
-          picking.publish(visibleFrame, view)
-        }
+      } else if (authoredMotionLocks && intervalShownAt !== undefined && presentedPhase < 1) {
+        presentedPhase = Math.min(1, ((now - intervalShownAt) * fps) / 1_000_000)
+        redrawPublished()
       }
       request = requestAnimationFrame(pulse)
     } catch (error) {
@@ -313,7 +312,9 @@ export function mount(
     'click',
     () => {
       if (running || ended) return
-      session.resume(clock())
+      const now = clock()
+      session.resume(now)
+      if (intervalShownAt !== undefined) intervalShownAt = now - (presentedPhase * 1_000_000) / fps
       if (releaseOnResume) {
         releaseOnResume = false
         for (const action of ['left', 'right', 'jump'] as const)
@@ -352,8 +353,7 @@ export function mount(
       // Install a new view of the already committed state; never advance the host clock or rules.
       try {
         reverse = !reverse
-        view = present(visibleFrame, shownInput, rules?.state() ?? {}, reverse, sample())
-        picking.publish(visibleFrame, view)
+        redrawPublished()
         surface.focus()
       } catch (error) {
         finish()
@@ -407,12 +407,14 @@ export function mount(
       }
       // Swap only after validation and reconstruction. A restored prefix has
       // no live key focus, no pending physical actions and no stored picks.
-      ;({ rules, session, motion, sample } = candidate)
+      ;({ rules, session, motion, sample, before } = candidate)
       inherited = prefix.ticks
       releaseOnResume = true
       view = restoredView
       shownInput = session.inputState()
       visibleFrame = frame
+      presentedPhase = 1
+      intervalShownAt = undefined
       picking.publish(visibleFrame, view)
       play.disabled = prefix.ticks === frames
       status.textContent = 'Restored ' + prefix.ticks + ' ticks'

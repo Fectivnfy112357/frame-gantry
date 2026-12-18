@@ -9,7 +9,7 @@ import type { VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
 type Owner = { instancePath: string; startFrame: number; endFrame: number }
 type Scope = { fps: number; instance: Owner; project: string; clock: VehicleCaptureClock | null }
 type Capsule = {
-  format: 'framegantry-vehicle-continuation/1'
+  format: 'framegantry-vehicle-continuation/2'
   scope: Scope
   checkpoint: VehicleRenderCheckpoint
   capture: { credential: string; log: string }
@@ -49,12 +49,13 @@ export function vehicleContinuation(
   return {
     before(owner: Owner, absoluteFrame: number) {
       const nextLimit = absoluteFrame - owner.startFrame
-      if (nextLimit < 1) return undefined
+      const recovered: VehicleRenderCheckpoint[] = []
+      if (nextLimit < 1) return recovered
       const scope = scopeFor(owner)
       const dir = folder(scope)
       try {
         const id = vehicleId()
-        if (!id) return undefined
+        if (!id) return recovered
         for (const name of readdirSync(dir).sort().reverse()) {
           if (!/^\d{12}-[a-f0-9]{64}\.json$/.test(name) || Number(name.slice(0, 12)) > nextLimit) continue
           const path = join(dir, name)
@@ -64,7 +65,7 @@ export function vehicleContinuation(
             if (!name.endsWith('-' + sha256Hex(data) + '.json')) continue
             const entry = JSON.parse(data.toString('utf8')) as Capsule
             if (
-              entry?.format === 'framegantry-vehicle-continuation/1' &&
+              entry?.format === 'framegantry-vehicle-continuation/2' &&
               digestOf(entry.scope) === digestOf(scope) &&
               /^[a-f0-9]{64}$/.test(entry.capture?.credential) &&
               /^[a-f0-9]{64}$/.test(entry.capture?.log) &&
@@ -76,7 +77,8 @@ export function vehicleContinuation(
               typeof entry.checkpoint.state.source === 'string' &&
               typeof entry.checkpoint.state.inputPrefix === 'string'
             )
-              return entry.checkpoint
+              recovered.push(entry.checkpoint)
+            if (recovered.length >= 20) break
           } catch {
             // Damage invalidates only this capsule; a prior checkpoint or cold solve is valid.
           }
@@ -84,15 +86,15 @@ export function vehicleContinuation(
       } catch {
         // No current proof is available. The scene solver must reconstruct from the beginning.
       }
-      return undefined
+      return recovered
     },
     seal(owner: Owner, checkpoint: VehicleRenderCheckpoint, log: string) {
       const scope = scopeFor(owner)
       const dir = folder(scope)
       const proof: Capsule = {
-        format: 'framegantry-vehicle-continuation/1',
+        format: 'framegantry-vehicle-continuation/2',
         scope,
-        checkpoint,
+        checkpoint: { ...checkpoint, state: Object.assign({}, checkpoint.state, { chase: null }) },
         capture: { credential, log: sha256Hex(log) }
       }
       const data = encodeCheckpointJson(proof)

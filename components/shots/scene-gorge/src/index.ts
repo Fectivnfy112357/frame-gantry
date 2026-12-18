@@ -62,7 +62,7 @@ export default {
       {
         identity: address('world'),
         internal: true,
-        inputVersion: JSON.stringify(topology),
+        inputVersion: JSON.stringify({ ...topology, camera: cameraInput }),
         cache: {
           seed: null,
           units: 'm',
@@ -134,7 +134,7 @@ export default {
     camera.lookAt(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])
     // 天空球跟随相机：球心不在相机上时，远离球心的那一侧会被远裁剪面切掉
     built.sky.mesh.position.set(pose.position[0], pose.position[1], pose.position[2])
-    const fov = ctx.el.__pathFov ?? built.camera.fov
+    const fov = ctx.el.__pathFov ?? camera.fov
     if (fov !== camera.fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()

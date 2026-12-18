@@ -161,7 +161,7 @@ function installSightlineFixture() {
     mount(el,o) {
       const T=o.three;
       const panel=(id,w,h)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial()); m.name=id; m.frustumCulled=false; o.scene.add(m); o.scene3d.observeOpaqueMesh(m); return m};
-      el.target=panel('inserted',0.8,0.8);
+      el.target=panel('inserted',o.slots.label==='unfittable'?10:o.slots.label==='framed'?1.2:0.8,0.8);
       el.leftRight=panel('slot-wall',0.65,2.4);
       el.axis=panel('axial-wall',0.26,2.4);
       el.axis.position.z=el.leftRight.position.z=2;
@@ -230,7 +230,14 @@ async function inspectDirector() {
             subject: 'shot',
             reference: { stage: 'three' },
             ...(locked !== 'absolute'
-              ? { scale: { subjectHeight: 1.4, referenceHeight: 1.4, unit: 'scene-unit' } }
+              ? {
+                  scale: {
+                    subjectHeight: 1.4,
+                    referenceHeight: 1.4,
+                    unit: 'scene-unit',
+                    ...(label === 'framed' ? { framing: 0.36 } : label === 'unfittable' ? { framing: 0.9 } : {})
+                  }
+                }
               : {}),
             ...(locked === 'all' || (locked === true && from === 0)
               ? { view: { azimuth: 25 } }
@@ -271,11 +278,14 @@ async function inspectDirector() {
     ['director-reverse', 'reverse', [1, -1]],
     ['director-duration', 'forward', [-1, 1]],
     ['director-translated', 'translated', [-1, 1]],
-    ['director-offscreen-roll', 'offscreen', [-1, 1]]
+    ['director-offscreen-roll', 'offscreen', [-1, 1]],
+    ['director-explicit-framing', 'framed', [-1, 1]]
   ]) {
     const unsplit = name === 'director-duration'
     const compiled = await build(name, label, false, unsplit)
-    const result = await runAssembly(compiled)
+    const result = await runAssembly(
+      name === 'director-forward' ? { ...compiled, doc: { ...compiled.doc, operations: [] } } : compiled
+    )
     assert.equal(result.frames, 12)
     assert.notEqual(result.credentialDigest, compiled.credentialDigest)
     const dir = join(output(name), 'director')
@@ -323,13 +333,34 @@ async function inspectDirector() {
         'final capture must show the bright target, not the dark blocking wall'
       )
     }
+    if (label === 'framed') {
+      const data = execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-i',
+        join(result.framesDir, 'frame_000003.png'),
+        '-frames:v',
+        '1',
+        '-pix_fmt',
+        'rgba',
+        '-f',
+        'rawvideo',
+        'pipe:1'
+      ])
+      const rows = new Set()
+      for (let i = 0; i < data.length; i += 4)
+        if (data[i + 1] > 100 && data[i + 2] > 150) rows.add(Math.floor(i / 4 / 480))
+      assert.ok(Math.abs(rows.size / 270 - 0.36) < 0.02)
+    }
     if (unsplit) {
-      assert.ok(trace.durationAlternatives.length >= 2)
+      assert.equal(trace.durationAlternatives.length, 2)
+      assert.ok(trace.durationAlternatives[1].cost < trace.durationAlternatives[0].cost)
+      assert.equal(trace.durationAlternatives[1].result, 'adopted')
       assert.deepEqual(
         trace.choices.map(({ from, to }) => [from, to]),
         [
-          [0, 7],
-          [8, 11]
+          [0, 4],
+          [5, 11]
         ]
       )
     }
@@ -373,6 +404,7 @@ async function inspectDirector() {
   }
   const exposed = await exposedView('director-direct-exposure', 'translated')
   assert.equal(exposed.exposure.frames, 1)
+  assert.equal(Object.hasOwn(exposed, 'contactDigest'), false)
   const exposurePixel = execFileSync('ffmpeg', [
     '-v',
     'error',
@@ -410,6 +442,7 @@ async function inspectDirector() {
     ['forward', 'absolute', /required operation facts conflict with the author-locked views/],
     ['empty', false, /no certified draw geometry/],
     ['empty-draw', false, /no certified draw geometry/],
+    ['unfittable', false, /required operation facts conflict/],
     ['missing', false, /no unique adopted-view binding/]
   ]) {
     const name = 'director-refused-' + label + '-' + lock

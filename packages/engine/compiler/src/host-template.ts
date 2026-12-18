@@ -126,6 +126,26 @@ function esc(s: string): string {
  *  e 媒体元素 id 用 media_<n>_ 前缀与组件内部 id 隔离（由组件 mount 负责）
  *  f index.html 落在 workDir 根
  */
+/** Render the actual embedded preview machinery with a canonical empty
+ * project. This binds executable code, not a source file absent from the SDK
+ * or unrelated project captions, cameras and asset declarations. */
+export function previewHostImplementation(): string {
+  return renderHostHtml({
+    plan: {
+      compositionId: '__preview_host_implementation__',
+      compositionWidth: 1,
+      compositionHeight: 1,
+      durationFrames: 1,
+      fps: 1,
+      seed: 0
+    } as RenderPlan,
+    localPreviewInstance: '__preview_target__',
+    instances: [],
+    scriptFiles: [],
+    extraCss: ''
+  })
+}
+
 export function renderHostHtml(input: HostTemplateInput): string {
   const { plan, instances, scriptFiles, extraCss, layerFilter } = input
   const fontFacts = input.fontFacts ?? []

@@ -33,7 +33,7 @@ interface VehicleCapturePreparation {
   // The renderer supplies a local source range for each owned instance.
   from: number
   to: number
-  checkpoint?: VehicleCaptureCheckpoint
+  checkpoints?: readonly VehicleCaptureCheckpoint[]
   sourceClock?: VehicleSourceClock
   // Stage in memory. Only the caller, after all host preparation succeeds, can publish this record.
   stage: (checkpoint: VehicleCaptureCheckpoint, steps: number, contacts: readonly VehicleCommittedContact[]) => void
@@ -148,9 +148,9 @@ export function bindVehicleMotion(
       authoredWorld?.worldKey && ownerKey ? ([authoredWorld.worldKey, ownerKey, objectId] as const) : undefined
     const capture = captureFor?.(owner.instancePath, owner.objectId)
     if (
-      capture?.checkpoint &&
-      (capture.checkpoint.owner.instancePath !== owner.instancePath ||
-        capture.checkpoint.owner.objectId !== owner.objectId)
+      capture?.checkpoints?.some(
+        ({ owner: source }) => source.instancePath !== owner.instancePath || source.objectId !== owner.objectId
+      )
     )
       throw new Error('E_DOMAIN_MOTION_CHECKPOINT_OWNER: wrong vehicle instance or object')
     const from = capture?.from ?? 0
@@ -174,7 +174,7 @@ export function bindVehicleMotion(
             spec,
             entities,
             validFrames,
-            ...(capture ? [worldSourceKey ?? null, capture.checkpoint ?? null, capture.sourceClock ?? null] : [])
+            ...(capture ? [worldSourceKey ?? null, capture.checkpoints ?? null, capture.sourceClock ?? null] : [])
           ],
           (_field, value: unknown) => (Object.is(value, -0) ? { negativeZero: true } : value)
         ),
@@ -213,7 +213,7 @@ export function bindVehicleMotion(
                   recoverPrefix: true,
                   ...(worldSourceKey ? { worldSourceKey } : {}),
                   ...(terrainVersion ? { terrainVersion } : {}),
-                  ...(capture.checkpoint ? { checkpoint: capture.checkpoint.state } : {})
+                  ...(capture.checkpoints ? { checkpoints: capture.checkpoints.map(({ state }) => state) } : {})
                 })
               : undefined
             const table = prepared?.table ?? bakeGame(opts)

@@ -37,7 +37,10 @@ export function projectOpaqueAnchor(
       mesh.isInstancedMesh ||
       mesh.isSkinnedMesh ||
       mesh.isBatchedMesh ||
-      mesh.frustumCulled ||
+      // In the certified path the paint ledger below independently requires this
+      // mesh and every possible occluder to be submitted in the adopted view.
+      // An uncaptured survey/readback has no such proof of a cullable draw.
+      (mesh.frustumCulled && !paint) ||
       mesh.onBeforeShadow !== THREE.Object3D.prototype.onBeforeShadow ||
       mesh.onAfterShadow !== THREE.Object3D.prototype.onAfterShadow ||
       mesh.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender ||

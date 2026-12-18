@@ -40,7 +40,12 @@ import {
   layerPlanDigestOf
 } from '@framegantry/schema/internal/layers'
 import type { CaptureLayerId, LayerCaptureEntry } from '@framegantry/schema/internal/layers'
-import { renderHostHtml, type HostInstance, type HostTemplateInput } from './host-template.ts'
+import {
+  previewHostImplementation,
+  renderHostHtml,
+  type HostInstance,
+  type HostTemplateInput
+} from './host-template.ts'
 import { prepareLocalMediaLayer, type LocalMediaLayer } from './local-media.ts'
 import { attachExposurePage } from './exposure-page.ts'
 import { coversCodepoint, readFontFacts } from './font-file.ts'
@@ -74,7 +79,7 @@ export type { VisibilityVariant } from './assembly-variant.ts'
 export { assertNoBarrel } from './closure.ts'
 export { renderHostHtml } from './host-template.ts'
 export { resolvePanel } from './adapters/raster.ts'
-export { DEFAULT_SHOT_AZIMUTH } from './shot-camera.ts'
+export { DEFAULT_SHOT_AZIMUTH, readShotFraming } from './shot-camera.ts'
 export {
   MOTION_BLUR_DEFAULT_ENABLED,
   ExposureError,
@@ -692,7 +697,7 @@ export async function compilePlan(
       // Include host implementation as well as scoped component and vendor
       // bytes. A compiler that no longer speaks this source shape must not
       // accept an old receipt even when its project description is identical.
-      host: sha256Hex(readFileSync(join(toolchainRoot, 'packages/engine/compiler/src/host-template.ts'))),
+      host: sha256Hex(previewHostImplementation()),
       producers: producers.map(({ globalName: _assigned, ...producer }) => ({
         ...producer,
         responses: opts.responseTrack?.[producer.instancePath]
