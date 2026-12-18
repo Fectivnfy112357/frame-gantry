@@ -149,6 +149,8 @@ export function hostPathTrack(
   if (intents.matches?.length) return unavailable('camera match constraints are not adopted')
   let covered = 0
   for (const [index, shot] of intents.shots.entries()) {
+    if (hasFocus && shot.span[0] >= duration)
+      return unavailable('cut at frame ' + shot.span[0] + ' lies outside the composition')
     if (shot.span[0] !== covered || shot.span[1] <= covered)
       return unavailable('shot ' + index + ' does not continue the active camera span')
     if (shot.lookAt && shot.lookAt.kind !== 'point')

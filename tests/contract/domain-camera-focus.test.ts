@@ -133,6 +133,12 @@ test('existing declared camera path produces the same boundary for integer and f
   )
   assert.deepEqual(track[1]!.depthOfField, { near: 3, far: 5, cocScale: 0.25 })
   assert.equal(track[2]!.depthOfField, undefined)
+  const outside = structuredClone(plan)
+  outside.shots.push({ span: [4, 6], rig: 'dolly' })
+  assert.throws(
+    () => hostPathTrack(outside as Parameters<typeof hostPathTrack>[0], [], prepared, 4),
+    /E_DOMAIN_CAMERA_FOCUS_SOURCE:.*cut at frame 4 lies outside/
+  )
   const invalid = structuredClone(plan)
   invalid.shots[0]!.dof!.focus = 0
   assert.throws(() => cameraSolve(invalid, 0), /E_AUTHORING_DOF_FOCUS/)

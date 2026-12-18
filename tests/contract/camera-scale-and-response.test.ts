@@ -388,6 +388,12 @@ test('fixed rig and mixed path adopt one host view for authored focus; unsupport
     compileInto('fixed-focus-target', doc({ camera: entity })),
     /E_DOMAIN_CAMERA_FOCUS_SOURCE:.*entity target/
   )
+  const outsideCut = structuredClone(camera)
+  outsideCut.plan.shots.push({ ...outsideCut.plan.shots[1]!, span: [12, 13] })
+  await assert.rejects(
+    compileInto('fixed-focus-outside-cut', doc({ camera: outsideCut })),
+    /E_DOMAIN_CAMERA_FOCUS_SOURCE:.*cut at frame 12 lies outside/
+  )
   const gap = structuredClone(camera)
   gap.plan.shots[1]!.span[0] = 5
   await assert.rejects(
