@@ -1,5 +1,5 @@
 import { mountSpray } from '../../../packages/engine/scene3d/src/environment/spray-mesh.ts'
-import { dropletAt } from '../../../packages/engine/scene3d/src/environment/spray.ts'
+import { dropletSample } from '../../../packages/engine/scene3d/src/environment/spray.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -146,7 +146,7 @@ test('水滴长轴跟随弹道速度，中心与接触事件的解析采样一�
   const [hit] = track.entries
   const spray = sprayMesh([{ contacts: track.entries, source: track.contactSource('shot') }], fps, 32, 0.018, material)
   const sample = (time: number) => {
-    const position = dropletAt(hit, 0, time)
+    const position = dropletSample(hit, 0, time)?.position ?? null
     assert.ok(position, '水滴在预期采样窗存活')
     return new T.Vector3(...position)
   }
@@ -185,10 +185,10 @@ test('spray particles are absent at their exact landing second and may only reap
   const strength = Math.abs(entry.relativeVelocity[1])
   const launch = strength * (0.17 + 0.44 * ((0x6c8e9cf5 >>> 0) / 4294967296))
   const expires = launch / 4.905
-  assert.ok(dropletAt(entry, 0, expires - 0.001))
-  assert.equal(dropletAt(entry, 0, expires), null)
-  assert.equal(dropletAt(entry, 0, expires + 0.001), null)
-  assert.ok(dropletAt(entry, 0, expires - 0.001))
+  assert.ok(dropletSample(entry, 0, expires - 0.001)?.position ?? null)
+  assert.equal(dropletSample(entry, 0, expires)?.position ?? null, null)
+  assert.equal(dropletSample(entry, 0, expires + 0.001)?.position ?? null, null)
+  assert.ok(dropletSample(entry, 0, expires - 0.001)?.position ?? null)
 })
 
 test('the adopted spray keeps particle centers across delivery rates and unrelated simultaneous sources', () => {
@@ -309,7 +309,7 @@ test('效果窗口与全扫描一致：很早的长事件、同刻顺序、边�
     Math.max(
       ...entries.map(
         ({ start: seconds }) =>
-          entries.filter(({ start, lifetime }) => seconds >= start && seconds - start <= lifetime).length
+          entries.filter(({ start, lifetime }) => seconds >= start && seconds - start < lifetime).length
       )
     )
   )
@@ -317,7 +317,7 @@ test('效果窗口与全扫描一致：很早的长事件、同刻顺序、边�
     const found: Array<[string, number]> = []
     window.forEachAt(seconds, (value, age) => found.push([value, age]))
     const expected = entries
-      .filter(({ start, lifetime }) => seconds >= start && seconds - start <= lifetime)
+      .filter(({ start, lifetime }) => seconds >= start && seconds - start < lifetime)
       .map(({ value, start }) => [value, seconds - start])
     assert.deepEqual(found, expected)
   }

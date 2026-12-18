@@ -1,5 +1,8 @@
 import { PARTICLE_BUDGET } from '@framegantry/game'
 
+/** Particle and impact ownership is source-time and half-open. */
+export const ageWithinLifetime = (age: number, lifetime: number) => age >= 0 && age < lifetime
+
 /** Index range for a continuous emitter. Source indices are stable across seek and repeated views. */
 export function createParticleWindow(input: {
   startSeconds: number
@@ -48,7 +51,7 @@ export function createParticleWindow(input: {
       if (!Number.isFinite(seconds)) throw new Error('E_ENVIRONMENT_EMISSION: invalid sample time')
       if (seconds < startSeconds) return
       const end = firstThat((index) => bornAt(index) > seconds || bornAt(index) >= stopSeconds, count)
-      const start = firstThat((index) => seconds - bornAt(index) < lifeSeconds, end)
+      const start = firstThat((index) => ageWithinLifetime(seconds - bornAt(index), lifeSeconds), end)
       if (end - start > PARTICLE_BUDGET) throw new Error('E_GAME_PARTICLE_BUDGET: particle count exceeds shared budget')
       for (let index = start; index < end; index++) {
         const birth = bornAt(index)

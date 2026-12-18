@@ -2,6 +2,7 @@ import { bindComponentDomains } from '../../../packages/engine/scene3d/src/domai
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { localSecondsOf } from '@framegantry/game'
 import { bindCharacter } from '../../../packages/engine/scene3d/src/character/index.ts'
 import { environmentOperations } from '../../../packages/engine/scene3d/src/environment/index.ts'
 
@@ -43,7 +44,14 @@ for (const name of components) {
         slots: {}
       })
       const time = { ...clock, projectSeconds: 2 + seconds, localFrame: seconds * fps }
-      component.drawAt({ el, clock: time, frameIndex: time.localFrame, slots: {}, response: null })
+      component.drawAt({
+        el,
+        clock: time,
+        frameIndex: time.localFrame,
+        primitives: { localSecondsOf },
+        slots: {},
+        response: null
+      })
       const values: number[] = []
       scene.traverse((object: any) =>
         values.push(...object.position.toArray(), ...object.rotation.toArray().slice(0, 3))

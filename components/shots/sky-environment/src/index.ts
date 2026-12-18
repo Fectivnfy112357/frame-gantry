@@ -57,7 +57,7 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__sky
     if (!st) return
-    const seconds = ctx.clock.localFrame / ctx.clock.fps
+    const seconds = ctx.primitives.localSecondsOf(ctx.clock)
     for (let i = 0; i < st.clouds.length; i++) {
       const c = st.clouds[i]
       // The authored display span wraps; the field itself never wraps its physical bounds.

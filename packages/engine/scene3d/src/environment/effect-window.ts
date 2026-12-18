@@ -1,3 +1,5 @@
+import { ageWithinLifetime } from './particles.ts'
+
 type Effect<T> = Readonly<{ value: T; start: number; lifetime: number }>
 type WindowNode<T> = Readonly<{
   earliest: number
@@ -30,15 +32,17 @@ export function prepareEffectWindow<T>(sorted: readonly Effect<T>[]) {
   let peak = 0
   for (let i = 0; i < sorted.length; i++) {
     const { start, lifetime } = sorted[i]!
+    live -= expirations[i]!
+    if (!ageWithinLifetime(0, lifetime)) continue
     let lo = i + 1
     let hi = sorted.length
     while (lo < hi) {
       const mid = lo + Math.floor((hi - lo) / 2)
-      if (sorted[mid]!.start - start > lifetime) hi = mid
+      if (!ageWithinLifetime(sorted[mid]!.start - start, lifetime)) hi = mid
       else lo = mid + 1
     }
     if (lo < sorted.length) expirations[lo]!++
-    live += 1 - expirations[i]!
+    live++
     peak = Math.max(peak, live)
   }
   function build(from: number, to: number): WindowNode<T> {
@@ -65,9 +69,11 @@ export function prepareEffectWindow<T>(sorted: readonly Effect<T>[]) {
       function read(node: WindowNode<T>): void {
         // This is a conservative prune: use the same age comparison as
         // the consumer instead of summing start + lifetime at a boundary.
-        if (seconds < node.earliest || seconds - node.latest > node.longest) return
-        if ('leaf' in node) visit(node.leaf.value, seconds - node.leaf.start)
-        else {
+        if (seconds < node.earliest || seconds - node.latest >= node.longest) return
+        if ('leaf' in node) {
+          const age = seconds - node.leaf.start
+          if (ageWithinLifetime(age, node.leaf.lifetime)) visit(node.leaf.value, age)
+        } else {
           read(node.left)
           read(node.right)
         }

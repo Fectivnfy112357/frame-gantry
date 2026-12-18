@@ -46,7 +46,7 @@ export default {
   drawAt(ctx) {
     const st = ctx.el && ctx.el.__water
     if (!st) return
-    const seconds = ctx.clock.localFrame / ctx.clock.fps
+    const seconds = ctx.primitives.localSecondsOf(ctx.clock)
     const phase = st.phaseAt(seconds)
     for (let i = 0; i < st.crests.length; i++) {
       const bar = st.crests[i]

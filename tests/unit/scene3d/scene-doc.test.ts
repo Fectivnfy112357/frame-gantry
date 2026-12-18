@@ -1,9 +1,10 @@
+import { WATER_VERT } from '../../../packages/engine/scene3d/src/environment/water.ts'
 import { sceneInputSignature } from '../../../packages/engine/scene3d/src/scene-preparation.ts'
 import { prepareTerrainMesh, terrainMeshInput } from '../../../packages/engine/scene3d/src/terrain/mesh.ts'
 import { sampleWake } from '../../../packages/engine/scene3d/src/environment/wake.ts'
 import { beamPose } from '../../../packages/engine/scene3d/src/geometry/alignment.ts'
 import { routeSamples } from '../../../packages/engine/scene3d/src/geometry/route.ts'
-import { dropletAt } from '../../../packages/engine/scene3d/src/environment/spray.ts'
+import { dropletSample } from '../../../packages/engine/scene3d/src/environment/spray.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE_CORE from 'three'
@@ -296,11 +297,19 @@ test('水面高光使用首个主光的方向和强度，缺少主光时跟随�
   assert.ok(Math.abs(Math.atan2(sky.uSun.value.x, sky.uSun.value.z) - (40 * Math.PI) / 180) < 1e-6)
 })
 
-test('无水场景不构造任何水面平面几何，合法水面仅构造一次', () => {
+test('无水场景不构造水面平面几何或着色材质，合法水面各构造一次', () => {
   let planes = 0
+  let shaders = 0
   const RealPlane = THREE_CORE.PlaneGeometry
+  const RealShader = THREE_CORE.ShaderMaterial
   const THREE = {
     ...THREE_CORE,
+    ShaderMaterial: class extends RealShader {
+      constructor(...args: any[]) {
+        super(...args)
+        if (this.vertexShader === WATER_VERT) shaders++
+      }
+    },
     PlaneGeometry: class extends RealPlane {
       constructor(...args: any[]) {
         super(...args)
@@ -312,11 +321,11 @@ test('无水场景不构造任何水面平面几何，合法水面仅构造一�
   const doc = sceneDoc({ water: null, terrain: null, entities: [] })
   const input = { clock: clockAt(0) }
   assert.equal(api.build(doc, input).water, null)
-  assert.equal(planes, 0)
+  assert.deepEqual({ planes, shaders }, { planes: 0, shaders: 0 })
   assert.throws(() => api.build(doc, { ...input, waveSources: [] }), /water interactions require a surface/)
-  assert.equal(planes, 0)
+  assert.deepEqual({ planes, shaders }, { planes: 0, shaders: 0 })
   assert.ok(api.build({ ...doc, water: { level: 0, size: [4, 4], color: 'color.accent' } }, input).water)
-  assert.equal(planes, 1)
+  assert.deepEqual({ planes, shaders }, { planes: 1, shaders: 1 })
 })
 
 test('宿主有效帧数决定相机路径端点，分数帧按线性路径采样，单帧保持起点', () => {
@@ -647,10 +656,10 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
   )
   const hit = track.entries[0]!
   assert.deepEqual(track.at(hit.seconds * fps), [7.5, 0, 0])
-  assert.deepEqual(dropletAt(hit, 2, 0), hit.worldPoint)
-  assert.equal(dropletAt(hit, 2, -0.1), null)
-  assert.ok(dropletAt(hit, 2, 0.1)![1] > 0)
-  assert.equal(dropletAt(hit, 2, 2), null)
+  assert.deepEqual(dropletSample(hit, 2, 0)?.position ?? null, hit.worldPoint)
+  assert.equal(dropletSample(hit, 2, -0.1)?.position ?? null, null)
+  assert.ok(dropletSample(hit, 2, 0.1)!.position[1] > 0)
+  assert.equal(dropletSample(hit, 2, 2)?.position ?? null, null)
   assert.deepEqual(
     sampleWake(track.surfaceTimeline, 2 / fps, 1, () => true).find((e) => e.seconds === 11.5 / fps)?.worldPoint,
     [11.5, 0, 0]

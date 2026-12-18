@@ -212,7 +212,7 @@ export function createWetCoverage(input: {
     if (impactRegions.length) {
       const visible: Array<{ x: number; z: number; radius: number; wetness: number }> = []
       effect.forEachAt(seconds, ({ x, z, radius, lifetime }, age) => {
-        if (age < lifetime) visible.push({ x, z, radius, wetness: 1 - age / lifetime })
+        visible.push({ x, z, radius, wetness: 1 - age / lifetime })
       })
       for (let row = 0; row < cropHeight; row++)
         for (let col = 0; col < cropWidth; col++) {
