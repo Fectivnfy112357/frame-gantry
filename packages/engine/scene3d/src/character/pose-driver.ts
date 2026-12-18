@@ -1,0 +1,49 @@
+import { blendPose, type ActionClip } from './blend.ts'
+
+type Three = typeof import('three')
+type Joint = InstanceType<Three['Object3D']>
+
+/**
+ * Bind one local pose writer to the exact render joints. The caller authors
+ * clip data; the world owner still moves the root and owns physics/events.
+ */
+export function bindPoseClips(
+  T: Three,
+  actor: string,
+  joints: Readonly<Record<string, Joint>>,
+  clips: readonly ActionClip[]
+) {
+  const names = Object.keys(joints)
+  const owned = new Map(names.map((name) => [name, joints[name]!]))
+  if (
+    !actor ||
+    !names.length ||
+    [...owned].some(([name, joint]) => !name || !joint?.isObject3D) ||
+    new Set(owned.values()).size !== owned.size
+  )
+    throw new Error('E_CHARACTER_POSE_BIND: invalid or shared render joints for ' + actor)
+  const rest = Object.fromEntries([...owned].map(([name, node]) => [name, node.quaternion.clone()]))
+  const playlist = clips.map((clip) => ({
+    ...clip,
+    joints: [...clip.joints],
+    reference:
+      clip.reference === undefined
+        ? undefined
+        : Object.fromEntries(Object.entries(clip.reference).map(([name, q]) => [name, q.clone()]))
+  }))
+  for (const clip of playlist)
+    for (const id of clip.joints)
+      if (!owned.has(id)) throw new Error('E_CHARACTER_POSE_BIND: ' + actor + ' / ' + clip.id + ' / ' + id)
+
+  return (seconds: number) => {
+    if (!Number.isFinite(seconds)) throw new Error('E_CHARACTER_POSE_TIME: ' + actor)
+    const { pose } = blendPose(
+      T,
+      actor,
+      rest,
+      playlist.map((clip) => ({ clip, seconds }))
+    )
+    // Validation/mixing finishes before any rendering joint can be changed.
+    for (const [name, node] of owned) node.quaternion.copy(pose[name]!)
+  }
+}

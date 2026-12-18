@@ -1,12 +1,14 @@
 // shot.character：角色（躯干 + 头 + 四肢的程序化装配件）——三维对象那一档里的「人形主语」。
 // 关节角由项目时钟的局部秒数算出，不累加；任意时刻可独立取回。
 export default {
-  mount(el, opts) {
+  mount(el: any, opts: any) {
     const three = opts && opts.three
     const scene = opts && opts.scene
     const camera = opts && opts.camera
     const material = opts && opts.material
-    if (!three || !scene || !camera || !material) throw new Error('shot.character requires the three channel')
+    const character = opts && opts.scene3d && opts.scene3d.character
+    if (!three || !scene || !camera || !material || !character)
+      throw new Error('shot.character requires the Three character channel')
     opts.light('key')
     opts.light('fill')
     opts.light('ambient')
@@ -50,26 +52,52 @@ export default {
       rig.add(hip)
       legs.push(hip)
     }
-    scene.add(rig)
+    const subject = new three.Group()
+    subject.add(rig)
+    scene.add(subject)
 
     camera.position.set(0.4, 0.5, 3.6)
     camera.lookAt(0, 0.1, 0)
-    el.__character = { rig, arms, legs, head, camera }
+    const apply = character.bindClips(
+      'figure',
+      {
+        shoulderL: arms[0],
+        shoulderR: arms[1],
+        thighL: legs[0],
+        thighR: legs[1],
+        head
+      },
+      [
+        {
+          id: 'idle',
+          from: 0,
+          to: opts.clock.validFrames / opts.clock.fps,
+          joints: ['shoulderL', 'shoulderR', 'thighL', 'thighR', 'head'],
+          mode: 'override',
+          weight: () => 1,
+          sample(seconds: number) {
+            const swing = Math.sin(seconds * Math.PI)
+            const q = (x: number, y = 0) => new three.Quaternion().setFromEuler(new three.Euler(x, y, 0))
+            return {
+              shoulderL: q(swing * 0.55),
+              shoulderR: q(-swing * 0.55),
+              thighL: q(-swing * 0.32),
+              thighR: q(swing * 0.32),
+              head: q(0, swing * 0.35)
+            }
+          }
+        }
+      ]
+    )
+    el.__character = { rig, apply }
   },
 
-  drawAt(ctx) {
+  drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__character
     if (!st) return
     const seconds = ctx.clock.localFrame / ctx.clock.fps
-    const t = seconds * Math.PI
-    const swing = Math.sin(t)
-    st.arms[0].rotation.x = swing * 0.55
-    st.arms[1].rotation.x = -swing * 0.55
-    st.legs[0].rotation.x = -swing * 0.32
-    st.legs[1].rotation.x = swing * 0.32
-    st.rig.position.y = Math.sin(t * 2) * 0.04
-    st.head.rotation.y = Math.sin(t) * 0.35
-    st.camera.position.z = 3.6 - Math.sin(t) * 0.5
-    st.camera.lookAt(0, 0.1, 0)
+    st.apply(seconds)
+    // This presentation-only pelvis bounce does not move the placed world object.
+    st.rig.position.y = Math.sin(seconds * Math.PI * 2) * 0.04
   }
 }

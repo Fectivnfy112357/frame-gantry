@@ -20,7 +20,9 @@ export default {
     const scene = opts && opts.scene
     const camera = opts && opts.camera
     const material = opts && opts.material
-    if (!three || !scene || !camera || !material) throw new Error('shot.character-action requires the three channel')
+    const character = opts && opts.scene3d && opts.scene3d.character
+    if (!three || !scene || !camera || !material || !character)
+      throw new Error('shot.character-action requires the Three character channel')
     opts.light('key')
     opts.light('fill')
     opts.light('ambient')
@@ -64,7 +66,9 @@ export default {
       root.add(joint)
       legs.push(joint)
     }
-    scene.add(root)
+    const subject = new three.Group()
+    subject.add(root)
+    scene.add(subject)
 
     camera.position.set(0.3, 0.45, 3.4)
     camera.lookAt(0, -0.05, 0)
@@ -72,31 +76,54 @@ export default {
     // 声明输入只在 mount 读一次：label 指定本次驱动哪个部件（不识别就回到全身循环）
     const raw = opts && opts.slots && typeof opts.slots.label === 'string' ? opts.slots.label : ''
     const driven = DRIVEN[raw.trim().toLowerCase() as keyof typeof DRIVEN] ?? 'all'
-    el.__action = { root, torso, head, arms, legs, camera, driven }
+    arms[0].rotation.z = -0.18
+    arms[1].rotation.z = 0.18
+    torso.rotation.x = 0.12
+    const frameTime = opts.clock.validFrames / opts.clock.fps
+    const phaseAt = (seconds: number) => (seconds / CYCLE_SECONDS) * Math.PI * 2
+    const q = (x: number, y = 0, z = 0) => new three.Quaternion().setFromEuler(new three.Euler(x, y, z))
+    const channels = {
+      arms: ['shoulderL', 'shoulderR'],
+      legs: ['thighL', 'thighR'],
+      torso: ['chest'],
+      head: ['head']
+    }
+    const actions = {
+      arms: (swing: number) => ({ shoulderL: q(swing * 1.15, 0, -0.18), shoulderR: q(-swing * 1.15, 0, 0.18) }),
+      legs: (swing: number) => ({ thighL: q(-swing * 0.62), thighR: q(swing * 0.62) }),
+      torso: (swing: number) => ({ chest: q(0.12 + swing * 0.05) }),
+      head: (swing: number) => ({ head: q(0, swing * 0.25) })
+    }
+    const apply = character.bindClips(
+      'figure',
+      {
+        shoulderL: arms[0],
+        shoulderR: arms[1],
+        thighL: legs[0],
+        thighR: legs[1],
+        chest: torso,
+        head
+      },
+      (Object.keys(channels) as Array<keyof typeof channels>)
+        .filter((id) => driven === 'all' || driven === id)
+        .map((id) => ({
+          id,
+          from: 0,
+          to: frameTime,
+          joints: channels[id],
+          mode: 'override',
+          weight: () => 1,
+          sample: (seconds: number) => actions[id](Math.sin(phaseAt(seconds)))
+        }))
+    )
+    el.__action = { root, apply, phaseAt, bounce: driven === 'all' || driven === 'torso' }
   },
 
   drawAt(ctx: any) {
     const st = ctx.el && ctx.el.__action
     if (!st) return
-    const t = (ctx.clock.localFrame / ctx.clock.fps / CYCLE_SECONDS) * Math.PI * 2
-    const swing = Math.sin(t)
-    const bounce = Math.cos(t * 2)
-    const drive = st.driven
-    // 只驱动 label 指定的那一组；未被驱动的部件每帧写回中立值（乱序 seek 也成立）
-    const armSwing = drive === 'all' || drive === 'arms' ? swing : 0
-    const legSwing = drive === 'all' || drive === 'legs' ? swing : 0
-    const torsoBend = drive === 'all' || drive === 'torso' ? swing : 0
-    const headTurn = drive === 'all' || drive === 'head' ? swing : 0
-    st.arms[0].rotation.x = armSwing * 1.15
-    st.arms[1].rotation.x = -armSwing * 1.15
-    st.arms[0].rotation.z = -0.18
-    st.arms[1].rotation.z = 0.18
-    st.legs[0].rotation.x = -legSwing * 0.62
-    st.legs[1].rotation.x = legSwing * 0.62
-    st.root.position.y = (drive === 'all' || drive === 'torso' ? bounce : 0) * 0.06
-    st.torso.rotation.x = 0.12 + torsoBend * 0.05
-    st.head.rotation.y = headTurn * 0.25
-    st.camera.position.z = 3.4 - Math.abs(swing) * 0.3
-    st.camera.lookAt(0, -0.05, 0)
+    const seconds = ctx.clock.localFrame / ctx.clock.fps
+    st.apply(seconds)
+    st.root.position.y = st.bounce ? Math.cos(st.phaseAt(seconds) * 2) * 0.06 : 0
   }
 }

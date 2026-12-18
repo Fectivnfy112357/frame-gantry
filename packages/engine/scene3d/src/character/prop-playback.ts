@@ -1,4 +1,5 @@
 import type { Vec3 } from '@framegantry/schema'
+import { prepareOwnership } from './interaction.ts'
 import { releaseFromLeft, type RigidFrame } from './rigid-attachment.ts'
 import { prepareReleasedFlight } from '../motion/released-flight.ts'
 
@@ -32,9 +33,13 @@ export function preparePropPlayback(
   const state = releaseFromLeft(objectId, release, attachedAt)
   const flightAtElapsed = prepareReleasedFlight(T, { ...state, seconds: 0 }, input.acceleration)
   const identity = new T.Matrix4()
+  const read = prepareOwnership(objectId, [
+    { id: 'support', from, to: release, read: attachedAt },
+    { id: 'motion', from: release, to, read: (seconds) => flightAtElapsed(seconds - release) }
+  ])
   function sample(seconds: number) {
     if (!Number.isFinite(seconds) || seconds < from || seconds >= to) throw Error('E_PROP_WINDOW')
-    return seconds < release ? attachedAt(seconds, 'right') : flightAtElapsed(seconds - release)
+    return read(seconds, 'right').frame
   }
   return {
     release: state,

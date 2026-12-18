@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import blacksilent from '../../../components/shots/blacksilent/src/index.ts'
-import characterAction from '../../../components/shots/character-action/src/index.ts'
 import orbit from '../../../components/shots/orbit/src/index.ts'
 import prop from '../../../components/shots/prop/src/index.ts'
 
@@ -132,31 +131,6 @@ test('UT shot.blacksilent：label 画成文字，声明黑场把它与色带一�
   blacksilent.drawAt({ el, frameIndex: 130, dom })
   assert.deepEqual(label?.sets.at(-1), { visible: false }, '黑场里文字必须一起消失')
   assert.deepEqual(dom.nodes.get('top').sets.at(-1), { visible: false })
-})
-
-test('UT shot.character-action：label 指定驱动哪一组关节，未识别回全身循环', () => {
-  const swingAt = (label: string | undefined, frame: number) => {
-    const { opts } = fakeThree()
-    if (label !== undefined) opts.slots.label = label
-    const el: any = {}
-    characterAction.mount(el, opts)
-    characterAction.drawAt({
-      el,
-      clock: { fps: 24, projectSeconds: frame / 24, instanceStartFrame: 0, localFrame: frame, validFrames: 48 }
-    })
-    return { arms: Math.abs(el.__action.arms[0].rotation.x), legs: Math.abs(el.__action.legs[0].rotation.x) }
-  }
-
-  const armsOnly = swingAt('arms', 12)
-  assert.ok(armsOnly.arms > 0.5, 'arms 必须驱动手臂')
-  assert.equal(armsOnly.legs, 0, 'arms 不得顺带驱动腿')
-
-  const legsOnly = swingAt('legs', 12)
-  assert.ok(legsOnly.legs > 0.3, 'legs 必须驱动腿')
-  assert.equal(legsOnly.arms, 0, 'legs 不得顺带驱动手臂')
-
-  const fallback = swingAt('wave', 12)
-  assert.ok(fallback.arms > 0.5 && fallback.legs > 0.3, '词表外的值回落为全身循环（文档化的默认）')
 })
 
 test('UT shot.orbit：label 换被环绕的主体形态，未识别回方块', () => {

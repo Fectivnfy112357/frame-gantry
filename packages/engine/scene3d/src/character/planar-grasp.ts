@@ -4,6 +4,7 @@ import { localSecondsOf } from '@framegantry/det'
 import type { Quat, ResultRef, Vec3 } from '@framegantry/schema'
 import { bindSceneObjectLifetime, bindSkeletonBone } from '../bindings.ts'
 import { hingePose } from './hinge-pose.ts'
+import { prepareConstraintWindows } from './constraint-window.ts'
 import { solveLocalPose, type SolvedJoint } from './pose.ts'
 import type { RigidFrame } from './rigid-attachment.ts'
 
@@ -116,6 +117,18 @@ export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string,
   const relative = (frame: RigidFrame) =>
     new T.Vector3(...frame.position).sub(basePosition).applyQuaternion(inverse).sub(offsets[0])
   const names = { upper: rig.joints[0], lower: rig.joints[1], grip: rig.joints[2] }
+  const activeAt = prepareConstraintWindows(instance, [
+    {
+      id,
+      joint: names.grip,
+      kind: 'grip',
+      from,
+      to,
+      priority: 0,
+      hard: true,
+      target: JSON.stringify([support.instancePath, support.objectId, support.resultName])
+    }
+  ])
   return {
     joints: [proximal, distal, grip] as const,
     fixedBaseInputs,
@@ -158,7 +171,7 @@ export function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string,
           )
             throw error('E_POSE_GRASP', 'bound rig moved, scaled or changed parent; prepare a new phase')
           const seconds = localSecondsOf(clock)
-          if (seconds < from || seconds >= to) return null
+          if (!activeAt(seconds).length) return null
           const target = at(seconds, 'right')
           const local = relative(target)
           const velocity = new T.Vector3(...target.worldVelocity).applyQuaternion(inverse)
