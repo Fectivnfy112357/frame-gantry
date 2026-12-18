@@ -313,12 +313,18 @@ console.log(
 const impossible = join(root, 'high-crest-bed.wav')
 ffmpeg(['-f', 'lavfi', '-i', "aevalsrc='0.007*sin(2*PI*437*t)+if(eq(n,24000),0.92,0)':s=48000:d=1", impossible])
 const impossibleOut = join(root, 'out', 'infeasible-target')
-await assert.rejects(
-  runAssembly(
-    await build(impossibleOut, { ...target, src: impossible, lufs: -6, truePeakDbtp: -4, toleranceLu: 1 }),
-    options
-  ),
-  /E_MEDIA_AUDIO_TARGET: keeping dynamics and AAC headroom allows at most/
+const rejectedTarget = await runAssembly(
+  await build(impossibleOut, { ...target, src: impossible, lufs: -6, truePeakDbtp: -4, toleranceLu: 1 }),
+  options
+)
+assert.equal(rejectedTarget.status, 'blocked')
+assert.equal(rejectedTarget.frames, 0)
+assert.ok(
+  rejectedTarget.verdicts.some(
+    (row) =>
+      row.ruleId === 'G21/AUD-PREANALYSIS-UNREACHABLE' &&
+      /keeping dynamics and AAC headroom allows at most/.test(row.current)
+  )
 )
 assert.equal(existsSync(join(impossibleOut, 'hyperframes.log')), false)
 assert.equal(existsSync(join(impossibleOut, 'frames/frame_000001.png')), false)

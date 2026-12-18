@@ -32,6 +32,7 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
     const aim = new T.Vector3()
     let target: any
     let depth = false
+    let targetBound = false
     const consumers = new Map<unknown, Set<string>>()
     function resource(source: string, reader: unknown) {
       const channels = consumers.get(reader) ?? new Set<string>()
@@ -81,23 +82,51 @@ export function reflectionPasses(T: any, renderer: any, scene: any, camera: any,
       vp.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
       if (!target) return
       renderer.setRenderTarget(target)
+      targetBound = true
       const gl = renderer.getContext?.()
       if (gl && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
         throw new Error('E_REFLECTION_FRAMEBUFFER: ' + spec.id)
       renderer.render(scene, mirror)
     }
+    function releaseDepth(keepColor: boolean) {
+      const texture = target?.depthTexture
+      if (!texture) return
+      target.depthTexture = null
+      depth = false
+      try {
+        if (keepColor && targetBound) {
+          // Three reattaches the backing depth renderbuffer at this bind;
+          // deleting the sampled texture alone leaves the old FBO wiring.
+          const prior = renderer.getRenderTarget()
+          const face = renderer.getActiveCubeFace?.()
+          const level = renderer.getActiveMipmapLevel?.()
+          try {
+            renderer.setRenderTarget(target)
+          } finally {
+            renderer.setRenderTarget(prior, face, level)
+          }
+        }
+      } finally {
+        texture.dispose()
+      }
+    }
     function releaseTarget() {
+      releaseDepth(false)
       target?.dispose()
       target = undefined
-      depth = false
+      targetBound = false
     }
     function dispose() {
       releaseTarget()
       consumers.clear()
     }
     function release(reader: unknown) {
-      if (consumers.delete(reader) && ![...consumers.values()].some((c) => c.has('pass.color') || c.has('pass.depth')))
-        releaseTarget()
+      if (!consumers.delete(reader)) return
+      const active = [...consumers.values()]
+      const needsDepth = active.some((c) => c.has('pass.depth'))
+      const needsColor = active.some((c) => c.has('pass.color'))
+      if (!needsColor && !needsDepth) releaseTarget()
+      else if (!needsDepth) releaseDepth(true)
     }
     return { surface, draw, resource, release, dispose, active: () => consumers.size > 0, raster: () => !!target }
   }

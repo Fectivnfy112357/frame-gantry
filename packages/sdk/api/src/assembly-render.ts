@@ -1,6 +1,11 @@
 import { mkdtempSync, writeFileSync, mkdirSync, linkSync } from 'node:fs'
 import { join } from 'node:path'
-import { assertGradeBindingConsistency, lutToCube, readGradeChain } from '@framegantry/compiler'
+import {
+  assertGradeBindingConsistency,
+  lutToCube,
+  readCompiledCaptureOrigin,
+  readGradeChain
+} from '@framegantry/compiler'
 import { gradeLayersAndComposite, gradeFrameSequence } from '@framegantry/postprocess'
 import {
   readLayerCaptureBinding,
@@ -9,6 +14,9 @@ import {
 } from '@framegantry/schema/internal/layers'
 import {
   buildHyperframesArgv,
+  admitCapture,
+  assertCaptureArgv,
+  COMPOSITION_FLAG,
   assertCaptureComplete,
   renderArtifact as capture,
   scanFrames,
@@ -16,6 +24,7 @@ import {
   readContactAudio,
   type SegmentRenderOptions
 } from '@framegantry/runtime'
+import { prepareDirectedAssembly } from './director.ts'
 import type { RenderPlan } from '@framegantry/schema'
 
 export function layerOptions(
@@ -44,8 +53,33 @@ export function layerOptions(
   }
 }
 
+/** Direct capture, including exposure, must go through the same adopted view as runAssembly. */
+export async function renderArtifact(
+  artifact: Parameters<typeof capture>[0],
+  plan: RenderPlan,
+  opts: SegmentRenderOptions
+) {
+  const original = readCompiledCaptureOrigin(artifact)
+  if (!original) return renderPreparedArtifact(artifact, plan, opts)
+  admitCapture(artifact, plan)
+  assertCaptureArgv(artifact, opts.argv)
+  if (opts.vehicleClock && original.doc.operations?.some(({ visible }) => visible.length))
+    throw new Error('E_DOMAIN_VEHICLE_CAPTURE: the configured source clock has no mandatory camera witness')
+  const selected = await prepareDirectedAssembly(original)
+  if (selected === original) return renderPreparedArtifact(artifact, plan, opts)
+  const rebind = (argv: string[]) => {
+    assertCaptureArgv(artifact, argv)
+    return argv.map((arg) => (arg.startsWith(COMPOSITION_FLAG) ? COMPOSITION_FLAG + selected.artifact.entry : arg))
+  }
+  return renderPreparedArtifact(selected.artifact, selected.plan, {
+    ...opts,
+    argv: rebind(opts.argv),
+    ...(opts.buildArgv ? { buildArgv: (range) => rebind(opts.buildArgv!(range)) } : {})
+  })
+}
+
 /** 原始捕获记录保留在 first，调用方按 finalFrames 读取实际调色后的帧。 */
-export async function renderArtifact(...args: Parameters<typeof capture>) {
+export async function renderPreparedArtifact(...args: Parameters<typeof capture>) {
   const [artifact, plan, opts] = args
   const chain = readGradeChain(artifact)
   const binding = readLayerCaptureBinding(artifact)

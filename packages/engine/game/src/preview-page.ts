@@ -4,6 +4,8 @@ import { readPreviewPrefix, type PreviewPrefix } from './preview-prefix.ts'
 import { createPreviewRules, type PreviewBodies, type PreviewRule } from './preview-rules.ts'
 import { createPreviewPicking, type PreviewView } from './preview-picking.ts'
 
+type PreviewMotion = Readonly<{ frame: number; player: Readonly<{ x: number }>; bodies: PreviewBodies }>
+
 export function mount(
   surface: HTMLElement,
   canvas: HTMLCanvasElement,
@@ -13,7 +15,8 @@ export function mount(
     frame: number,
     input: InputState,
     ruleState: Readonly<Record<string, boolean>>,
-    reverse: boolean
+    reverse: boolean,
+    movement: PreviewMotion | undefined
   ) => PreviewView | undefined,
   dispose: () => void | Promise<void>,
   identity: string,
@@ -23,8 +26,7 @@ export function mount(
     lapFrames?: number
     bodyIds?: readonly string[]
     objectGeneration?: (object: string, tick: number, input: InputState) => number | undefined
-    sampleBodies?: (tick: number, input: InputState) => PreviewBodies
-    sampleX: (tick: number, input: InputState) => number
+    sampleMotion: (tick: number, input: InputState, acceptedX?: number) => PreviewMotion
   },
   createMotion?: () => {
     adopt(frame: number, input: InputState): void
@@ -39,32 +41,48 @@ export function mount(
   function prepareRun(prefix?: PreviewPrefix) {
     const motion = createMotion?.()
     const rules = source && createPreviewRules(source.rules, source.targets, source.bodyIds)
+    let sample: PreviewMotion | undefined
     const session = createPreviewSession(
       fps,
       frames,
       8,
       (tick, input) => {
         let settle: (() => void) | undefined
+        let nextSample: PreviewMotion | undefined
         if (rules && source) {
           const frame = lapFrames === undefined ? tick : tick % lapFrames
-          settle = rules.prepare(
+          nextSample = source.sampleMotion(frame, input)
+          if (!nextSample || nextSample.frame !== frame) throw new Error('E_PREVIEW_RULE: missing committed motion')
+          const proposal = rules.prepare(
             tick,
-            source.sampleX(frame, input),
+            nextSample.player.x,
             input.jump,
-            source.sampleBodies?.(frame, input),
+            nextSample.bodies,
             lapFrames === undefined ? 0 : Math.floor(tick / lapFrames)
           )
+          if (proposal.movement.x !== nextSample.player.x) {
+            nextSample = source.sampleMotion(frame, input, proposal.movement.x)
+            if (!nextSample || nextSample.frame !== frame || nextSample.player.x !== proposal.movement.x)
+              throw new Error('E_PREVIEW_RULE: constrained motion cannot be adopted')
+          }
+          settle = proposal.commit
         }
+        // Validate both derived reads before advancing motion. A missing
+        // generation or conflicting rule may not leave a half-adopted step.
+        const picks =
+          !prefix || tick >= prefix.ticks
+            ? picking.prepareAdoption(tick, (object) => source?.objectGeneration?.(object, tick, input))
+            : undefined
         motion?.adopt(tick, input)
         settle?.()
-        if (!prefix || tick >= prefix.ticks)
-          picking.adopt(tick, (object) => source?.objectGeneration?.(object, tick, input))
+        picks?.()
+        sample = nextSample
       },
       prefix
     )
-    return { rules, session, motion }
+    return { rules, session, motion, sample: () => sample }
   }
-  let { rules, session, motion } = prepareRun()
+  let { rules, session, motion, sample } = prepareRun()
   let inherited = 0
   let releaseOnResume = false
   let reverse = false
@@ -86,7 +104,7 @@ export function mount(
   let awaitingFrame: number[] = []
   let lastLatencyUs: number | undefined
   motion?.present(0)
-  let view = present(0, shownInput, {}, reverse)
+  let view = present(0, shownInput, {}, reverse, sample())
   picking.publish(0, view)
   const receipt = () => ({
     ...session.receipt(),
@@ -94,6 +112,7 @@ export function mount(
     picks: picking.receipt(),
     inputTiming: [...inputTiming].map(([sequence, timing]) => ({ sequence, ...timing })),
     rules: rules?.receipt() ?? [],
+    ruleMotion: rules?.movement(),
     lap: rules?.lap() ?? 0,
     ...(motion ? { motion: motion.receipt() } : {})
   })
@@ -218,7 +237,7 @@ export function mount(
       const state = session.pulse(now)
       if (state) {
         motion?.present(state.frame)
-        view = present(state.frame, state.input, rules?.state() ?? {}, reverse)
+        view = present(state.frame, state.input, rules?.state() ?? {}, reverse, sample())
         const submittedUs = clock()
         const latest = new Map(state.applied.map((decision) => [decision.action, decision.sequence]))
         for (const decision of state.applied) {
@@ -305,7 +324,7 @@ export function mount(
       // Install a new view of the already committed state; never advance the host clock or rules.
       try {
         reverse = !reverse
-        view = present(visibleFrame, shownInput, rules?.state() ?? {}, reverse)
+        view = present(visibleFrame, shownInput, rules?.state() ?? {}, reverse, sample())
         picking.publish(visibleFrame, view)
         surface.focus()
       } catch (error) {
@@ -328,7 +347,7 @@ export function mount(
   savePrefix.addEventListener('click', () => {
     const { ticksCommitted, script } = session.receipt()
     download(
-      { format: 'framegantry-local-preview-prefix/1', identity, ticks: ticksCommitted, script },
+      { format: 'framegantry-local-preview-prefix/2', identity, ticks: ticksCommitted, script },
       'preview-restart.json'
     )
   })
@@ -347,14 +366,20 @@ export function mount(
       candidate.motion?.present(frame)
       let restoredView: PreviewView | undefined
       try {
-        restoredView = present(frame, candidate.session.inputState(), candidate.rules?.state() ?? {}, reverse)
+        restoredView = present(
+          frame,
+          candidate.session.inputState(),
+          candidate.rules?.state() ?? {},
+          reverse,
+          candidate.sample()
+        )
       } catch (error) {
         motion?.present(Math.max(0, session.receipt().ticksCommitted - 1))
         throw error
       }
       // Swap only after validation and reconstruction. A restored prefix has
       // no live key focus, no pending physical actions and no stored picks.
-      ;({ rules, session, motion } = candidate)
+      ;({ rules, session, motion, sample } = candidate)
       inherited = prefix.ticks
       releaseOnResume = true
       view = restoredView

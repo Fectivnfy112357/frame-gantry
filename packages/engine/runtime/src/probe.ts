@@ -119,10 +119,12 @@ async function launchProbe(opts: Pick<ProbeOptions, 'browserPath' | 'disableWebg
 export type CameraWitnessRequest = { consumer: string; name: string; ref: ResultRef }
 type CameraObservation = Pick<ScreenProjection, 'viewId' | 'clip' | 'point' | 'viewport'> & {
   visibility: ScreenProjection['visibility']['kind']
+  subjectBounds: { min: [number, number, number]; max: [number, number, number] } | null
 }
 export type CameraWitnessFrame = {
   frame: number
   position: [number, number, number]
+  target: [number, number, number]
   fov: number
   observations: Array<CameraObservation | null>
 }

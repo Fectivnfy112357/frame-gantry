@@ -48,7 +48,7 @@ test('窗口起点不匹配、错误来源、超界范围不会准备或报告�
 })
 
 test('私有捕获任务按独立物理步数验收，不能把输出帧数当物理步数', () => {
-  const sourceClock = { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
+  const sourceClock = { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
   const checkpoint = { owner, state: { nextFrame: 13 } }
   const raw = JSON.stringify({ from: 50, to: 75, checkpoints: [checkpoint], sourceClock })
   const job = prepareVehicleCapture(raw, 160, instances, 50)
@@ -100,4 +100,21 @@ test('重叠车辆分别烘焙各自局部源窗；最后一个未准备前不�
     [second.p, 'race']
   )
   assert.throws(() => prepareVehicleCapture(json([]), 160, [second, second], 24), /duplicate vehicle owner/)
+})
+
+test('同一段只让指定车辆采用独立步长，其他车辆保留自己的项目时钟', () => {
+  const second = { p: 'other-race', cid: 'shot.game-race', s: 37, e: 110 }
+  const sourceClock = { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }
+  const window = JSON.stringify({ from: 37, to: 49, checkpoints: [], sourceClock })
+  const capture = prepareVehicleCapture(window, 160, [...instances, second], 24)
+  const selected = capture.forVehicle('race', 'kart')!
+  const other = capture.forVehicle(second.p, 'kart')!
+  assert.deepEqual(selected.sourceClock, sourceClock)
+  assert.equal(other.sourceClock, undefined)
+  selected.stage({ owner, state: { nextFrame: 12 } }, 56)
+  other.stage({ owner: { instancePath: second.p, objectId: 'kart' }, state: { nextFrame: 12 } }, 11)
+  assert.deepEqual(
+    capture.receipts().map(({ steps }) => steps),
+    [56, 11]
+  )
 })

@@ -6,7 +6,8 @@ import {
   compileCameraWitness,
   DEFAULT_SHOT_AZIMUTH,
   readCameraPlanningInput,
-  type AssemblyCompileResult
+  type AssemblyCompileResult,
+  type ObservedShotFraming
 } from '@framegantry/compiler'
 import { openCameraWitness, type CameraWitnessFrame, type CameraWitnessRequest } from '@framegantry/runtime'
 import type { AssemblyDoc } from '@framegantry/schema'
@@ -21,6 +22,8 @@ type Candidate = {
   penalty: number
   first: CameraWitnessFrame['position']
   last: CameraWitnessFrame['position']
+  firstTarget: CameraWitnessFrame['target']
+  lastTarget: CameraWitnessFrame['target']
   observations: CameraFactObservation[]
   evidence: CameraWitnessFrame[]
 }
@@ -44,15 +47,90 @@ function frameRequests(from: number, to: number, facts: readonly Fact[]) {
 
 function positionCost(a: Candidate, b: Candidate): number {
   const movement = Math.hypot(...a.last.map((x, i) => x - b.first[i]!))
-  const distance = Math.max(Math.hypot(...a.last), Math.hypot(...b.first))
+  const distance = Math.max(
+    Math.hypot(...a.last.map((x, i) => x - a.lastTarget[i]!)),
+    Math.hypot(...b.first.map((x, i) => x - b.firstTarget[i]!))
+  )
   return distance === 0 ? 0 : movement / distance
 }
 
-function candidatesFor(shot: Shot, hasFacts: boolean) {
-  if (shot.view?.azimuth !== undefined) return [shot.view.azimuth]
-  // Use the same authored scale/elevation and the established viewing azimuth;
-  // its mirror and the neutral axis are comparison views, not new camera locks.
-  return hasFacts ? [DEFAULT_SHOT_AZIMUTH, -DEFAULT_SHOT_AZIMUTH, 0] : [DEFAULT_SHOT_AZIMUTH]
+function observedProposal(
+  frames: CameraWitnessFrame[],
+  requests: ReturnType<typeof frameRequests>
+): { center: CameraWitnessFrame['target']; angles: number[] } | null {
+  const bounds = new Map<string, { frame: number; center: CameraWitnessFrame['target'] }[]>()
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
+  for (const [i, frame] of frames.entries()) {
+    for (const [k, observation] of frame.observations.entries()) {
+      const geometry = observation?.subjectBounds
+      const fact = requests[i]?.requests[k]
+      if (!geometry || !fact || frame.frame !== requests[i]?.frame) continue
+      const center: CameraWitnessFrame['target'] = [0, 0, 0]
+      for (let axis = 0; axis < 3; axis++) {
+        min[axis] = Math.min(min[axis]!, geometry.min[axis]!)
+        max[axis] = Math.max(max[axis]!, geometry.max[axis]!)
+        center[axis] = (geometry.min[axis]! + geometry.max[axis]!) / 2
+      }
+      const key = JSON.stringify(fact.ref)
+      const samples = bounds.get(key) ?? []
+      samples.push({ frame: frame.frame, center })
+      bounds.set(key, samples)
+    }
+  }
+  if (![...min, ...max].every(Number.isFinite)) return null
+  // Choose the strongest observed horizontal travel. For a still subject,
+  // prefer looking at its wider supported face rather than world origin.
+  let dx = 0,
+    dz = 0
+  for (const samples of bounds.values()) {
+    const first = samples[0]!,
+      last = samples.at(-1)!
+    const span = last.frame - first.frame
+    if (!span) continue
+    const x = (last.center[0] - first.center[0]) / span
+    const z = (last.center[2] - first.center[2]) / span
+    if (Math.hypot(x, z) > Math.hypot(dx, dz)) [dx, dz] = [x, z]
+  }
+  const width = max[0]! - min[0]!
+  const length = max[2]! - min[2]!
+  const center: CameraWitnessFrame['target'] = [
+    (min[0]! + max[0]!) / 2,
+    (min[1]! + max[1]!) / 2,
+    (min[2]! + max[2]!) / 2
+  ]
+  const pilot = frames.find(({ frame }) => frame === requests.find(({ requests }) => requests.length)?.frame)
+  if (!pilot) return null
+
+  // Motion supplies the transverse view; otherwise use the widest supported
+  // horizontal face. Keep the authored viewing hemisphere rather than using
+  // the back of the subject as a loophole around a foreground obstacle.
+  let nx = 0
+  let nz = 0
+  const speed = Math.hypot(dx, dz)
+  if (speed > Math.max(width, length) * 1e-9) {
+    nx = dz / speed
+    nz = -dx / speed
+  } else if (width >= length) nz = 1
+  else nx = 1
+  const px = pilot.position[0] - center[0]
+  const pz = pilot.position[2] - center[2]
+  const distance = Math.hypot(px, pz)
+  if (!distance) return null
+  if (px * nx + pz * nz < 0) {
+    nx = -nx
+    nz = -nz
+  }
+  const heading = Math.atan2(nx, nz)
+  const crossExtent = Math.abs(nz) * width + Math.abs(nx) * length
+  const standingHeight = max[1]! - min[1]!
+  // A probe's baseline varies with real subject size and the authored
+  // standoff; a small/flat subject is not promoted to a hard-coded angle.
+  const extent = Math.max(crossExtent, standingHeight)
+  if (extent <= 0) return null
+  const opening = Math.atan2(2 * extent, distance)
+  const degrees = (n: number) => (((n * 180) / Math.PI + 540) % 360) - 180
+  return { center, angles: [heading - opening, heading + opening, heading].map(degrees) }
 }
 
 /** Additional seams can only separate already declared operations inside unlocked authored windows. */
@@ -83,7 +161,7 @@ function operationWindows(shots: readonly Shot[], operations: NonNullable<Assemb
 /** Offline selection inside the existing SDK run. Never moves authored cut/response times. */
 export async function prepareDirectedAssembly(
   compiled: AssemblyCompileResult,
-  revision?: { doc: AssemblyDoc; seams: readonly number[]; outputDir: string }
+  revision?: { doc: AssemblyDoc; seams: readonly number[]; outputDir: string; carryFraming?: ObservedShotFraming }
 ): Promise<AssemblyCompileResult> {
   const original = readCameraPlanningInput(compiled)
   const doc = revision?.doc ?? original?.doc
@@ -153,11 +231,15 @@ export async function prepareDirectedAssembly(
     // locked track itself, and never unlock a view to overcome a missing fact.
     const host = await openCameraWitness()
     try {
-      const witness = await compileCameraWitness(doc, {
-        ...options,
-        outDir: join(run, 'locked-witness'),
-        localPreviewInstance: undefined
-      })
+      const witness = await compileCameraWitness(
+        doc,
+        {
+          ...options,
+          outDir: join(run, 'locked-witness'),
+          localPreviewInstance: undefined
+        },
+        revision?.carryFraming
+      )
       const frames = frameRequests(
         revision?.seams[0] ?? facts[0]!.frame,
         revision?.seams.at(-1) ?? facts.at(-1)!.frame,
@@ -188,11 +270,15 @@ export async function prepareDirectedAssembly(
           if (!row || !Number.isFinite(row.fov) || !row.position.every(Number.isFinite))
             refuse('cannot prove narration seam at frame ' + frame, { frame })
         }
-        const adopted = await compileDirectedAssembly(doc, {
-          ...options,
-          outDir: revision.outputDir,
-          localPreviewInstance: undefined
-        })
+        const adopted = await compileDirectedAssembly(
+          doc,
+          {
+            ...options,
+            outDir: revision.outputDir,
+            localPreviewInstance: undefined
+          },
+          revision.carryFraming
+        )
         receipt({ status: 'verified-narration-views', seams: revision.seams, measured })
         return adopted
       }
@@ -216,7 +302,7 @@ export async function prepareDirectedAssembly(
     return {
       required,
       requests: frameRequests(shot.from, shot.to, required),
-      azimuths: candidatesFor(shot, required.length > 0)
+      azimuths: [shot.view?.azimuth ?? DEFAULT_SHOT_AZIMUTH]
     }
   })
   const candidates = windows.map((): Candidate[] => [])
@@ -228,14 +314,75 @@ export async function prepareDirectedAssembly(
   const timeout = compiled.plan.thresholds.readinessTimeoutMs
   const host = await openCameraWitness()
   try {
+    const generated: Array<ObservedShotFraming[number]> = []
+    const geometryRequests = shots.map((shot, i) => {
+      if (shot.view?.azimuth !== undefined) return []
+      const required = windows[i]!.required
+      const center = Math.floor((shot.from + shot.to) / 2)
+      const source = revision
+        ? declaredBindings.find(
+            ({ ref, consumer }) =>
+              compiled.interpretation.components.some(
+                (row) =>
+                  row.instancePath === ref.instancePath &&
+                  (row.declaredPath === shot.subject || row.instancePath === shot.subject)
+              ) &&
+              compiled.resolved.instances.some(
+                (row) => row.instancePath === consumer && center >= row.startFrame && center < row.endFrame
+              )
+          )
+        : undefined
+      // A revision can compose from an existing declared target without
+      // inventing a must-see fact when the author supplied none.
+      const wanted = required.length ? required : source ? [{ ...source, id: 'framing-only', frame: center }] : []
+      if (!wanted.length) return []
+      const samples = wanted.flatMap((fact) =>
+        [fact.frame - 1, fact.frame, fact.frame + 1]
+          .filter((frame) => frame >= shot.from && frame <= shot.to)
+          .map((frame) => ({ ...fact, frame }))
+      )
+      return frameRequests(shot.from, shot.to, samples)
+    })
+    if (geometryRequests.some((rows) => rows.length)) {
+      // A baseline witness locates the real registered draw geometry and is
+      // never a selectable fallback when the geometry cannot be observed.
+      const survey = await compileCameraWitness(
+        doc,
+        {
+          ...options,
+          outDir: join(run, 'subject-geometry'),
+          localPreviewInstance: undefined
+        },
+        revision?.carryFraming
+      )
+      const measured = await host.read(survey.artifact.entry, width, height, timeout, geometryRequests.flat())
+      let cursor = 0
+      for (const [i, requests] of geometryRequests.entries()) {
+        if (!requests.length) continue
+        const proposal = observedProposal(measured.slice(cursor, cursor + requests.length), requests)
+        cursor += requests.length
+        if (!proposal)
+          return refuse('no certified draw geometry for a required subject', {
+            span: [shots[i]!.from, shots[i]!.to],
+            required: windows[i]!.required
+          })
+        windows[i]!.azimuths = proposal.angles
+        generated.push({ from: shots[i]!.from, to: shots[i]!.to, center: proposal.center })
+      }
+    }
+    const framing = [...generated, ...(revision?.carryFraming ?? [])]
     const count = Math.max(...windows.map((w) => w.azimuths.length))
     for (let variant = 0; variant < count; variant++) {
       const angles = windows.map(({ azimuths }) => azimuths[variant] ?? azimuths[0]!)
-      const witness = await compileCameraWitness(withCamera(angles), {
-        ...options,
-        outDir: join(run, 'candidate-' + variant),
-        localPreviewInstance: undefined
-      })
+      const witness = await compileCameraWitness(
+        withCamera(angles),
+        {
+          ...options,
+          outDir: join(run, 'candidate-' + variant),
+          localPreviewInstance: undefined
+        },
+        framing
+      )
       const frames = await host.read(witness.artifact.entry, width, height, timeout, allRequests)
       let cursor = 0
       for (const [i, { requests, azimuths }] of windows.entries()) {
@@ -267,7 +414,9 @@ export async function prepareDirectedAssembly(
           observations,
           evidence,
           first: evidence[0]!.position,
-          last: evidence.at(-1)!.position
+          last: evidence.at(-1)!.position,
+          firstTarget: evidence[0]!.target,
+          lastTarget: evidence.at(-1)!.target
         })
       }
     }
@@ -288,16 +437,24 @@ export async function prepareDirectedAssembly(
     const final: Shot[] = []
     for (const step of finalDoc.camera!.shots) {
       const previous = final.at(-1)
-      if (!originalStarts.has(step.from) && previous?.view?.azimuth === step.view?.azimuth) {
+      const sameTarget = isDeepStrictEqual(
+        framing.find(({ from, to }) => step.from >= from && step.from <= to)?.center,
+        previous && framing.find(({ from, to }) => previous.to >= from && previous.to <= to)?.center
+      )
+      if (!originalStarts.has(step.from) && previous?.view?.azimuth === step.view?.azimuth && sameTarget) {
         previous!.to = step.to
       } else final.push(step)
     }
     finalDoc.camera!.shots = final
-    const proof = await compileCameraWitness(finalDoc, {
-      ...options,
-      outDir: join(run, 'final-witness'),
-      localPreviewInstance: undefined
-    })
+    const proof = await compileCameraWitness(
+      finalDoc,
+      {
+        ...options,
+        outDir: join(run, 'final-witness'),
+        localPreviewInstance: undefined
+      },
+      framing
+    )
     const finalEvidence = await host.read(proof.artifact.entry, width, height, timeout, allRequests)
     if (!isDeepStrictEqual(expected, finalEvidence))
       refuse('merged path did not reproduce the observed candidate views', { expected, finalEvidence })
@@ -313,11 +470,17 @@ export async function prepareDirectedAssembly(
       measured: finalEvidence
     })
     // The proof page is never captured: re-enter the existing SDK renderer with a normal sealed assembly.
-    return await compileDirectedAssembly(finalDoc, {
-      ...options,
-      outDir: join(dir, 'adopted-' + digestOf([compiled.credentialDigest, finalDoc.camera])),
-      localPreviewInstance: undefined
-    })
+    return await compileDirectedAssembly(
+      finalDoc,
+      {
+        ...options,
+        outDir:
+          revision?.outputDir ??
+          join(dir, 'adopted-' + digestOf([compiled.credentialDigest, finalDoc.camera, framing])),
+        localPreviewInstance: undefined
+      },
+      framing
+    )
   } finally {
     await host.close()
   }

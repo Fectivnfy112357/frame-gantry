@@ -7,7 +7,7 @@ import {
   type HorizontalConstraintSource
 } from './horizontal-contact.ts'
 
-export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v5'
+export const VEHICLE_SOLVER_VERSION = 'vehicle-swept-contact-v6'
 
 export interface VehicleMotionState {
   x: number
@@ -49,17 +49,6 @@ export function initialVehicleMotion(v: VehicleSpec): VehicleMotionState {
     nitro: 1,
     steerNow: 0
   }
-}
-
-/** A fixed step calculates into private local values and returns only a valid completed state. */
-export function advanceVehicleMotion(
-  previous: Readonly<VehicleMotionState>,
-  input: Readonly<VehicleStepInput>,
-  model: Readonly<VehicleStepModel>
-): VehicleMotionState {
-  const solved = solveVehicleMotion(previous, input, model)
-  solved.adoptConstraints()
-  return solved.end
 }
 
 export function solveVehicleMotion(

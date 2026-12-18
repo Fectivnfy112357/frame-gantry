@@ -8,7 +8,6 @@ import {
   simulateToFrame,
   aabbOverlaps,
   sweepAabb,
-  replayInput,
   prepareInputReplay
 } from '@framegantry/game'
 
@@ -104,20 +103,21 @@ test('UT-GAME-05 aabbOverlaps 与 sweepAabb 的判据', () => {
 })
 
 // 输入重放是帧号的纯函数（乱序重放不分叉）
-test('UT-GAME-06 replayInput 由帧号取值，乱序重放一致', () => {
+test('UT-GAME-06 prepareInputReplay 由帧号取值，乱序重放一致', () => {
   const script = [
     { frame: 0, left: false, right: true },
     { frame: 10, left: true, right: false }
   ]
   const rightOnly = { left: false, right: true, jump: false }
   const leftOnly = { left: true, right: false, jump: false }
-  assert.deepEqual(replayInput(script, 0), rightOnly)
-  assert.deepEqual(replayInput(script, 9), rightOnly)
-  assert.deepEqual(replayInput(script, 10), leftOnly)
-  assert.deepEqual(replayInput(script, 99), leftOnly)
-  const a = replayInput(script, 7)
-  replayInput(script, 12)
-  assert.deepEqual(replayInput(script, 7), a)
+  const read = prepareInputReplay(script)
+  assert.deepEqual(read(0), rightOnly)
+  assert.deepEqual(read(9), rightOnly)
+  assert.deepEqual(read(10), leftOnly)
+  assert.deepEqual(read(99), leftOnly)
+  const a = read(7)
+  read(12)
+  assert.deepEqual(read(7), a)
 })
 
 test('离散扫掠不把帧间穿越误报为整数帧重叠', () => {
@@ -149,19 +149,20 @@ test('同源帧的二维粒子不受求值顺序和批次大小影响，合法�
   assert.deepEqual(particlesAtPhase(cfg, { ...clock, frames: 1 }, 0), particlesAt(cfg, 0))
 })
 
-test('预备输入独立读帧，保持乱序、同帧覆盖和旧边界语义', () => {
+test('预备输入采用整数声明，拒绝历史无效帧，只读乱序及同帧覆盖', () => {
   const script = [
     { frame: 12, right: true },
-    { frame: -1, left: true },
+    { frame: 0, left: true },
     { frame: 12, jump: true },
-    { frame: 3.5, right: true }
+    { frame: 3, right: true }
   ]
-  for (const keys of [script, [], [{ frame: 2 }, { frame: NaN, left: true }, { frame: -Infinity, jump: true }]]) {
-    const read = prepareInputReplay(keys)
-    for (const frame of [12, 3.5, 3.499, -Infinity, Infinity, NaN, 12, -1])
-      assert.deepEqual(read(frame), replayInput(keys, frame))
-  }
   const read = prepareInputReplay(script)
+  assert.deepEqual(read(2.9), { left: true, right: false, jump: false })
+  assert.deepEqual(read(3.5), { left: false, right: true, jump: false })
+  assert.deepEqual(read(12), { left: false, right: false, jump: true })
+  for (const frame of [NaN, -1, -Infinity, Infinity, 3.5])
+    assert.throws(() => prepareInputReplay([{ frame }]), /invalid authored frame/)
+  for (const frame of [NaN, -1, Infinity]) assert.throws(() => read(frame), /invalid sampling frame/)
   script[2]!.jump = false
   script.reverse()
   read(12).jump = false

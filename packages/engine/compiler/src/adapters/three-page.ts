@@ -308,6 +308,7 @@ export interface ThreeAdapterApi {
   renderCameraWitness(frameIndex: number, absolute: number, fps: number): void
   provesCameraPaint(mesh: object, absolute: number): boolean
   cameraPaintSize(absolute: number): number
+  cameraSubjectBounds(mesh: unknown): { min: readonly number[]; max: readonly number[] } | null
   /** Replaces render for this exposure sample. Never claims a previous render. */
   renderOpaqueExposure(frameIndex: number, absolute: number, fps: number): ThreeOpaqueExposureFrame | undefined
   /**
@@ -1287,6 +1288,50 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       cameraPaintSize(absolute) {
         return cameraPaint?.absolute === absolute ? cameraPaint.size : -1
+      },
+      cameraSubjectBounds(candidate) {
+        const mesh = candidate as any
+        if (
+          !mesh?.isMesh ||
+          mesh.isSkinnedMesh ||
+          mesh.isInstancedMesh ||
+          mesh.isBatchedMesh ||
+          mesh.geometry?.morphAttributes?.position?.length ||
+          mesh.children.length ||
+          !mesh.geometry?.attributes?.position?.count ||
+          Array.isArray(mesh.material)
+        )
+          return null
+        let parent = mesh
+        while (parent && parent !== scene) {
+          if (parent.visible !== true) return null
+          parent = parent.parent
+        }
+        if (!parent || (!Number.isFinite(mesh.geometry.drawRange.count) && mesh.geometry.drawRange.count !== Infinity))
+          return null
+        const vertices = mesh.geometry.attributes.position
+        const indices = mesh.geometry.index
+        const start = mesh.geometry.drawRange.start
+        const end = Math.min(indices?.count ?? vertices.count, start + mesh.geometry.drawRange.count)
+        if (!Number.isSafeInteger(start) || start < 0 || end - start < 3) return null
+        const min = [Infinity, Infinity, Infinity]
+        const max = [-Infinity, -Infinity, -Infinity]
+        const m = mesh.matrixWorld.elements as readonly number[]
+        if (m.length !== 16 || m[3] !== 0 || m[7] !== 0 || m[11] !== 0 || m[15] !== 1) return null
+        for (let i = start; i < end; i++) {
+          const index = indices ? indices.getX(i) : i
+          if (!Number.isSafeInteger(index) || index < 0 || index >= vertices.count) return null
+          const x = vertices.getX(index),
+            y = vertices.getY(index),
+            z = vertices.getZ(index)
+          for (let axis = 0; axis < 3; axis++) {
+            const value = x * m[axis]! + y * m[axis + 4]! + z * m[axis + 8]! + m[axis + 12]!
+            if (!Number.isFinite(value)) return null
+            min[axis] = Math.min(min[axis]!, value)
+            max[axis] = Math.max(max[axis]!, value)
+          }
+        }
+        return { min, max }
       },
       renderOpaqueExposure(f, absolute, fps) {
         const renderDraw = renderer.renderBufferDirect

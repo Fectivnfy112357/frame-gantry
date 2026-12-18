@@ -3,7 +3,10 @@ import { createDomainScheduler, type ResolvedDomainNode } from '@framegantry/aut
 import { prepareDeclaredSolvers, type SolverInterpretation } from './domain-solve.ts'
 import { resolveDomainBindings, type Producer, type Consumer } from './bindings.ts'
 
-export function createDomainMount(solveRequirements: SolverInterpretation['solveRequirements']) {
+export function createDomainMount(
+  solveRequirements: SolverInterpretation['solveRequirements'],
+  captureAssets: (instancePath: string) => ReadonlyArray<{ id: string; digest: string }> = () => []
+) {
   let consumers: Array<{ node: ResolvedDomainNode; consume: (value: unknown) => void }> = []
   const dynamic: Array<{ node: ResolvedDomainNode; consume: (value: unknown) => void; index: number }> = []
   const publicOutputs: Producer[] = []
@@ -47,7 +50,17 @@ export function createDomainMount(solveRequirements: SolverInterpretation['solve
         nextBindings = resolveDomainBindings(publicOutputs, bindings)
         next = await prepareDeclaredSolvers(
           { solveRequirements },
-          items.map(({ node }) => node),
+          items.map(({ node }) => ({
+            ...node,
+            cache: {
+              ...node.cache,
+              // Capture after real mount-time reads have completed, including
+              // asynchronous asset preparation after a node was registered.
+              assets: [...node.cache.assets, ...captureAssets(node.identity.instancePath)].map((asset) => ({
+                ...asset
+              }))
+            }
+          })),
           scheduler
         )
       } catch (error) {

@@ -9,7 +9,12 @@ import {
   writeFileSync
 } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { supersampleEnabled, type AssemblyCompileResult } from '@framegantry/compiler'
+import {
+  supersampleEnabled,
+  readVehicleCaptureClock,
+  type AssemblyCompileResult,
+  type VehicleCaptureClock
+} from '@framegantry/compiler'
 import { authoring } from '@framegantry/authoring'
 import { observedFingerprint } from '@framegantry/gates/publish/delivery-evidence'
 import { componentIntegrityGate } from '@framegantry/gates/pre/component-integrity'
@@ -38,8 +43,15 @@ import {
   scanSequence,
   validateOutput
 } from '@framegantry/validator'
-import { encodeFrames, mustRun, prepareFixedAudio, toolVersion, type MixTrackInput } from '@framegantry/postprocess'
-import { renderArtifact } from './assembly-render.ts'
+import {
+  encodeFrames,
+  mustRun,
+  prepareFixedAudio,
+  toolVersion,
+  AudioGoalRefusal,
+  type MixTrackInput
+} from '@framegantry/postprocess'
+import { renderPreparedArtifact } from './assembly-render.ts'
 import { commitAssemblyFilm } from './media-publication.ts'
 import { prepareDirectedAssembly } from './director.ts'
 import {
@@ -130,6 +142,7 @@ export async function runAssembly(
     totalTimeoutMs?: number
     stallGapMs?: number
     narrationEdit?: NarrationEdit
+    vehicleClock?: VehicleCaptureClock
   } = {}
 ) {
   let frames = 0
@@ -148,6 +161,7 @@ export async function runAssembly(
     totalTimeoutMs,
     stallGapMs,
     narrationEdit,
+    vehicleClock,
     ...unknown
   } = options
   let audio: AudioMeasurement | null = null
@@ -169,7 +183,8 @@ export async function runAssembly(
   let edited: Awaited<ReturnType<typeof planNarrationEdit>> | undefined
   let finishedEdit = false
   let baselineMaster: string | undefined
-  let preparedAudio: { file: string; eventsDigest: string } | undefined
+  let preparedAudio: string | undefined
+  let preparedEventDigest: string | undefined
   let baselineContact: readonly MixTrackInput[] = []
   let frameHashes: readonly string[] | undefined
   const blocked = () => verdicts.some((v) => v.status === 'block')
@@ -195,6 +210,20 @@ export async function runAssembly(
     if (format !== 'mp4' && format !== 'png-sequence') throw new QualityError(11, 'invalid format')
     if ([check, preflight, envDrift].some((v) => typeof v !== 'boolean'))
       throw new QualityError(11, 'check, preflight and envDrift must be booleans')
+    const clock = vehicleClock === undefined ? undefined : readVehicleCaptureClock(vehicleClock, compiled.plan.fps)
+    if (clock) {
+      if (preflight || narrationEdit !== undefined || compiled.doc.operations?.some(({ visible }) => visible.length))
+        throw new QualityError(
+          11,
+          'vehicleClock cannot be combined with preflight, narration edits or mandatory camera observations'
+        )
+      if (
+        !compiled.plan.components.some(
+          ({ id, instancePath }) => id === 'shot.game-race' && instancePath === clock.instancePath
+        )
+      )
+        throw new QualityError(11, 'vehicleClock requires a declared shot.game-race instance')
+    }
     if (quality.audio && format !== 'mp4') throw new QualityError(11, 'audio requires MP4')
     if (quality.isolatePath && format !== 'png-sequence') throw new QualityError(11, 'isolation requires PNG')
 
@@ -224,7 +253,8 @@ export async function runAssembly(
           adopted = await prepareDirectedAssembly(compiled, {
             doc: candidate.doc,
             seams: prepared.seams,
-            outputDir: join(scratch, 'camera-' + failures.length)
+            outputDir: join(scratch, 'camera-' + failures.length),
+            carryFraming: prepared.carryFraming
           })
           writeFileSync(
             join(scratch, 'narration-selection.json'),
@@ -311,42 +341,73 @@ export async function runAssembly(
     }
     if (!preflight && !blocked()) {
       const soundtrack = edited?.audio ?? frozenSoundtrack?.path
-      if (quality.audio && soundtrack) {
-        const events = await prepareContactAudio(compiled.artifact, compiled.plan)
-        const { prepared, ...analysis } = await prepareFixedAudio(
-          [{ src: soundtrack }, ...events.tracks],
-          { frames: compiled.plan.durationFrames, fps: compiled.plan.fps },
-          quality.audio,
-          mkdtempSync(join(scratch ?? soundtrackDir!, '.audio-goal-'))
-        )
-        preparedAudio = { file: prepared, eventsDigest: events.digest }
-        writeFileSync(
-          join(outDir, 'audio-preanalysis.json'),
-          JSON.stringify(
-            { stage: 'before-capture', eventCount: events.tracks.length, eventsDigest: events.digest, ...analysis },
-            null,
-            2
-          ) + '\n'
-        )
+      const events =
+        format === 'mp4' && (quality.audio || compiled.plan.assets.some(({ kind }) => kind === 'audio'))
+          ? await prepareContactAudio(compiled.artifact, compiled.plan)
+          : undefined
+      if (events) preparedEventDigest = events.digest
+      if (quality.audio && soundtrack && events) {
+        try {
+          const { prepared, ...analysis } = await prepareFixedAudio(
+            [{ src: soundtrack }, ...events.tracks],
+            { frames: compiled.plan.durationFrames, fps: compiled.plan.fps },
+            quality.audio,
+            mkdtempSync(join(scratch ?? soundtrackDir!, '.audio-goal-'))
+          )
+          preparedAudio = prepared
+          writeFileSync(
+            join(outDir, 'audio-preanalysis.json'),
+            JSON.stringify(
+              { stage: 'before-capture', eventCount: events.tracks.length, eventsDigest: events.digest, ...analysis },
+              null,
+              2
+            ) + '\n'
+          )
+        } catch (error) {
+          if (!(error instanceof AudioGoalRefusal)) throw error
+          if (edited) refuseNarration(error.message)
+          verdicts.push(
+            makeVerdict({
+              gateId: 'G21',
+              stage: 'C',
+              ruleId: 'G21/AUD-PREANALYSIS-UNREACHABLE',
+              status: 'block',
+              objectKind: 'media',
+              objectId: compiled.plan.compositionId,
+              field: 'quality.audio',
+              current: error.message,
+              limit: JSON.stringify({
+                lufs: quality.audio.lufs,
+                toleranceLu: quality.audio.toleranceLu,
+                truePeakDbtp: quality.audio.truePeakDbtp
+              }),
+              remediation: 'adjust the sound source or its explicit audio targets; no dynamics processing was applied',
+              inputTrust: ['X'],
+              semantic: 'F2'
+            })
+          )
+          return result()
+        }
       }
-      const rendered = await renderArtifact(compiled.artifact, compiled.plan, {
+      const rendered = await renderPreparedArtifact(compiled.artifact, compiled.plan, {
         root: context.toolchainRoot,
         outDir: captureOut,
         workers: workers,
         envDrift: envDrift,
         argv: argvOut,
         ...(segments ? { segments, resume: resume ?? false } : {}),
+        ...(clock ? { vehicleClock: clock } : {}),
         totalTimeoutMs,
         stallGapMs
       })
-      if (preparedAudio) {
+      if (preparedEventDigest !== undefined) {
         const logs =
           rendered.segments.length > 1
             ? rendered.segments.map(({ logPath }) => readFileSync(logPath, 'utf8'))
             : [rendered.first.renderLog.text ?? '']
         for (const log of logs) {
           const captured = readContactAudioEvidence(log, compiled.plan, compiled.artifact, { requireComplete: true })
-          if (captured.digest !== preparedAudio.eventsDigest)
+          if (captured.digest !== preparedEventDigest)
             throw new Error(
               'E_DOMAIN_CONTACT_AUDIO: production capture disagrees with the identities of prepared mix events'
             )
@@ -480,7 +541,7 @@ export async function runAssembly(
         if (!edited) filmStaging = mkdtempSync(join(outDir, '.delivery-'))
         const targetFile = join(filmStaging ?? captureOut, 'out.mp4')
         const soundtrack = edited?.audio ?? frozenSoundtrack?.path
-        if (!edited && quality.audio && !envDrift && hasNarrationLocks(original))
+        if (!edited && !clock && quality.audio && !envDrift && hasNarrationLocks(original))
           baselineMaster = frozenSoundtrack?.sha256
         const contactTracks = rendered.contactAudio
         if (baselineMaster) baselineContact = contactTracks ?? []
@@ -488,11 +549,7 @@ export async function runAssembly(
           context.plan = { ...context.plan, encodeSpec: { ...context.plan.encodeSpec, streamLayout: 'video+audio' } }
         }
         const encoded = await encodeFrames({
-          ...(preparedAudio
-            ? { audio: preparedAudio.file }
-            : contactTracks?.length
-              ? { audioTracks: contactTracks }
-              : {}),
+          ...(preparedAudio ? { audio: preparedAudio } : contactTracks?.length ? { audioTracks: contactTracks } : {}),
           framesDir,
           outFile: targetFile,
           fps: compiled.plan.fps,
@@ -589,8 +646,7 @@ export async function runAssembly(
         streams: await edited.attestFilm(stagedFilm)
       }
       writeFileSync(join(captureOut, 'narration-edit.json'), JSON.stringify(receipt, null, 2) + '\n')
-      outFile = join(outDir, 'out.mp4')
-      renameSync(stagedFilm, outFile)
+      outFile = (await commitAssemblyFilm(outDir, stagedFilm, { frames, fps: compiled.plan.fps, audio: true })).file
       if (context.media) context.media.path = outFile
       finishedEdit = true
     } else if (pendingFilm && !blocked()) {

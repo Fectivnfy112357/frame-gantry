@@ -34,19 +34,21 @@ export function createPreviewPicking() {
     presented = view ? { frame, revision, view: structuredClone(view) } : undefined
   }
 
-  function adopt(tick: number, generationOf: (object: string) => number | undefined) {
-    let adopted = 0
+  function prepareAdoption(tick: number, generationOf: (object: string) => number | undefined) {
+    const adopted: Receipt[] = []
     for (const { sequence, seen, target, tick: requested } of pending) {
       if (requested > tick) break
       if (requested < tick) throw new Error('E_PREVIEW_PICK: adoption missed its simulation step')
-      adopted++
-      receipts.push(
+      adopted.push(
         generationOf(target.objectId) === target.generation
           ? { sequence, accepted: true, seen, target, tick }
           : { sequence, accepted: false, reason: 'object-changed', seen, tick }
       )
     }
-    pending.splice(0, adopted)
+    return () => {
+      pending.splice(0, adopted.length)
+      for (const row of adopted) receipts.push(row)
+    }
   }
 
   function click(x: number, y: number, running: boolean, tick?: number) {
@@ -99,7 +101,8 @@ export function createPreviewPicking() {
 
   return {
     publish,
-    adopt,
+    prepareAdoption,
+    adopt: (...args: Parameters<typeof prepareAdoption>) => prepareAdoption(...args)(),
     click,
     cancel,
     receipt: () => structuredClone(receipts).sort((a, b) => a.sequence - b.sequence)

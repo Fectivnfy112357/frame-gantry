@@ -8,9 +8,13 @@ export type PreviewRule = {
   value: boolean
   requires?: string
   reset?: 'lap'
+  effect?: 'lock-motion'
 } & ({ lineX: number } | { jumpBeforeX: number } | { enter: Readonly<{ body: string; area: Rect }> })
 
 type Settlement = { frame: number; rule: string; target: string; value: boolean; lap?: number }
+type HeldMotion = Readonly<{ rule: string; x: number; reset?: 'lap' }>
+type MotionPart = Readonly<{ from: number; to: number; fromX: number; toX: number }>
+type MotionCommit = Readonly<{ frame: number; x: number; owner: string | null; trajectory: readonly MotionPart[] }>
 
 function validRect(rect: Rect | undefined): rect is Rect {
   return (
@@ -28,25 +32,39 @@ export function createPreviewRules(
   targets: readonly string[],
   bodies: readonly string[] = []
 ) {
+  if (!Array.isArray(declarations) || declarations.length > 16)
+    throw new Error('E_PREVIEW_RULE: expected at most 16 declared rules')
   const rules = structuredClone(declarations)
+  const hasOnly = (value: object, names: string[]) => Object.keys(value).every((key) => names.includes(key))
   const ids = new Set<string>()
   const resets = new Map<string, boolean>()
   const registered = new Set(targets)
   const bodyIds = new Set(bodies)
   for (const rule of rules) {
     if (
+      !rule ||
+      Array.isArray(rule) ||
+      typeof rule !== 'object' ||
+      !hasOnly(rule, ['id', 'target', 'value', 'requires', 'reset', 'effect', 'lineX', 'jumpBeforeX', 'enter']) ||
       typeof rule.id !== 'string' ||
-      !rule.id ||
+      !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(rule.id) ||
       ids.has(rule.id) ||
       Number('lineX' in rule) + Number('jumpBeforeX' in rule) + Number('enter' in rule) !== 1 ||
       ('lineX' in rule && !Number.isFinite(rule.lineX)) ||
       ('jumpBeforeX' in rule && !Number.isFinite(rule.jumpBeforeX)) ||
-      ('enter' in rule && (!rule.enter || !bodyIds.has(rule.enter.body) || !validRect(rule.enter.area))) ||
+      ('enter' in rule &&
+        (!rule.enter ||
+          typeof rule.enter !== 'object' ||
+          !hasOnly(rule.enter, ['body', 'area']) ||
+          !bodyIds.has(rule.enter.body) ||
+          !validRect(rule.enter.area) ||
+          !hasOnly(rule.enter.area, ['x', 'y', 'width', 'height']))) ||
       (rule.requires !== undefined && !registered.has(rule.requires)) ||
       typeof rule.target !== 'string' ||
       !registered.has(rule.target) ||
       typeof rule.value !== 'boolean' ||
       (rule.reset !== undefined && rule.reset !== 'lap') ||
+      (rule.effect !== undefined && (rule.effect !== 'lock-motion' || !('lineX' in rule) || !rule.value)) ||
       (resets.has(rule.target) && resets.get(rule.target) !== (rule.reset === 'lap'))
     )
       throw new Error('E_PREVIEW_RULE: invalid trigger or target declaration')
@@ -60,6 +78,8 @@ export function createPreviewRules(
   let lap = 0
   let settled = new Set<string>()
   let result = new Map<string, boolean>()
+  let held: HeldMotion | undefined
+  let motion: MotionCommit | undefined
   const receipts: Settlement[] = []
   function prepare(frame: number, x: number, jump = false, geometry: PreviewBodies = {}, nextLap = lap) {
     if (frame !== committedFrame + 1 || !Number.isFinite(x)) throw new Error('E_PREVIEW_RULE: missing motion sample')
@@ -86,11 +106,46 @@ export function createPreviewRules(
       )
         occupancy.add(rule.id)
     }
-    // Observations are discrete. No subframe contact root is asserted.
+    const isEligible = ({ id, requires }: PreviewRule) =>
+      !activeRules.has(id) && (requires === undefined || prior.get(requires) === true)
+    // Right-side continuity is owned by the next step. A physical lock at
+    // an ending boundary must wait for that step, unlike an ordinary
+    // output-frame sample of the discrete crossing condition.
+    const startX = wrap ? x : (previousX ?? x)
+    const retained = held && !(wrap && held.reset === 'lap') ? held : undefined
+    const physical =
+      retained || wrap || x <= startX
+        ? []
+        : rules
+            .flatMap((rule) =>
+              rule.effect === 'lock-motion' &&
+              'lineX' in rule &&
+              isEligible(rule) &&
+              startX <= rule.lineX &&
+              rule.lineX < x
+                ? [{ rule, lineX: rule.lineX }]
+                : []
+            )
+            .sort((a, b) => a.lineX - b.lineX)
+    const first = physical[0]
+    if (first && physical[1]?.lineX === first.lineX)
+      throw new Error('E_PREVIEW_RULE_CONFLICT: multiple owners for player position')
+    const nextHeld = retained ?? (first ? { rule: first.rule.id, x: first.lineX, reset: first.rule.reset } : undefined)
+    const acceptedX = nextHeld?.x ?? x
+    const contact = first ? (first.lineX - startX) / (x - startX) : 0
+    const trajectory: MotionPart[] =
+      first && contact > 0
+        ? [
+            { from: 0, to: contact, fromX: startX, toX: acceptedX },
+            { from: contact, to: 1, fromX: acceptedX, toX: acceptedX }
+          ]
+        : [{ from: 0, to: 1, fromX: nextHeld ? acceptedX : startX, toX: acceptedX }]
+    const nextMotion: MotionCommit = { frame, x: acceptedX, owner: nextHeld?.rule ?? null, trajectory }
     const candidates = rules.filter((rule) => {
-      if (activeRules.has(rule.id) || (rule.requires !== undefined && prior.get(rule.requires) !== true)) return false
-      if ('lineX' in rule) return !wrap && previousX !== undefined && previousX < rule.lineX && x >= rule.lineX
-      if ('jumpBeforeX' in rule) return jump && !previousJump && x < rule.jumpBeforeX
+      if (!isEligible(rule)) return false
+      if (rule.effect === 'lock-motion') return rule === first?.rule
+      if ('lineX' in rule) return !wrap && previousX !== undefined && previousX < rule.lineX && acceptedX >= rule.lineX
+      if ('jumpBeforeX' in rule) return jump && !previousJump && acceptedX < rule.jumpBeforeX
       return !wrap && committedFrame >= 0 && !previousOccupancy.has(rule.id) && occupancy.has(rule.id)
     })
     const writes = new Map<string, boolean>()
@@ -99,7 +154,7 @@ export function createPreviewRules(
         throw new Error('E_PREVIEW_RULE_CONFLICT: ' + rule.target)
       writes.set(rule.target, rule.value)
     }
-    return () => {
+    function commit() {
       if (frame !== committedFrame + 1) throw new Error('E_PREVIEW_RULE: settlement no longer owns this step')
       result = prior
       settled = activeRules
@@ -109,15 +164,19 @@ export function createPreviewRules(
         settled.add(id)
         receipts.push({ frame, rule: id, target, value, ...(lap > 0 ? { lap } : {}) })
       }
-      previousX = x
+      held = nextHeld
+      motion = nextMotion
+      previousX = acceptedX
       previousJump = jump
       previousOccupancy = occupancy
       committedFrame = frame
     }
+    return { commit, movement: structuredClone(nextMotion) }
   }
   return {
     prepare,
-    step: (...args: Parameters<typeof prepare>) => prepare(...args)(),
+    step: (...args: Parameters<typeof prepare>) => prepare(...args).commit(),
+    movement: () => structuredClone(motion),
     lap: () => lap,
     state: () => Object.fromEntries(result) as Readonly<Record<string, boolean>>,
     receipt: () => structuredClone(receipts)

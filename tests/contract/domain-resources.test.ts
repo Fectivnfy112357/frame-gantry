@@ -195,3 +195,49 @@ test('只读反射机位矩阵不分配栅格资源，颜色的最后读者退�
     api.dispose()
   }
 })
+
+test('最后深度读者释放独立纹理；剩余颜色读者继续沿用一份目标并可重新分配深度', () => {
+  const { mount, three, calls } = runtime()
+  const api = mount('split-reflector')
+  try {
+    const surface = new three.Object3D()
+    ;(api.scene as { add(object: unknown): void }).add(surface)
+    api.planarReflection({ id: 'mirror', surface, normal: [0, 1, 0] })
+    const fragment = 'void main(){gl_FragColor=vec4(1.0);}'
+    const read = (source: 'pass.color' | 'pass.depth') =>
+      api.shader({
+        fragment,
+        uniforms: { uBuffer: { source, pass: 'mirror', type: 'sampler2D' } }
+      }) as {
+        uniforms: { uBuffer: { value: { addEventListener(type: string, listener: () => void): void } } }
+        dispose(): void
+      }
+    const color = read('pass.color'),
+      a = read('pass.depth'),
+      b = read('pass.depth')
+    const originalColor = color.uniforms.uBuffer.value
+    const originalDepth = a.uniforms.uBuffer.value
+    assert.equal(b.uniforms.uBuffer.value, originalDepth)
+    let depthFreed = 0
+    originalDepth.addEventListener('dispose', () => depthFreed++)
+    api.render(0)
+    a.dispose()
+    assert.equal(depthFreed, 0)
+    b.dispose()
+    assert.equal(depthFreed, 1)
+    assert.equal(calls.freed, 0)
+    api.render(1)
+    assert.equal(calls.mirrors, 2)
+    assert.equal(color.uniforms.uBuffer.value, originalColor)
+    const newDepth = read('pass.depth')
+    assert.notEqual(newDepth.uniforms.uBuffer.value, originalDepth)
+    api.render(2)
+    assert.equal(calls.targets, 1)
+    newDepth.dispose()
+    color.dispose()
+    assert.equal(calls.freed, 1)
+    assert.equal(depthFreed, 1)
+  } finally {
+    api.dispose()
+  }
+})

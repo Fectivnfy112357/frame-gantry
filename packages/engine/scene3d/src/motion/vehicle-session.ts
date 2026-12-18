@@ -5,6 +5,7 @@ import {
   sourceEventSecond,
   timeOf
 } from '@framegantry/det'
+import { vehicleSourceClock } from './vehicle-clock.ts'
 import { initialVehicleMotion, solveVehicleMotion } from './vehicle-step.ts'
 import { prepareVehicleWorld, type BakeOptions, type VehicleCommittedContact } from '../game-doc.ts'
 
@@ -20,25 +21,29 @@ export const neutralRaceKeys: Readonly<RaceKeys> = Object.freeze({ left: false, 
 export function createVehicleSession(options: BakeOptions) {
   const { spec, clock } = options
   const { fps, validFrames: frames } = clock
-  const world = prepareVehicleWorld(options, timeOf(1, fps))
+  const grid = vehicleSourceClock(fps, frames, [], options.sourceClock)
+  const dt = timeOf(1, grid.physicsFps)
+  const world = prepareVehicleWorld(options, dt)
   const initial = initialVehicleMotion(spec.vehicle)
   const events: VehicleCommittedContact[] = []
   let prefix = EMPTY_SOURCE_EVENTS
   let tickExpected = 0
-  let activeKeys = neutralRaceKeys
+  let activeKeys: Readonly<RaceKeys> = neutralRaceKeys
+  const pendingKeys = new Map<number, Readonly<RaceKeys>>()
   let rotation = world.currentRotation(initial)
   const source = prepareSourceSteps({
     state: initial,
     startTick: 0,
-    dt: timeOf(1, fps),
-    propose(state) {
+    dt,
+    propose(state, tick) {
+      const controls = pendingKeys.get(tick) ?? activeKeys
       return solveVehicleMotion(
         state,
         {
-          throttle: activeKeys.jump ? 1 : 0,
+          throttle: controls.jump ? 1 : 0,
           brake: 0,
           nitro: 0,
-          steer: Number(activeKeys.right) - Number(activeKeys.left)
+          steer: Number(controls.right) - Number(controls.left)
         },
         world.model
       )
@@ -47,13 +52,15 @@ export function createVehicleSession(options: BakeOptions) {
       const final = world.currentRotation(proposal.end)
       if (!final.every(Number.isFinite)) throw Error('E_GAME_STEP_STATE: invalid live orientation')
       const committed = proposal.horizontalContacts.map((contact, order) => {
-        const seconds = sourceEventSecond(step, contact.seconds, fps)
+        const seconds = sourceEventSecond(step, contact.seconds, grid.physicsFps)
         if (seconds === undefined) throw Error('E_GAME_STEP_STATE: invalid live contact boundary')
         return { step, order, seconds, contact }
       })
       const next = appendSourceEvents(prefix, step, proposal.horizontalContacts)
       if (!next) throw Error('E_GAME_STEP_STATE: live event journal exceeded its limit')
       proposal.adoptConstraints()
+      activeKeys = pendingKeys.get(step) ?? activeKeys
+      pendingKeys.delete(step)
       rotation = final
       for (const event of committed) events.push(event)
       prefix = next
@@ -68,20 +75,24 @@ export function createVehicleSession(options: BakeOptions) {
         ![keys.left, keys.right, keys.jump].every((value) => typeof value === 'boolean')
       )
         throw Error('E_GAME_SESSION_INPUT: unexpected or invalid source tick')
-      // Changes adopted at tick t are used by [t,t+1). The publication at
-      // exactly t is still the last completed source state.
-      source.advanceTo(tick)
-      activeKeys = { ...keys }
+      // Inputs are adopted by the next physical boundary at or after the
+      // witnessed input; reporting more pictures cannot re-time that step.
+      const { step, offset } = grid.atFrame(tick)
+      source.advanceTo(step)
+      pendingKeys.set(step + (offset === 0 ? 0 : 1), { ...keys })
       tickExpected++
     },
     read(frame: number) {
       if (frame !== Math.max(0, tickExpected - 1))
         throw Error('E_GAME_SESSION_SAMPLE: no committed state at this source frame')
-      return { motion: { ...source.committed() }, rotation: [...rotation] as typeof rotation }
+      const { offset } = grid.atFrame(frame)
+      if (offset === 0) return { motion: { ...source.committed() }, rotation: [...rotation] as typeof rotation }
+      const motion = source.prospective(offset)
+      return { motion, rotation: world.currentRotation(motion) }
     },
     receipt() {
       return {
-        sourceTicks: Math.max(0, tickExpected - 1),
+        sourceTicks: grid.atFrame(Math.max(0, tickExpected - 1)).step,
         evaluations: source.evaluations,
         eventCount: prefix.count,
         eventDigest: prefix.digest,

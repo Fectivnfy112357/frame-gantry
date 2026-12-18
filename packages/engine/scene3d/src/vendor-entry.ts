@@ -73,7 +73,8 @@ export function install(
     stageContactSound?: Parameters<typeof createDirection>[5],
     certifyProjection?: (
       result: ReturnType<typeof projectOpaqueAnchor>,
-      paintVisibility: ReturnType<typeof projectOpaqueAnchor>['visibility']
+      paintVisibility: ReturnType<typeof projectOpaqueAnchor>['visibility'],
+      mesh?: object
     ) => void,
     readPaint?: (mesh: object) => boolean,
     paintSize?: () => number
@@ -134,6 +135,7 @@ export function install(
       ) => {
         const result = projectOpaqueAnchor(THREE, readView?.(), readScene?.(), point, viewport, identity, opaqueIndex)
         if (certifyProjection && readPaint && paintSize) {
+          const mesh = opaqueObjects.get(identity.objectId)?.deref()
           const verified = projectOpaqueAnchor(
             THREE,
             readView?.(),
@@ -143,12 +145,12 @@ export function install(
             identity,
             opaqueIndex,
             {
-              target: opaqueObjects.get(identity.objectId)?.deref(),
+              target: mesh,
               size: paintSize,
               contains: readPaint
             }
           )
-          certifyProjection(result, verified.visibility)
+          certifyProjection(result, verified.visibility, mesh)
         }
         return result
       },

@@ -21,6 +21,41 @@ type CommittedContact = {
 }
 type CaptureReceipt = { checkpoint: VehicleCaptureState; steps: number; contacts: readonly CommittedContact[] }
 
+/** An invocation-supplied transport for exactly one admitted vehicle. */
+export interface VehicleCaptureClock {
+  instancePath: string
+  authoredFps: number
+  physicsFps: number
+  maxStepsPerOutputFrame: number
+}
+
+export function readVehicleCaptureClock(profile: unknown, outputFps: number | undefined): VehicleCaptureClock {
+  const value = profile as VehicleCaptureClock
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Object.keys(value).length !== 4 ||
+    !['instancePath', 'authoredFps', 'physicsFps', 'maxStepsPerOutputFrame'].every((key) =>
+      Object.hasOwn(value, key)
+    ) ||
+    typeof value.instancePath !== 'string' ||
+    !value.instancePath ||
+    ![value.authoredFps, value.physicsFps, outputFps].every(
+      (rate) => typeof rate === 'number' && Number.isFinite(rate) && rate > 0
+    ) ||
+    !Number.isSafeInteger(value.maxStepsPerOutputFrame) ||
+    value.maxStepsPerOutputFrame < 1 ||
+    relateTimeGrids(outputFps!, value.physicsFps).ceil(1) > value.maxStepsPerOutputFrame
+  )
+    throw new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid vehicle clock or step budget')
+  return Object.freeze({
+    instancePath: value.instancePath,
+    authoredFps: value.authoredFps,
+    physicsFps: value.physicsFps,
+    maxStepsPerOutputFrame: value.maxStepsPerOutputFrame
+  })
+}
+
 /** Host-private job data. Never read from a component slot or an assembly document. */
 export function prepareVehicleCapture(
   raw: string,
@@ -38,7 +73,7 @@ export function prepareVehicleCapture(
     to: number
     checkpoints: VehicleCaptureState[]
     nonce?: string
-    sourceClock?: { authoredFps: number; physicsFps: number; maxStepsPerOutputFrame: number }
+    sourceClock?: VehicleCaptureClock
   }
   if (
     !request ||
@@ -51,20 +86,10 @@ export function prepareVehicleCapture(
     (request.nonce !== undefined && !/^[a-f0-9]{32}$/.test(request.nonce))
   )
     fail('invalid render window')
-  const profile = request.sourceClock
-  if (
-    profile !== undefined &&
-    (!profile ||
-      ![profile.authoredFps, profile.physicsFps, outputFps].every(
-        (rate) => typeof rate === 'number' && rate > 0 && Number.isFinite(rate)
-      ) ||
-      !Number.isSafeInteger(profile.maxStepsPerOutputFrame) ||
-      profile.maxStepsPerOutputFrame < 1)
-  )
-    fail('invalid private source clock')
-  const grid = profile ? relateTimeGrids(outputFps!, profile.physicsFps) : undefined
-  const sourceRate = profile?.physicsFps ?? outputFps
-  if (profile && grid!.ceil(1) > profile.maxStepsPerOutputFrame) fail('private source clock exceeds step budget')
+  const profile =
+    request.sourceClock === undefined ? undefined : readVehicleCaptureClock(request.sourceClock, outputFps)
+  if (profile && !instances.some(({ cid, p }) => cid === 'shot.game-race' && p === profile.instancePath))
+    fail('clock target is not an admitted vehicle')
   const { from, to } = request
   const selected = instances.filter(({ cid, s, e }) => cid === 'shot.game-race' && s < to && e > from)
   const byOwner = new Map(selected.map((instance) => [instance.p, instance]))
@@ -105,6 +130,9 @@ export function prepareVehicleCapture(
       if (checkpoint && checkpoint.owner.objectId !== objectId) fail('checkpoint object mismatch')
       const localStart = Math.max(instance.s, from) - instance.s
       const localEnd = Math.min(instance.e, to) - instance.s
+      const vehicleProfile = profile?.instancePath === instancePath ? profile : undefined
+      const grid = vehicleProfile && relateTimeGrids(outputFps!, vehicleProfile.physicsFps)
+      const sourceRate = vehicleProfile?.physicsFps ?? outputFps
       const throughFrame = localEnd - 1
       const prefixFrame = (checkpoint?.state.nextFrame ?? 1) - 1
       const coldSteps = grid ? grid.floor(throughFrame) + 1 : throughFrame
@@ -116,7 +144,7 @@ export function prepareVehicleCapture(
         from: localStart,
         to: localEnd,
         ...(checkpoint ? { checkpoint } : {}),
-        ...(profile ? { sourceClock: profile } : {}),
+        ...(vehicleProfile ? { sourceClock: vehicleProfile } : {}),
         stage(next: VehicleCaptureState, steps: number, contacts: readonly CommittedContact[] = []) {
           if (
             next.owner.instancePath !== instancePath ||

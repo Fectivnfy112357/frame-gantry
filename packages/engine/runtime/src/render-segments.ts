@@ -53,14 +53,14 @@ import type { LayerAlphaProof, LayerCapturePlan } from './layers.ts'
 import { captureExposureFrameSequence, exposureShot } from './exposure-capture.ts'
 import type { ExposureSequenceResult } from './exposure-capture.ts'
 import { assertCaptureOptions, buildHyperframesArgv } from './argv.ts'
-import { exposureCapturePlan, hasDisplayReferencePage, readExposurePage } from '@framegantry/compiler'
 import {
-  configuredVehicleSourceClock,
-  vehicleCapturePage,
-  vehicleReceiptsIn,
-  type VehicleRenderCheckpoint,
-  type PrivateSourceClock
-} from './vehicle-checkpoint.ts'
+  exposureCapturePlan,
+  hasDisplayReferencePage,
+  readExposurePage,
+  readVehicleCaptureClock,
+  type VehicleCaptureClock
+} from '@framegantry/compiler'
+import { vehicleCapturePage, vehicleReceiptsIn, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 
 export interface SegmentRenderOptions {
@@ -81,6 +81,8 @@ export interface SegmentRenderOptions {
   buildArgv?: (range: { startFrame: number; endFrame: number }) => string[]
   segments?: readonly SegmentPlanEntry[]
   resume?: boolean
+  /** Optional clock for one admitted shot.game-race instance in this capture only. */
+  vehicleClock?: VehicleCaptureClock
   /** B8 采集后端：只影响 alpha 预算的适用性，不改像素 */
   captureBackend?: 'alpha' | 'opaque'
   /** 调用者提供的访问日志（仅显式指定时读取） */
@@ -387,7 +389,7 @@ async function renderSegmented(
   framesDir: string,
   credentialDigest: string,
   layerPlan: LayerCapturePlan | null,
-  sourceClock?: PrivateSourceClock
+  sourceClock?: VehicleCaptureClock
 ): Promise<SegmentRenderOutput> {
   mkdirSync(framesDir, { recursive: true })
   const outcomes: SegmentRunOutcome[] = []
@@ -396,21 +398,17 @@ async function renderSegmented(
   const logs: string[] = []
   const device = opts.resume ? await probeCaptureDevice(requiresGraphics(plan)) : null
   if (device?.renderer) opts.renderer = device.renderer
-  // Each authored vehicle owns only its active source window, even when
-  // instances overlap across a segment. Shutters, split layers and multiple
-  // workers still use ordinary capture: they do not own one source journal.
-  const vehicles =
+  // Each admitted vehicle owns only the active part of its own source history.
+  const useCheckpoints =
     (opts.resume || sourceClock) &&
     opts.workers === 1 &&
     !layerPlan &&
     !opts.exposure &&
-    segments.length > 1 &&
     base === 0 &&
     segments.every((s, i) => (i === 0 || segments[i - 1]!.end + 1 === s.start) && s.end + 1 - s.start === s.frames)
-      ? plan.components.filter(({ id }) => id === 'shot.game-race')
-      : []
-  if (sourceClock && !vehicles.length)
-    throw new Error('E_DOMAIN_VEHICLE_CAPTURE: private clock requires a single-worker, contiguous vehicle capture')
+  const vehicles = useCheckpoints ? plan.components.filter(({ id }) => id === 'shot.game-race') : []
+  if (sourceClock && !useCheckpoints)
+    throw new Error('E_DOMAIN_VEHICLE_CAPTURE: independent clock needs contiguous capture segments from frame zero')
   const checkpoints = new Map<string, VehicleRenderCheckpoint>()
   const contactDigest = (batch: NonNullable<ReturnType<typeof vehicleReceiptsIn>>) =>
     digestOf(encodeCheckpointJson(batch.map(({ checkpoint, contacts }) => [checkpoint.owner, contacts])))
@@ -576,6 +574,8 @@ async function renderSegmented(
           sourceClock
         )
       : undefined
+    if (sourceClock && owners.length && !vehicleJob)
+      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: admitted capture page cannot transport its vehicle clock')
     let result: FrameStageResult
     try {
       const launchArgv = vehicleJob
@@ -595,7 +595,7 @@ async function renderSegmented(
     }
     const preparedVehicle = vehicleJob ? readReceipt(result.renderLog.text!, vehicleJob.nonce) : undefined
     if (vehicleJob && sourceClock && !preparedVehicle)
-      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid private-clock receipt ' + logPath)
+      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid targeted clock receipt ' + logPath)
     if (vehicleJob && !preparedVehicle)
       process.emitWarning(
         logPath + ': vehicle receipt unavailable; the next segment will replay from a trusted prefix',
@@ -1064,9 +1064,20 @@ async function renderArtifactInner(
   assertCaptureArgv(artifact, opts.argv)
 
   const segments = opts.segments ?? []
-  const sourceClock = configuredVehicleSourceClock(process.env.FRAMEGANTRY_PRIVATE_VEHICLE_CLOCK, plan.fps)
-  if (sourceClock && (segments.length < 2 || !opts.buildArgv))
-    throw new Error('E_DOMAIN_VEHICLE_CAPTURE: private clock requires actual segmented capture argv')
+  const sourceClock = opts.vehicleClock === undefined ? undefined : readVehicleCaptureClock(opts.vehicleClock, plan.fps)
+  if (sourceClock) {
+    if (opts.workers !== 1 || layerPlan || opts.exposure)
+      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: independent clock requires a single composed, unexposed worker')
+    const owner = plan.components.find(
+      ({ id, instancePath }) => id === 'shot.game-race' && instancePath === sourceClock.instancePath
+    )
+    const start = segments[0]?.start ?? 0
+    const end = segments.at(-1)?.end ?? plan.durationFrames - 1
+    if (!owner || owner.startFrame > end || owner.endFrame <= start)
+      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: clock requires an active admitted shot.game-race instance')
+    if (segments.length > 1 && !opts.buildArgv)
+      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: independent clock requires actual segmented capture argv')
+  }
   if (segments.length > 1) {
     if (opts.exposure) assertExposurePartitions(plan, segments)
     const raw = await renderSegmented(
@@ -1095,17 +1106,54 @@ async function renderArtifactInner(
   // 最终 spawn 用的 argv（可能来自 buildArgv）都要绑回产物
   assertCaptureArgv(artifact, argv)
 
-  const first = await capturePass(artifact, plan, opts, {
-    argv,
-    framesDir,
-    logPath: join(opts.outDir, 'hyperframes.log'),
-    startFrame: only?.start,
-    endFrame: only?.end
-  })
-
-  // 单段/整片也走同一套分层捕获（与分段同一口径，只是段号固定 0、目录是整片帧目录）。
   const singleStart = only?.start ?? 0
   const singleEnd = only?.end ?? plan.durationFrames - 1
+  const owners = sourceClock
+    ? plan.components.filter(
+        ({ id, startFrame, endFrame }) => id === 'shot.game-race' && startFrame <= singleEnd && endFrame > singleStart
+      )
+    : []
+  const perform = async (args: string[], folder: string, logPath: string) => {
+    const job = sourceClock ? vehicleCapturePage(artifact, singleStart, singleEnd + 1, [], sourceClock) : undefined
+    if (sourceClock && !job)
+      throw new Error('E_DOMAIN_VEHICLE_CAPTURE: admitted capture page cannot transport its vehicle clock')
+    try {
+      const actualArgv = job
+        ? args.map((arg) => (arg.startsWith(COMPOSITION_FLAG) ? COMPOSITION_FLAG + job.page : arg))
+        : args
+      assertCaptureArgv(artifact, actualArgv, job ? [job.page] : [])
+      const result = await capturePass(artifact, plan, opts, {
+        argv: actualArgv,
+        framesDir: folder,
+        logPath,
+        startFrame: only?.start,
+        endFrame: only?.end
+      })
+      if (
+        job &&
+        result.exitCode === 0 &&
+        result.killed === null &&
+        !vehicleReceiptsIn(
+          result.renderLog.text!,
+          job.nonce,
+          singleStart,
+          singleEnd + 1,
+          {
+            outputFps: plan.fps,
+            sourceClock
+          },
+          owners
+        )
+      )
+        throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid targeted clock receipt ' + logPath)
+      return result
+    } finally {
+      job?.dispose()
+    }
+  }
+  const first = await perform(argv, framesDir, join(opts.outDir, 'hyperframes.log'))
+
+  // 单段/整片也走同一套分层捕获（与分段同一口径，只是段号固定 0、目录是整片帧目录）。
   const singleLayerOutcomes =
     layerPlan && first.killed === null && first.exitCode === 0
       ? await renderLayerPasses(
@@ -1186,11 +1234,7 @@ async function renderArtifactInner(
   const secondDir = join(opts.outDir, 'run-b', 'frames')
   mkdirSync(secondDir, { recursive: true })
   const secondArgv = argv.map((a) => (a.startsWith('--output=') ? '--output=' + secondDir : a))
-  const secondRun = await capturePass(artifact, plan, opts, {
-    argv: secondArgv,
-    framesDir: secondDir,
-    logPath: join(opts.outDir, 'run-b', 'hyperframes.log')
-  })
+  const secondRun = await perform(secondArgv, secondDir, join(opts.outDir, 'run-b', 'hyperframes.log'))
   return {
     first,
     second: secondRun,

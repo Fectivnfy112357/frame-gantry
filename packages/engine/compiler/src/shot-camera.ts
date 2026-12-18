@@ -3,7 +3,7 @@
  * 逐帧机位与速度，交给结构记录（`confirmed(solve)`）与宿主逐帧应用。
  *
  * 口径写死在这里：
- *  - 主体位于场景原点（装配图的镜绑定没有世界坐标，这一点是**约定**，不是测量）；
+ *  - 作者未声明位置时保留原有原点约定；已观察并采用的自动镜位追踪实际主体范围。
  *  - 距离只来自尺度参照：`resolveScale(scale, {fov, frameHeightPx})`；
  *  - 方向只来自 `view`（azimuth/elevation 度，缺省 25/8），与 `cameraRig` 同一坐标约定；
  *  - 差分在镜界处断开（跨镜不做速度差），声明硬切也断开；
@@ -15,6 +15,7 @@ import type { CameraTrackValue, CameraFrameFact, CameraSpeedFact } from '@frameg
 
 export type Vec3 = [number, number, number]
 export const DEFAULT_SHOT_AZIMUTH = 25
+export type ObservedShotFraming = ReadonlyArray<{ from: number; to: number; center: Vec3 }>
 
 export interface ShotPose {
   frame: number
@@ -47,7 +48,10 @@ function poseAt(
   }
 }
 
-export function solveShotTrack(doc: AssemblyDoc, opts: { frameHeightPx: number }): ShotTrack | null {
+export function solveShotTrack(
+  doc: AssemblyDoc,
+  opts: { frameHeightPx: number; observed?: ObservedShotFraming }
+): ShotTrack | null {
   const shots = doc.camera?.shots ?? []
   if (shots.length === 0) return null
   if (!shots.every((s) => s.scale !== undefined)) return null
@@ -73,19 +77,20 @@ export function solveShotTrack(doc: AssemblyDoc, opts: { frameHeightPx: number }
     const shot = shots[index]!
     const scale = scales[index]!.scale
     const pose = poseAt(shot, scale)
-    const dir: Vec3 = [0 - pose.position[0], 0 - pose.position[1], 0 - pose.position[2]]
-    const target: Vec3 = [0, 0, 0]
-    poses.push({ frame, position: pose.position, target, fov: pose.fov })
-    frames.push({ frame, shot: index, position: pose.position, target, fov: pose.fov })
+    const target = opts.observed?.find(({ from, to }) => frame >= from && frame <= to)?.center ?? [0, 0, 0]
+    const position: Vec3 = [target[0] + pose.position[0], target[1] + pose.position[1], target[2] + pose.position[2]]
+    const dir: Vec3 = [-pose.position[0], -pose.position[1], -pose.position[2]]
+    poses.push({ frame, position, target, fov: pose.fov })
+    frames.push({ frame, shot: index, position, target, fov: pose.fov })
     if (prev) {
       const shotChanged = prev.shot !== index
       const fovChanged = prev.fov !== pose.fov
       if (shotChanged) {
         cutBreaks.add(frame)
       } else {
-        const dx = pose.position[0] - prev.position[0]
-        const dy = pose.position[1] - prev.position[1]
-        const dz = pose.position[2] - prev.position[2]
+        const dx = position[0] - prev.position[0]
+        const dy = position[1] - prev.position[1]
+        const dz = position[2] - prev.position[2]
         const linear = Math.hypot(dx, dy, dz) * fps
         const dot = dir[0] * prev.dir[0] + dir[1] * prev.dir[1] + dir[2] * prev.dir[2]
         const na = Math.hypot(dir[0], dir[1], dir[2])
@@ -96,7 +101,7 @@ export function solveShotTrack(doc: AssemblyDoc, opts: { frameHeightPx: number }
       }
       if (fovChanged) cutBreaks.add(frame)
     }
-    prev = { frame, shot: index, position: pose.position, dir, fov: pose.fov }
+    prev = { frame, shot: index, position, dir, fov: pose.fov }
   }
   return {
     value: {

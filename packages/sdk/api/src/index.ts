@@ -1,6 +1,6 @@
 export { compileAssembly } from '@framegantry/compiler'
 export { illustrate, prepareIllustration, type IllustrationDesign } from './illustrate.ts'
-export type { AssemblyCompileOptions, AssemblyCompileResult } from '@framegantry/compiler'
+export type { AssemblyCompileOptions, AssemblyCompileResult, VehicleCaptureClock } from '@framegantry/compiler'
 export { renderArtifact } from './assembly-render.ts'
 export { buildHyperframesArgv } from '@framegantry/runtime'
 export { inspectFilm } from './inspect.ts'

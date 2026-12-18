@@ -70,6 +70,19 @@ export function frameBoundary(
   return Number(result)
 }
 
+/** First frame boundary at or after an exact media tick, using the same
+ * nearest-on-the-project-line rule as forward frameBoundary. */
+export function frameAtOrAfterBoundary(tick: number, rate: Rational, ticksPerSecond: number): number {
+  if (!Number.isSafeInteger(tick) || tick < 0 || !Number.isSafeInteger(ticksPerSecond) || ticksPerSecond <= 0)
+    throw new Error('E_MEDIA_TIMEBASE: invalid track position')
+  if (tick === 0) return 0
+  const target = (2n * BigInt(tick) - 1n) * rate.numerator
+  const scale = 2n * BigInt(ticksPerSecond) * rate.denominator
+  const frame = (target + scale - 1n) / scale
+  if (frame > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('E_MEDIA_TIMEBASE: unsafe frame boundary')
+  return Number(frame)
+}
+
 /** One movie edit-list clock represents an AAC sample and a video frame exactly. */
 export function movieTimescale(fps: number, sampleRate: number): string {
   const { numerator } = mediaRate(fps)

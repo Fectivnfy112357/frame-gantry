@@ -5,7 +5,7 @@ import { readPreviewPrefix } from '../../../packages/engine/game/src/preview-pre
 
 const record = (arg: object = {}) =>
   JSON.stringify({
-    format: 'framegantry-local-preview-prefix/1',
+    format: 'framegantry-local-preview-prefix/2',
     identity: 'same',
     ticks: 3,
     script: [{ frame: 1, left: true, right: false, jump: false }],
@@ -31,6 +31,10 @@ test('续演只重算已采用输入，忽略磁盘中的结果和未采用动�
 
 test('拒绝不同生成产物、未提交步以及重复或无效输入', () => {
   assert.throws(() => readPreviewPrefix(record(), 'other', 8), /incompatible/)
+  assert.throws(
+    () => readPreviewPrefix(record({ format: 'framegantry-local-preview-prefix/1' }), 'same', 8),
+    /incompatible/
+  )
   assert.throws(() => readPreviewPrefix(record({ ticks: 1 }), 'same', 8), /invalid adopted/)
   assert.throws(() => readPreviewPrefix(record({ script: [{ frame: 1, left: 'true' }] }), 'same', 8), /invalid adopted/)
   const key = { frame: 0, left: true, right: false, jump: false }

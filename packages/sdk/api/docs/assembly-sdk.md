@@ -200,7 +200,9 @@ console.log(compiled.localPreviewEntry)
 
 使用装配中的完整实例路径，且帧率须为整数。不满足条件时会报 `E_LOCAL_PREVIEW`。在浏览器打开返回的本地页面，并保留旁边编译出的资源目录。点击 Play 后用左右方向键移动、空格跳跃；Pause 暂停，Stop 解除按键监听。Save input receipt 下载本轮输入记录。成片仍从 `artifact.entry` 捕获，未传此选项时不生成预览页。
 
-精灵预览可点选画面中的角色或传送带工件。Reverse view 改变已提交画面的观察方向，不改物理时钟、物件身份和它的局部坐标；点选记录包含所见视图的版次，在实际采用步核对物件仍属同一代。没有可证明的画面、点中空白、对象重生或暂停时不会补猜。仅有画面或点选记录不能续演；保存的重启点必须与当前编译、资源和输入前缀匹配。
+精灵预览可点选画面中的角色或传送带工件。Reverse view 改变已提交画面的观察方向，不改物理时钟、物件身份和它的局部坐标；点选记录包含所见视图的版次，在实际采用步核对物件仍属同一代。没有可证明的画面、点中空白、对象重生或暂停时不会补猜。仅有画面或点选记录不能续演；保存的重启点绑定所选实例可达的计算依赖和已采用输入，不保存点选和画面。仅改独立字幕不会改变同一项目的重开资格；改变该实例声明的规则、其读取的资源版本或相连实例会拒绝旧重启点。重开重演输入，不宣称移植上次浏览器内结果；旧格式不会自动升级。
+
+在该组件的 `slots.rules` 最多声明 16 条有限规则；不提供即不结算。每条必须有唯一 `id`、目标 `target`、布尔值 `value`，以及三个触发器之一：`lineX` 越线、`jumpBeforeX` 线前起跳，或 `enter: { body: 'conveyor-part', area: { x, y, width, height } }` 工件完全进入区域。目标限 `gatePassed`、`permit`、`certifiedPass` 和 `partInside`；`requires` 可读取其中一个前态为真的目标，`reset: 'lap'` 按圈重新结算。同一时刻的冲突写入会拒绝整步，不允许脚本。越线规则可明确声明 `effect: 'lock-motion'`：在本步首个进入处锁定该角色的横向位置，丢弃不再能到达的后续触发，锁定持有者、分段运动和规则一起提交。相同位置有两个同时请求锁定的规则时整步失败；圈内锁在换圈释放。这里仅支持这个局部预览的横向约束，不是通用关节或任意脚本。
 
 ## 读取输出
 
@@ -470,3 +472,5 @@ The example's `impact` slot selects `hit`, `miss`, `floor`, or `floor-miss`. Mis
 #### Local fixed-step race preview
 
 For a `shot.game-race` instance named `race`, pass `localPreviewInstance: 'race'` to `compileAssembly`. The separate `localPreviewEntry` uses the existing preview controls. Left/Right steer, Space accelerates. Frames and cameras only read the last committed source step; physics never advances while drawing or when paused. Saving and restoring the existing input prefix reconstructs a fresh local run with the wheel/contact solver used by ordinary offline captures. Live local keys do not alter the assembly, its ordinary capture page, the authored input script or the offline L2 result. The private preview receipt includes the steps actually evaluated and adopted contact evidence.
+
+For a particular capture, pass `vehicleClock: { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }` to `runAssembly` or `renderArtifact`. The first rate interprets existing authored action frames; the second advances physics; the project FPS still determines output samples. This option applies only to the selected `shot.game-race` instance and this invocation, not other vehicles, interactive preview, the Assembly JSON or CLI. Use one composed, unexposed worker; multiple capture segments must be contiguous from zero. Incompatible jobs requiring other camera witness timing or narration editing are refused instead of silently using a different clock. Without the option the asset's ordinary project time convention applies.

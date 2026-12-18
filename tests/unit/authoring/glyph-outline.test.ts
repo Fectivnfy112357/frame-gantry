@@ -1,10 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  outlineContains,
-  outlineCoverage,
-  measuredCoverage
-} from '../../../packages/engine/authoring/src/geometry/coverage.ts'
+import { outlineCoverage, measuredCoverage } from '../../../packages/engine/authoring/src/geometry/coverage.ts'
+
+/** Ray crossings use a half-open vertical interval so shared vertices count only once. */
+function outlineContains(
+  contours: ReadonlyArray<ReadonlyArray<readonly [number, number]>>,
+  rule: 'nonzero' | 'evenodd',
+  [x, y]: readonly [number, number]
+): boolean {
+  let winding = 0
+  let parity = 0
+  for (const ring of contours) {
+    for (let i = 0; i < ring.length; i++) {
+      const [ax, ay] = ring[i]!
+      const [bx, by] = ring[(i + 1) % ring.length]!
+      if (ay > y === by > y) continue
+      if (ax + ((y - ay) * (bx - ax)) / (by - ay) <= x) continue
+      parity ^= 1
+      winding += by > ay ? 1 : -1
+    }
+  }
+  return rule === 'evenodd' ? parity === 1 : winding !== 0
+}
 
 const rect = (x: number, y: number, w: number, h: number) =>
   [

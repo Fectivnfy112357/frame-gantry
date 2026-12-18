@@ -41,11 +41,6 @@ function supportReader(group: object) {
   return reader
 }
 
-/** Read the authored support relative to the shot root, independent of the last displayed frame. */
-export function setPieceSupportFrame(group: object, clock: DomainClock, side: Side): RigidFrame {
-  return supportReader(group).read(clock, side)
-}
-
 /** The root owner must supply a rigid world sample, not infer velocity from mutable render transforms. */
 export function setPieceWorldSupportFrame(
   group: object,

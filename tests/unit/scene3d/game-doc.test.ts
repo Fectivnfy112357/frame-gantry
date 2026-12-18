@@ -19,7 +19,7 @@ import {
   bindVehicleMotion,
   type VehicleCaptureCheckpoint
 } from '../../../packages/engine/scene3d/src/motion/index.ts'
-import { advanceVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
+import { solveVehicleMotion, initialVehicleMotion } from '../../../packages/engine/scene3d/src/motion/vehicle-step.ts'
 import {
   sampleHorizontalMotion,
   solveHorizontalContact
@@ -40,6 +40,12 @@ import type {
   GameSpec,
   GameValidateContext
 } from '../../../packages/engine/scene3d/src/index.ts'
+
+function advanceVehicleMotion(...args: Parameters<typeof solveVehicleMotion>) {
+  const accepted = solveVehicleMotion(...args)
+  accepted.adoptConstraints()
+  return accepted.end
+}
 
 /**
  * 三维游戏系统：烘焙表、固定步长物理、街机载具层、AI、HUD。
@@ -1160,36 +1166,49 @@ test('实际车辆烘焙检测一步内穿过的障碍，切触不减速，右�
   assert.deepEqual([atEnd.poseAt(2)[0]!.position[2], atEnd.worldVelocityAt(2)[2]], [17.5, 0])
 })
 
-test('同刻进入不相容的两个障碍约束，顺序互换均拒绝而不提交步末状态', () => {
+test('同刻两条可共同满足的约束读同一前态，原子发布两事件和停车余步，不按枚举顺序处理', () => {
   const v = specOf(gameDoc()).vehicle
   const before = Object.freeze(initialVehicleMotion(v))
-  const obstacle = { z: 4, radius: 1.25 }
   const obstacles = [
-    { ...obstacle, x: -0.75 },
-    { ...obstacle, x: 0.75 }
+    { ownerId: 'left', z: 4, radius: 1.25, x: -0.75 },
+    { ownerId: 'right', z: 4, radius: 1.25, x: 0.75 }
   ]
-  for (const order of [obstacles, [...obstacles].reverse()]) {
-    let groundCalls = 0
-    assert.throws(
-      () =>
-        advanceVehicleMotion(
-          before,
-          { throttle: 1, brake: 0, steer: 0, nitro: 0 },
-          {
-            vehicle: v,
-            dt: 1,
-            ground: () => {
-              groundCalls++
-              return 0
-            },
-            collisionCircles: order
-          }
-        ),
-      { code: 'E_GAME_STEP_CONTACT_CONFLICT' }
+  const run = (collisionCircles: typeof obstacles) =>
+    solveVehicleMotion(
+      before,
+      { throttle: 1, brake: 0, steer: 0, nitro: 0 },
+      {
+        vehicle: v,
+        dt: 1,
+        ground: () => 0,
+        collisionCircles
+      }
     )
-    assert.equal(groundCalls, 0)
-    assert.deepEqual(before, initialVehicleMotion(v))
-  }
+  const a = run(obstacles)
+  const b = run([...obstacles].reverse())
+  assert.deepEqual(a.end, b.end)
+  assert.deepEqual(a.horizontalContacts, b.horizontalContacts)
+  assert.equal(a.horizontalContacts.length, 2)
+  assert.deepEqual(a.horizontalContacts[0]!.incoming, a.horizontalContacts[1]!.incoming)
+  assert.equal(a.horizontalContacts[0]!.seconds, a.horizontalContacts[1]!.seconds)
+  assert.deepEqual(
+    a.horizontalContacts.map(({ ownerId }) => ownerId),
+    ['left', 'right']
+  )
+  assert.deepEqual(
+    a.horizontalContacts.map(({ outgoing }) => outgoing),
+    [
+      [0, 0],
+      [0, 0]
+    ]
+  )
+  assert.equal(a.at(0.9).z, a.end.z)
+  assert.ok(Math.abs(a.end.z - 3) < 1e-12)
+  a.adoptConstraints()
+  assert.deepEqual(before, initialVehicleMotion(v))
+  assert.throws(() => run([obstacles[0]!, { ...obstacles[1]!, z: 4 + 2 ** -48 }]), {
+    code: 'E_GAME_STEP_CONTACT_CONFLICT'
+  })
 })
 
 test('车辆擦撞后重查剩余步长：旧路径上的障碍不再阻挡；冷恢复与正序烘焙相同', () => {

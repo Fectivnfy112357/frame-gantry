@@ -79,6 +79,7 @@ export interface HostTemplateInput {
   themeTokens?: Record<string, string>
   /** 静态可枚举的资产映射：<componentId>#<logicalPath> → URL（唯一产源是编译器） */
   assetMap?: Record<string, string>
+  assetVersions?: Record<string, { digest: string }>
   /** required 资产的预取条目（只覆盖 required，不是整份清单预加载） */
   preloadAssets?: string[]
   faults?: CompileFault[]
@@ -289,7 +290,11 @@ export function renderHostHtml(input: HostTemplateInput): string {
     .map((u) => '<link rel="preload" href="' + esc(u) + '" as="fetch" crossorigin>')
     .join('\n')
   // 资产映射：逐键赋值语句，静态可解析（不是一串 JSON 字符串，扫描正则下可见）。
-  const assetMapLines = ['<script>', 'window.__renderSdkAssets = Object.create(null);']
+  const assetMapLines = [
+    '<script>',
+    'window.__renderSdkAssets = Object.create(null);',
+    'window.__fgSealedAssetVersions = ' + JSON.stringify(input.assetVersions ?? {}).replace(/</g, '\\u003c') + ';'
+  ]
   for (const k of Object.keys(input.assetMap ?? {}).sort())
     assetMapLines.push(
       'window.__renderSdkAssets[' + JSON.stringify(k) + '] = ' + JSON.stringify((input.assetMap ?? {})[k]) + ';'
@@ -500,19 +505,20 @@ function bootstrap(
       ');',
     '  window.__renderSdkAssetLoads = window.__renderSdkAssetLoads || [];',
     // 资产取用唯一入口：只接受清单里的逻辑路径，未声明即抛错（不回落、不拼路径）
-    '  function resolveAsset(cid, logicalPath, instancePath) {',
-    '    var url = ASSETS[cid + "#" + logicalPath];',
+    '  var ASSET_READS = new Map(); function inputAssets(instancePath){return Array.from((ASSET_READS.get(instancePath)||new Map()).values());}',
+    '  function resolveAsset(cid, logicalPath, instancePath, deliveryOnly) {',
+    '    var key=cid+"#"+logicalPath, url = ASSETS[key];',
     '    if (!url) {',
     '      console.error("__renderSdk:asset-undeclared " + JSON.stringify({ instance: instancePath, component: cid, asset: String(logicalPath) }));',
     '      throw new Error("E_ASSET_UNDECLARED: " + logicalPath + " is not declared in " + cid + " manifest assets[]");',
     '    }',
-    '    return url;',
+    '    var admitted=window.__fgSealedAssetVersions[key]; if(admitted && !deliveryOnly){var refs=ASSET_READS.get(instancePath)||new Map();refs.set(key,{id:"manifest:"+key,digest:admitted.digest});ASSET_READS.set(instancePath,refs);} return url;',
     '  }',
     // fill 的目标是铺底容器，不是实例自己的整帧 div：实例 div 铺满画布，往它上面写背景
     // 等于在顶层画一张不透明整帧色块，会把下面的 three / pixi 层整层盖掉（CT-RASTER-03 的成因）。
     '  var BACKDROP = document.getElementById("__backdrop");',
-    '  var components = {}, CONTACT_AUDIO_SEALED = false; function stageContactSound(inst,asset,gain,events){if(CONTACT_AUDIO_SEALED)throw new Error("E_DOMAIN_CONTACT_AUDIO: sound cannot be introduced after preparation "+inst.p); if(CONTACT_AUDIO.has(inst.p)||typeof asset!=="string"||!asset||!Number.isFinite(gain)||gain<0||!Array.isArray(events)) throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid track " + inst.p); resolveAsset(inst.cid,asset,inst.p); var rows=events.map(function(event){if(!event||event.kind!=="enter"||!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>=(inst.e-inst.s)/FPS)throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid adopted contact " + inst.p); return { time:inst.s/FPS+event.seconds, subject:event.subjectId, part:event.partId, surface:event.surfaceId, crossing:event.crossingIndex };}); CONTACT_AUDIO.set(inst.p,{asset:asset,gain:gain,worldOwner:WORLD_AUDIO_OWNERS.get(inst.p)||null,rows:rows}); }',
-    '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS);' +
+    '  var components = {}, CONTACT_AUDIO_SEALED = false; function stageContactSound(inst,asset,gain,events){if(CONTACT_AUDIO_SEALED)throw new Error("E_DOMAIN_CONTACT_AUDIO: sound cannot be introduced after preparation "+inst.p); if(CONTACT_AUDIO.has(inst.p)||typeof asset!=="string"||!asset||!Number.isFinite(gain)||gain<0||!Array.isArray(events)) throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid track " + inst.p); resolveAsset(inst.cid,asset,inst.p,true); var rows=events.map(function(event){if(!event||event.kind!=="enter"||!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>=(inst.e-inst.s)/FPS)throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid adopted contact " + inst.p); return { time:inst.s/FPS+event.seconds, subject:event.subjectId, part:event.partId, surface:event.surfaceId, crossing:event.crossingIndex };}); CONTACT_AUDIO.set(inst.p,{asset:asset,gain:gain,worldOwner:WORLD_AUDIO_OWNERS.get(inst.p)||null,rows:rows}); }',
+    '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS,inputAssets);' +
       (cameraWitness ? ' var CAMERA_PROJECTIONS = new WeakMap(), CAMERA_WITNESS_FRAME = null;' : ''),
     '  var DRAW_ORDER = [];',
     // 宿主不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
@@ -572,7 +578,7 @@ function bootstrap(
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
     '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
       (cameraWitness
-        ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, certifyProjection:function(result,visibility){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility.kind});}'
+        ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, certifyProjection:function(result,visibility,mesh){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility.kind,subjectBounds:o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME)?o.threeApi.cameraSubjectBounds(mesh):null});}'
         : '') +
       ' }) : SCENE3D',
     '    }',
@@ -613,7 +619,7 @@ function bootstrap(
         ]
       : []),
     preview
-      ? '  function drawAt(f, previewInput, previewTarget, previewRuleState, previewReverse) {'
+      ? '  function drawAt(f, previewInput, previewTarget, previewRuleState, previewReverse, previewMotion) {'
       : '  function drawAt(f) {',
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; if(draining) return;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
@@ -645,7 +651,7 @@ function bootstrap(
     preview
       ? '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") { var ctx = ctxFor(o, f); if(o.inst.p===' +
         JSON.stringify(preview) +
-        ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; ctx.localPreviewRuleState=previewRuleState; ctx.localPreviewReverse=previewReverse; } o.c.drawAt(ctx); }'
+        ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; ctx.localPreviewRuleState=previewRuleState; ctx.localPreviewReverse=previewReverse; ctx.localPreviewMotion=previewMotion; } o.c.drawAt(ctx); }'
       : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
@@ -802,7 +808,7 @@ function bootstrap(
       '  window.__framegantryCameraWitness=function(frame,requests){',
       '    if(!Number.isSafeInteger(frame)||frame<0||frame>=DURATION||!window.__renderSdk.ready?.ok||!CAMERA_TRACK||!CAMERA_TRACK[frame]) throw new Error("E_CAMERA_WITNESS: frame unavailable");',
       '    CAMERA_WITNESS_FRAME=frame; try { drawAt(frame); CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame];',
-      '    return {frame:frame,position:view.position,fov:view.fov,observations:requests.map(function(q){',
+      '    return {frame:frame,position:view.position,target:view.target,fov:view.fov,observations:requests.map(function(q){',
       '      var o=components[q.consumer], s=components[q.ref.instancePath];',
       '      if(!o || !s || !s.threeApi || frame<o.inst.s || frame>=o.inst.e || frame<s.inst.s || frame>=s.inst.e) return null;',
       '      var linked=o.inst.refs[q.name]; if(!linked || linked.instancePath!==q.ref.instancePath || linked.objectId!==q.ref.objectId || linked.resultName!==q.ref.resultName) throw new Error("E_CAMERA_WITNESS: fact does not match the bound source");',
@@ -822,7 +828,7 @@ function bootstrap(
       '        if(css.backgroundColor!=="rgba(0, 0, 0, 0)"||css.backgroundImage!=="none"||css.opacity!=="1"||css.transform!=="none"||css.boxShadow!=="none")return true;',
       '        return Array.from(v.el.children).some(function(child){if(child===canvas || getComputedStyle(child).display==="none")return false; return [child].concat(Array.from(child.querySelectorAll("*"))).some(function(n){var style=getComputedStyle(n);return style.visibility!=="hidden" && style.display!=="none" && n.getClientRects().length>0;});});',
       '      });',
-      '      return {viewId:projection.viewId,clip:projection.clip,point:projection.point,viewport:projection.viewport,visibility:overlapping?"unknown":evidence.visibility};',
+      '      return {viewId:projection.viewId,clip:projection.clip,point:projection.point,viewport:projection.viewport,visibility:overlapping?"unknown":evidence.visibility,subjectBounds:evidence.subjectBounds};',
       '    })}; } finally { CAMERA_WITNESS_FRAME=null; }',
       '  };'
     )
@@ -873,7 +879,7 @@ function bootstrap(
     lines.push(
       '    var target = components[' + JSON.stringify(preview) + '];',
       '    if(!target) throw new Error("E_LOCAL_PREVIEW: target is missing");',
-      '    function presentPreview(frame,input,ruleState,reverse){ var f=target.inst.s+frame, marks=[]; drawAt(f,input,function(object){marks.push(object);},ruleState,reverse);',
+      '    function presentPreview(frame,input,ruleState,reverse,movement){ var f=target.inst.s+frame, marks=[]; drawAt(f,input,function(object){marks.push(object);},ruleState,reverse,movement);',
       // Only the single supported untransformed painter supplies visible coverage here.
       // Other layers may occlude it, so they cannot silently inherit these hits.
       '      if(!marks.length || target.el.style.transform || INSTANCES.some(function(i){return i!==target.inst && f>=i.s && f<i.e})) return;',
@@ -881,8 +887,8 @@ function bootstrap(
       // Preserve the live identity even when its painted shape has completely left the viewport.
       '      return {viewId:reverse?target.inst.p+"/reverse":target.inst.p,width:COMP_W,height:COMP_H,targets:marks.map(function(mark){return {objectId:target.inst.p+"/"+mark.objectId,generation:mark.generation,xAxis:mark.xAxis,origin:[panel.x+mark.origin[0],panel.y+mark.origin[1]],visible:mark.visible.map(function(box){return [panel.x+box[0],panel.y+box[1],box[2],box[3]]})}})};',
       '    }',
-      '    var ruleSource=target.c.previewRuleSource;',
-      '    if (ruleSource && (!Array.isArray(ruleSource.rules) || !Array.isArray(ruleSource.targets) || typeof ruleSource.sampleX !== "function")) throw new Error("E_LOCAL_PREVIEW: crossing rule source is incomplete"); if(ruleSource && ruleSource.objectGeneration) {var owner=target.inst.p+"/", generation=ruleSource.objectGeneration; ruleSource=Object.assign({},ruleSource,{objectGeneration:function(object,tick,input){return object.indexOf(owner)===0?generation(object.slice(owner.length),tick,input):undefined}});}',
+      '    var ruleSource=target.state.previewRuleSource;',
+      '    if (ruleSource && (!Array.isArray(ruleSource.rules) || !Array.isArray(ruleSource.targets) || typeof ruleSource.sampleMotion !== "function")) throw new Error("E_LOCAL_PREVIEW: crossing rule source is incomplete"); if(ruleSource && ruleSource.objectGeneration) {var owner=target.inst.p+"/", generation=ruleSource.objectGeneration; ruleSource=Object.assign({},ruleSource,{objectGeneration:function(object,tick,input){return object.indexOf(owner)===0?generation(object.slice(owner.length),tick,input):undefined}});}',
       '    var liveRace=target.inst.cid==="shot.game-race", canvas=liveRace ? target.el.querySelector("canvas") : target.pixiApi.app.view; if(!canvas || (liveRace && typeof target.state.vehiclePreview!=="function")) throw new Error("E_LOCAL_PREVIEW: active renderer or vehicle source is missing"); window.__framegantryLocalPreview = window.__framegantryPreviewVendor.mount(target.el, canvas, FPS, target.inst.e-target.inst.s, presentPreview, disposeInstances, ' +
         JSON.stringify(localPreviewIdentity) +
         ', ruleSource, liveRace ? target.state.vehiclePreview : undefined);'

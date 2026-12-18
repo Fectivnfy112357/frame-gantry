@@ -1,4 +1,4 @@
-import { contourCrossingX, firstContourSample, prepareContourSpans } from '@framegantry/det'
+import { firstContourSample, prepareContourSpans } from '@framegantry/det'
 import { fail } from '../errors.ts'
 
 type Point = readonly [number, number]
@@ -13,23 +13,6 @@ export interface CoverageMask {
   samples: Uint8Array
   source: 'outline-rasterized' | 'measured'
   errorNote: string
-}
-
-/** Ray crossings use a half-open vertical interval so shared vertices count only once. */
-export function outlineContains(contours: readonly Ring[], rule: FillRule, [x, y]: Point): boolean {
-  let winding = 0
-  let parity = 0
-  for (const ring of contours) {
-    for (let i = 0; i < ring.length; i++) {
-      const [ax, ay] = ring[i]!
-      const [bx, by] = ring[(i + 1) % ring.length]!
-      if (ay > y === by > y) continue
-      if (contourCrossingX([ax, ay], [bx, by], y) <= x) continue
-      parity ^= 1
-      winding += by > ay ? 1 : -1
-    }
-  }
-  return rule === 'evenodd' ? parity === 1 : winding !== 0
 }
 
 export function measuredCoverage(input: Omit<CoverageMask, 'source' | 'origin'> & { origin?: Point }): CoverageMask {

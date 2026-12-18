@@ -6,11 +6,9 @@ import { dirname, join } from 'node:path'
 import { encodeCheckpointJson } from '../../packages/engine/authoring/src/levels.ts'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
 import { appendSourceEvents, EMPTY_SOURCE_EVENTS } from '@framegantry/det'
-import {
-  configuredVehicleSourceClock,
-  vehicleCapturePage,
-  vehicleReceiptsIn
-} from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
+import { vehicleCapturePage, vehicleReceiptsIn } from '../../packages/engine/runtime/src/vehicle-checkpoint.ts'
+
+import { readVehicleCaptureClock } from '../../packages/engine/compiler/src/vehicle-capture.ts'
 
 const nonce = '0123456789abcdef0123456789abcdef'
 const checkpoint = {
@@ -139,7 +137,7 @@ test('派生捕获页仅填入已校验模板的数据槽，并且清理时不�
 })
 
 test('物理时钟配置必须与捕获收据一致，物理步数独立于交付帧数', () => {
-  const sourceClock = { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
+  const sourceClock = { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 3 }
   const log = (steps: number) => logOf({ ...record, sourceClock, receipts: [{ checkpoint, steps, contacts: [] }] })
   const expected = { outputFps: 50, sourceClock }
   // Output frame 6 adopted through tick 14; frame 15 needs 36 and a right sample.
@@ -241,17 +239,17 @@ test('重叠车辆实例按各自源窗验收；缺席、重复、调换或篡�
   assert.equal(decode([a, { ...b, checkpoint: { ...second, state: first.state } }]), undefined)
 })
 
-test('运行宿主只接纳完整配置、明确的独立帧率和可用的步预算', () => {
-  assert.equal(configuredVehicleSourceClock(undefined, 24), undefined)
-  const profile = { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }
-  const config = JSON.stringify(profile)
-  assert.deepEqual(configuredVehicleSourceClock(config, 24), profile)
-  assert.deepEqual(configuredVehicleSourceClock(config, 60), profile)
-  assert.throws(() => configuredVehicleSourceClock(config.replace(':5', ':4'), 24), /invalid private source clock/)
-  assert.throws(
-    () => configuredVehicleSourceClock(JSON.stringify({ ...profile, source: 'author' }), 24),
-    /invalid private source clock/
-  )
-  assert.throws(() => configuredVehicleSourceClock('[]', 24), /invalid private source clock/)
-  assert.throws(() => configuredVehicleSourceClock('{bad', 24), /invalid private source clock/)
+test('运行宿主只接纳带实例路径的调用时钟、独立帧率和可用步预算', () => {
+  const profile = { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }
+  assert.deepEqual(readVehicleCaptureClock(profile, 24), profile)
+  assert.deepEqual(readVehicleCaptureClock(profile, 60), profile)
+  for (const invalid of [
+    { ...profile, maxStepsPerOutputFrame: 4 },
+    { ...profile, source: 'author' },
+    { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 },
+    [],
+    JSON.stringify(profile),
+    undefined
+  ])
+    assert.throws(() => readVehicleCaptureClock(invalid, 24), /invalid vehicle clock or step budget/)
 })

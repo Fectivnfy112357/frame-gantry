@@ -13,7 +13,7 @@ import type {
 import type { Instance } from '@framegantry/registry'
 import { deriveInstanceSeed } from '@framegantry/registry'
 export { currentComponentDigest } from './bundle.ts'
-import { globalNameFor, bundleComponent, bundleVendor } from './bundle.ts'
+import { globalNameFor, bundleComponent, bundleVendor, currentComponentDigest } from './bundle.ts'
 import { AUTHORING_VENDOR_ENTRY, AUTHORING_VENDOR_FILE } from './authoring-channel.ts'
 import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE, THREE_VENDOR_ENTRY } from './adapters/three.ts'
 import { SCENE3D_VENDOR_FILE, SCENE3D_ADAPTER_ENTRY, SCENE3D_THREE_SHIM } from './adapters/scene3d.ts'
@@ -60,6 +60,8 @@ export {
   compileCameraWitness,
   compileDirectedAssembly,
   readCameraPlanningInput,
+  readCompiledCaptureOrigin,
+  readAdoptedFraming,
   interpretAssembly,
   checkStageArm,
   checkSlotArm,
@@ -614,6 +616,9 @@ export async function compilePlan(
     media,
     themeTokens: opts.theme.tokens,
     assetMap,
+    assetVersions: Object.fromEntries(
+      plannedAssets.map((asset) => [asset.componentId + '#' + asset.logicalPath, { digest: asset.sha256 }])
+    ),
     preloadAssets,
     faults: opts.faults,
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
@@ -654,13 +659,51 @@ export async function compilePlan(
       vendorScripts: [...vendorScripts, './vendor/local-preview.min.js'],
       localPreviewInstance: preview.instancePath
     }
+    // Restart stores adopted controls, not a prior view or any process-global
+    // cache. Seal only the state producers reachable from this preview; an
+    // unrelated caption or output camera must not change their identity.
+    const scope = new Set<string>([preview.instancePath])
+    const scoped = () => hostInstances.filter(({ instancePath }) => scope.has(instancePath))
+    for (let priorSize = 0; priorSize !== scope.size;) {
+      priorSize = scope.size
+      for (const owner of scoped()) {
+        for (const ref of Object.values(owner.resultRefs ?? {})) scope.add(ref.instancePath)
+        for (const instance of hostInstances)
+          if (instance.instancePath.startsWith(owner.instancePath + '/')) scope.add(instance.instancePath)
+      }
+    }
+    const producers = scoped().sort((a, b) => a.instancePath.localeCompare(b.instancePath))
+    const usedIds = new Set(producers.map(({ componentId }) => componentId))
+    const onlyThree = new Set([THREE_VENDOR_FILE, THREE_ADAPTER_FILE, SCENE3D_VENDOR_FILE].map((file) => './' + file))
+    const onlyPixi = new Set(
+      [PIXI_CORE_VENDOR_FILE, PIXI_FILTERS_VENDOR_FILE, PIXI_ADAPTER_FILE, RASTER_VENDOR_FILE].map(
+        (file) => './' + file
+      )
+    )
     const localPreviewIdentity = digestOf({
-      host: sha256Hex(renderHostHtml(previewHost)),
-      scripts: [...previewHost.vendorScripts, ...scriptFiles, './vendor/gsap.min.js'].map((file) => [
-        file,
-        sha256Hex(readFileSync(join(workDir, file)))
-      ]),
-      assets: assetFiles.map(({ logicalPath, sha256 }) => [logicalPath, sha256])
+      project: [realpathSync(opts.repoRoot), plan.compositionId, plan.fps, plan.seed],
+      // Include host implementation as well as scoped component and vendor
+      // bytes. A compiler that no longer speaks this source shape must not
+      // accept an old receipt even when its project description is identical.
+      host: sha256Hex(readFileSync(new URL('./host-template.ts', import.meta.url))),
+      producers: producers.map(({ globalName: _assigned, ...producer }) => ({
+        ...producer,
+        responses: opts.responseTrack?.[producer.instancePath]
+      })),
+      scripts: [...usedIds].sort().map((id) => [id, currentComponentDigest(opts.componentDirs.get(id)!)]),
+      vendors: previewHost.vendorScripts
+        .filter(
+          (file) =>
+            (!onlyThree.has(file) || producers.some(({ three }) => !!three)) &&
+            (!onlyPixi.has(file) || producers.some(({ pixi }) => !!pixi))
+        )
+        .map((file) => [file, sha256Hex(readFileSync(join(workDir, file)))]),
+      assets: plannedAssets
+        .filter(({ componentId }) => usedIds.has(componentId))
+        .map(({ componentId, logicalPath, sha256 }) => [componentId, logicalPath, sha256])
+        .sort(([a, b], [x, y]) => a!.localeCompare(x!) || b!.localeCompare(y!)),
+      owners: opts.worldOwners?.filter(({ instancePath }) => scope.has(instancePath)),
+      solutions: opts.solveRequirements?.filter(({ instancePath }) => scope.has(instancePath))
     })
     writeFileSync(entry, renderHostHtml({ ...previewHost, localPreviewIdentity }))
     if (side) side.localPreviewEntry = entry
@@ -989,3 +1032,7 @@ export function themeToCss(theme: ResolvedTheme): string {
   lines.push('}')
   return lines.join('\n')
 }
+
+export type { ObservedShotFraming } from './shot-camera.ts'
+
+export { readVehicleCaptureClock, type VehicleCaptureClock } from './vehicle-capture.ts'

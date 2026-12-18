@@ -11,15 +11,10 @@ import {
 } from '@framegantry/det'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import { sha256Hex, type BuildArtifact } from '@framegantry/schema'
+import type { VehicleCaptureClock } from '@framegantry/compiler'
 
 const SLOT = '<script type="application/json" id="__fgVehicleCapture"></script>'
 const PREFIX = '__renderSdk:vehicle-prepared '
-
-export interface PrivateSourceClock {
-  authoredFps: number
-  physicsFps: number
-  maxStepsPerOutputFrame: number
-}
 
 export interface VehicleRenderCheckpoint {
   owner: { instancePath: string; objectId: string }
@@ -93,38 +88,9 @@ interface VehicleReceiptOwner {
   endFrame: number
   previous?: VehicleRenderCheckpoint
 }
-/** Runtime-only launch configuration; never comes from component, schema or the delivered plan. */
-export function configuredVehicleSourceClock(
-  value: string | undefined,
-  outputFps: number
-): PrivateSourceClock | undefined {
-  if (value === undefined) return undefined
-  const invalid = () => new Error('E_DOMAIN_VEHICLE_CAPTURE: invalid private source clock configuration')
-  let profile: PrivateSourceClock
-  try {
-    profile = JSON.parse(value)
-  } catch {
-    throw invalid()
-  }
-  if (
-    !profile ||
-    Object.keys(profile).length !== 3 ||
-    ![profile.authoredFps, profile.physicsFps, outputFps].every((rate) => Number.isFinite(rate) && rate > 0) ||
-    !Number.isSafeInteger(profile.maxStepsPerOutputFrame) ||
-    profile.maxStepsPerOutputFrame < 1 ||
-    relateTimeGrids(outputFps, profile.physicsFps).ceil(1) > profile.maxStepsPerOutputFrame
-  )
-    throw invalid()
-  return Object.freeze({
-    authoredFps: profile.authoredFps,
-    physicsFps: profile.physicsFps,
-    maxStepsPerOutputFrame: profile.maxStepsPerOutputFrame
-  })
-}
-
 interface ReceiptClock {
   outputFps: number
-  sourceClock?: PrivateSourceClock
+  sourceClock?: VehicleCaptureClock
 }
 
 /** Derive one owned page from the admitted page. Callers do not supply a replacement path. */
@@ -133,7 +99,7 @@ export function vehicleCapturePage(
   from: number,
   to: number,
   checkpoints: readonly VehicleRenderCheckpoint[] = [],
-  sourceClock?: PrivateSourceClock
+  sourceClock?: VehicleCaptureClock
 ) {
   const html = readFileSync(artifact.entry, 'utf8')
   if (sha256Hex(html) !== artifact.hostHtmlDigest)
@@ -220,6 +186,7 @@ export function vehicleReceiptsIn(
     if (
       profile
         ? !actual ||
+          actual.instancePath !== profile.instancePath ||
           actual.authoredFps !== profile.authoredFps ||
           actual.physicsFps !== profile.physicsFps ||
           actual.maxStepsPerOutputFrame !== profile.maxStepsPerOutputFrame
@@ -232,11 +199,12 @@ export function vehicleReceiptsIn(
       if (typeof instancePath !== 'string' || byInstance.has(instancePath)) return undefined
       byInstance.set(instancePath, row)
     }
-    const grid = profile && relateTimeGrids(expectedClock.outputFps, profile.physicsFps)
-    const rate = profile?.physicsFps ?? expectedClock.outputFps
-    const at = (frame: number) => (grid ? grid.floor(frame) : frame)
     const receipts: VehicleRenderReceipt[] = []
     for (const { instancePath, startFrame, endFrame, previous } of owners) {
+      const vehicleProfile = profile?.instancePath === instancePath ? profile : undefined
+      const grid = vehicleProfile && relateTimeGrids(expectedClock.outputFps, vehicleProfile.physicsFps)
+      const rate = vehicleProfile?.physicsFps ?? expectedClock.outputFps
+      const at = (frame: number) => (grid ? grid.floor(frame) : frame)
       const row = byInstance.get(instancePath)
       if (
         !row ||

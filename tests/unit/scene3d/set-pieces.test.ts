@@ -5,7 +5,6 @@ import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
 import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
 import {
   createSetPieces,
-  setPieceSupportFrame,
   setPieceWorldSupportFrame,
   type SetPiecesSpec
 } from '../../../packages/engine/scene3d/src/set-pieces.ts'
@@ -121,8 +120,18 @@ test('移动旋转构件的局部附着跟随实际绘制，释放速度取边�
     setFrame(clock(frame))
     return support.localToWorld(new T.Vector3(...local.position))
   }
+  const identityRoot: Parameters<typeof setPieceWorldSupportFrame>[3] = {
+    root,
+    at: () =>
+      ({
+        position: [0, 0, 0],
+        quaternion: [0, 0, 0, 1],
+        worldVelocity: [0, 0, 0],
+        worldAngularVelocity: [0, 0, 0]
+      }) as const
+  }
   const at = (frame: number, side: 'left' | 'right') =>
-    attachedRigidFrame(T, setPieceSupportFrame(support, clock(frame), side), local)
+    attachedRigidFrame(T, setPieceWorldSupportFrame(support, clock(frame), side, identityRoot), local)
   const boundary = shown(10)
   const before = shown(10 - 1e-5)
   const behind = shown(10 + 1e-5)
@@ -143,7 +152,7 @@ test('移动旋转构件的局部附着跟随实际绘制，释放速度取边�
   assert.ok(
     new T.Vector3(...at(10, 'right').worldVelocity).distanceTo(behind.sub(boundary).multiplyScalar(24 / 1e-5)) < 1e-5
   )
-  assert.throws(() => setPieceSupportFrame(root, clock(10), 'left'), /E_PIECE_SUPPORT/)
+  assert.throws(() => setPieceWorldSupportFrame(root, clock(10), 'left', identityRoot), /E_PIECE_SUPPORT/)
 })
 
 test('移动构件按根所有者同一时刻和同侧的刚体状态组合世界导数', () => {

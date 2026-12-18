@@ -43,7 +43,7 @@ import { checkResultDeclarations } from './result-declarations.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure, solveCameraTrack } from './structure-record.ts'
 import type { SolvableCameraPlan } from './structure-record.ts'
-import { hostPathTrack, solveShotTrack } from './shot-camera.ts'
+import { hostPathTrack, solveShotTrack, type ObservedShotFraming } from './shot-camera.ts'
 import { bindResponses, sampleResponses, type ResponseTrack } from './response-track.ts'
 import { resolveScale } from '@framegantry/authoring/internal'
 
@@ -693,6 +693,9 @@ export interface AssemblyCompileOptions {
 
 const observeCamera = Symbol('observe-adopted-camera')
 const directedCuts = Symbol('use-adopted-camera-cuts')
+const observedFraming = Symbol('observed-camera-subject-framing')
+const cameraFraming = new WeakMap<AssemblyCompileResult, ObservedShotFraming>()
+const compiledCaptureOrigins = new WeakMap<BuildArtifact, AssemblyCompileResult>()
 const assemblyInputs = new WeakMap<
   AssemblyCompileResult,
   {
@@ -703,9 +706,14 @@ const assemblyInputs = new WeakMap<
 >()
 
 /** Internal candidate compilation; normal capture and project JSON never carry the witness switch. */
-export function compileCameraWitness(input: unknown, opts: AssemblyCompileOptions) {
-  const bound = { ...opts, [observeCamera]: true }
+export function compileCameraWitness(input: unknown, opts: AssemblyCompileOptions, framing?: ObservedShotFraming) {
+  const bound = { ...opts, [observeCamera]: true, [observedFraming]: framing }
   return compileAssembly(input, bound)
+}
+
+/** A public capture must recover the same admitted compile, not infer intent from a RenderPlan. */
+export function readCompiledCaptureOrigin(artifact: BuildArtifact) {
+  return compiledCaptureOrigins.get(artifact)
 }
 
 /** Original admitted declaration and compiler settings for the SDK's offline camera preparation. */
@@ -715,9 +723,14 @@ export function readCameraPlanningInput(compiled: AssemblyCompileResult) {
 }
 
 /** Only a chosen, observed track can promote new camera changes into capture cuts. */
-export function compileDirectedAssembly(input: unknown, opts: AssemblyCompileOptions) {
-  const bound = { ...opts, [directedCuts]: true }
+export function compileDirectedAssembly(input: unknown, opts: AssemblyCompileOptions, framing?: ObservedShotFraming) {
+  const bound = { ...opts, [directedCuts]: true, [observedFraming]: framing }
   return compileAssembly(input, bound)
+}
+
+export function readAdoptedFraming(compiled: AssemblyCompileResult): ObservedShotFraming | undefined {
+  const framing = cameraFraming.get(compiled)
+  return framing && structuredClone(framing)
 }
 
 export interface AssemblyCompileResult extends CompileSideChannel {
@@ -746,7 +759,11 @@ export interface AssemblyCompileResult extends CompileSideChannel {
  */
 export async function compileAssembly(
   input: unknown,
-  opts: AssemblyCompileOptions & { [observeCamera]?: boolean; [directedCuts]?: boolean }
+  opts: AssemblyCompileOptions & {
+    [observeCamera]?: boolean
+    [directedCuts]?: boolean
+    [observedFraming]?: ObservedShotFraming
+  }
 ): Promise<AssemblyCompileResult> {
   if (
     opts.mediaLayer !== undefined &&
@@ -860,7 +877,10 @@ export async function compileAssembly(
 
   mkdirSync(join(opts.outDir, 'frames'), { recursive: true })
   // 镜绑定 + 尺度参照 → 逐帧位姿。缺参照时 shotTrack 为 null，行为与之前一致。
-  const shotTrack = solveShotTrack(doc, { frameHeightPx: resolved.plan.compositionHeight })
+  const shotTrack = solveShotTrack(doc, {
+    frameHeightPx: resolved.plan.compositionHeight,
+    observed: opts[observedFraming]
+  })
   // 可选的独立 declared-scene-unit 相机计划（与镜绑定解算轨同语义、同单位）。
   // 两条都交给结构记录归并：同帧同值去重，不一致记 conflicts 并把相机节降级，不择一。
   const cameraPlan: SolvableCameraPlan | null = doc.camera?.plan
@@ -1005,8 +1025,11 @@ export async function compileAssembly(
     artifact,
     credentialDigest: credential.digest
   }
-  const { [observeCamera]: witness, [directedCuts]: adopted, ...settings } = opts
-  if (!witness && !adopted && doc.camera)
+  const { [observeCamera]: witness, [directedCuts]: adopted, [observedFraming]: framing, ...settings } = opts
+  if (adopted && framing) cameraFraming.set(compiled, structuredClone(framing))
+  if (!witness && !adopted && doc.camera) {
     assemblyInputs.set(compiled, structuredClone({ doc, options: settings, resultInputs: declarations.byInstance }))
+    compiledCaptureOrigins.set(artifact, compiled)
+  }
   return compiled
 }

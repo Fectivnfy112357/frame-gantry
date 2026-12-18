@@ -9,6 +9,19 @@ import { compileAssembly, loadTheme } from '@framegantry/sdk'
 import { decodePng } from '@framegantry/raster'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 
+const authoredRules = [
+  { id: 'first-crossing', lineX: 200, target: 'gatePassed', value: true, reset: 'lap' },
+  { id: 'take-permit', jumpBeforeX: 200, target: 'permit', value: true, reset: 'lap' },
+  { id: 'certified-crossing', lineX: 200, requires: 'permit', target: 'certifiedPass', value: true, reset: 'lap' },
+  {
+    id: 'inspection-entry',
+    enter: { body: 'conveyor-part', area: { x: 240, y: 24, width: 32, height: 20 } },
+    target: 'partInside',
+    value: true,
+    reset: 'lap'
+  }
+]
+
 async function compilePreview() {
   const root = process.cwd()
   mkdirSync(resolve('out'), { recursive: true })
@@ -23,6 +36,7 @@ async function compilePreview() {
         startFrame: 7,
         durationFrames: 80,
         stage: 'pixi',
+        slots: { rules: authoredRules },
         component: { id: 'shot.sprite-runner', version: '1.0.0' }
       }
     ]
@@ -461,8 +475,29 @@ test('预览换圈清除标线状态，保留上圈凭据并允许新圈首次�
 
 test('从真实下载的结算前后记录冷恢复，新分支不重复结算且拒绝不同产物', { timeout: 25000 }, async () => {
   const { doc, options, compiled } = await compilePreview()
+  const subtitle = await compileAssembly(
+    {
+      ...doc,
+      components: [
+        {
+          path: 'caption',
+          stage: 'dom',
+          component: { id: 'hud.subtitle-bar', version: '1.0.0' },
+          slots: { text: 'New caption' }
+        },
+        ...doc.components
+      ]
+    },
+    { ...options, outDir: options.outDir + '-caption', localPreviewInstance: 'runner' }
+  )
   const different = await compileAssembly(
-    { ...doc, composition: { ...doc.composition, seed: doc.composition.seed + 1 } },
+    {
+      ...doc,
+      components: doc.components.map((c) => ({
+        ...c,
+        slots: { rules: authoredRules.map((rule) => (rule.id === 'first-crossing' ? { ...rule, lineX: 204 } : rule)) }
+      }))
+    },
     { ...options, outDir: options.outDir + '-another-preview', localPreviewInstance: 'runner' }
   )
   const executablePath = findCaptureBrowser(process.env, homedir())
@@ -567,6 +602,10 @@ test('从真实下载的结算前后记录冷恢复，新分支不重复结算�
     await step(restored, 4)
     assert.deepEqual((await receipt(restored)).rules, late.rules)
 
+    const revisedCaption = await open(subtitle.localPreviewEntry)
+    await restore(revisedCaption, after, 'Restored ' + late.ticksCommitted + ' ticks')
+    assert.deepEqual((await receipt(revisedCaption)).rules, late.rules)
+    assert.equal((await receipt(revisedCaption)).inheritedTicks, late.ticksCommitted)
     const mismatch = await open(different.localPreviewEntry)
     await restore(mismatch, after, 'incompatible preview')
     assert.equal((await receipt(mismatch)).ticksCommitted, 0)

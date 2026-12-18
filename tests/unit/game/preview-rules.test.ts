@@ -102,3 +102,51 @@ test('换圈清除圈内状态但保留会话记录，跨圈位置跳变和按�
     { frame: 5, rule: 'first', target: 'passed', value: true, lap: 1 }
   ])
 })
+
+test('物理锁定在步内分段、保留持有者，锁后旧路径的触发不采用', () => {
+  const rules = createPreviewRules(
+    [
+      { id: 'fixture', lineX: 4, target: 'held', value: true, effect: 'lock-motion', reset: 'lap' },
+      { id: 'obsolete-path', lineX: 7, target: 'late', value: true }
+    ],
+    ['held', 'late']
+  )
+  rules.step(0, 0)
+  const split = rules.prepare(1, 10)
+  assert.deepEqual(rules.state(), {})
+  assert.equal(rules.movement()?.owner, null)
+  const sample = (at: number) => {
+    const part = split.movement.trajectory.find(({ from, to }) => at >= from && at < to)!
+    return part.fromX + (part.toX - part.fromX) * ((at - part.from) / (part.to - part.from))
+  }
+  assert.ok(Math.abs(sample(0.3) - 3) < 1e-12)
+  assert.deepEqual([sample(0.4), sample(0.8)], [4, 4])
+  split.commit()
+  assert.deepEqual(rules.state(), { held: true })
+  assert.equal(rules.movement()?.owner, 'fixture')
+  rules.step(2, 20)
+  assert.equal(rules.movement()?.x, 4)
+  rules.step(3, 0, false, {}, 1)
+  assert.equal(rules.movement()?.owner, null)
+  assert.equal(rules.movement()?.x, 0)
+})
+
+test('物理锁在右边界延至下一步，同刻争占不发表运动或规则', () => {
+  const a = { id: 'a', lineX: 10, target: 'first', value: true, effect: 'lock-motion' } as const
+  const only = createPreviewRules([a], ['first'])
+  only.step(0, 0)
+  only.step(1, 10)
+  assert.equal(only.movement()?.owner, null)
+  const next = only.prepare(2, 20)
+  assert.deepEqual(next.movement.trajectory, [{ from: 0, to: 1, fromX: 10, toX: 10 }])
+  next.commit()
+  assert.equal(only.movement()?.owner, 'a')
+
+  const opposed = createPreviewRules([a, { ...a, id: 'b', target: 'second' }], ['first', 'second'])
+  opposed.step(0, 0)
+  opposed.step(1, 10)
+  const before = opposed.movement()
+  assert.throws(() => opposed.step(2, 20), /multiple owners/)
+  assert.deepEqual(opposed.state(), {})
+  assert.deepEqual(opposed.movement(), before)
+})

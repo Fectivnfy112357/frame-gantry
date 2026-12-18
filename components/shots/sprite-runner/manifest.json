@@ -10,6 +10,12 @@
       "type": "text",
       "required": false,
       "maxLength": 24
+    },
+    {
+      "name": "rules",
+      "type": "series",
+      "required": false,
+      "maxItems": 16
     }
   ],
   "children": null,

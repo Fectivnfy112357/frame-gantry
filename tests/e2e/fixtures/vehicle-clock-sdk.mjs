@@ -2,16 +2,11 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact } from '@framegantry/sdk'
+import { buildHyperframesArgv, compileAssembly, loadTheme, renderArtifact, runAssembly } from '@framegantry/sdk'
 
 const root = process.cwd()
 const dir = join(root, 'components/shots/game-race')
-assert.equal(process.env.FRAMEGANTRY_PRIVATE_VEHICLE_CLOCK, undefined)
-process.env.FRAMEGANTRY_PRIVATE_VEHICLE_CLOCK = JSON.stringify({
-  authoredFps: 24,
-  physicsFps: 120,
-  maxStepsPerOutputFrame: 5
-})
+const vehicleClock = { instancePath: 'race', authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 }
 const width = 320,
   height = 180,
   themeId = 'dark-grid'
@@ -58,14 +53,15 @@ try {
       theme: { base: themeId },
       components: [{ path: 'race', stage: 'three', component: { id: 'shot.game-race', version: '1.0.0' } }]
     }
-    const path = join(root, 'out/private-clock-' + fps)
-    const { artifact, plan } = await compileAssembly(doc, { root, outDir: join(path, 'build'), theme, themeId })
+    const path = join(root, 'out/vehicle-clock-' + fps)
+    const compiled = await compileAssembly(doc, { root, outDir: join(path, 'build'), theme, themeId })
+    const { artifact, plan } = compiled
     const mid = fps / 2
     const segments = [
       { index: 0, start: 0, end: mid - 1, frames: mid },
       { index: 1, start: mid, end: fps, frames: fps + 1 - mid }
     ]
-    const run = (label, resume) => {
+    const run = (label, resume, profile = vehicleClock, spans = segments) => {
       const outDir = join(path, label),
         framesDir = join(outDir, 'frames')
       const argv = buildHyperframesArgv({
@@ -84,8 +80,9 @@ try {
         workers: 1,
         envDrift: false,
         selfCompare: false,
-        segments,
+        segments: spans,
         resume,
+        ...(profile ? { vehicleClock: profile } : {}),
         argv
       })
     }
@@ -105,10 +102,25 @@ try {
         const decoded = JSON.parse(
           Buffer.concat(records.map(({ data }) => Buffer.from(data, 'base64'))).toString('utf8')
         )
-        assert.deepEqual(decoded.sourceClock, { authoredFps: 24, physicsFps: 120, maxStepsPerOutputFrame: 5 })
+        assert.deepEqual(decoded.sourceClock, vehicleClock)
         return decoded.receipts[0]
       })
     const baseline = await run('cold', false)
+    if (fps === 60) {
+      await assert.rejects(run('wrong-owner', false, { ...vehicleClock, instancePath: 'missing' }), /active admitted/)
+      const ordinary = await run('ordinary', false, null, undefined)
+      assert.notDeepEqual(ordinary.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
+      const single = await run('single', false, vehicleClock, [])
+      assert.deepEqual(single.finalFrames.frameFileSha256, baseline.finalFrames.frameFileSha256)
+      const delivery = await runAssembly(compiled, { vehicleClock, format: 'png-sequence' })
+      assert.equal(delivery.frames, durationFrames)
+      assert.equal(
+        createHash('sha256')
+          .update(readFileSync(join(delivery.framesDir, 'frame_000031.png')))
+          .digest('hex'),
+        baseline.finalFrames.frameFileSha256[30]
+      )
+    }
     const seeded = await run('resumed', true)
     rmSync(join(seeded.segments[1].dir, 'segment.meta.json'))
     const resumed = await run('resumed', true)
@@ -145,6 +157,5 @@ try {
   assert.deepEqual(report[24].contactPrefix, report[60].contactPrefix)
   console.log(JSON.stringify(report))
 } finally {
-  delete process.env.FRAMEGANTRY_PRIVATE_VEHICLE_CLOCK
   rmSync(dir, { recursive: true, force: true })
 }

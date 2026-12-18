@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { symlinkSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { PNG } from 'pngjs'
 import { pooledSpawn } from '../helpers/render-lock.ts'
 
@@ -207,18 +208,51 @@ test('GT-G20-REPORT 颜色超标保留之前的检查与实例证据', async () 
   assert.equal(p.verdicts.at(-1).ruleId, 'G20/COL-PROJECT')
   assert.equal(p.verdicts.at(-1).objectId, 'ramp')
 })
-test('GT-G21-REPORT 解码响度超差保留结构化失败报告', async () => {
+test('GT-G21-PREANALYSIS 不可达的响度目标保留结构化拒绝且没有最终调音或帧', async () => {
   const p = await render(
     process.cwd(),
-    resolve('out/gates/report-audio'),
+    mkdtempSync(resolve('out/gates/preanalysis-audio-')),
     [{ ...hud, durationFrames: 48 }],
     { audio: { src: 'tests/fixtures/assets/tone-440-6s.wav', lufs: -18.12345, truePeakDbtp: -1, toleranceLu: 0 } },
     ['--format', 'mp4'],
     48,
+    10,
+    0
+  )
+  const anticipated = p.verdicts.find((v: { ruleId: string }) => v.ruleId === 'G21/AUD-PREANALYSIS-UNREACHABLE')
+  assert.equal(anticipated.stage, 'C')
+  assert.match(anticipated.current, /^E_MEDIA_AUDIO_TARGET:/)
+  assert.equal(p.outFile, undefined)
+  assert.ok(!p.verdicts.some((v: { gateId: string; stage: string }) => v.gateId === 'G14' || v.stage === 'P'))
+})
+
+test('GT-G21-REPORT 预分析本可达，最终解码时未声明静音仍保留帧检查和实际门禁报告', async () => {
+  const dir = mkdtempSync(resolve('out/gates/report-audio-'))
+  const src = join(dir, 'tone-with-undeclared-silence.wav')
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:sample_rate=48000:duration=0.8',
+    '-af',
+    'apad=whole_len=96000',
+    src
+  ])
+  const p = await render(
+    process.cwd(),
+    dir,
+    [{ ...hud, durationFrames: 48 }],
+    { audio: { src, lufs: -18, truePeakDbtp: -1, toleranceLu: 4 } },
+    ['--format', 'mp4'],
+    48,
     10
   )
-  assert.ok(p.verdicts.some((v: { ruleId: string }) => v.ruleId === 'G21/AUD-LUFS'))
+  assert.ok(p.verdicts.some((v: { ruleId: string }) => v.ruleId === 'G21/AUD-SILENCE'))
   assert.ok(p.verdicts.some((v: { gateId: string }) => v.gateId === 'G14'))
+  assert.equal(p.audio.source, 'decoded-final')
+  assert.equal(p.outFile, undefined)
 })
 test('GT-ASM-M-STOP 随机性声明冲突后不封装不进 P 段', async () => {
   const cwd = mkdtempSync(resolve('out/gates/report-seed-'))

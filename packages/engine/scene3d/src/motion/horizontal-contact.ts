@@ -67,8 +67,7 @@ function reconstructedBoundary(x: number, z: number, obstacle: HorizontalObstacl
   return Math.abs(distance - obstacle.radius) <= scale * Number.EPSILON * 8
 }
 
-/** Resolve a numerically ambiguous tangent or half-open fence without snapping. */
-function entersExact(start: HorizontalState, remaining: number, obstacle: HorizontalObstacle): boolean {
+function circlePolynomial(start: HorizontalState, remaining: number, obstacle: HorizontalObstacle) {
   const dt = binary64Units(remaining)
   const vx = binary64Units(start.vx) * dt
   const vz = binary64Units(start.vz) * dt
@@ -77,12 +76,30 @@ function entersExact(start: HorizontalState, remaining: number, obstacle: Horizo
   const radius = binary64Units(obstacle.radius) << 1074n
   const a = vx * vx + vz * vz
   const b = x * vx + z * vz
+  return { a, b, c: x * x + z * z - radius * radius }
+}
+
+/** Resolve a numerically ambiguous tangent or half-open fence without snapping. */
+function entersExact(start: HorizontalState, remaining: number, obstacle: HorizontalObstacle): boolean {
+  const { a, b, c } = circlePolynomial(start, remaining, obstacle)
   if (b >= 0n) return false
-  const c = x * x + z * z - radius * radius
   if (c <= 0n) return true
   // F(t) = A*t² + 2*B*t + C. If the closest point is at or past
   // t=1, only a *strictly* negative right-end value enters in this step.
   return a + b <= 0n ? a + 2n * b + c < 0n : b * b > a * c
+}
+
+/** A floating point overlap is not proof that two constraints enter together.
+ * For a common path the quadratic term is identical, so either the two
+ * polynomials match, or their common root must be an exact rational. */
+function sameEnter(start: HorizontalState, dt: number, left: HorizontalObstacle, right: HorizontalObstacle) {
+  const { a, b, c } = circlePolynomial(start, dt, left)
+  const other = circlePolynomial(start, dt, right)
+  if (b === other.b) return c === other.c
+  let n = other.c - c,
+    d = 2n * (b - other.b)
+  if (d < 0n) [n, d] = [-n, -d]
+  return n >= 0n && n < d && a * n + b * d < 0n && a * n * n + 2n * b * n * d + c * d * d === 0n
 }
 
 /** Analytic entry along a ray, in metres. Exact grazing and the right endpoint are not entries. */
@@ -149,6 +166,34 @@ function removeInwardVelocity(state: HorizontalState, nx: number, nz: number, co
   state.vz = nx * tangent
 }
 
+type ContactNormal = readonly [number, number]
+
+function chooseContactVelocity(
+  incoming: ContactNormal,
+  normals: readonly ContactNormal[],
+  retention: number
+): ContactNormal {
+  const [vx, vz] = incoming
+  const feasible = ([x, z]: ContactNormal) =>
+    normals.every(([nx, nz]) => x * nx + z * nz >= -Number.EPSILON * 8 * Math.hypot(x, z))
+  // The projection onto a 2D homogeneous feasible cone lies at the apex or
+  // on one active edge. Solve against the common incoming state, never in list order.
+  const candidates: ContactNormal[] = [
+    [0, 0],
+    ...normals.map(([nx, nz]) => {
+      const tangent = -vx * nz + vz * nx
+      return [-nz * tangent, nx * tangent] as const
+    })
+  ]
+  const choices = candidates.filter(feasible)
+  const deviation = ([x, z]: ContactNormal) => Math.hypot(vx - x, vz - z)
+  choices.sort((left, right) => deviation(left) - deviation(right) || left[0] - right[0] || left[1] - right[1])
+  const best = choices[0]!
+  return [best[0] * retention, best[1] * retention]
+}
+
+const boundaryKey = ({ ownerId, x, z, radius }: HorizontalObstacle) => JSON.stringify([ownerId, x, z, radius])
+
 /**
  * Supported model: a swept centre against static expanded circles in XZ.
  * Stages a whole step, never writes the prior state, never resolves an
@@ -179,10 +224,12 @@ export function solveHorizontalContact(
     seconds: number,
     obstacle: HorizontalObstacle,
     nx: number,
-    nz: number
+    nz: number,
+    simultaneous?: { incoming: ContactNormal; outgoing: ContactNormal }
   ) {
-    const incoming: HorizontalContact['incoming'] = [state.vx, state.vz]
-    removeInwardVelocity(state, nx, nz, contactRetention)
+    const incoming: HorizontalContact['incoming'] = simultaneous?.incoming ?? [state.vx, state.vz]
+    if (simultaneous) [state.vx, state.vz] = simultaneous.outgoing
+    else removeInwardVelocity(state, nx, nz, contactRetention)
     if (![state.x, state.z, state.vx, state.vz].every(Number.isFinite))
       return fail('E_GAME_STEP_STATE', pointer, 'accepted contact state is not representable')
     // This is the boundary of the supported XZ proxy, not a contact
@@ -237,9 +284,10 @@ export function solveHorizontalContact(
     affected = true
   }
 
+  let closedBoundary = new Set(touching ? [boundaryKey(touching)] : [])
   // One contact per obstacle is the supported complexity of this arcade
   // step. Continuous cycles/more complex constraint sets fail as a unit.
-  for (let accepted = 0; remaining > 0; accepted++) {
+  for (let accepted = 0; remaining > 0;) {
     const speed = Math.hypot(state.vx, state.vz),
       travel = speed * remaining
     if (!Number.isFinite(travel)) return fail('E_GAME_STEP_STATE', pointer, 'horizontal travel is not representable')
@@ -256,7 +304,7 @@ export function solveHorizontalContact(
     for (const obstacle of gather(state.x, state.z, state.x + state.vx * remaining, state.z + state.vz * remaining)) {
       // This straight segment starts on the last circle with no inward
       // component; it cannot enter it before another accepted contact.
-      if (obstacle === touching) continue
+      if (closedBoundary.has(boundaryKey(obstacle))) continue
       const entry = circleEntry(state, ux, uz, travel, remaining, obstacle)
       if (!entry) continue
       const candidate = { obstacle, ...entry }
@@ -272,9 +320,12 @@ export function solveHorizontalContact(
       break
     }
     const { obstacle, distance, error } = first
-    if (candidates.some((other) => other !== first && other.distance - distance <= error + other.error))
-      conflict('simultaneous contacts lack a declared resolution')
-    if (accepted >= total) conflict('contact sequence does not converge within the supported model')
+    const near = candidates.filter((other) => other.distance - distance <= error + other.error)
+    for (const other of near)
+      if (other !== first && !sameEnter(state, remaining, obstacle, other.obstacle))
+        conflict('nearby contact roots do not prove simultaneous entry')
+    if (accepted + near.length > total) conflict('contact sequence does not converge within the supported model')
+    accepted += near.length
     const rest = remaining - distance / speed
     const boundary = distance === 0 ? elapsed : dt - rest
     if (distance > 0 && !(boundary > elapsed && boundary < dt))
@@ -284,20 +335,44 @@ export function solveHorizontalContact(
     state.z += uz * distance
     travelX += ux * distance
     travelZ += uz * distance
-    const dx = state.x - obstacle.x,
-      dz = state.z - obstacle.z
-    const d = Math.hypot(dx, dz)
-    if (d === 0 || !reconstructedBoundary(state.x, state.z, obstacle, d))
-      return fail('E_GAME_STEP_STATE', pointer, 'contact position cannot reconstruct the circle boundary')
-    const nx = dx / d,
-      nz = dz / d
-    state.x = obstacle.x + nx * obstacle.radius
-    state.z = obstacle.z + nz * obstacle.radius
-    if (!(state.vx * nx + state.vz * nz < 0))
-      return fail('E_GAME_STEP_STATE', pointer, 'entry has no representable inward velocity')
-    respond('enter', boundary, obstacle, nx, nz)
+    const impending = near
+      .map(({ obstacle }) => {
+        const x = state.x - obstacle.x,
+          z = state.z - obstacle.z
+        const d = Math.hypot(x, z)
+        if (d === 0 || !reconstructedBoundary(state.x, state.z, obstacle, d))
+          return fail('E_GAME_STEP_STATE', pointer, 'contact position cannot reconstruct the circle boundary')
+        const normal = [x / d, z / d] as const
+        if (!(state.vx * normal[0] + state.vz * normal[1] < 0))
+          return fail('E_GAME_STEP_STATE', pointer, 'entry has no representable inward velocity')
+        return { obstacle, normal, key: boundaryKey(obstacle) }
+      })
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    closedBoundary = new Set(impending.map(({ key }) => key))
+    if (closedBoundary.size !== impending.length) conflict('simultaneous constraints do not have unique identities')
+    if (impending.length === 1) {
+      const {
+        obstacle,
+        normal: [nx, nz]
+      } = impending[0]!
+      // Correct representational drift onto the proven single circle only.
+      state.x = obstacle.x + nx * obstacle.radius
+      state.z = obstacle.z + nz * obstacle.radius
+      respond('enter', boundary, obstacle, nx, nz)
+    } else {
+      const incoming = [state.vx, state.vz] as const
+      const outgoing = chooseContactVelocity(
+        incoming,
+        impending.map(({ normal }) => normal),
+        contactRetention
+      )
+      for (const {
+        obstacle,
+        normal: [nx, nz]
+      } of impending)
+        respond('enter', boundary, obstacle, nx, nz, { incoming, outgoing })
+    }
     remaining = rest
-    touching = obstacle
     affected = true
   }
   if (affected && gather(state.x, state.z).some((obstacle) => penetration(state, obstacle) !== null))

@@ -8,6 +8,13 @@ import { audioEndSample } from './mux.ts'
 
 export type FixedAudioGoal = { lufs: number; truePeakDbtp: number; toleranceLu: number }
 
+export class AudioGoalRefusal extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super('E_MEDIA_AUDIO_TARGET: ' + message, options)
+    this.name = 'AudioGoalRefusal'
+  }
+}
+
 /** SDK delivery has no permission to compress dynamics to hit a target.
  * Both fresh production and independent narration replay use this recipe. */
 export async function prepareFixedAudio(
@@ -20,7 +27,7 @@ export async function prepareFixedAudio(
   const mix = join(folder, 'measure-source.wav')
   await mixAudioFile(sources, samples / OUTPUT_SAMPLE_RATE, mix, { preserveHeadroom: true })
   const analysis = await measurePass(mix, target).catch((cause: unknown) => {
-    throw new Error('E_MEDIA_AUDIO_TARGET: the 48 kHz project mix has no measurable finite loudness/true peak', {
+    throw new AudioGoalRefusal('the 48 kHz project mix has no measurable finite loudness/true peak', {
       cause
     })
   })
@@ -29,8 +36,8 @@ export async function prepareFixedAudio(
   const minGain = target.lufs - target.toleranceLu - inputI
   const gain = Math.min(target.lufs - inputI, allowedGain)
   if (gain < minGain)
-    throw new Error(
-      'E_MEDIA_AUDIO_TARGET: keeping dynamics and AAC headroom allows at most ' +
+    throw new AudioGoalRefusal(
+      'keeping dynamics and AAC headroom allows at most ' +
         (inputI + allowedGain).toFixed(2) +
         ' LUFS, but the requested interval starts at ' +
         (target.lufs - target.toleranceLu).toFixed(2) +
@@ -45,11 +52,11 @@ export async function prepareFixedAudio(
   const trial = join(folder, 'verify-gain.m4a')
   await run(['-i', prepared, '-c:a', 'aac', trial])
   const decoded = await measureAudio(trial).catch((cause: unknown) => {
-    throw new Error('E_MEDIA_AUDIO_TARGET: the fixed-gain AAC trial could not be decoded and measured', { cause })
+    throw new AudioGoalRefusal('the fixed-gain AAC trial could not be decoded and measured', { cause })
   })
   if (Math.abs(decoded.integratedLufs - target.lufs) > target.toleranceLu || decoded.truePeakDbtp > target.truePeakDbtp)
-    throw new Error(
-      'E_MEDIA_AUDIO_TARGET: fixed-gain AAC trial measured ' +
+    throw new AudioGoalRefusal(
+      'fixed-gain AAC trial measured ' +
         decoded.integratedLufs +
         ' LUFS and ' +
         decoded.truePeakDbtp +

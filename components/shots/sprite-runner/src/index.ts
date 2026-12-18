@@ -9,9 +9,7 @@
 const CELL = 24
 const SHEET_COLUMNS = 2
 const SHEET_COUNT = 4
-const GATE_X = 200
 const PREVIEW_LAP_FRAMES = 52
-const INSPECTION = { x: 240, y: 24, width: 32, height: 20 }
 function conveyorPart(frame, keys) {
   return { x: keys.left ? 40 : 40 + frame * 8, y: 29, width: 12, height: 8 }
 }
@@ -28,13 +26,11 @@ function colorOf(R, hex, token) {
   return [c.r, c.g, c.b, 255]
 }
 function fillRect(img, R, x0, y0, w, h, rgba) {
-  for (let y = y0; y < y0 + h; y++) {
-    if (y < 0 || y >= img.height) continue
-    for (let x = x0; x < x0 + w; x++) {
-      if (x < 0 || x >= img.width) continue
-      R.setPixel(img, x, y, rgba)
-    }
-  }
+  const left = Math.max(0, Math.ceil(x0)),
+    top = Math.max(0, Math.ceil(y0))
+  const right = Math.min(img.width, Math.ceil(x0 + w)),
+    bottom = Math.min(img.height, Math.ceil(y0 + h))
+  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) R.setPixel(img, x, y, rgba)
 }
 // 图集 → 目标矩形：整数像素拷贝，不插值（插值会糊掉「精灵帧」这件事本身）
 function blit(src, dst, R, sx, sy, sw, sh, dx, dy, dw, dh) {
@@ -56,34 +52,6 @@ function playerX(frame, keys) {
 }
 
 export default {
-  previewRuleSource: {
-    targets: ['gatePassed', 'permit', 'certifiedPass', 'partInside'],
-    bodyIds: ['conveyor-part'],
-    lapFrames: PREVIEW_LAP_FRAMES,
-    rules: [
-      { id: 'first-crossing', lineX: GATE_X, target: 'gatePassed', value: true, reset: 'lap' },
-      { id: 'take-permit', jumpBeforeX: GATE_X, target: 'permit', value: true, reset: 'lap' },
-      {
-        id: 'certified-crossing',
-        lineX: GATE_X,
-        requires: 'permit',
-        target: 'certifiedPass',
-        value: true,
-        reset: 'lap'
-      },
-      {
-        id: 'inspection-entry',
-        enter: { body: 'conveyor-part', area: INSPECTION },
-        target: 'partInside',
-        value: true,
-        reset: 'lap'
-      }
-    ],
-    sampleX: playerX,
-    sampleBodies: (frame, keys) => ({ 'conveyor-part': conveyorPart(frame, keys) }),
-    // These two bodies are initialized with the scene and are not respawned on a lap or camera change.
-    objectGeneration: (id) => (id === 'player' || id === 'conveyor-part' ? 0 : undefined)
-  },
   mount(el, opts) {
     const px = opts && opts.pixi
     const R = opts && opts.raster
@@ -145,6 +113,16 @@ export default {
       children: [{ id: 'label', style: { x: 16, y: 14, color: 'color.text', font: 'type.family.body' }, text: label }]
     })
     el.__runner = st
+    const rules = slots.rules ?? []
+    el.previewRuleSource = {
+      targets: ['gatePassed', 'permit', 'certifiedPass', 'partInside'],
+      bodyIds: ['conveyor-part'],
+      lapFrames: PREVIEW_LAP_FRAMES,
+      rules,
+      sampleMotion: (frame, keys, acceptedX) => runnerMotion(st, frame, opts.primitives, keys, acceptedX),
+      objectGeneration: (id) => (id === 'player' || id === 'conveyor-part' ? 0 : undefined)
+    }
+    st.rules = rules
     st.tex.commit(paint(st, Math.floor(opts.clock.localFrame), opts.primitives))
   },
 
@@ -159,13 +137,29 @@ export default {
         ctx.localPreviewInput,
         ctx.localPreviewTarget,
         ctx.localPreviewRuleState,
-        ctx.localPreviewReverse
+        ctx.localPreviewReverse,
+        ctx.localPreviewMotion
       )
     )
   }
 }
 
-function paint(st, frame, p, previewInput, publishTarget, ruleState, reverse) {
+// Once per accepted preview step: resolve the actual drawable body,
+// collision and conveyor geometry before the host settles any rule.
+function runnerMotion(st, frame, p, keys, acceptedX) {
+  const groundY = st.h - 96
+  const player = {
+    x: acceptedX ?? playerX(frame, keys),
+    y: groundY - CELL - (keys.jump ? Math.abs(Math.sin(((frame % 12) / 12) * Math.PI)) * 40 : 0),
+    width: CELL,
+    height: CELL
+  }
+  const platform = { x: 300, y: groundY - 56, width: 48, height: 24 }
+  if (p.aabbOverlaps(player, platform)) player.y = platform.y - player.height
+  return { frame, player, bodies: { 'conveyor-part': conveyorPart(frame, keys) } }
+}
+
+function paint(st, frame, p, previewInput, publishTarget, ruleState, reverse, committed) {
   const api = st.R
   const R = reverse
     ? { pixelAt: api.pixelAt, setPixel: (image, x, y, rgba) => api.setPixel(image, st.w - 1 - x, y, rgba) }
@@ -173,18 +167,9 @@ function paint(st, frame, p, previewInput, publishTarget, ruleState, reverse) {
   const img = api.create(st.w, st.h, st.surface)
   const keys = previewInput ?? st.sampleInput(frame)
   if (ruleState) frame %= PREVIEW_LAP_FRAMES
-  // 玩家位置由「帧号 + 输入脚本」直接算出（不累加）：乱序 seek 同帧同画面
-  const x = playerX(frame, keys)
+  const visible = committed ?? runnerMotion(st, frame, p, keys)
+  const player = visible.player
   const groundY = st.h - 96
-  const player = {
-    x: x,
-    y: groundY - CELL - (keys.jump ? Math.abs(Math.sin(((frame % 12) / 12) * Math.PI)) * 40 : 0),
-    width: CELL,
-    height: CELL
-  }
-  const platform = { x: 300, y: groundY - 56, width: 48, height: 24 }
-  const hit = p.aabbOverlaps(player, platform)
-  if (hit) player.y = platform.y - player.height
 
   const tile = Math.max(1, Math.floor(st.w / st.map.columns))
   for (let row = 0; row < st.map.rows; row++) {
@@ -203,14 +188,20 @@ function paint(st, frame, p, previewInput, publishTarget, ruleState, reverse) {
     }
   }
 
-  const part = ruleState ? conveyorPart(frame, keys) : null
+  const part = ruleState ? visible.bodies['conveyor-part'] : null
   if (ruleState && part) {
-    fillRect(img, R, GATE_X, Math.max(0, groundY - 48), 2, 48, ruleState.gatePassed ? st.text : st.muted)
-    if (ruleState.permit) fillRect(img, R, GATE_X - 12, Math.max(0, groundY - 48), 6, 6, st.text)
-    fillRect(img, R, GATE_X + 4, Math.max(0, groundY - 48), 2, 48, ruleState.certifiedPass ? st.text : st.muted)
-    const { x, y, width, height } = INSPECTION
-    fillRect(img, R, x, y, width, height, ruleState.partInside ? st.text : st.muted)
-    fillRect(img, R, x + 1, y + 1, width - 2, height - 2, st.surface)
+    for (const rule of st.rules) {
+      const ink = ruleState[rule.target] ? st.text : st.muted
+      if ('lineX' in rule)
+        fillRect(img, R, rule.lineX + (rule.target === 'certifiedPass' ? 4 : 0), Math.max(0, groundY - 48), 2, 48, ink)
+      if ('jumpBeforeX' in rule && ruleState[rule.target])
+        fillRect(img, R, rule.jumpBeforeX - 12, Math.max(0, groundY - 48), 6, 6, ink)
+      if ('enter' in rule) {
+        const { x, y, width, height } = rule.enter.area
+        fillRect(img, R, x, y, width, height, ink)
+        if (width > 2 && height > 2) fillRect(img, R, x + 1, y + 1, width - 2, height - 2, st.surface)
+      }
+    }
     fillRect(img, R, part.x, part.y, part.width, part.height, st.muted)
   }
 

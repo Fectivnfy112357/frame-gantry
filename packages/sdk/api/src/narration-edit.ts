@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto'
 import {
   createReadStream,
+  constants,
+  copyFileSync,
+  mkdirSync,
   readSync,
   writeSync,
   closeSync,
@@ -18,10 +21,21 @@ import {
   DEFAULT_SHOT_AZIMUTH,
   compileDirectedAssembly,
   readCameraPlanningInput,
+  readAdoptedFraming,
+  type ObservedShotFraming,
   type AssemblyCompileResult
 } from '@framegantry/compiler'
 import { scanFrames } from '@framegantry/runtime'
-import { encodeFrames, prepareFixedAudio, mustRun, probeMedia, type MixTrackInput } from '@framegantry/postprocess'
+import {
+  encodeFrames,
+  prepareFixedAudio,
+  mustRun,
+  probeMedia,
+  frameBoundary,
+  frameAtOrAfterBoundary,
+  mediaRate,
+  type MixTrackInput
+} from '@framegantry/postprocess'
 import {
   ASSEMBLY_LIMITS,
   digestOf,
@@ -41,7 +55,7 @@ export interface NarrationEdit {
 }
 
 type Baseline = {
-  format: 'framegantry-narration-base/1'
+  format: 'framegantry-narration-base/2'
   movieSha256: string
   decodedStreams: string
   contactTracks: Array<{ track: MixTrackInput; digest: string }>
@@ -53,6 +67,7 @@ type Baseline = {
   admittedDigest: string
   masterDigest: string
   camera: Camera
+  framing?: ObservedShotFraming
   frameHashes: readonly string[]
 }
 
@@ -172,38 +187,76 @@ export async function rememberNarrationBaseline(
   contactTracks: readonly MixTrackInput[]
 ) {
   const admission = admittedDigest(original)
-  const frames = localRelative(original.outDir, framesDir)
-  if (!admission || !frames || !selected.doc.camera || frameHashes.length !== original.plan.durationFrames) return
-  const record: Baseline = {
-    format: 'framegantry-narration-base/1',
-    docDigest: digestOf(original.doc),
-    qualityDigest: digestOf(original.quality),
-    credentialDigest: selected.credentialDigest,
-    admittedDigest: admission,
-    masterDigest,
-    movieSha256: await hashNarrationSource(movie),
-    decodedStreams: await decodedFilmIdentity(movie, original.plan, original.plan.thresholds.totalTimeoutMs ?? 300000),
-    contactTracks: await Promise.all(
-      contactTracks.map(async (track) => ({ track, digest: await hashNarrationSource(track.src) }))
-    ),
-    directed: selected !== original,
-    framesDir: frames,
-    camera: structuredClone(selected.doc.camera),
-    frameHashes: [...frameHashes]
-  }
-  const receipt = join(original.outDir, 'narration-baseline.json')
-  const folder = mkdtempSync(join(original.outDir, '.narration-baseline-'))
-  const pending = join(folder, 'receipt.json')
+  if (!admission || !selected.doc.camera || frameHashes.length !== original.plan.durationFrames) return
+  const out = original.outDir
+  const movieSha256 = await hashNarrationSource(movie)
+  const staging = mkdtempSync(join(out, '.narration-baseline-'))
+  const sourceStore = join(staging, 'inputs')
+  mkdirSync(sourceStore)
+  const storedFrames = join(sourceStore, 'frames')
+  mkdirSync(storedFrames)
   try {
+    for (let k = 0; k < frameHashes.length; k++) {
+      const name = 'frame_' + String(k + 1).padStart(6, '0') + '.png'
+      // A failed future recapture may rewrite the working PNG in place.
+      // Copy/reflink rather than hardlink so it cannot affect this proof.
+      copyFileSync(join(framesDir, name), join(storedFrames, name), constants.COPYFILE_FICLONE)
+    }
+    if (digestOf(scanFrames(storedFrames).frameFileSha256) !== digestOf(frameHashes))
+      refuseNarration('captured frames changed while preserving the successful baseline')
+    const snapshot = join(
+      out,
+      '.narration-inputs-' + digestOf({ movieSha256, frameHashes, credential: selected.credentialDigest })
+    )
+    const retainedTracks = []
+    for (const [index, track] of contactTracks.entries()) {
+      const name = 'contact-' + index + '-' + track.src.split(/[\\/]/).at(-1)!
+      const digest = await hashNarrationSource(track.src)
+      copyFileSync(track.src, join(sourceStore, name), constants.COPYFILE_FICLONE)
+      if ((await hashNarrationSource(join(sourceStore, name))) !== digest)
+        refuseNarration('contact asset changed while preserving the successful baseline')
+      retainedTracks.push({ track: { ...track, src: join(snapshot, name) }, digest })
+    }
+    try {
+      renameSync(sourceStore, snapshot)
+    } catch (error) {
+      if (!['EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+      for (const { track, digest } of retainedTracks) {
+        if ((await hashNarrationSource(track.src)) !== digest) refuseNarration('retained contact evidence changed')
+      }
+      if (digestOf(scanFrames(join(snapshot, 'frames')).frameFileSha256) !== digestOf(frameHashes))
+        refuseNarration('retained frame input changed')
+    }
+    const record: Baseline = {
+      format: 'framegantry-narration-base/2',
+      docDigest: digestOf(original.doc),
+      qualityDigest: digestOf(original.quality),
+      credentialDigest: selected.credentialDigest,
+      admittedDigest: admission,
+      masterDigest,
+      movieSha256,
+      decodedStreams: await decodedFilmIdentity(
+        movie,
+        original.plan,
+        original.plan.thresholds.totalTimeoutMs ?? 300000
+      ),
+      contactTracks: retainedTracks,
+      directed: selected !== original,
+      framesDir: relative(out, join(snapshot, 'frames')),
+      camera: structuredClone(selected.doc.camera),
+      framing: readAdoptedFraming(selected),
+      frameHashes: [...frameHashes]
+    }
+    const pending = join(staging, 'receipt.json')
     writeFileSync(pending, JSON.stringify(record, null, 2) + '\n')
-    renameSync(pending, receipt)
+    renameSync(pending, join(out, 'narration-baseline.json'))
   } finally {
-    rmSync(folder, { recursive: true, force: true })
+    rmSync(staging, { recursive: true, force: true })
   }
 }
 
 function safeSample(frame: number, fps: number) {
-  return Number((BigInt(frame) * BigInt(OUTPUT_SAMPLE_RATE)) / BigInt(fps))
+  return frameBoundary(frame, mediaRate(fps), OUTPUT_SAMPLE_RATE)
 }
 
 async function decode(path: string, destination: string, maximumSamples: number, timeoutMs: number) {
@@ -320,7 +373,7 @@ export async function planNarrationEdit(
     refuseNarration('use a separate output directory so the old film remains available')
   if (
     !prior ||
-    prior.format !== 'framegantry-narration-base/1' ||
+    prior.format !== 'framegantry-narration-base/2' ||
     !source ||
     !authored ||
     !admitted ||
@@ -355,15 +408,15 @@ export async function planNarrationEdit(
     (await hashNarrationSource(previousMovie)) !== prior.movieSha256
   )
     refuseNarration('previous decoded image or audio differs from the completed render')
-  const reconstruct = prior.directed ? compileDirectedAssembly : compileAssembly
-  const priorPlan = await reconstruct(
-    { ...admitted.doc, camera: prior.camera },
-    {
-      ...admitted.options,
-      outDir: join(staging, 'verify-prior-plan'),
-      localPreviewInstance: undefined
-    }
-  )
+  const reconstruction = { ...admitted.doc, camera: prior.camera }
+  const options = {
+    ...admitted.options,
+    outDir: join(staging, 'verify-prior-plan'),
+    localPreviewInstance: undefined
+  }
+  const priorPlan = prior.directed
+    ? await compileDirectedAssembly(reconstruction, options, prior.framing)
+    : await compileAssembly(reconstruction, options)
   if (priorPlan.credentialDigest !== prior.credentialDigest)
     refuseNarration('previous camera plan cannot reproduce its capture credential')
   if (
@@ -456,7 +509,7 @@ export async function planNarrationEdit(
       'cue reaches the right lock; missing ' + (Math.max(before, after) - maxCue + 1) + ' samples of space'
     )
   if (after >= before) refuseNarration('replacement did not shorten the decoded cue')
-  const frameAtOrAfter = (samples: number) => Math.ceil((samples * fps) / OUTPUT_SAMPLE_RATE)
+  const frameAtOrAfter = (samples: number) => frameAtOrAfterBoundary(samples, mediaRate(fps), OUTPUT_SAMPLE_RATE)
   const oldCut = frameAtOrAfter(start + before)
   const newCut = frameAtOrAfter(start + after)
   if (newCut <= l + 1 || oldCut >= r - 1 || oldCut <= newCut)
@@ -485,7 +538,7 @@ export async function planNarrationEdit(
     .sort((a, b) => Math.abs(a - newCut) - Math.abs(b - newCut) || a - b)
   const priorShots = prior.camera.shots
   const alternatives: Array<{ frame: number; replaced?: number; score: number; doc: AssemblyDoc }> = []
-  function propose(shots: Camera['shots'], frame: number, replaced?: number) {
+  function propose(shots: Camera['shots'], frame: number, replaced?: number, chooseInterior = false) {
     const score = Math.abs(frame - newCut) + (replaced === undefined ? 1 : Math.abs(replaced - oldCut))
     alternatives.push({
       frame,
@@ -496,7 +549,10 @@ export async function planNarrationEdit(
         camera: {
           shots: shots.map((shot) => ({
             ...shot,
-            view: { ...shot.view, azimuth: shot.view?.azimuth ?? DEFAULT_SHOT_AZIMUTH }
+            view: {
+              ...shot.view,
+              azimuth: chooseInterior && shot.from === frame ? undefined : (shot.view?.azimuth ?? DEFAULT_SHOT_AZIMUTH)
+            }
           }))
         }
       }
@@ -534,23 +590,15 @@ export async function planNarrationEdit(
     ) {
       const next = moments.find((end) => end >= frame + 2 && end <= current.to - 1)
       if (next !== undefined) {
-        for (const azimuth of [-(current.view?.azimuth || DEFAULT_SHOT_AZIMUTH), 0]) {
-          if (azimuth === current.view?.azimuth) continue
-          const shots = structuredClone(priorShots)
-          shots.splice(
-            k,
-            1,
-            { ...current, to: frame - 1 },
-            {
-              ...current,
-              from: frame,
-              to: next - 1,
-              view: { ...current.view, azimuth }
-            },
-            { ...current, from: next }
-          )
-          propose(shots, frame)
-        }
+        const shots = structuredClone(priorShots)
+        shots.splice(
+          k,
+          1,
+          { ...current, to: frame - 1 },
+          { ...current, from: frame, to: next - 1 },
+          { ...current, from: next }
+        )
+        propose(shots, frame, undefined, true)
       }
     }
   }
@@ -607,6 +655,7 @@ export async function planNarrationEdit(
     priorCredential: prior.credentialDigest,
     range: [l, r] as const,
     cues: { at, startSample: start, beforeSamples: before, afterSamples: after, oldCut, newCut },
+    carryFraming: prior.framing,
     async attestFilm(path: string) {
       if ((await hashNarrationSource(audio)) !== soundtrackDigest)
         refuseNarration('the verified replacement soundtrack changed during encoding')

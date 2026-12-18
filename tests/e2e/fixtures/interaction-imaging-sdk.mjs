@@ -21,12 +21,32 @@ const output = (name) => join(root, 'out', 'interaction-imaging', name)
 const compile = (doc, name, options = {}) =>
   compileAssembly(doc, { root, outDir: output(name), themeId, theme, ...options })
 
+const authoredRules = [
+  { id: 'first-crossing', lineX: 200, target: 'gatePassed', value: true, reset: 'lap' },
+  { id: 'take-permit', jumpBeforeX: 200, target: 'permit', value: true, reset: 'lap' },
+  { id: 'certified-crossing', lineX: 200, requires: 'permit', target: 'certifiedPass', value: true, reset: 'lap' },
+  {
+    id: 'inspection-entry',
+    enter: { body: 'conveyor-part', area: { x: 240, y: 24, width: 32, height: 20 } },
+    target: 'partInside',
+    value: true,
+    reset: 'lap'
+  }
+]
+
 async function inspectPicking() {
   const composition = base('local-selection', [640, 360], 8, 96)
   const preview = await compile(
     {
       ...composition,
-      components: [{ path: 'runner', stage: 'pixi', component: { id: 'shot.sprite-runner', version: '1.0.0' } }]
+      components: [
+        {
+          path: 'runner',
+          stage: 'pixi',
+          slots: { rules: authoredRules },
+          component: { id: 'shot.sprite-runner', version: '1.0.0' }
+        }
+      ]
     },
     'preview',
     { localPreviewInstance: 'runner' }
@@ -79,6 +99,44 @@ async function inspectPicking() {
     await press('Stop')
     assert.equal((await receipt()).ticksCommitted, paused.ticksCommitted)
     console.log(JSON.stringify({ preview: paused.picks, inputTiming: paused.inputTiming, rules: paused.rules }))
+    const physics = await compile(
+      {
+        ...composition,
+        components: [
+          {
+            path: 'runner',
+            stage: 'pixi',
+            component: { id: 'shot.sprite-runner', version: '1.0.0' },
+            slots: {
+              rules: [
+                { id: 'clamp', lineX: 202, target: 'gatePassed', value: true, effect: 'lock-motion' },
+                { id: 'obsolete-path', lineX: 203, target: 'certifiedPass', value: true }
+              ]
+            }
+          }
+        ]
+      },
+      'preview-adopted-constraint',
+      { localPreviewInstance: 'runner' }
+    )
+    await page.goto(pathToFileURL(physics.localPreviewEntry).href)
+    await page.evaluate(() => window.__ready)
+    await press('Play')
+    await page.waitForFunction(() => window.__framegantryLocalPreview.receipt().ticksCommitted >= 24)
+    const constrained = await receipt()
+    assert.equal(constrained.ruleMotion.x, 202)
+    assert.equal(constrained.ruleMotion.owner, 'clamp')
+    assert.deepEqual(
+      constrained.rules.map(({ rule }) => rule),
+      ['clamp']
+    )
+    await page.mouse.click(214, 248)
+    await page.waitForFunction(() => window.__framegantryLocalPreview.receipt().picks.length === 1)
+    const adoptedPick = (await receipt()).picks[0]
+    assert.equal(adoptedPick.target.objectId, 'runner/player')
+    assert.equal(adoptedPick.target.localPoint[0], 12)
+    await press('Stop')
+    console.log(JSON.stringify({ constrained: constrained.ruleMotion, actualPickedBody: adoptedPick.target }))
   } finally {
     await browser.close()
   }
@@ -107,13 +165,14 @@ function installSightlineFixture() {
       el.leftRight=panel('slot-wall',0.65,2.4);
       el.axis=panel('axial-wall',0.26,2.4);
       el.axis.position.z=el.leftRight.position.z=2;
+      if(o.slots.label==='translated'){el.target.position.x=1.25;el.axis.position.x=1.25;}
       o.domain.publish({ref:{instancePath:o.instancePath,objectId:'inserted',resultName:'visible'},kind:'screenProjection',space:'screen',instanceStartSeconds:o.clock.instanceStartFrame/o.fps,window:{fromSeconds:0,toSeconds:o.frames/o.fps},dependencies:[],sample(seconds){
         const observed=o.scene3d.projectOpaqueAnchor(el.target.position.toArray(),{width:o.composition.width,height:o.composition.height},{objectId:'inserted',resultName:'visible',viewId:o.instancePath,seconds});
         return o.slots.label==='unattested'?{...observed,visibility:{kind:'visible'}}:observed;
       }});
     },
     drawAt(ctx){const {el,frameIndex,slots,theme}=ctx; el.target.material.color.set(theme['color.accent']); el.axis.material.color.set(theme['color.surface']); el.leftRight.material.color.set(theme['color.surface']);
-      el.leftRight.position.x=(frameIndex<6?1:-1)*(slots.label==='reverse'?-1:1)*0.92;
+      el.leftRight.position.x=(frameIndex<6?1:-1)*(slots.label==='reverse'?-1:1)*0.92+el.target.position.x;
       if(slots.label==='stable')el.leftRight.position.x=-0.92;
       if(slots.label==='empty')el.target.visible=el.leftRight.visible=el.axis.visible=false;
       if(slots.label==='empty-draw')el.target.geometry.setDrawRange(0,0);
@@ -135,7 +194,7 @@ function installSightlineFixture() {
 }
 async function inspectDirector() {
   installSightlineFixture()
-  const build = (name, label, locked = false, unsplit = false) =>
+  const build = (name, label, locked = false, unsplit = false, subframe = false) =>
     compile(
       {
         ...base('director-' + name, [480, 270]),
@@ -196,12 +255,14 @@ async function inspectDirector() {
             : {})
         }
       },
-      name
+      name,
+      { subframe }
     )
-  for (const [name, label, angles] of [
-    ['director-forward', 'forward', [-25, 25]],
-    ['director-reverse', 'reverse', [25, -25]],
-    ['director-duration', 'forward', [-25, 25]]
+  for (const [name, label, sides] of [
+    ['director-forward', 'forward', [-1, 1]],
+    ['director-reverse', 'reverse', [1, -1]],
+    ['director-duration', 'forward', [-1, 1]],
+    ['director-translated', 'translated', [-1, 1]]
   ]) {
     const unsplit = name === 'director-duration'
     const compiled = await build(name, label, false, unsplit)
@@ -213,8 +274,19 @@ async function inspectDirector() {
     assert.equal(records.length, 1)
     const trace = JSON.parse(readFileSync(join(dir, records[0], 'camera-selection.json'), 'utf8'))
     assert.deepEqual(
-      trace.choices.map(({ azimuth }) => azimuth),
-      angles
+      trace.choices.map(({ azimuth }) => Math.sign(azimuth)),
+      sides
+    )
+    assert.ok(trace.choices.every(({ azimuth }) => Math.abs(azimuth) < 90))
+    const subjectX = label === 'translated' ? 1.25 : 0
+    assert.ok(trace.measured.every(({ target }) => Math.abs(target[0] - subjectX) < 1e-6))
+    assert.ok(
+      trace.measured
+        .flatMap(({ observations }) => observations)
+        .every(
+          ({ subjectBounds }) =>
+            subjectBounds && Math.abs((subjectBounds.min[0] + subjectBounds.max[0]) / 2 - subjectX) < 1e-6
+        )
     )
     assert.ok(trace.rejections.some(({ reason }) => reason === 'occluded'))
     assert.ok(trace.measured.flatMap((row) => row.observations).every(({ visibility }) => visibility === 'visible'))
@@ -256,6 +328,50 @@ async function inspectDirector() {
     assert.equal(records.length, 1)
     return JSON.parse(readFileSync(join(dir, records[0], 'camera-selection.json'), 'utf8'))
   }
+  const exposedView = async (name, label, locked) => {
+    const { artifact, plan, outDir } = await build(name, label, locked, false, true)
+    const framesDir = join(outDir, 'frames')
+    return renderArtifact(artifact, plan, {
+      root,
+      outDir,
+      framesDir,
+      workers: 1,
+      envDrift: false,
+      argv: buildHyperframesArgv({
+        compositionFile: artifact.entry,
+        outDir: framesDir,
+        fps: plan.fps,
+        compositionWidth: plan.compositionWidth,
+        compositionHeight: plan.compositionHeight,
+        workers: 1,
+        envDrift: false,
+        range: { startFrame: 2, endFrame: 2 }
+      }),
+      segments: [{ index: 0, start: 2, end: 2, frames: 1 }],
+      exposure: { samples: 2, shutter: 0.5, authorized: true, shot: { start: 0, end: 5 } }
+    })
+  }
+  const exposed = await exposedView('director-direct-exposure', 'translated')
+  assert.equal(exposed.exposure.frames, 1)
+  const exposurePixel = execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-i',
+    join(exposed.finalFrames.dir, 'frame_000001.png'),
+    '-frames:v',
+    '1',
+    '-vf',
+    'crop=1:1:240:135',
+    '-pix_fmt',
+    'rgba',
+    '-f',
+    'rawvideo',
+    'pipe:1'
+  ])
+  assert.ok(exposurePixel[1] > 100 && exposurePixel[2] > 150 && exposurePixel[3] === 255)
+  assert.equal((await traceOf('director-direct-exposure')).status, 'adopted')
+  await assert.rejects(exposedView('director-direct-exposure-lock', 'forward', 'all'), /author-locked views/)
+  assert.ok(!existsSync(join(output('director-direct-exposure-lock'), 'frames')))
   for (const lock of ['all', 'absolute']) {
     const name = 'director-locked-ok-' + lock
     const locked = await build(name, 'stable', lock)
@@ -266,12 +382,12 @@ async function inspectDirector() {
   }
   for (const [label, lock, reason] of [
     ['unknown', false, /required operation facts conflict/],
-    ['unattested', false, /required operation facts conflict/],
+    ['unattested', false, /no certified draw geometry/],
     ['forward', true, /required operation facts conflict/],
     ['forward', 'all', /required operation facts conflict with the author-locked views/],
     ['forward', 'absolute', /required operation facts conflict with the author-locked views/],
-    ['empty', false, /required operation facts conflict/],
-    ['empty-draw', false, /required operation facts conflict/],
+    ['empty', false, /no certified draw geometry/],
+    ['empty-draw', false, /no certified draw geometry/],
     ['missing', false, /no unique adopted-view binding/]
   ]) {
     const name = 'director-refused-' + label + '-' + lock
@@ -280,8 +396,6 @@ async function inspectDirector() {
     assert.ok(!existsSync(frames) || !readdirSync(frames).some((entry) => entry.endsWith('.png')))
     const trace = await traceOf(name)
     assert.equal(trace.status, 'blocked')
-    if (label === 'empty' || label === 'empty-draw')
-      assert.ok(trace.rejections.every((row) => row.reason === 'unknown'))
     console.log(JSON.stringify({ name, refusal: trace.reason }))
   }
 }
@@ -353,8 +467,13 @@ async function inspectNarration() {
   const previous = join(output('narration-original'), 'narration-baseline.json')
   assert.ok(existsSync(previous))
   const priorDecision = JSON.parse(readFileSync(previous, 'utf8'))
+  const lockedPriorFrames = join(output('narration-original'), priorDecision.framesDir)
+  const firstWorkingFrame = join(original.framesDir, 'frame_000001.png')
+  const preservedFrame = readFileSync(join(lockedPriorFrames, 'frame_000001.png'))
+  writeFileSync(firstWorkingFrame, 'working capture was ruined by a later failed attempt')
+  assert.deepEqual(readFileSync(join(lockedPriorFrames, 'frame_000001.png')), preservedFrame)
   assert.equal(doc.camera.shots[0].view, undefined)
-  assert.equal(priorDecision.camera.shots[0].view.azimuth, -25)
+  assert.ok(priorDecision.camera.shots[0].view.azimuth < 0)
   assert.deepEqual(priorDecision.camera.shots[0].response, doc.camera.shots[0].response)
 
   const edit = (prior = previous, oldAsset = before, newAsset = after, at = 4) => ({
@@ -376,10 +495,10 @@ async function inspectNarration() {
   assert.notEqual(edited.credentialDigest, original.credentialDigest)
   const frame = (dir, i) => readFileSync(join(dir, 'frame_' + String(i + 1).padStart(6, '0') + '.png'))
   for (const i of [0, 1, 2, 3, 4, 11, 12, 13, 14, 15])
-    assert.deepEqual(frame(edited.framesDir, i), frame(original.framesDir, i), 'locked or seam frame ' + i)
+    assert.deepEqual(frame(edited.framesDir, i), frame(lockedPriorFrames, i), 'locked or seam frame ' + i)
   assert.notDeepEqual(
     frame(edited.framesDir, 8),
-    frame(original.framesDir, 8),
+    frame(lockedPriorFrames, 8),
     'the moved cut must change a real interior frame'
   )
   const runDir = readdirSync(output('narration-revised')).find((n) => n.startsWith('.narration-'))
@@ -442,7 +561,7 @@ async function inspectNarration() {
     const dir = output(name + '-old-film')
     mkdirSync(dir, { recursive: true })
     const source = JSON.parse(readFileSync(previous, 'utf8'))
-    cpSync(original.framesDir, join(dir, source.framesDir), { recursive: true })
+    cpSync(lockedPriorFrames, join(dir, source.framesDir), { recursive: true })
     const movie = join(dir, 'out.mp4')
     writeFileSync(movie, substitute)
     const path = join(dir, 'narration-baseline.json')
@@ -487,7 +606,13 @@ async function inspectNarration() {
   const wrongMedia = bogusReceipt('wrong-media', Buffer.from('not a movie'))
   const otherFilm = bogusReceipt('other-film', readFileSync(edited.outFile))
   const rehashedFilm = bogusReceipt('other-film-all-hashes', readFileSync(edited.outFile), true)
+  const oldFormat = bogusReceipt('old-format', readFileSync(original.outFile))
+  writeFileSync(
+    oldFormat,
+    JSON.stringify({ ...JSON.parse(readFileSync(oldFormat, 'utf8')), format: 'framegantry-narration-base/1' })
+  )
   const cases = [
+    ['no-historical-baseline-upgrade', edit(oldFormat), /previous receipt must bind the same completed authored work/],
     ['left-lock', edit(previous, before, after, 3), /unlocked window between two explicit camera locks/],
     ['right-lock', edit(previous, before, tooLong), /reaches the right lock/],
     ['rehashed-non-media', edit(wrongMedia), /E_NARRATION_EDIT:.*ffprobe/],

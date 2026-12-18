@@ -294,9 +294,6 @@ test('精灵镜头只在挂载准备输入，乱序跳帧仍写出同一像素',
     let preparations = 0
     const primitives = {
       ...game,
-      replayInput: () => {
-        throw new Error('不得逐帧重放脚本')
-      },
       prepareInputReplay: (keys: Parameters<typeof game.prepareInputReplay>[0]) => {
         preparations++
         return game.prepareInputReplay(keys)
@@ -311,8 +308,13 @@ test('精灵镜头只在挂载准备输入，乱序跳帧仍写出同一像素',
     const referenceEl = {}
     const referencePrimitives = {
       ...game,
-      prepareInputReplay: (keys: Parameters<typeof game.prepareInputReplay>[0]) => (f: number) =>
-        game.replayInput(keys, f)
+      prepareInputReplay: (keys: Parameters<typeof game.prepareInputReplay>[0]) => (f: number) => {
+        const key = [...keys]
+          .sort((a, b) => a.frame - b.frame)
+          .filter(({ frame }) => frame <= f)
+          .at(-1)
+        return { left: !!key?.left, right: !!key?.right, jump: !!key?.jump }
+      }
     }
     mod.mount(referenceEl, {
       ...reference.ctx,

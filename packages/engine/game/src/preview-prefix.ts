@@ -10,7 +10,7 @@ export function readPreviewPrefix(bytes: string, identity: string, frames: numbe
   const record = JSON.parse(bytes)
   if (
     !record ||
-    record.format !== 'framegantry-local-preview-prefix/1' ||
+    record.format !== 'framegantry-local-preview-prefix/2' ||
     record.identity !== identity ||
     !Number.isSafeInteger(record.ticks) ||
     record.ticks < 0 ||
