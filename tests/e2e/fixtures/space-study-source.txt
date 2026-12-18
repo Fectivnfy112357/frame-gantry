@@ -2,6 +2,20 @@ const profiles = {
   steelframe: [[-5,4],[-3,4],[3,4],[5,4]],
   truss: [[-5,2.5],[-3,4.8],[3,4.8],[5,2.5]]
 }
+// These named positions are authored mount data. The same stops build the
+// visible rails and define allowed travel; neither motion nor limits come from a picture.
+const mechanisms = {
+  steelframe: {
+    parent: [5.9, 1.1, 0.8], origin: [.4, .4, .2],
+    start: [-2.7, .4, .2], end: [3.5, .4, .2], spread: [0, .36, 0],
+    pivot: [.15, -.2, .32], axisPoint: [.15, -.2, 1.32]
+  },
+  truss: {
+    parent: [4, 1.8, 7.8], origin: [.3, .5, .2],
+    start: [.3, -.6, .2], end: [.3, 2.5, .2], spread: [0, 0, .36],
+    pivot: [-.21, .15, -.3], axisPoint: [.79, .15, -.3]
+  }
+}
 export default {
   mount(el, ctx) {
     const { three: T, scene3d, scene } = ctx, { geom } = scene3d
@@ -75,13 +89,53 @@ export default {
     const {object:reeds,ids} = geom.array({geometry:new T.ConeGeometry(.24,.9,5).translate(0,.45,0),material:leaf},scatter.instances)
     if (ids.some((id, i) => id !== scatter.instances[i].id)) throw Error('study lost instance identity')
     scene.add(reeds)
+    const rig = mechanisms[variant]
     const mount = new T.Group()
-    mount.position.set(0,variant==='truss'?2.2:.65,1.1)
+    mount.name = 'slide-frame'
+    mount.position.set(...rig.parent)
+    mount.rotation.y = Math.PI / 2
+    mount.scale.set(-1, 1, 1)
     scene.add(mount)
-    const slide = geom.slideAssembly({track:{pivot:[0,0,0],axis:[1,0,0]},part:{pivot:[0,0,0],axis:[0,0,1]},limit:[-3.1,3.1]})
-    const pallet = new T.Mesh(new T.BoxGeometry(.5,.65,1.3),led)
+    const landmark = (owner, name, point) => {
+      const node = new T.Object3D()
+      node.name = name
+      node.position.set(...point)
+      owner.add(node)
+      return node
+    }
+    landmark(mount, 'rail-origin', rig.origin)
+    landmark(mount, 'rail-minimum', rig.start)
+    landmark(mount, 'rail-maximum', rig.end)
+    const pallet = new T.Group()
+    pallet.name = 'slide-carriage'
     pallet.matrixAutoUpdate = false
     mount.add(pallet)
+    landmark(pallet, 'shoe-pivot', rig.pivot)
+    landmark(pallet, 'shoe-axis', rig.axisPoint)
+    const origin = mount.getObjectByName('rail-origin').position
+    const min = mount.getObjectByName('rail-minimum').position
+    const max = mount.getObjectByName('rail-maximum').position
+    const tangent = max.clone().sub(min).normalize()
+    const follower = pallet.getObjectByName('shoe-pivot').position
+    const followerAxis = pallet.getObjectByName('shoe-axis').position.clone().sub(follower)
+    const track = {pivot:origin.toArray(),axis:tangent.toArray()}
+    const part = {pivot:follower.toArray(),axis:followerAxis.toArray()}
+    const limit = [min.clone().sub(origin).dot(tangent), max.clone().sub(origin).dot(tangent)]
+    const slide = geom.slideAssembly({track,part,limit})
+    let missingAxis = false
+    try { geom.slideAssembly({track,part:{...part,axis:[0,0,0]},limit}) }
+    catch (error) { missingAxis = String(error).includes('E_MECHANISM_AXIS') }
+    if (!missingAxis) throw Error('study accepted an unbound mechanical axis')
+    const rails = scene3d.structure()
+    for (const side of [-1,1]) {
+      const shift = new T.Vector3(...rig.spread).multiplyScalar(side)
+      rails.beam(min.clone().add(shift).toArray(),max.clone().add(shift).toArray(),[.12,.12],zinc)
+    }
+    for (const stop of [min, max]) rails.box(stop.toArray(),[.34,.36,.34],charcoal)
+    mount.add(rails.build())
+    const load = new T.Mesh(new T.BoxGeometry(.57,.48,.76),new T.MeshBasicMaterial({color:'#ff35aa'}))
+    load.position.copy(follower)
+    pallet.add(load)
     const take = scene3d.direct(ctx, {
       camera:{type:'path',points:[[15,14,20],[20,9.5,15]],lookAt:[0,1.3,0],ease:'linear'},
       sky:{kind:'gradient',zenith:'color.surface',horizon:'color.text',sun:{elevation:38,azimuth:312}},
@@ -89,10 +143,19 @@ export default {
     })
     el.study = clock => {
       take.setFrame(clock)
-      const sample = slide.at(10*clock.localFrame/(clock.validFrames-1)-5)
+      const distance = 10*clock.localFrame/(clock.validFrames-1)-5
+      const sample = slide.at(distance)
       pallet.matrix.copy(sample.local)
       pallet.matrixWorldNeedsUpdate = true
-      window.__spaceStudy = { case: variant, frame: clock.localFrame, marker: marker.position.toArray(), supports: [lower.surfaceId, upper.surfaceId], distance: sample.distance, ridges: scatter.instances.length, sectionCount: source.members.length }
+      mount.updateWorldMatrix(true,true)
+      const moving = pallet.getObjectByName('shoe-pivot').getWorldPosition(new T.Vector3())
+      const movingAxis = pallet.getObjectByName('shoe-axis').getWorldPosition(new T.Vector3()).sub(moving).normalize()
+      ctx.camera.updateWorldMatrix(true,false)
+      const view = load.getWorldPosition(new T.Vector3()).project(ctx.camera).toArray()
+      window.__spaceStudy = { case: variant, frame: clock.localFrame, marker: marker.position.toArray(),
+        supports: [lower.surfaceId, upper.surfaceId], distance: sample.distance,
+        slide: { worldPivot: moving.toArray(), worldAxis: movingAxis.toArray(), limited: sample.limited, limit: sample.limit, view, missingAxis },
+        ridges: scatter.instances.length, sectionCount: source.members.length }
     }
   },
   drawAt({el,clock}) { el.study(clock) }

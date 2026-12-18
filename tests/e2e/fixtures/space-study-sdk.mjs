@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
+import { spawnSync } from 'node:child_process'
 import puppeteer from 'puppeteer-core'
 import { compileAssembly, describe, loadTheme } from '@framegantry/sdk'
 
@@ -31,6 +32,52 @@ const browser = await puppeteer.launch({
   executablePath: process.env.FRAMEGANTRY_CONTACT_CHROME ?? join(homedir(), '.cache', 'missing-capture-browser'),
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--allow-file-access-from-files']
 })
+const almost = (actual, expected) => {
+  assert.equal(actual.length, expected.length)
+  actual.forEach((v, i) => assert.ok(Math.abs(v - expected[i]) < 1e-9, JSON.stringify({ actual, expected })))
+}
+function readLoad(png, projected) {
+  const { width, height } = composition
+  const [x, y, z] = projected
+  assert.ok(
+    Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(z) < 1,
+    'the loaded carriage must be inside the adopted view'
+  )
+  const rgba = spawnSync(
+    'ffmpeg',
+    [
+      '-v',
+      'error',
+      '-threads',
+      '1',
+      '-i',
+      'pipe:0',
+      '-frames:v',
+      '1',
+      '-threads',
+      '1',
+      '-pix_fmt',
+      'rgba',
+      '-f',
+      'rawvideo',
+      'pipe:1'
+    ],
+    { input: png, maxBuffer: width * height * 4 + 65536 }
+  )
+  assert.equal(rgba.status, 0, String(rgba.stderr))
+  const xc = Math.floor(((x + 1) * width) / 2),
+    yc = Math.floor(((1 - y) * height) / 2)
+  for (let py = Math.max(0, yc - 3); py <= Math.min(height - 1, yc + 3); py++) {
+    for (let px = Math.max(0, xc - 3); px <= Math.min(width - 1, xc + 3); px++) {
+      const i = (py * width + px) * 4
+      const [r, g, b] = rgba.stdout.subarray(i, i + 3)
+      if (r > 150 && r > g * 1.6 && b > g * 1.4) return [px, py, r, g, b]
+    }
+  }
+  assert.fail(
+    'the adopted carriage was not visible at its projected position: ' + JSON.stringify({ projected, xc, yc })
+  )
+}
 const facts = []
 try {
   for (const variant of ['steelframe', 'truss']) {
@@ -68,13 +115,29 @@ try {
         )
         const png = Buffer.from(await page.screenshot())
         writeFileSync(join(out, 'frame-' + frame + '-' + run + '.png'), png)
-        rows.push({ ...evidence, sha256: createHash('sha256').update(png).digest('hex') })
+        rows.push({
+          ...evidence,
+          drawnLoad: readLoad(png, evidence.slide.view),
+          sha256: createHash('sha256').update(png).digest('hex')
+        })
       }
       assert.deepEqual(rows[0], rows[3])
-      assert.deepEqual(
+      const [lo, hi] = variant === 'steelframe' ? [-3.1, 3.1] : [-1.1, 2]
+      const distances = [lo, (10 * 24) / 47 - 5, hi, lo]
+      almost(
         rows.map((row) => row.distance),
-        [-3.1, (10 * 24) / 47 - 5, 3.1, -3.1]
+        distances
       )
+      for (const [i, { slide }] of rows.entries()) {
+        // The mirrored quarter-turn maps parent-local +X to world +Z.
+        // Compute expected points from the mount dimensions, not the solver's local matrix.
+        const d = distances[i]
+        almost(slide.limit, [lo, hi])
+        almost(slide.worldAxis, variant === 'steelframe' ? [0, 0, 1] : [0, 1, 0])
+        almost(slide.worldPivot, variant === 'steelframe' ? [6.1, 1.5, 1.2 + d] : [4.2, 2.3 + d, 8.1])
+        assert.equal(slide.limited, i !== 1)
+        assert.equal(slide.missingAxis, true)
+      }
       assert.ok(rows.every((e) => e.ridges > 0 && e.sectionCount > 0))
       assert.equal(new Set(rows.map((e) => e.sha256)).size, 3)
       facts.push({ variant, rows })
