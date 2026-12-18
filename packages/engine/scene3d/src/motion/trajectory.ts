@@ -1,4 +1,4 @@
-import { createDomainClock, type DomainClock } from '@framegantry/det'
+import { binary64Units, createDomainClock, roundBinary64Ratio, type DomainClock } from '@framegantry/det'
 import type { RootSample, Vec3 } from '@framegantry/schema'
 
 type Initial = Readonly<{ position: Vec3; velocity: Vec3 }>
@@ -8,12 +8,15 @@ export interface TrajectoryQuery {
   readonly validRange: Readonly<{ startSeconds: number; endSeconds: number }>
 }
 
+// binary64Units reports integer multiples of 2^-1074.
+const unitShift = 1074n
 const axes = [0, 1, 2] as const
-const finiteVector = (vec: Vec3): boolean => vec.length === 3 && axes.every((axis) => Number.isFinite(vec[axis]))
+const finiteVector = (vec: unknown): vec is Vec3 =>
+  Array.isArray(vec) && vec.length === 3 && axes.every((axis) => Number.isFinite(vec[axis]))
 
 /** One constant-acceleration model for visible poses and monotone search intervals. */
 export function prepareConstantAcceleration(initial: Initial, acceleration: Vec3) {
-  if (![initial.position, initial.velocity, acceleration].every(finiteVector))
+  if (![initial?.position, initial?.velocity, acceleration].every(finiteVector))
     throw Error('E_TRAJECTORY_INPUT: expected finite position, velocity and acceleration')
   const position: Vec3 = [...initial.position]
   const velocity: Vec3 = [...initial.velocity]
@@ -27,6 +30,21 @@ export function prepareConstantAcceleration(initial: Initial, acceleration: Vec3
       for (const axis of axes) {
         p[axis] += elapsed * (velocity[axis] + (elapsed / 2) * force[axis])
         v[axis] += elapsed * force[axis]
+        if (!Number.isFinite(p[axis]) || !Number.isFinite(v[axis])) {
+          // Same polynomial in exact binary64 units. An intermediate overflow
+          // is not a contract violation if the final rounded state is finite.
+          const t = binary64Units(elapsed)
+          const u = binary64Units(velocity[axis])
+          const g = binary64Units(force[axis])
+          if (!Number.isFinite(p[axis])) {
+            const x = binary64Units(position[axis])
+            p[axis] = roundBinary64Ratio(
+              (x << (2n * unitShift + 1n)) + ((t * u) << (unitShift + 1n)) + t * t * g,
+              1n << (3n * unitShift + 1n)
+            )
+          }
+          if (!Number.isFinite(v[axis])) v[axis] = roundBinary64Ratio((u << unitShift) + t * g, 1n << (2n * unitShift))
+        }
       }
       if (![p, v].every(finiteVector)) throw Error('E_TRAJECTORY_INPUT: unrepresentable sample')
       return { position: p, velocity: v }

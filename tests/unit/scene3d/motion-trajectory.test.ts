@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import * as T from 'three'
+import { preparePropPlayback } from '../../../packages/engine/scene3d/src/character/prop-playback.ts'
 import { ballistic, prepareConstantAcceleration } from '../../../packages/engine/scene3d/src/motion/trajectory.ts'
 
 test('the same source-time start, apex and landing are independent of frame rate and seek order', () => {
@@ -35,4 +37,54 @@ test('trajectory validation and turning point do not read mutable caller vectors
   assert.throws(() => ballistic({ initial, acceleration, clock: undefined! }), /E_TRAJECTORY_CLOCK/)
   assert.throws(() => prepareConstantAcceleration(initial, [0, NaN, 0]), /E_TRAJECTORY_INPUT/)
   assert.throws(() => trajectory.at(Infinity), /E_TRAJECTORY_TIME/)
+})
+
+test('constant acceleration rejects only a nonrepresentable state, not a cancelled intermediate product', () => {
+  const m = Number.MAX_VALUE
+  const t = prepareConstantAcceleration({ position: [-m, 0, 0], velocity: [m, 0, -m] }, [0, m, m])
+  // x = -m + 2m; z velocity = -m + 2m; both are representable.
+  const horizontal = prepareConstantAcceleration({ position: [-m, 0, 0], velocity: [m, 0, -m] }, [0, 0, m])
+  assert.deepEqual(horizontal.at(2), { position: [m, 0, 0], velocity: [m, 0, m] })
+  assert.throws(() => t.at(2), /E_TRAJECTORY_INPUT: unrepresentable sample/)
+})
+
+test('malformed vectors are named trajectory input errors rather than property-access failures', () => {
+  assert.throws(
+    () => prepareConstantAcceleration({ position: undefined!, velocity: [0, 0, 0] }, [0, 0, 0]),
+    /E_TRAJECTORY_INPUT/
+  )
+})
+
+test('the production release consumer draws a representable finite result after a nonzero handoff', () => {
+  const root = new T.Group()
+  const object = new T.Object3D()
+  root.add(object)
+  const m = Number.MAX_VALUE
+  let supportReads = 0
+  const motion = preparePropPlayback(T, {
+    objectId: 'extreme-prop',
+    worldRoot: root,
+    object,
+    from: 2,
+    release: 3,
+    to: 6,
+    acceleration: [0, 0, m],
+    attachedAt(seconds, side) {
+      assert.equal(seconds, 3)
+      assert.equal(side, 'left')
+      supportReads++
+      return {
+        position: [-m, 0, 0],
+        quaternion: [0, 0, 0, 1],
+        worldVelocity: [m, 0, -m],
+        worldAngularVelocity: [0, 0, 0]
+      }
+    }
+  })
+  for (const time of [5, 3, 5]) {
+    motion.drawAt(time)
+    assert.deepEqual(object.position.toArray(), [time === 3 ? -m : m, 0, 0])
+    assert.deepEqual(object.quaternion.toArray(), [0, 0, 0, 1])
+  }
+  assert.equal(supportReads, 1)
 })
