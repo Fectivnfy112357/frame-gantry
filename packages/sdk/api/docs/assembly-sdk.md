@@ -386,6 +386,8 @@ console.log(compiled.localPreviewEntry)
 
 组件的 Three 挂载期可用 `ctx.scene3d.character.bindClips` 将局部动作片段绑定到实际具名关节。每次用实例有效秒数采样姿态；片段不拥有角色根、世界接触或机位。超出有效窗回到绑定姿态，缺失关节会明确拒绝。水面相位和天空风场分别取自 `ctx.scene3d.environment.waterPhaseAt` 与 `wind`，同一局部秒数不因输出帧率而变化。
 
+组件作者可用 `describe('motion.rotatingContacts').componentDomains` 查找挂载期的 `ctx.scene3d.motion.rotatingContacts`。它只求固定世界 Y 轴、匀角速度的有限矩形扫过静止点；输出半开源秒范围内的进入与退出，并报告接触相对速度。缺运动界或交点预算不足时拒绝，不替代一般碰撞或自动改变水域。
+
 组件作者可用 `describe('geom.sweep').componentDomains` 查找挂载期的 `ctx.scene3d.geom.sweep`。它接收实例局部米制的路径、截面和步数，返回几何、弧长和采样框架；退化截面明确拒绝。需要启用 Three 的组件，不属于可直接放入装配 JSON 的 `domains` 运算。
 
 对已登记的 SceneDoc，在同一编译输出目录重新编译时，世界布局、地形样本和网格、ModelDoc 的纯基元缓冲、路径机位的连续曲线按各自实际输入复用。改镜头不会重算这些不相关的世界结果；改模型不重算独立镜头路径。新的浏览器仍会建立自己的 GPU 资源，并按实际机位重新计算依赖视图的反射、裁切与画面。这里不是同一页面内热换资源，也不承诺不同输出目录共享计算缓存。

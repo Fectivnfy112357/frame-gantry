@@ -118,6 +118,8 @@ export function install(
     // An ID can only claim its enrolled mesh during this mount. Reused
     // names cannot revive proof for another object generation.
     const opaqueObjects = new Map<string, WeakRef<object> | null>()
+    const { motion: componentMotion, ...componentOperations } = bindComponentDomains(THREE)
+    const { motion: scheduledMotion, ...otherDomains } = domains
     const kit = {
       ...scenery,
       character: bindCharacter(THREE),
@@ -135,7 +137,7 @@ export function install(
         }),
       bindings,
       ...createStaging(THREE, (meshes) => staticGroup(THREE, meshes)),
-      ...bindComponentDomains(THREE),
+      ...componentOperations,
       observeOpaqueMesh(mesh: any) {
         let scene = mesh
         while (scene?.parent) scene = scene.parent
@@ -180,10 +182,14 @@ export function install(
       validateScene: sceneApi.validate,
       heightAt: sceneApi.heightAt,
       validateGame: validateGameSpec,
-      ...Object.fromEntries(Object.entries(domains).map(([name, members]) => [name, bindDomain(members, THREE)])),
-      ...(options.vehicleCapture
-        ? { motion: { vehicle: bindVehicleMotion(THREE, options.vehicleCapture, performanceSeed) } }
-        : {}),
+      ...Object.fromEntries(Object.entries(otherDomains).map(([name, members]) => [name, bindDomain(members, THREE)])),
+      motion: {
+        ...bindDomain(scheduledMotion, THREE),
+        ...componentMotion,
+        ...(options.vehicleCapture
+          ? { vehicle: bindVehicleMotion(THREE, options.vehicleCapture, performanceSeed) }
+          : {})
+      },
       modelApi
     }
     const stage = {

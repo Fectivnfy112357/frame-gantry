@@ -1780,6 +1780,26 @@
       ]
     },
     {
+      "name": "motion.rotatingContacts",
+      "audience": "component-developer",
+      "entry": "ctx.scene3d.motion.rotatingContacts",
+      "phase": "mount",
+      "input": "identity, source span, stationary world point, pivot, rectangular bounds and root budget",
+      "units": "metres, source seconds, radians/second",
+      "constraints": "fixed world Y axis and constant angular rate; half-open source window; static subject",
+      "missing": "Reject an absent motion bound, invalid input or exhausted root budget before drawing.",
+      "result": [
+        "identified enter/exit contacts",
+        "relative velocity"
+      ],
+      "example": {
+        "scope": "fixed pivot, rotating open-bottom rectangle, stationary point"
+      },
+      "resources": [
+        "requiresThree"
+      ]
+    },
+    {
       "name": "environment.waterPhaseAt",
       "audience": "component-developer",
       "entry": "ctx.scene3d.environment.waterPhaseAt",
