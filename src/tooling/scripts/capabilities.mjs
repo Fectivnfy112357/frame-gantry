@@ -4,6 +4,10 @@ import { join, relative } from 'node:path'
 import { findComponentDir, loadManifest } from '@framegantry/registry'
 import { domains, bindDomain, describeComponentDomains, validateSceneDoc } from '@framegantry/scene3d'
 import { GEOMETRY_ASSEMBLY_CAPABILITIES } from '../../../packages/engine/authoring/src/geometry/index.ts'
+import {
+  environmentOperations,
+  ENVIRONMENT_COMPONENT_CAPABILITIES
+} from '../../../packages/engine/scene3d/src/environment/index.ts'
 import { buildCatalog } from '../../../packages/sdk/api/src/catalog-source.ts'
 
 function installedOperation(root, { component: id, ...description }, validate) {
@@ -48,8 +52,31 @@ export function generateCapabilities(root) {
     }
   }
   operations.push(...GEOMETRY_ASSEMBLY_CAPABILITIES.map((op) => installedOperation(root, op)))
+  const environmental = ENVIRONMENT_COMPONENT_CAPABILITIES.map((declared) => {
+    const { name, input, units, result, phase, constraints, resources } = declared
+    const member = name.slice('environment.'.length)
+    if (!name.startsWith('environment.') || typeof environmentOperations[member] !== 'function')
+      throw Error('E_DOMAIN_BIND: ' + name)
+    const installed = installedOperation(root, declared)
+    return {
+      name,
+      audience: 'component-developer',
+      entry: 'ctx.scene3d.' + name,
+      phase,
+      input,
+      units,
+      constraints,
+      missing: 'A Three-enabled component is required; otherwise refuse before drawing.',
+      result: [result],
+      resources,
+      example: installed.example
+    }
+  })
   return (
-    JSON.stringify({ ...buildCatalog(), domains: operations, componentDomains: describeComponentDomains() }, null, 2) +
-    '\n'
+    JSON.stringify(
+      { ...buildCatalog(), domains: operations, componentDomains: [...describeComponentDomains(), ...environmental] },
+      null,
+      2
+    ) + '\n'
   )
 }

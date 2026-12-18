@@ -1778,6 +1778,54 @@
       "resources": [
         "requiresThree"
       ]
+    },
+    {
+      "name": "environment.waterPhaseAt",
+      "audience": "component-developer",
+      "entry": "ctx.scene3d.environment.waterPhaseAt",
+      "phase": "mount → sample",
+      "input": "local seconds and angular speed",
+      "units": "seconds, radians/second",
+      "constraints": "finite source seconds and nonnegative angular speed (rad/s)",
+      "missing": "A Three-enabled component is required; otherwise refuse before drawing.",
+      "result": [
+        "phase (rad)"
+      ],
+      "resources": [
+        "requiresThree"
+      ],
+      "example": {
+        "path": "subject",
+        "stage": "three",
+        "component": {
+          "id": "shot.water-surface",
+          "version": "1.0.0"
+        }
+      }
+    },
+    {
+      "name": "environment.wind",
+      "audience": "component-developer",
+      "entry": "ctx.scene3d.environment.wind",
+      "phase": "mount → sample",
+      "input": "named bounded wind field and fixed sample point",
+      "units": "metres, seconds, radians",
+      "constraints": "finite half-open spatial bounds; fixed-point exposure does not solve a moving fluid trajectory",
+      "missing": "A Three-enabled component is required; otherwise refuse before drawing.",
+      "result": [
+        "velocity (m/s), fixed-point exposure (m), local bend (rad)"
+      ],
+      "resources": [
+        "requiresThree"
+      ],
+      "example": {
+        "path": "subject",
+        "stage": "three",
+        "component": {
+          "id": "shot.sky-environment",
+          "version": "1.0.0"
+        }
+      }
     }
   ]
 }

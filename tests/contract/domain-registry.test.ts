@@ -52,12 +52,26 @@ test('组件内的扫掠入口可发现，但不冒充已登记 SceneDoc 装配�
   assert.deepEqual(describe('geom.not-a-capability').componentDomains, [])
 })
 
+test('水和天空真实组件能发现环境运算，不被误列为 SceneDoc 装配能力', () => {
+  const actual = describe('environment').componentDomains
+  assert.deepEqual(
+    actual.map(({ name }) => name),
+    ['environment.waterPhaseAt', 'environment.wind']
+  )
+  for (const entry of actual) {
+    assert.equal(entry.entry, 'ctx.scene3d.' + entry.name)
+    assert.deepEqual(entry.resources, ['requiresThree'])
+    assert.equal(entry.example.stage, 'three')
+  }
+  assert.equal(describe('environment').domains.length, 0)
+})
+
 test('合法的非路径相机不能被生成目录宣称为路径运算', () => {
   const root = mkdtempSync(join(tmpdir(), 'framegantry-domain-catalog-'))
   try {
     const shots = join(root, 'components', 'shots')
     mkdirSync(shots, { recursive: true })
-    for (const shot of ['scene-gorge', 'game-race'])
+    for (const shot of ['scene-gorge', 'game-race', 'water-surface', 'sky-environment'])
       cpSync('components/shots/' + shot, join(shots, shot), { recursive: true })
     const atoms = join(root, 'components', 'atoms')
     mkdirSync(atoms, { recursive: true })
