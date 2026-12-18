@@ -16,6 +16,7 @@ export type ReadableOutput = Readonly<{
 type Source = 'mask' | 'emissive' | 'trajectory'
 export type LayerEffect =
   | Readonly<{ kind: 'crop'; order: number; clip: Rect }>
+  | Readonly<{ kind: 'mask'; order: number }>
   | Readonly<{
       kind: 'blur' | 'glow' | 'shadow' | 'trail'
       order: number
@@ -103,6 +104,11 @@ export function planLayerEffects(
       passes.push({ effect, inputBounds, outputBounds: bounds, textureSize: null, readFootprintPx: 0 })
       continue
     }
+    if (effect.kind === 'mask') {
+      if (input.kind === 'dom' || !sources.has('mask')) refuse(id, 'mask requires declared readable layer coverage')
+      passes.push({ effect, inputBounds, outputBounds: bounds, textureSize: null, readFootprintPx: 0 })
+      continue
+    }
     if (!['blur', 'glow', 'shadow', 'trail'].includes(effect.kind)) refuse(id, 'unknown effect ' + effect.kind)
     if (input.kind === 'dom') refuse(id, effect.kind + ' requires a readable texture from the declared source')
     if (effect.needsDepth && input.depth !== 'sampler2d') refuse(id, effect.kind + ' requires depth')
@@ -126,4 +132,59 @@ export function planLayerEffects(
     passes.push({ effect, inputBounds, outputBounds: bounds, textureSize, readFootprintPx: footprint })
   }
   return { id, owner: input.owner, outputBounds: bounds, passes }
+}
+
+/** Only the mount that declares both canvases may combine them. No canvas is sampled implicitly. */
+export function createCanvasMaskScope(owner: string) {
+  const scopes = new WeakMap<HTMLCanvasElement, ReadableOutput>()
+  function register(canvas: HTMLCanvasElement, output: ReadableOutput) {
+    planLayerEffects(output, [], new Set(), () => false)
+    if (output.owner !== owner) refuse(output.id, 'readable output belongs to another owner')
+    if (output.kind !== 'vector' || output.colorSpace !== 'srgb' || output.alpha !== 'straight')
+      refuse(output.id, 'local vector canvas requires declared straight alpha and sRGB')
+    if (canvas.width !== output.size.width || canvas.height !== output.size.height)
+      refuse(output.id, 'canvas does not match the declared pixel dimensions')
+    if (scopes.has(canvas)) refuse(output.id, 'canvas already declared')
+    scopes.set(
+      canvas,
+      Object.freeze({
+        ...output,
+        size: Object.freeze({ ...output.size }),
+        localToOutput: Object.freeze([...output.localToOutput]),
+        bounds: Object.freeze({ ...output.bounds })
+      })
+    )
+  }
+  function apply(target: CanvasRenderingContext2D, mask: HTMLCanvasElement) {
+    const output = scopes.get(target.canvas)
+    const coverage = scopes.get(mask)
+    if (!output || !coverage) refuse(owner, 'missing readable output in this owner')
+    if (
+      target.canvas === mask ||
+      target.canvas.width !== output.size.width ||
+      target.canvas.height !== output.size.height ||
+      mask.width !== coverage.size.width ||
+      mask.height !== coverage.size.height ||
+      mask.width !== target.canvas.width ||
+      mask.height !== target.canvas.height ||
+      output.size.pixelRatio !== coverage.size.pixelRatio ||
+      output.localToOutput.some((value, i) => value !== coverage.localToOutput[i])
+    )
+      refuse(output.id, 'coverage needs a separate canvas in the same declared coordinates')
+    // For an alpha-only mask, premultiplied (C*alpha, alpha) scales by the same mask
+    // factor. C is unchanged in linear light after unpremultiplication, so the
+    // native destination-in can preserve encoded RGB without decoding it or mixing colors.
+    target.save()
+    try {
+      target.resetTransform()
+      target.globalAlpha = 1
+      target.shadowColor = 'transparent'
+      target.filter = 'none'
+      target.globalCompositeOperation = 'destination-in'
+      target.drawImage(mask, 0, 0)
+    } finally {
+      target.restore()
+    }
+  }
+  return { register, apply, release: (canvas: HTMLCanvasElement) => scopes.delete(canvas) }
 }

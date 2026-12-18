@@ -1,4 +1,5 @@
 import { buildVectorLayer, type ResolveToken, type VectorLayerSpec } from './vector-layer.ts'
+import { createCanvasMaskScope, planLayerEffects, type LayerEffect, type ReadableOutput } from './layer-effects.ts'
 import { drawVectorAtoms, renderVectorAtoms, type Rect, type VectorAtom } from './vector-atom.ts'
 
 type LayerInput = Readonly<{
@@ -19,54 +20,137 @@ export function prepareVector(spec: VectorLayerSpec, resolve: ResolveToken, cloc
   return { ...at(0), at }
 }
 
-function updater(input: LayerInput, canvas: HTMLCanvasElement, upload: () => void) {
-  const at = input.at
-  if (!at) return undefined
-  const ctx = canvas.getContext('2d')!
-  const mask = input.mask ? (canvas.cloneNode(false) as HTMLCanvasElement).getContext('2d') : null
-  if (input.mask && !mask) throw new Error('E_VECTOR_SURFACE_CONTEXT')
-  return (frame: number) => {
-    const layer = at(frame)
-    ctx.clearRect(0, 0, input.width, input.height)
-    ctx.save()
-    try {
-      if (layer.clip) {
-        ctx.beginPath()
-        ctx.rect(...layer.clip)
-        ctx.clip()
-      }
-      drawVectorAtoms(ctx, layer.atoms)
-      if (layer.mask && mask) {
-        mask.clearRect(0, 0, input.width, input.height)
-        drawVectorAtoms(mask, layer.mask)
-        ctx.globalCompositeOperation = 'destination-in'
-        ctx.drawImage(mask.canvas, 0, 0)
-      }
-    } finally {
-      ctx.restore()
-    }
-    upload()
+const vectorTransform = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as const
+
+function checkDimensions(input: LayerInput) {
+  const { width, height } = input
+  if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || width * height > 4194304)
+    throw new Error('E_VECTOR_SURFACE_SIZE: invalid local surface size')
+}
+
+function outputOf(id: string, input: LayerInput): ReadableOutput {
+  const { width, height } = input
+  return {
+    id,
+    kind: 'vector',
+    size: { width, height, pixelRatio: 1 },
+    // Downstream Three/Pixi applies the object transform. This surface's
+    // declared output is the local texture, whose origin has not moved.
+    localToOutput: vectorTransform,
+    colorSpace: 'srgb',
+    alpha: 'straight',
+    bounds: { x: 0, y: 0, width, height },
+    owner: 'vector texture mount'
   }
 }
 
-async function rasterize({ width, height, atoms, clip, mask }: LayerInput): Promise<HTMLCanvasElement> {
-  if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || width * height > 4194304)
-    throw new Error('E_VECTOR_SURFACE_SIZE: invalid local surface size')
-  const source = renderVectorAtoms(width, height, atoms, clip, undefined, mask)
+function planVector(input: LayerInput, output: ReadableOutput) {
+  const effects: LayerEffect[] = []
+  if (input.clip) {
+    const [x, y, width, height] = input.clip
+    effects.push({ kind: 'crop', order: 0, clip: { x, y, width, height } })
+  }
+  if (input.mask) effects.push({ kind: 'mask', order: 1 })
+  const result = planLayerEffects(output, effects, new Set(input.mask ? ['mask'] : []), () => false)
+  if (!input.clip) return undefined
+  const { x, y, width, height } = result.outputBounds
+  return [x, y, width, height] as Rect
+}
+
+function newSurface(width: number, height: number): CanvasRenderingContext2D {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('E_VECTOR_SURFACE_CONTEXT: 2D raster unavailable')
+  return ctx
+}
+
+async function rasterize(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  atoms: readonly VectorAtom[],
+  clip?: Rect
+): Promise<void> {
+  const source = renderVectorAtoms(width, height, atoms, clip)
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }))
   try {
     const image = new Image()
     image.src = url
     await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('E_VECTOR_SURFACE_CONTEXT: 2D raster unavailable')
     ctx.drawImage(image, 0, 0)
-    return canvas
   } finally {
     URL.revokeObjectURL(url)
+  }
+}
+
+async function prepareTextureSurface(input: LayerInput) {
+  checkDimensions(input)
+  const { width, height } = input
+  const output = outputOf('vector color', input)
+  const clip = planVector(input, output)
+  const ctx = newSurface(width, height)
+  const mask = input.mask ? newSurface(width, height) : undefined
+  const effects = mask ? createCanvasMaskScope(output.owner) : undefined
+  if (effects && mask) {
+    effects.register(ctx.canvas, output)
+    effects.register(mask.canvas, outputOf('vector mask', input))
+  }
+  const dispose = () => {
+    if (!effects || !mask) return
+    effects.release(ctx.canvas)
+    effects.release(mask.canvas)
+    // The color canvas belongs to the uploaded renderer resource. The
+    // auxiliary coverage canvas does not and can relinquish its backing immediately.
+    mask.canvas.width = 0
+    mask.canvas.height = 0
+  }
+  try {
+    await rasterize(ctx, width, height, input.atoms, clip)
+    if (mask && effects && input.mask) {
+      await rasterize(mask, width, height, input.mask)
+      effects.apply(ctx, mask.canvas)
+    }
+  } catch (error) {
+    dispose()
+    throw error
+  }
+  const at = input.at
+  let closed = false
+  return {
+    canvas: ctx.canvas,
+    update: at
+      ? (frame: number) => {
+          if (closed) throw new Error('E_VECTOR_SURFACE_CONTEXT: disposed visual layer')
+          const layer = at(frame)
+          if (layer.width !== width || layer.height !== height || Boolean(layer.mask) !== Boolean(mask))
+            throw new Error('E_VECTOR_SURFACE_SIZE: authoring cannot change the mounted surface or coverage layout')
+          const clip = planVector(layer, output)
+          ctx.clearRect(0, 0, width, height)
+          ctx.save()
+          try {
+            if (clip) {
+              ctx.beginPath()
+              ctx.rect(...clip)
+              ctx.clip()
+            }
+            drawVectorAtoms(ctx, layer.atoms)
+          } finally {
+            ctx.restore()
+          }
+          if (effects && mask && layer.mask) {
+            mask.clearRect(0, 0, width, height)
+            drawVectorAtoms(mask, layer.mask)
+            effects.apply(ctx, mask.canvas)
+          }
+        }
+      : undefined,
+    dispose() {
+      if (closed) return
+      closed = true
+      dispose()
+    }
   }
 }
 
@@ -75,15 +159,41 @@ export async function pixiVectorLayer(
   pixi: { Texture: { from: (canvas: HTMLCanvasElement) => any }; Sprite: new (texture: any) => any },
   input: LayerInput
 ) {
-  const canvas = await rasterize(input)
-  const texture = pixi.Texture.from(canvas)
-  const object = new pixi.Sprite(texture)
+  const source = await prepareTextureSurface(input)
+  let texture: any
+  let object: any
+  try {
+    texture = pixi.Texture.from(source.canvas)
+    object = new pixi.Sprite(texture)
+  } catch (error) {
+    try {
+      texture?.destroy(true)
+    } finally {
+      source.dispose()
+    }
+    throw error
+  }
+  let disposed = false
   return {
     object,
-    update: updater(input, canvas, () => texture.baseTexture.update()),
+    update: source.update
+      ? (frame: number) => {
+          source.update!(frame)
+          texture.baseTexture.update()
+        }
+      : undefined,
     dispose() {
-      object.destroy()
-      texture.destroy(true)
+      if (disposed) return
+      disposed = true
+      try {
+        object.destroy()
+      } finally {
+        try {
+          texture.destroy(true)
+        } finally {
+          source.dispose()
+        }
+      }
     }
   }
 }
@@ -100,28 +210,55 @@ export async function threeVectorLayer(
   },
   input: LayerInput
 ) {
-  const canvas = await rasterize(input)
-  const texture = new three.CanvasTexture(canvas)
-  texture.colorSpace = three.SRGBColorSpace
-  texture.minFilter = three.NearestFilter
-  texture.magFilter = three.NearestFilter
-  texture.generateMipmaps = false
-  const geometry = new three.PlaneGeometry(input.width, input.height)
-  const material = new three.MeshBasicMaterial({
-    map: texture,
-    transparent: true,
-    depthWrite: false,
-    toneMapped: false
-  })
-  return {
-    object: new three.Mesh(geometry, material),
-    update: updater(input, canvas, () => {
-      texture.needsUpdate = true
-    }),
-    dispose() {
-      material.dispose()
-      geometry.dispose()
-      texture.dispose()
+  const source = await prepareTextureSurface(input)
+  let texture: any
+  let geometry: any
+  let material: any
+  let object: any
+  let disposed = false
+  const dispose = () => {
+    if (disposed) return
+    disposed = true
+    try {
+      material?.dispose()
+    } finally {
+      try {
+        geometry?.dispose()
+      } finally {
+        try {
+          texture?.dispose()
+        } finally {
+          source.dispose()
+        }
+      }
     }
+  }
+  try {
+    texture = new three.CanvasTexture(source.canvas)
+    texture.colorSpace = three.SRGBColorSpace
+    texture.minFilter = three.NearestFilter
+    texture.magFilter = three.NearestFilter
+    texture.generateMipmaps = false
+    geometry = new three.PlaneGeometry(input.width, input.height)
+    material = new three.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false
+    })
+    object = new three.Mesh(geometry, material)
+  } catch (error) {
+    dispose()
+    throw error
+  }
+  return {
+    object,
+    update: source.update
+      ? (frame: number) => {
+          source.update!(frame)
+          texture.needsUpdate = true
+        }
+      : undefined,
+    dispose
   }
 }
