@@ -145,19 +145,33 @@ try {
     shadows:{enabled:false},camera:{position:[0,0,8],lookAt:[0,0,0],near:.1,far:20,fov:45}}
   const steady={position:[0,0,8],target:[0,0,0],fov:45}
   const offAxis={position:[1,0,8],target:[0,0,0],fov:45}
-  const api=installThreeRuntime({THREE,document,console}).create(document.body,cfg,[steady,steady])
+  const runtimeWindow={THREE,document,console}
+  const api=installThreeRuntime(runtimeWindow).create(document.body,cfg,[steady,steady])
   const box=api.attachBoxEffects({volume:{min:[-2,-1,-1],max:[2,1,1],density:.7,color:'#ff0000'}})
-  api.lockView(steady,true)
-  let refused=false
-  try { api.lockView(offAxis,true) } catch(e) {
-    if (!String(e).includes('E_BOX_EFFECTS')) throw e
-    refused=true
+  const frame=.5
+  const unchanged=()=>runtimeWindow.__renderSdk.renderCounts.box
+  function rejects(action,code) {
+    try {action()} catch(e) {if(String(e).includes(code)) return; throw e}
+    throw Error('expected '+code)
   }
-  if (!refused || api.camera.position.x!==0) throw Error('invalid sample replaced the committed pose')
+  api.lockView(steady,true)
+  const adopted=api.camera
+  const before=[...adopted.matrixWorld.elements,...adopted.projectionMatrix.elements]
+  api.renderCameraWitness(frame,frame,24)
+  const painted=unchanged()
+  if(painted!==1 || !api.cameraPaintView(frame)) throw Error('prior sample did not publish a real paint witness')
+  rejects(()=>api.lockView(offAxis,true),'E_BOX_EFFECTS')
+  const after=[...adopted.matrixWorld.elements,...adopted.projectionMatrix.elements]
+  if(before.some((value,i)=>value!==after[i])) throw Error('incompatible sample mutated the physical camera')
+  rejects(()=>api.camera,'E_DOMAIN_CAMERA_COMMIT')
+  rejects(()=>api.render(frame,frame,24),'E_DOMAIN_CAMERA_COMMIT')
+  if(api.cameraPaintView(frame)!==null || unchanged()!==painted) throw Error('rejected sample reused prior paint')
   box.dispose()
   api.lockView(offAxis,true)
-  if (api.camera.position.x!==1) throw Error('disposed volume still constrains the camera')
-  api.render(.5)
+  if(api.camera.position.x!==1) throw Error('disposed volume still constrains the camera')
+  if(api.cameraPaintView(frame)!==null) throw Error('lock does not itself paint the new view')
+  api.renderCameraWitness(frame,frame,24)
+  if(!api.cameraPaintView(frame) || unchanged()!==painted+1) throw Error('fresh sample did not publish its paint')
   window.vectorReady='ok'
 } catch(e) {window.vectorReady=String(e)}
 `,
