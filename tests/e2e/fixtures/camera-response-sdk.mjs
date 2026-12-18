@@ -9,7 +9,9 @@ const sdk = join(root, 'node_modules/@framegantry/sdk')
 assert.ok(existsSync(join(sdk, 'SDK.md')), 'requires the installed SDK')
 const output = join(root, 'out', 'camera-response')
 mkdirSync(output, { recursive: true })
-const themeId = 'dark-grid'
+// The stock dark-grid preset declares material.transmission=0.16.
+// Use the same non-transmissive preset as the existing shutter tests.
+const themeId = 'light-editorial'
 const theme = loadTheme(root, themeId)
 assert.ok(theme)
 const width = 320
@@ -33,6 +35,12 @@ export default {
     const {three:T, scene} = opts
     const body = new T.Mesh(new T.BoxGeometry(0.6,0.6,0.6), opts.material('color.text'))
     const tail = new T.Mesh(new T.BoxGeometry(1,0.15,0.15), opts.material('color.accent'))
+    for (const mesh of [body,tail]) {
+      const material = mesh.material
+      if (material.transmission || material.transparent !== false || material.opacity !== 1) {
+        throw Error('response witness material is not opaque')
+      }
+    }
     scene.add(body,tail)
     opts.light('key')
     opts.light('ambient')
