@@ -1,5 +1,6 @@
 import type { DomainContact } from '@framegantry/schema'
 import type { Vec3 } from '../model-doc.ts'
+import type { WakeTrack } from '../motion/water-contact-track.ts'
 
 export interface WakeSample {
   contact: DomainContact
@@ -7,17 +8,6 @@ export interface WakeSample {
   seconds: number
   worldPoint: Vec3
   relativeVelocity: Vec3
-}
-
-/** Read-only adopted trajectory and its same-plane contact timeline. */
-export interface WakeTrack {
-  readonly fps: number
-  readonly lastFrame: number
-  readonly contacts: readonly DomainContact[]
-  readonly initial?: { readonly contact: DomainContact; readonly position: Readonly<Vec3> }
-  at(frame: number): Vec3
-  planeHeightAt(frame: number): number
-  relativeVelocity(point: Vec3, velocity: Vec3): Vec3
 }
 
 /** Each contact resets the seconds clock; wake samples are not contacts. */

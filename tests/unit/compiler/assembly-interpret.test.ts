@@ -6,7 +6,8 @@ import { checkInputs } from '@framegantry/registry'
 import type { AssemblyResolution } from '@framegantry/registry'
 import { checkSlotArm, checkSolveArm, checkStageArm, interpretAssembly } from '@framegantry/compiler'
 import { prepareDeclaredSolvers } from '../../../packages/engine/compiler/src/assembly.ts'
-import { waterTrack, rootSampleAt } from '../../../packages/engine/scene3d/src/motion.ts'
+import { waterTrack } from '../../../packages/engine/scene3d/src/motion/water-contact-track.ts'
+import { rootSampleAt } from '../../../packages/engine/scene3d/src/motion/trajectory.ts'
 
 function manifest(over: Partial<ComponentManifest> = {}): ComponentManifest {
   return {

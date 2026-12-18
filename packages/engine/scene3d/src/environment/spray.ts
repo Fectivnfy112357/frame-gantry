@@ -1,6 +1,6 @@
 import type { Vec3 } from '../model-doc.ts'
 import type { DomainContact } from '@framegantry/schema'
-import { compareWaterEmissions, waterEventLedger, type WaterContactSource } from '../motion.ts'
+import { compareWaterEmissions, waterEventLedger, type WaterContactSource } from '../motion/contact-replay.ts'
 import { prepareEffectWindow } from './effect-window.ts'
 
 /** Prepared spray owns only the indices and matrix numerics, not GPU buffers. */

@@ -1,5 +1,5 @@
 import { createDomainClock, type DomainClock } from '@framegantry/det'
-import type { Vec3 } from '@framegantry/schema'
+import type { RootSample, Vec3 } from '@framegantry/schema'
 
 type Initial = Readonly<{ position: Vec3; velocity: Vec3 }>
 type Sample = { position: Vec3; velocity: Vec3 }
@@ -56,5 +56,42 @@ export function ballistic(input: { initial: Initial; acceleration: Vec3; clock: 
         throw Error('E_TRAJECTORY_TIME: outside instance range')
       return motion.at(seconds - startSeconds)
     }
+  }
+}
+
+/** 运动域按同一秒从轨迹与朝向生产根结果；不读取人物姿态。 */
+export function rootSampleAt(
+  objectId: string,
+  seconds: number,
+  trajectoryAt: (seconds: number) => { position: Vec3; velocity: Vec3 },
+  quaternion: [number, number, number, number]
+): RootSample {
+  if (
+    !objectId ||
+    !Number.isFinite(seconds) ||
+    !Array.isArray(quaternion) ||
+    quaternion.length !== 4 ||
+    !quaternion.every(Number.isFinite)
+  )
+    throw new Error('E_ROOT_INPUT')
+  const length = Math.hypot(...quaternion)
+  if (!Number.isFinite(length) || length === 0) throw new Error('E_ROOT_INPUT')
+  const sample = trajectoryAt(seconds)
+  if (
+    !sample ||
+    !Array.isArray(sample.position) ||
+    sample.position.length !== 3 ||
+    !sample.position.every(Number.isFinite) ||
+    !Array.isArray(sample.velocity) ||
+    sample.velocity.length !== 3 ||
+    !sample.velocity.every(Number.isFinite)
+  )
+    throw new Error('E_ROOT_TRAJECTORY')
+  return {
+    objectId,
+    seconds,
+    position: [...sample.position],
+    quaternion: quaternion.map((value) => value / length) as [number, number, number, number],
+    worldVelocity: [...sample.velocity]
   }
 }

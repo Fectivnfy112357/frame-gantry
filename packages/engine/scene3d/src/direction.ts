@@ -3,7 +3,7 @@ import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantr
 import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
 import { projectScreenPoint } from './camera/projection.ts'
 import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
-import { waterEventLedger } from './motion.ts'
+import { waterEventLedger } from './motion/contact-replay.ts'
 import { prepareSupportedDrop, type SupportedDrop } from './motion/supported-drop.ts'
 import { bindPlanarGrasp, type PlanarGrasp } from './character/planar-grasp.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'

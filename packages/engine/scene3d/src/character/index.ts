@@ -2,7 +2,8 @@ import { sampleWake, type WakeSample } from '../environment/wake.ts'
 import { centeredWaterFootprint } from '../environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, rngStream, worldObjectStream, type DomainClock } from '@framegantry/det'
 import type { Vec3 } from '../model-doc.ts'
-import { compareDomainContacts, waterContactProvenance, waterTrack } from '../motion.ts'
+import { compareDomainContacts, waterContactProvenance, type WaterContactSource } from '../motion/contact-replay.ts'
+import { waterTrack } from '../motion/water-contact-track.ts'
 import { firstSurfaceEntry } from '../motion/surface-contact.ts'
 import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
 import { prepareDiveAction } from './dive-action.ts'
@@ -217,7 +218,7 @@ export function createPerformers(
       waveSources: Array<{
         contacts: DomainContact[]
         wakes: WakeSample[]
-        source: ReturnType<ReturnType<typeof waterTrack>['contactSource']>
+        source: WaterContactSource
       }> = []
     if (typeof spec.instancePath !== 'string' || !spec.instancePath) throw new Error('E_PERFORMER_SCOPE')
     const samples: Array<(frame: number, seconds: number) => void> = []

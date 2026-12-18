@@ -2,7 +2,7 @@ import type { DomainContact, Quat, ResultRef, Vec3 } from '@framegantry/schema'
 import { preparePropPlayback } from '../character/prop-playback.ts'
 import { attachedRigidFrame, type RigidFrame } from '../character/rigid-attachment.ts'
 import { centeredWaterFootprint } from '../environment/water-footprint.ts'
-import { waterContactProvenance } from '../motion.ts'
+import { waterContactProvenance } from './contact-replay.ts'
 import { firstSurfaceEntry } from './surface-contact.ts'
 import { prepareConstantAcceleration } from './trajectory.ts'
 

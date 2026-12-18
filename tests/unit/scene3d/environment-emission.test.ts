@@ -6,7 +6,7 @@ import { createWindField } from '../../../packages/engine/scene3d/src/environmen
 import { prepareSpray } from '../../../packages/engine/scene3d/src/environment/spray.ts'
 import { createPrecipitationEmitter } from '../../../packages/engine/scene3d/src/environment/precipitation.ts'
 import { bindSurfaceQueries } from '../../../packages/engine/scene3d/src/geometry/surface-selection.ts'
-import { waterTrack } from '../../../packages/engine/scene3d/src/motion.ts'
+import { waterTrack } from '../../../packages/engine/scene3d/src/motion/water-contact-track.ts'
 
 test('wind reversal reverses local bending while leaving a named geometry anchor unchanged', () => {
   const anchored = new THREE.Group()

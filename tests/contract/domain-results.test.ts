@@ -150,7 +150,7 @@ test('共享结果的联合枚举删值或引用字段改类型均被冻结检�
 })
 
 test('两个主体入水保留身份、重入增加序号、半开窗口可重复查询', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const keys = [
     { frame: 0, position: [1, 1, 0] as [number, number, number] },
     { frame: 24, position: [1, -1, 0] as [number, number, number] },
@@ -180,7 +180,7 @@ test('两个主体入水保留身份、重入增加序号、半开窗口可重�
 })
 
 test('独立轨迹中同名对象互不串用，未穿越表面不产生事件', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const crossing = waterTrack(
     'stone',
     'body',
@@ -209,7 +209,7 @@ test('独立轨迹中同名对象互不串用，未穿越表面不产生事件',
 })
 
 test('轨迹仅瞬时擦到表面又返回时不虚构进入和离开事件', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const touch = waterTrack(
     'stone',
     'body',
@@ -254,7 +254,7 @@ test('轨迹仅瞬时擦到表面又返回时不虚构进入和离开事件', as
 })
 
 test('接触相对速度减去平移与旋转导致的表面点速度', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const keys = [
     { frame: 0, position: [1, 1, 0] as [number, number, number] },
     { frame: 24, position: [1, -1, 0] as [number, number, number] }
@@ -334,7 +334,7 @@ test('共享结果示例按 schema 序列化往返', () => {
 })
 
 test('尾迹从入水时刻起按周期发射，重入后重新计时', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const track = waterTrack(
     'swimmer',
     'body',
@@ -369,7 +369,7 @@ test('尾迹从入水时刻起按周期发射，重入后重新计时', async ()
 })
 
 test('分数帧入水后首个尾迹不因浮点回算落到水面上方而丢失', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const end = 11 / 97
   for (const fps of [24, 25, 30, 60, 120]) {
     const track = waterTrack(
@@ -388,7 +388,7 @@ test('分数帧入水后首个尾迹不因浮点回算落到水面上方而丢�
 })
 
 test('尾迹周期小于浮点时间分辨率时拒绝而不是无限循环', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const start = Number.MAX_SAFE_INTEGER - 2
   const track = waterTrack(
     'swimmer',
@@ -405,7 +405,7 @@ test('尾迹周期小于浮点时间分辨率时拒绝而不是无限循环', as
 })
 
 test('全轨迹前缀重算和序列化恢复在重叠窗口保留事件身份及时间', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const keys: Array<{ frame: number; position: [number, number, number] }> = [
     { frame: 0, position: [0, 1, 0] },
     { frame: 24, position: [0, -1, 0] },
@@ -442,7 +442,7 @@ test('全轨迹前缀重算和序列化恢复在重叠窗口保留事件身份�
 })
 
 test('起点恰在水面且向内穿越是新入水，不是初始重叠', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const track = waterTrack(
     'stone',
     'body',
@@ -487,7 +487,7 @@ test('起点恰在水面且向内穿越是新入水，不是初始重叠', async
 })
 
 test('初始重叠只在真实轨迹起点建立，其他轨迹事件不能冒充该状态', async () => {
-  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion.ts')
+  const { waterTrack } = await import('../../packages/engine/scene3d/src/motion/water-contact-track.ts')
   const keys = [
     { frame: 0, position: [0, -0.5, 0] as [number, number, number] },
     { frame: 24, position: [0, 1, 0] as [number, number, number] },

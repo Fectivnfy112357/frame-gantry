@@ -10,7 +10,7 @@ import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantr
 import { WATER_VERT, WATER_FRAG, createWaterSurface, parseWaterAsset } from './environment/water.ts'
 import type { DomainContact } from '@framegantry/schema'
 import type { WakeSample } from './environment/wake.ts'
-import type { WaterContactSource } from './motion.ts'
+import type { WaterContactSource } from './motion/contact-replay.ts'
 import { geometryDigest } from './digest.ts'
 import type { DigestableObject } from './digest.ts'
 import type { BuiltModel, Vec3 } from './model-doc.ts'
