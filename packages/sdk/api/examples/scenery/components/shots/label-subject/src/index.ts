@@ -2,13 +2,13 @@
 export default {
   mount(el: any, ctx: any) {
     const T = ctx.three
+    // The HUD surveys live geometry before paint, not the GPU upload receipt.
     function panel(name: string, size: number, z: number) {
       const part = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial())
       part.name = name
       part.position.z = z
       part.frustumCulled = false
       ctx.scene.add(part)
-      ctx.scene3d.observeOpaqueMesh(part)
       return part
     }
     el.subject = panel('plate', 1.6, 0)

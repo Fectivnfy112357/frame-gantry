@@ -8,6 +8,8 @@ import puppeteer from 'puppeteer-core'
 const root = process.cwd()
 const themeId = 'dark-grid'
 const dimensions = { width: 162, height: 210 }
+// Preview seeks whole frames: this second is frame 10 at 24 fps and 25 at 60 fps.
+const commonSeconds = 5 / 12
 const panel = { x: 25, y: 14, w: 90, h: 172 }
 const browser = await puppeteer.launch({
   executablePath: process.env.FRAMEGANTRY_CONTACT_CHROME,
@@ -80,15 +82,15 @@ try {
           startFrame,
           fps
         )
-      const first = await sample(0.375)
+      const first = await sample(commonSeconds)
       assert.equal(first.within, true)
       assert.equal(first.hidden, false)
-      assert.equal(first.text, 'Ink · stroke 38%')
+      assert.equal(first.text, 'Ink · stroke 42%')
       assert.ok(first.error < 1)
       const image = Buffer.from(await page.screenshot())
       assert.equal((await sample(1)).hidden, true)
       assert.equal((await sample(0.9)).hidden, false)
-      const again = await sample(0.375)
+      const again = await sample(commonSeconds)
       assert.deepEqual(again, first)
       assert.deepEqual(Buffer.from(await page.screenshot()), image)
       assert.deepEqual(errors, [])
