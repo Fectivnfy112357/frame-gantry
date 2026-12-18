@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { compileAssembly, loadTheme } from '@framegantry/sdk'
-import { PNG } from 'pngjs'
 import puppeteer from 'puppeteer-core'
 
 const root = process.cwd()
@@ -83,6 +82,32 @@ try {
   await sample(warm, 11)
   const cut = await sample(warm, 12)
   assert.deepEqual(await sample(warm, 6), wet)
+  const points = { wet: [80, 90], outside: [136, 90], separate: [240, 90] }
+  // Read the delivered PNG, not a canvas that omits the composition layers.
+  // This is browser-native decoding; the installed SDK needs no test-only package.
+  const table = await warm.evaluate(
+    async ({ frames, points, width, height }) => {
+      const canvas = new OffscreenCanvas(width, height)
+      const context = canvas.getContext('2d', { willReadFrequently: true })
+      if (!context) throw new Error('could not read captured pixels')
+      const result = Object.fromEntries(Object.keys(points).map((name) => [name, []]))
+      for (const source of frames) {
+        const bytes = Uint8Array.from(atob(source), (character) => character.charCodeAt(0))
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+        try {
+          if (bitmap.width !== width || bitmap.height !== height) throw new Error('unexpected capture size')
+          context.clearRect(0, 0, width, height)
+          context.drawImage(bitmap, 0, 0)
+          for (const [name, [x, y]] of Object.entries(points))
+            result[name].push([...context.getImageData(x, y, 1, 1).data])
+        } finally {
+          bitmap.close()
+        }
+      }
+      return result
+    },
+    { frames: [pre, wet, cut].map((frame) => frame.toString('base64')), points, width, height }
+  )
   await warm.close()
   const cold = await open(ordinary.artifact.entry)
   assert.deepEqual(await sample(cold, 12), cut, 'new scene at the cut must match the cold seek')
@@ -92,14 +117,6 @@ try {
   assert.deepEqual(await sample(reverse, 12), cut)
   await reverse.close()
   assert.deepEqual(errors, [])
-  const px = (image, x, y) => {
-    const data = PNG.sync.read(image).data
-    return [...data.subarray(4 * (y * width + x), 4 * (y * width + x) + 4)]
-  }
-  const points = { wet: [80, 90], outside: [136, 90], separate: [240, 90] }
-  const table = Object.fromEntries(
-    Object.entries(points).map(([name, [x, y]]) => [name, [pre, wet, cut].map((image) => px(image, x, y))])
-  )
   assert.notDeepEqual(table.wet[0], table.wet[1], 'rain must change the center within its actual coverage')
   assert.deepEqual(table.wet[0], table.wet[2], 'new dry local surface does not inherit the preceding rain')
   assert.deepEqual(table.outside[0], table.outside[1], 'outside the rain rect stays untouched')
