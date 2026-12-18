@@ -6,7 +6,7 @@ const profiles = {
 // visible rails and define allowed travel; neither motion nor limits come from a picture.
 const mechanisms = {
   steelframe: {
-    parent: [5.9, 1.1, 0.8], origin: [.4, .4, .2],
+    parent: [7.9, 1.1, 0.8], origin: [.4, .4, .2],
     start: [-2.7, .4, .2], end: [3.5, .4, .2], spread: [0, .36, 0],
     pivot: [.15, -.2, .32], axisPoint: [.15, -.2, 1.32]
   },

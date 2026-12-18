@@ -141,6 +141,7 @@ try {
           writeFileSync(name + '.png', png)
           writeFileSync(name + '.json', JSON.stringify({ evidence, sha256 }))
         }
+        assert.equal(evidence.slide.appearance.rayHits[0]?.load, true, JSON.stringify(evidence.slide.appearance))
         rows.push({ ...evidence, drawnLoad: readLoad(png, evidence.slide), sha256 })
       }
       assert.deepEqual(rows[0], rows[3])
@@ -156,7 +157,7 @@ try {
         const d = distances[i]
         almost(slide.limit, [lo, hi])
         almost(slide.worldAxis, variant === 'steelframe' ? [0, 0, 1] : [0, 1, 0])
-        almost(slide.worldPivot, variant === 'steelframe' ? [6.1, 1.5, 1.2 + d] : [4.2, 2.3 + d, 8.1])
+        almost(slide.worldPivot, variant === 'steelframe' ? [8.1, 1.5, 1.2 + d] : [4.2, 2.3 + d, 8.1])
         assert.equal(slide.limited, i !== 1)
         assert.equal(slide.missingAxis, true)
       }
