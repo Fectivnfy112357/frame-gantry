@@ -342,33 +342,40 @@ export function motionSolve(doc: MotionDocLike, input: DomainClock): Record<stri
   // 求解顺序固定：节拍吸附 → 曲线求值 → 弹簧叠加。
   // 资产声明的范围由资产校验负责；这里不是目标属性的写入者，不裁剪求解值。
   const beats = doc.beats
-  const snapped = (keys: KeyFrame[]): KeyFrame[] => {
+  const snapped = (keys: KeyFrame[], path: string): KeyFrame[] => {
     if (!beats || beats.snap === 'none') return keys
+    if (beats.snap !== 'beat' && beats.snap !== 'bar')
+      fail('E_AUTHORING_SOLVE_BEATS', '/beats/snap', 'expected beat, bar, or none')
     if (!Number.isFinite(beats.bpm) || beats.bpm <= 0)
       fail('E_AUTHORING_SOLVE_BEATS', '/beats/bpm', 'bpm must be positive')
     const framesPerBeat = (60 / beats.bpm) * fps
-    const bar = beats.snap === 'bar' ? 4 : 1
+    const unit = framesPerBeat * (beats.snap === 'bar' ? 4 : 1)
     const offset = (beats.offsetSeconds ?? 0) * fps
-    return keys.map((k) => {
-      const unit = framesPerBeat * bar
+    if (!Number.isFinite(unit) || unit <= 0)
+      fail('E_AUTHORING_SOLVE_BEATS', '/beats/bpm', 'beat interval must be representable on the project clock')
+    if (!Number.isFinite(offset))
+      fail('E_AUTHORING_SOLVE_BEATS', '/beats/offsetSeconds', 'beat offset must be representable on the project clock')
+    return keys.map((k, i) => {
       const snappedAt = Math.round((k.at - offset) / unit) * unit + offset
+      if (!Number.isFinite(snappedAt))
+        fail('E_AUTHORING_SOLVE_VALUE', path + '/keys/' + i + '/at', 'snapped frame is not finite')
       return { ...k, at: snappedAt }
     })
   }
 
   const values: Record<string, number> = {}
   for (const [i, track] of doc.tracks.entries()) {
-    if (typeof track.target !== 'string' || track.target.length === 0) {
-      fail('E_AUTHORING_SOLVE_MOTION', '/tracks/' + i + '/target', 'track needs a non-empty target')
-    }
     const path = '/tracks/' + i
+    if (!track || typeof track !== 'object') fail('E_AUTHORING_SOLVE_MOTION', path, 'expected a scalar track')
+    if (typeof track.target !== 'string' || track.target.length === 0)
+      fail('E_AUTHORING_SOLVE_MOTION', path + '/target', 'track needs a non-empty target')
     if (!Array.isArray(track.keys) || !track.keys.length)
       fail('E_AUTHORING_SOLVE_MOTION', path + '/keys', 'expected nonempty scalar keyframes')
     for (const [index, key] of track.keys.entries()) {
       if (!key || !Number.isFinite(key.at) || !Number.isFinite(key.value))
         fail('E_AUTHORING_SOLVE_VALUE', path + '/keys/' + index, 'expected finite scalar keys')
     }
-    const keys = snapped(track.keys)
+    const keys = snapped(track.keys, path)
     const unique = new Map<number, KeyFrame>()
     for (const k of keys) unique.set(k.at, k)
     const ordered = [...unique.values()].sort((a, b) => a.at - b.at)

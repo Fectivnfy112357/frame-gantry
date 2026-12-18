@@ -44,3 +44,55 @@ test('stored asset key range stays frozen and invalid scalar inputs identify the
     /E_AUTHORING_SOLVE_VALUE.*tracks\/1\/keys\/1/
   )
 })
+
+test('snapped scalar tracks sample the same seconds across rates, offsets, and reversed segment visits', () => {
+  for (const fps of [24, 30, 60, 120]) {
+    const start = fps * 7
+    const tracks = [
+      {
+        target: 'x',
+        keys: [
+          { at: 0.07 * fps, value: -3 },
+          { at: 1.03 * fps, value: 1 }
+        ]
+      },
+      {
+        target: 'turn',
+        keys: [
+          { at: 0.07 * fps, value: 0 },
+          { at: 1.03 * fps, value: 2 * Math.PI }
+        ]
+      }
+    ]
+    const beats = { bpm: 60, offsetSeconds: 0, snap: 'beat' as const }
+    const sample = (second: number) =>
+      motionSolve(
+        { tracks, beats },
+        {
+          fps,
+          instanceStartFrame: start,
+          localFrame: second * fps,
+          projectSeconds: (start + second * fps) / fps,
+          validFrames: fps * 2
+        }
+      )
+    const times = [0, 0.125, 0.375, 0.625, 0.875, 1]
+    const continuous = times.map(sample)
+    for (const [i, t] of times.entries()) {
+      assert.ok(Math.abs(continuous[i]!.x! - (-3 + 4 * t)) < 1e-12)
+      assert.ok(Math.abs(continuous[i]!.turn! - 2 * Math.PI * t) < 1e-12)
+    }
+    const right = times.slice(3).reverse().map(sample).reverse()
+    const left = times.slice(0, 3).reverse().map(sample).reverse()
+    assert.deepEqual([...left, ...right], continuous)
+  }
+})
+
+test('nonrepresentable beat grids reject at the authored beat or track location', () => {
+  const tracks = [{ target: 'x', keys: keys(-3, 1) }]
+  const sample = (bpm: number, offsetSeconds: number) =>
+    motionSolve({ tracks, beats: { bpm, offsetSeconds, snap: 'beat' } }, clock(0))
+  assert.throws(() => sample(Number.MIN_VALUE, 0), /E_AUTHORING_SOLVE_BEATS.*beats\/bpm/)
+  assert.throws(() => sample(60, Number.MAX_VALUE), /E_AUTHORING_SOLVE_BEATS.*beats\/offsetSeconds/)
+  assert.throws(() => motionSolve({ tracks: [null as never] }, clock(0)), /E_AUTHORING_SOLVE_MOTION.*tracks\/0/)
+})
