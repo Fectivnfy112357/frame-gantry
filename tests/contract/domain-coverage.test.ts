@@ -56,6 +56,8 @@ test('真实雨区与遮蔽面生成的覆盖只供同实例表面读取，窗�
 test('静态地面拒绝世界变换漂移，材质回收时释放其覆盖纹理', async () => {
   const T = await import('three')
   const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const scene = new T.Scene()
+  const mount = { instancePath: descriptor.owner.instancePath, scene }
   const surface = buildCoverageSurface(
     T,
     {
@@ -66,9 +68,9 @@ test('静态地面拒绝世界变换漂移，材质回收时释放其覆盖纹�
       byteLimit: 1024,
       maxSampleTests: 1024
     },
-    { dry: '#ffffff', wet: '#000000' }
+    { dry: '#ffffff', wet: '#000000' },
+    mount
   )
-  const scene = new T.Scene()
   scene.add(surface.mesh)
   surface.at(1)
   assert.equal(surface.sample([1, 0, 1], 1), 1)
@@ -87,6 +89,8 @@ test('静态地面拒绝世界变换漂移，材质回收时释放其覆盖纹�
 test('真实 Three 粗糙度图按明确端点读取覆盖，且不改变等色反照率', async () => {
   const T = await import('three')
   const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const scene = new T.Scene()
+  const mount = { instancePath: descriptor.owner.instancePath, scene }
   const input = {
     descriptor,
     rainRect: { min: [0, 0], max: [4, 4] } as const,
@@ -96,11 +100,15 @@ test('真实 Three 粗糙度图按明确端点读取覆盖，且不改变等色�
     maxSampleTests: 1024
   }
   assert.throws(
-    () => buildCoverageSurface(T, input, { dry: '#ffffff', wet: '#ffffff', roughness: { dry: 0.8, wet: -1 } }),
+    () => buildCoverageSurface(T, input, { dry: '#ffffff', wet: '#ffffff', roughness: { dry: 0.8, wet: -1 } }, mount),
     /E_COVERAGE_ROUGHNESS/
   )
-  const surface = buildCoverageSurface(T, input, { dry: '#ffffff', wet: '#ffffff', roughness: { dry: 0.8, wet: 0.2 } })
-  const scene = new T.Scene()
+  const surface = buildCoverageSurface(
+    T,
+    input,
+    { dry: '#ffffff', wet: '#ffffff', roughness: { dry: 0.8, wet: 0.2 } },
+    mount
+  )
   scene.add(surface.mesh)
   const material = surface.mesh.material
   assert.ok(material.isMeshStandardMaterial)
@@ -128,6 +136,8 @@ test('真实 Three 粗糙度图按明确端点读取覆盖，且不改变等色�
 test('移动遮蔽按实际时刻更新同一光照材质，逆序和重入无历史残留', async () => {
   const T = await import('three')
   const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const scene = new T.Scene()
+  const mount = { instancePath: descriptor.owner.instancePath, scene }
   const input = {
     descriptor,
     rainRect: { min: [0, 0], max: [4, 4] } as const,
@@ -142,8 +152,8 @@ test('移动遮蔽按实际时刻更新同一光照材质，逆序和重入无�
       () => createWetCoverage({ ...input, shelterVelocities: shelterVelocities as [number, number][] }),
       /E_COVERAGE_MOTION/
     )
-  const surface = buildCoverageSurface(T, input, { dry: '#fff', wet: '#fff', roughness: { dry: 0.8, wet: 0.2 } })
-  new T.Scene().add(surface.mesh)
+  const surface = buildCoverageSurface(T, input, { dry: '#fff', wet: '#fff', roughness: { dry: 0.8, wet: 0.2 } }, mount)
+  scene.add(surface.mesh)
   const material = surface.mesh.material
   surface.at(1)
   const coverageMap = material.roughnessMap
@@ -168,6 +178,8 @@ test('移动遮蔽按实际时刻更新同一光照材质，逆序和重入无�
 test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上下文必须全量重建', async () => {
   const T = await import('three')
   const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const scene = new T.Scene()
+  const mount = { instancePath: descriptor.owner.instancePath, scene }
   const surface = buildCoverageSurface(
     T,
     {
@@ -179,9 +191,10 @@ test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上�
       byteLimit: 1024,
       maxSampleTests: 4096
     },
-    { dry: '#fff', wet: '#fff', roughness: { dry: 0.8, wet: 0.2 } }
+    { dry: '#fff', wet: '#fff', roughness: { dry: 0.8, wet: 0.2 } },
+    mount
   )
-  new T.Scene().add(surface.mesh)
+  scene.add(surface.mesh)
   let records = new WeakMap<object, object>()
   const makeRenderer = (bank: () => WeakMap<object, object>) => ({
     properties: {
@@ -196,7 +209,8 @@ test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上�
   const other = new WeakMap<object, object>()
   const b = makeRenderer(() => other)
   const material = surface.mesh.material
-  const before = surface.mesh.onBeforeRender
+  const before = (renderer: unknown, targetScene: unknown) =>
+    surface.mesh.material.onBeforeRender(renderer, targetScene, undefined, surface.mesh.geometry, surface.mesh)
   const upload = () => {
     for (const tex of [material.map, material.roughnessMap]) {
       tex.clearUpdateRanges()
@@ -205,12 +219,12 @@ test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上�
   }
   surface.at(1)
   const tex = material.roughnessMap
-  before(a)
+  before(a, scene)
   assert.deepEqual(tex.updateRanges, [])
   upload()
   surface.at(1.125)
   surface.at(1.25) // Intermediate state was never drawn.
-  before(a)
+  before(a, scene)
   assert.deepEqual(tex.updateRanges, [
     { start: 776, count: 24 },
     { start: 840, count: 24 }
@@ -218,19 +232,19 @@ test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上�
   upload()
   const stable = tex.version
   surface.at(1.251)
-  before(a)
+  before(a, scene)
   assert.equal(tex.version, stable, 'unchanged grid must not reupload')
   surface.at(1.5)
-  before(b)
+  before(b, scene)
   assert.deepEqual(tex.updateRanges, [])
   upload()
   surface.at(1.25)
-  before(a)
+  before(a, scene)
   assert.deepEqual(tex.updateRanges, [])
   upload()
   surface.at(1.5)
   records = new WeakMap() // WebGLProperties are recreated after context restore.
-  before(a)
+  before(a, scene)
   assert.deepEqual(tex.updateRanges, [])
   material.dispose()
   surface.mesh.geometry.dispose()
@@ -239,6 +253,8 @@ test('稀疏覆盖按实际上传方的版本合并，换渲染器或恢复上�
 test('无光照地面只上传固定雨区内的单通道纹理，干区与 CPU 原网格一致', async () => {
   const T = await import('three')
   const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const scene = new T.Scene()
+  const mount = { instancePath: descriptor.owner.instancePath, scene }
   const surface = buildCoverageSurface(
     T,
     {
@@ -250,9 +266,10 @@ test('无光照地面只上传固定雨区内的单通道纹理，干区与 CPU 
       byteLimit: 1024,
       maxSampleTests: 1024
     },
-    { dry: '#fff', wet: '#000' }
+    { dry: '#fff', wet: '#000' },
+    mount
   )
-  new T.Scene().add(surface.mesh)
+  scene.add(surface.mesh)
   const uniforms = surface.mesh.material.uniforms
   const texture = uniforms.coverage.value
   assert.deepEqual(uniforms.fullGrid.value.toArray(), [4, 4])
@@ -288,6 +305,8 @@ test('有光照材质只改偏移雨区内的上传行，CPU 快照仍按全世�
   const { copyCoverageUpload, coverageTexelBounds } =
     await import('../../packages/engine/scene3d/src/environment/wet-coverage.ts')
   const { buildCoverageSurface } = await import('../../packages/engine/scene3d/src/materials/coverage-surface.ts')
+  const scene = new T.Scene()
+  const mount = { instancePath: descriptor.owner.instancePath, scene }
   const input = {
     descriptor: { ...descriptor, resolution: [8, 8] as [number, number] },
     rainRect: { min: [1, 2.5], max: [2, 3] } as const,
@@ -311,11 +330,16 @@ test('有光照材质只改偏移雨区内的上传行，CPU 快照仍按全世�
   )
   assert.deepEqual([...copyCoverageUpload(cpu, 2)], [1, 0])
 
-  const surface = buildCoverageSurface(T, input, {
-    dry: '#ffffff',
-    wet: '#ffffff',
-    roughness: { dry: 0.8, wet: 0.2 }
-  })
+  const surface = buildCoverageSurface(
+    T,
+    input,
+    {
+      dry: '#ffffff',
+      wet: '#ffffff',
+      roughness: { dry: 0.8, wet: 0.2 }
+    },
+    mount
+  )
   const records = new WeakMap<object, object>()
   const renderer = {
     properties: {
@@ -325,14 +349,14 @@ test('有光照材质只改偏移雨区内的上传行，CPU 快照仍按全世�
       }
     }
   }
-  new T.Scene().add(surface.mesh)
+  scene.add(surface.mesh)
   const material = surface.mesh.material
   try {
     surface.at(1)
-    surface.mesh.onBeforeRender(renderer)
+    material.onBeforeRender(renderer, scene, undefined, surface.mesh.geometry, surface.mesh)
     for (const texture of [material.map, material.roughnessMap]) texture.onUpdate(texture)
     surface.at(2)
-    surface.mesh.onBeforeRender(renderer)
+    material.onBeforeRender(renderer, scene, undefined, surface.mesh.geometry, surface.mesh)
     const texture = material.roughnessMap
     const start = ((8 - 1 - 5) * 8 + 2) * 4
     assert.deepEqual(texture.updateRanges, [{ start, count: 8 }])

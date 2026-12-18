@@ -81,7 +81,8 @@ export function install(
     ) => void,
     readPaint?: (mesh: object) => boolean,
     paintSize?: () => number,
-    prepared?: ScenePreparedSource
+    prepared?: ScenePreparedSource,
+    instancePath?: string
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -129,12 +130,19 @@ export function install(
       coverageSurface: (
         input: Parameters<typeof buildCoverageSurface>[1],
         tint: Parameters<typeof buildCoverageSurface>[2]
-      ) =>
-        buildCoverageSurface(THREE, input, {
-          dry: readCoverageTint(tint.dry),
-          wet: readCoverageTint(tint.wet),
-          ...(tint.roughness !== undefined ? { roughness: tint.roughness } : {})
-        }),
+      ) => {
+        if (!instancePath || !readScene) throw new Error('E_COVERAGE_SCOPE: no adopted component mount')
+        return buildCoverageSurface(
+          THREE,
+          input,
+          {
+            dry: readCoverageTint(tint.dry),
+            wet: readCoverageTint(tint.wet),
+            ...(tint.roughness !== undefined ? { roughness: tint.roughness } : {})
+          },
+          { instancePath, scene: readScene() }
+        )
+      },
       bindings,
       ...createStaging(THREE, (meshes) => staticGroup(THREE, meshes)),
       ...componentOperations,
@@ -225,6 +233,7 @@ export function install(
     theme: Record<string, string> | undefined,
     hooks?: {
       onDegraded?: (rec: unknown) => void
+      instancePath?: string
       readView?: () => unknown
       readScene?: () => unknown
       ownsOpaqueUpload?: () => boolean
@@ -248,7 +257,8 @@ export function install(
       hooks?.certifyProjection,
       hooks?.readPaint,
       hooks?.paintSize,
-      hooks?.prepared
+      hooks?.prepared,
+      hooks?.instancePath
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

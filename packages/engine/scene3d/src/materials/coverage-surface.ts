@@ -5,8 +5,13 @@ import { createMaskRegistry } from './masks.ts'
 export function buildCoverageSurface(
   T: any,
   input: Parameters<typeof createWetCoverage>[0],
-  tint: { dry: string; wet: string; roughness?: { dry: number; wet: number } }
+  tint: { dry: string; wet: string; roughness?: { dry: number; wet: number } },
+  mount: Readonly<{ instancePath: string; scene: unknown }>
 ) {
+  const { instancePath, scene } = mount
+  const author = input?.descriptor?.owner?.instancePath
+  if (!instancePath || !(scene as { isScene?: boolean } | undefined)?.isScene || author !== instancePath)
+    throw new Error('E_COVERAGE_SCOPE: ' + (author ?? 'unbound') + ' cannot declare for ' + (instancePath ?? 'unbound'))
   const response = tint.roughness
   if (
     response !== undefined &&
@@ -15,7 +20,7 @@ export function buildCoverageSurface(
     throw new Error('E_COVERAGE_ROUGHNESS: expected two endpoints within [0,1]')
   const coverage = createWetCoverage(input)
   const d = coverage.descriptor
-  const registry = createMaskRegistry(d.owner.instancePath)
+  const registry = createMaskRegistry(instancePath)
   registry.registerEnvironment(d.owner.resultName, coverage)
   const [width, height] = d.resolution
   const footprint = coverageTexelBounds(coverage)
@@ -84,21 +89,49 @@ export function buildCoverageSurface(
   const placed = [...mesh.matrix.elements]
   // This adapter owns the single committed world-space placement; it must not
   // be attached under a moving/scaled transform while using a static grid.
-  const sample = (point: readonly [number, number, number], seconds: number) =>
-    registry.apply(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 0, 1)
-  if (lit) mesh.onBeforeRender = (renderer: unknown) => lit.prepareForDraw(renderer)
+  let disposed = false
+  function dispose() {
+    disposed = true
+    material.removeEventListener('dispose', dispose)
+  }
+  material.addEventListener('dispose', dispose)
+  function requireAdopted() {
+    if (disposed) throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' released')
+    let owner = mesh.parent
+    while (owner && owner !== scene) owner = owner.parent
+    if (owner !== scene || mesh.material !== material || mesh.geometry !== geometry)
+      throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' is not bound to its adopted scene')
+    mesh.updateWorldMatrix(true, false)
+    if (mesh.matrixWorld.elements.some((value: number, index: number) => value !== placed[index]))
+      throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
+  }
+  // Guard the actual material resource, not just the original mesh hook.
+  // A second mesh may not borrow a wetness texture by reusing this material.
+  material.onBeforeRender = (
+    renderer: unknown,
+    drawingScene: unknown,
+    _camera: unknown,
+    drawGeometry: unknown,
+    drawObject: unknown
+  ) => {
+    requireAdopted()
+    if (drawingScene !== scene || drawObject !== mesh || drawGeometry !== geometry)
+      throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' received a foreign draw')
+    lit?.prepareForDraw(renderer)
+  }
   let preparedAt = d.validWindow.fromSeconds
   return {
     mesh,
-    sample,
-    shelterPosesAt: coverage.shelterPosesAt,
+    sample(point: readonly [number, number, number], seconds: number) {
+      requireAdopted()
+      return registry.apply(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 0, 1)
+    },
+    shelterPosesAt(seconds: number) {
+      requireAdopted()
+      return coverage.shelterPosesAt(seconds)
+    },
     at(seconds: number) {
-      mesh.updateWorldMatrix(true, false)
-      if (
-        !mesh.parent?.isScene ||
-        mesh.matrixWorld.elements.some((value: number, index: number) => value !== placed[index])
-      )
-        throw new Error('E_COVERAGE_TRANSFORM: ground must stay in its authored world placement')
+      requireAdopted()
       if (!Number.isFinite(seconds)) throw new Error('E_COVERAGE_TIME')
       const present = seconds >= d.validWindow.fromSeconds && seconds < d.validWindow.toSeconds
       if (coverage.animated && present && seconds !== preparedAt) {

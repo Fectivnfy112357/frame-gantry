@@ -9,7 +9,7 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
   const { default: rainShelter } = await import(component.href)
   const theme = { 'color.muted': '#475569', 'color.surface': '#1e293b', 'color.accent': '#60a5fa' }
   const vendor = install({ THREE })
-  const createYard = async (instancePath: string, input: object) => {
+  const createYard = async (instancePath: string, input: object, author = instancePath) => {
     const scene = new THREE.Scene()
     const camera = new THREE.OrthographicCamera(-5, 5, 4, -4)
     const el: { __wetCoverage?: any } = {}
@@ -20,8 +20,8 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
       scene,
       camera,
       clock,
-      scene3d: vendor.bind(theme),
-      instancePath,
+      scene3d: vendor.bind(theme, { instancePath, readScene: () => scene }),
+      instancePath: author,
       asset: () => 'data:application/json;base64,' + bytes.toString('base64'),
       slots: { label: JSON.stringify(input) },
       material: () => new THREE.MeshBasicMaterial({ color: theme['color.accent'] })
@@ -38,6 +38,7 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
     }
     return { scene, field, roofs, draw, wetAt, texel, material }
   }
+  await assert.rejects(createYard('selected-yard', {}, 'spoofed-yard'), /E_COVERAGE_SCOPE.*spoofed-yard.*selected-yard/)
   const moving = await createYard('moving-yard', { shelterVelocities: [[8, 0]] })
   const uncovered = await createYard('open-yard', { shelterRects: [] })
   const first = 1.25
@@ -63,4 +64,27 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
   assert.equal(moving.roofs[0].roof.position.x, -2)
   assert.equal(moving.texel(), 0)
   assert.equal(uncovered.texel(), 1)
+  // The same named surface can be regrouped while keeping this scene and its
+  // original placement. The foreign draw and foreign adoption cannot consume it.
+  const group = new THREE.Group()
+  moving.scene.add(group)
+  group.add(moving.field.mesh)
+  moving.draw(first)
+  assert.equal(moving.wetAt(first), 0)
+  const drawMaterial = (scene: unknown, mesh = moving.field.mesh) =>
+    moving.material.onBeforeRender(null, scene, null, mesh.geometry, mesh)
+  assert.throws(() => drawMaterial(uncovered.scene), /E_COVERAGE_SCOPE.*moving-yard.*foreign draw/)
+  const borrowed = new THREE.Mesh(moving.field.mesh.geometry, moving.material)
+  uncovered.scene.add(borrowed)
+  assert.throws(() => drawMaterial(uncovered.scene, borrowed), /E_COVERAGE_SCOPE.*moving-yard.*foreign draw/)
+  uncovered.scene.add(moving.field.mesh)
+  assert.throws(() => moving.draw(first), /E_COVERAGE_SCOPE.*moving-yard.*not bound/)
+  assert.throws(() => moving.wetAt(first), /E_COVERAGE_SCOPE.*moving-yard.*not bound/)
+  group.add(moving.field.mesh)
+  drawMaterial(moving.scene)
+  moving.material.dispose()
+  assert.throws(() => moving.draw(first), /E_COVERAGE_SCOPE.*released/)
+  assert.throws(() => drawMaterial(moving.scene), /E_COVERAGE_SCOPE.*released/)
+  assert.equal(uncovered.wetAt(first), 1)
+  uncovered.material.dispose()
 })

@@ -330,8 +330,9 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
     })
     const staged: Array<{ asset: string; gain: number; contacts: readonly unknown[] }> = []
     const groups = new Map<string, any>()
+    const mountedHost = host()
     const opts = {
-      ...host(),
+      ...mountedHost,
       frames: 42,
       clock: clockAt(0, 42),
       slots: { impact },
@@ -341,6 +342,8 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
         for (const entity of group.entities) groups.set(entity.id, entity.object)
       },
       scene3d: sdk.bind(theme, {
+        instancePath: mountedHost.instancePath,
+        readScene: () => mountedHost.scene,
         stageContactSound(asset: string, gain: number, contacts: readonly unknown[]) {
           staged.push({ asset, gain, contacts })
         }

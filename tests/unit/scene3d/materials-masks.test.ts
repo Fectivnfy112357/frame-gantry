@@ -14,8 +14,9 @@ const bound = {
 } as const
 
 test('actual material uses wet coverage only over its translated finite region and within the declared source window', () => {
-  const build = (instancePath: string, rain: boolean) =>
-    buildCoverageSurface(
+  const build = (instancePath: string, rain: boolean) => {
+    const scene = new T.Scene()
+    const surface = buildCoverageSurface(
       T,
       {
         descriptor: {
@@ -30,8 +31,12 @@ test('actual material uses wet coverage only over its translated finite region a
         byteLimit: 64,
         maxSampleTests: 32
       },
-      { dry: '#333333', wet: '#445566' }
+      { dry: '#333333', wet: '#445566' },
+      { instancePath, scene }
     )
+    scene.add(surface.mesh)
+    return surface
+  }
   const wet = build('assembly/wet', true)
   const dry = build('assembly/dry', false)
   assert.equal(wet.sample([4.5, 0, 0.5], 1), 1)
