@@ -288,6 +288,29 @@ test('水面高光使用首个主光的方向和强度，缺少主光时跟随�
   assert.ok(Math.abs(Math.atan2(sky.uSun.value.x, sky.uSun.value.z) - (40 * Math.PI) / 180) < 1e-6)
 })
 
+test('无水场景不构造任何水面平面几何，合法水面仅构造一次', () => {
+  let planes = 0
+  const RealPlane = THREE_CORE.PlaneGeometry
+  const THREE = {
+    ...THREE_CORE,
+    PlaneGeometry: class extends RealPlane {
+      constructor(...args: any[]) {
+        super(...args)
+        planes++
+      }
+    }
+  }
+  const api = createSceneDoc({ THREE, resolveToken, buildModel: modelApi.build })
+  const doc = sceneDoc({ water: null, terrain: null, entities: [] })
+  const input = { clock: clockAt(0) }
+  assert.equal(api.build(doc, input).water, null)
+  assert.equal(planes, 0)
+  assert.throws(() => api.build(doc, { ...input, waveSources: [] }), /water interactions require a surface/)
+  assert.equal(planes, 0)
+  assert.ok(api.build({ ...doc, water: { level: 0, size: [4, 4], color: 'color.accent' } }, input).water)
+  assert.equal(planes, 1)
+})
+
 test('宿主有效帧数决定相机路径端点，分数帧按线性路径采样，单帧保持起点', () => {
   const camera = {
     type: 'path',
