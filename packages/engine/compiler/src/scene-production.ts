@@ -9,15 +9,23 @@ export async function prepareSceneProducer<T>(
   asset: (path: string) => string,
   mount: (scene: unknown, models: Record<string, unknown>) => T
 ): Promise<Awaited<T>> {
-  const actual = emitted as Partial<SceneInputBinding> | undefined
+  const actual =
+    emitted && typeof emitted === 'object' && !Array.isArray(emitted)
+      ? (emitted as Partial<SceneInputBinding>)
+      : undefined
+  const declaredModels = actual?.models
   if (
     !actual ||
+    !Object.hasOwn(actual, 'scene') ||
+    !Object.hasOwn(actual, 'models') ||
     Object.keys(actual).length !== 2 ||
     actual.scene !== declaration.scene ||
-    !actual.models ||
-    Object.keys(actual.models).length !== Object.keys(declaration.models).length ||
+    !declaredModels ||
+    typeof declaredModels !== 'object' ||
+    Array.isArray(declaredModels) ||
+    Object.keys(declaredModels).length !== Object.keys(declaration.models).length ||
     Object.entries(declaration.models).some(
-      ([name, file]) => !Object.hasOwn(actual.models!, name) || actual.models![name] !== file
+      ([name, file]) => !Object.hasOwn(declaredModels, name) || declaredModels[name] !== file
     )
   )
     throw new Error('E_SCENE_PREPARATION: executed producer registration differs from the compiled declaration')

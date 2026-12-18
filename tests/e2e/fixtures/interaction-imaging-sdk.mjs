@@ -919,7 +919,7 @@ async function inspectSceneDependencies() {
       'ordinary-dunes',
       {
         ...doc,
-        components: [{ ...doc.components[0], component: { id: 'shot.scene-dunes', version: '1.0.0' } }]
+        components: [{ path: 'gorge', stage: 'three', component: { id: 'shot.scene-dunes', version: '1.0.0' } }]
       },
       false
     )

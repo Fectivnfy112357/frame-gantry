@@ -171,30 +171,22 @@ test('only the producer export from an emitted local binding can register assets
     ['producer-regex', source + '\nconst inRegex = /.asset(B.models.item)/; export { inRegex }']
   ]
   for (const [name, entry] of cases) {
-    const verdicts = runWithSource(name!, entry!, fixture)
+    runWithSource(name!, entry!, fixture)
     const file = join(root, 'out/gates/componentPublicationGate-asset-ref', name!, 'components/shots/x/src/index.ts')
     assert.equal(readSceneProducerDeclaration(file), undefined, name)
     assert.equal((await bundleComponent(file, '__rg')).sceneBinding, undefined, name)
-    assert.equal(
-      verdicts.some(({ ruleId }) => ruleId === 'G25/PUB-ASSET-REF-DYNAMIC'),
-      name === 'producer-dead'
-    )
   }
 })
 
-test('regex operands are ignored, but division operands and actual dynamic asset calls are not', () => {
-  const findings = scanAssetReferenceCalls(
-    [
-      'const inRegex = /.asset(B.models.item)/',
-      'if (true) /.asset(notAnAsset)/.test("x")',
-      'const quotient = amount / ctx.asset(realPath) / other',
-      'const afterProperty = task.return / ctx.asset(secondPath) / other',
-      'const afterPostfix = i++ / ctx.asset(thirdPath) / other',
-      'function valid(ctx) { return /[/].asset(notAnAsset)/.source && ctx.asset("assets/ok.json") }'
-    ].join('\n')
-  )
+test('TypeScript non-null assertion before division cannot hide a real dynamic asset call', () => {
+  const source = 'export const use = (n: number | undefined, ctx, path: string) => n! / Number(ctx.asset(path)) / 2'
   assert.deepEqual(
-    findings.map(({ arg }) => arg),
-    ['realPath', 'secondPath', 'thirdPath']
+    scanAssetReferenceCalls(source).map(({ arg }) => arg),
+    ['path']
+  )
+  assert.ok(
+    runWithSource('non-null-assertion-division', source).some(
+      ({ ruleId, status }) => ruleId === 'G25/PUB-ASSET-REF-DYNAMIC' && status === 'block'
+    )
   )
 })

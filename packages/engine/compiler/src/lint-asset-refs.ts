@@ -114,26 +114,6 @@ function readArgs(source: string, openParen: number): string {
   return source.slice(openParen + 1)
 }
 
-/** Read only an unambiguous regex operand, never a possible division that
- * can enclose a real asset() call. A slash inside a character class isn't the end. */
-function regexEnd(source: string, start: number): number {
-  let inClass = false
-  for (let i = start + 1; i < source.length; i++) {
-    const ch = source[i]!
-    if (ch === '\r' || ch === '\n') break
-    if (ch === '\\') {
-      if (source[i + 1] === '\r' || source[i + 1] === '\n') break
-      i++
-    } else if (ch === '[') inClass = true
-    else if (ch === ']') inClass = false
-    else if (ch === '/' && !inClass) return i
-  }
-  return -1
-}
-
-const controlParens = new Set(['if', 'while', 'for', 'with', 'switch', 'catch'])
-const beforeOperand = new Set(['return', 'throw', 'case', 'void', 'typeof', 'delete', 'yield', 'await', 'new'])
-
 /**
  * 扫出 `*.asset(<arg>)` 里不可静态枚举的参数。返回空数组 = 全部可枚举。
  * 注释与字符串里的 `.asset(` 不会被当成调用（按状态机跳过）。
@@ -142,10 +122,6 @@ export function scanAssetReferenceCalls(source: string): AssetRefFinding[] {
   const collections = literalCollectionNames(source)
   const out: AssetRefFinding[] = []
   const st: ScanState = { line: 1, lineComment: false, blockComment: false, quote: null, escaped: false }
-  let operand = true
-  let control = false
-  let member = false
-  const parens: boolean[] = []
   for (let i = 0; i < source.length; i++) {
     const ch = source[i] as string
     if (ch === '\n') {
@@ -177,38 +153,10 @@ export function scanAssetReferenceCalls(source: string): AssetRefFinding[] {
       i++
       continue
     }
-    if (/\s/.test(ch)) continue
     if (ch === "'" || ch === '"' || ch === '`') {
       st.quote = ch
-      operand = control = member = false
       continue
     }
-    if (ch === '/' && operand) {
-      const end = regexEnd(source, i)
-      if (end !== -1) {
-        i = end
-        operand = control = member = false
-        continue
-      }
-    }
-    const id = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(source.slice(i))?.[0]
-    if (id) {
-      i += id.length - 1
-      control = !member && controlParens.has(id)
-      operand = !member && beforeOperand.has(id)
-      member = false
-      continue
-    }
-    if (ch === '(') {
-      parens.push(control)
-      operand = true
-    } else if (ch === ')') operand = parens.pop() ?? false
-    else if ((ch === '+' || ch === '-') && source[i + 1] === ch) {
-      // Prefix/postfix ++ and -- preserve whether a value is required.
-      i++
-    } else operand = '=,:;!?~&|%^*/<>{[+-'.includes(ch)
-    control = false
-    member = ch === '.'
     if (ch !== '.' || source.slice(i + 1, i + 6) !== 'asset') continue
     let j = i + 6
     while (j < source.length && /\s/.test(source[j] as string)) j++
