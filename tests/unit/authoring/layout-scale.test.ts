@@ -27,10 +27,33 @@ test('图表区分全等、负值、零、缺值，标签重叠明确报告而�
   )
   assert.equal(out.values[0]?.position, 100)
   assert.equal(out.values[2]?.position, null)
-  assert.ok(out.overlaps.length > 0)
+  assert.ok(out.overlaps && out.overlaps.length > 0)
   const flat = scaleSeries({ values: [4, 4, null], range: [0, 50], tickCount: 4, labelExtent: () => 5 })
   assert.equal(flat.kind, 'constant')
   assert.equal(flat.ticks.length, 1)
   assert.equal(flat.values[0]?.position, 25)
   assert.equal(scaleSeries({ values: [null], range: [0, 50], tickCount: 4, labelExtent: () => 5 }).kind, 'empty')
+})
+
+test('scale admits the finite numeric extremes without NaN or an Infinity tick label', () => {
+  const n = Number.MAX_VALUE
+  const got = scaleSeries({ values: [-n, null, 0, n], range: [120, 20], tickCount: 5 })
+  assert.deepEqual(
+    got.values.map((p) => p.position),
+    [120, null, 70, 20]
+  )
+  assert.equal(got.zero, 70)
+  assert.deepEqual(
+    got.ticks.map((p) => p.position),
+    [120, 95, 70, 45, 20]
+  )
+  assert.ok(got.ticks.every((p) => Number.isFinite(Number(p.text))))
+  assert.equal(got.overlaps, null)
+  const tiny = scaleSeries({ values: [0, Number.MIN_VALUE], range: [0, 20], tickCount: 4 })
+  assert.deepEqual(
+    tiny.values.map((p) => p.position),
+    [0, 20]
+  )
+  assert.equal(tiny.ticks.length, 2)
+  assert.throws(() => scaleSeries({ values: [Infinity], range: [0, 10], tickCount: 1 }), /E_DOMAIN_2D_SCALE_INPUT/)
 })
