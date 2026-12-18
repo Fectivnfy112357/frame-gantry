@@ -90,8 +90,7 @@ export function reflectionPasses(
       mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert()
       vp.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
       if (!rasterDemand(demand)) return
-      if (!target)
-        target = new T.WebGLRenderTarget(size.width, size.height, { type: T.HalfFloatType })
+      if (!target) target = new T.WebGLRenderTarget(size.width, size.height, { type: T.HalfFloatType })
       if (demand.has('pass.depth') && !target.depthTexture)
         target.depthTexture = new T.DepthTexture(target.width, target.height)
       renderer.setRenderTarget(target)
