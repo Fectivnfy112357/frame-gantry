@@ -15,6 +15,51 @@ test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，�
  import * as T from 'three'
  import {installThreeRuntime} from './packages/engine/compiler/src/adapters/three-page.ts'
  import {createSceneDoc} from './packages/engine/scene3d/src/scene-doc.ts'
+ window.runReflectionLeases=()=>{
+  const runtime=installThreeRuntime({document,console,THREE:T})
+  function make(instancePath){
+    const cfg={instancePath,width:80,height:60,material:{},camera:{position:[0,3,7],lookAt:[0,0,0],fov:50,near:.1,far:100},shadows:{enabled:false},clearColor:'#000000',post:{enabled:false,bloom:{threshold:1,strength:0},vignette:0,grain:0,dof:null}}
+    const api=runtime.create(document.body,cfg)
+    const plane=new T.Mesh(new T.PlaneGeometry(8,8).rotateX(-Math.PI/2),new T.MeshBasicMaterial())
+    api.scene.add(plane)
+    api.planarReflection({id:'shared',surface:plane,normal:[0,1,0]})
+    const renderer=api.renderer,gl=renderer.getContext()
+    let targets=[],allocations=0
+    const create=gl.createFramebuffer.bind(gl),draw=renderer.render.bind(renderer)
+    gl.createFramebuffer=()=>{ allocations++; return create() }
+    renderer.render=(scene,camera)=>{
+      if(camera!==api.camera) targets.push(renderer.getRenderTarget()?.texture.uuid)
+      draw(scene,camera)
+    }
+    function consumer(x){
+      const material=api.shader({fragment:'uniform sampler2D mirrorColor; void main() { gl_FragColor = texture2D(mirrorColor, vec2(0.5)); }',uniforms:{mirrorColor:{source:'pass.color',pass:'shared',type:'sampler2D'}}})
+      const mesh=new T.Mesh(new T.PlaneGeometry(.5,.5),material)
+      mesh.position.set(x,1,0)
+      api.scene.add(mesh)
+      return ()=>{api.scene.remove(mesh);material.dispose();mesh.geometry.dispose()}
+    }
+    function sample(frame){
+      targets=[]
+      const before=allocations
+      api.render(frame)
+      return {targets, allocations:allocations-before}
+    }
+    return {consumer,sample,dispose:()=>api.dispose()}
+  }
+  const a=make('mirror-a'),b=make('mirror-b')
+  const noReader=a.sample(0)
+  const a1=a.consumer(-1),a2=a.consumer(1),b1=b.consumer(0)
+  const both=a.sample(1),separate=b.sample(1)
+  a1()
+  const remaining=a.sample(2)
+  a2()
+  const noReaderAgain=a.sample(3)
+  a.dispose()
+  const survivingInstance=b.sample(4)
+  b1()
+  b.dispose()
+  return {noReader,both,separate,remaining,noReaderAgain,survivingInstance}
+ }
  window.runReflection=(enabled)=>{
   const cfg={instancePath:'pool',width:144,height:120,material:{},camera:{position:[0,3,7],lookAt:[0,0,0],fov:50,near:0.1,far:100},shadows:{enabled:false},clearColor:'#000000',post:{enabled,bloom:{threshold:1,strength:0},vignette:0,grain:0,dof:null}}
   const api=installThreeRuntime({document,console,THREE:T}).create(document.body,cfg)
@@ -78,6 +123,15 @@ test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，�
   try {
     const page = await browser.newPage()
     await page.addScriptTag({ content: outputFiles[0].text })
+    const leases = await page.evaluate(() => window.runReflectionLeases())
+    assert.deepEqual(leases.noReader, { targets: [], allocations: 0 })
+    assert.equal(leases.both.targets.length, 1)
+    assert.ok(leases.both.targets[0] && leases.both.allocations > 0)
+    assert.equal(leases.separate.targets.length, 1)
+    assert.notEqual(leases.separate.targets[0], leases.both.targets[0])
+    assert.deepEqual(leases.remaining, { targets: leases.both.targets, allocations: 0 })
+    assert.deepEqual(leases.noReaderAgain, { targets: [], allocations: 0 })
+    assert.deepEqual(leases.survivingInstance, { targets: leases.separate.targets, allocations: 0 })
     for (const enabled of [false, true]) {
       const { results, failure, restored, ripple, shore, afterRelease } = await page.evaluate(
         (on) => window.runReflection(on),

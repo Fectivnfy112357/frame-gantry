@@ -16,7 +16,15 @@ import * as T from 'three'
 import {installThreeRuntime} from './packages/engine/compiler/src/adapters/three-page.ts'
 window.readEmission=(strength)=>{
   const cfg={instancePath:'studio',width:128,height:96,material:{},camera:{position:[0,0,5],lookAt:[0,0,0],fov:45,near:0.1,far:100},shadows:{enabled:false},clearColor:'#000000',post:{enabled:true,bloom:{threshold:.20,strength},vignette:0,grain:0,dof:null}}
-  const api=installThreeRuntime({document,console,THREE:T}).create(document.body,cfg)
+  const container=document.createElement('div')
+  container.style.cssText='position:absolute;left:0;top:0;width:128px;height:96px'
+  document.body.append(container)
+  const api=installThreeRuntime({document,console,THREE:T}).create(container,cfg)
+  const caption=document.createElement('span')
+  caption.id='bloom-caption'
+  caption.style.cssText='position:absolute;left:130px;top:37px;width:54px;height:24px;font:bold 16px/24px monospace;color:#dfbd70;background:#212131;z-index:2'
+  caption.textContent='HUD'
+  container.append(caption)
   const ordinary=new T.Mesh(new T.PlaneGeometry(.55,.85),new T.MeshBasicMaterial({color:new T.Color().setRGB(9,9,9)}))
   const emissionColor=new T.Color().setRGB(1,.7,.4)
   const source=new T.Mesh(new T.PlaneGeometry(.55,.85),new T.MeshStandardMaterial({color:0,emissive:emissionColor,emissiveIntensity:8}))
@@ -65,7 +73,7 @@ window.readEmission=(strength)=>{
   sample(3,4,'none'); sample(1,0,'none'); sample(4,4,'opaque'); sample(5,4,'veil'); sample(3,4,'none')
   sample(6,4,'none','unused-material'); sample(7,4,'none','off-layer')
   sample(8,4,'none','empty'); sample(9,4,'none','used-material')
-  api.dispose()
+  window.disposeEmission=()=>{api.dispose();container.remove()}
   return impressions
 }
 `
@@ -86,10 +94,20 @@ window.readEmission=(strength)=>{
       if (event.type() === 'error') errors.push(event.text())
     })
     await page.addScriptTag({ content: outputFiles[0].text })
+    const captureCaption = () => page.screenshot({ clip: { x: 130, y: 37, width: 54, height: 24 } })
     const off = await page.evaluate(() => window.readEmission(0))
+    const captionOff = await captureCaption()
+    await page.evaluate(() => {
+      document.querySelector('#bloom-caption').textContent = ''
+    })
+    const captionBlank = await captureCaption()
+    assert.notDeepEqual(captionOff, captionBlank, 'the neighboring layer actually paints glyphs')
+    await page.evaluate(() => window.disposeEmission())
     const [open, dark, hidden, translucent, seek, unused, excluded, empty, group] = await page.evaluate(() =>
       window.readEmission(1)
     )
+    assert.deepEqual(await captureCaption(), captionOff, 'bloom does not change any neighboring text pixel')
+    await page.evaluate(() => window.disposeEmission())
     assert.deepEqual(errors, [])
     assert.ok(off[0].source > 0 && off[0].bright > 0)
     assert.ok(open.sourceHalo > off[0].sourceHalo, JSON.stringify({ off, open, dark, hidden, translucent }))
