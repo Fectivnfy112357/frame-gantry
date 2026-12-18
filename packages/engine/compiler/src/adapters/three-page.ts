@@ -1,7 +1,7 @@
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
-import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
+import { beginShaderChannelFrame, bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
@@ -991,6 +991,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               JSON.stringify({ instance: cfg.instancePath, uniforms: Object.keys(binding.uniforms).sort() })
           )
           const onDispose = () => {
+            binding.dispose()
             bindings.delete(binding)
             shaders.delete(shader)
             releasedShaders.add(shader as object)
@@ -1236,57 +1237,68 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         exposureFrame = undefined
         cameraPaint = undefined
         ensureLive()
-        // A component's draft camera can be superseded by the assembly track at lockView.
-        for (const update of viewUpdates) {
-          const { x, y, z } = camera.position
-          const projection = camera.projectionMatrix?.elements
-          const inverseWorld = camera.matrixWorldInverse?.elements
-          // A reflected camera can see blocks outside the primary camera.
-          const clip =
-            !mirrors.hasActiveViews() && projection && inverseWorld
-              ? { projection: [...projection], inverseWorld: [...inverseWorld] }
-              : undefined
-          update({ position: { x, y, z }, ...(clip ? { clip } : {}) })
-        }
-        for (const update of updates) update(f)
-        for (const binding of bindings) binding.update(f, absolute, fps)
-        entities.update(absolute)
-        mirrors.render()
-        if (cfg.post.enabled) {
-          try {
-            compositeUniforms.uFrame!.value = f
-            compositeUniforms.uNear!.value = (camera as any).near
-            compositeUniforms.uFar!.value = (camera as any).far
-            // 趟 0：场景 → 场景 target（全分辨率）
-            selectTarget(target, 'main')
-            renderer.render(scene, camera)
-            if (bloom) {
-              // 趟 1：亮度提取（全分辨率 → 半分辨率 A）
-              selectTarget(bloomA, 'bloom-a')
-              renderer.render(brightScene, quadCamera)
-              // 趟 2：横向模糊（A → B）
-              blurUniforms.uScene!.value = bloomA.texture
-              ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(halfTexel.x, 0)
-              selectTarget(bloomB, 'bloom-b')
-              renderer.render(blurScene, quadCamera)
-              // 趟 3：纵向模糊（B → A）
-              blurUniforms.uScene!.value = bloomB.texture
-              ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(0, halfTexel.y)
-              selectTarget(bloomA, 'bloom-a')
-              renderer.render(blurScene, quadCamera)
-            }
-          } finally {
-            renderer.setRenderTarget(null)
+        const frame = beginShaderChannelFrame()
+        try {
+          // A component's draft camera can be superseded by the assembly track at lockView.
+          for (const update of viewUpdates) {
+            const { x, y, z } = camera.position
+            const projection = camera.projectionMatrix?.elements
+            const inverseWorld = camera.matrixWorldInverse?.elements
+            // A reflected camera can see blocks outside the primary camera.
+            const clip =
+              !mirrors.hasActiveViews() && projection && inverseWorld
+                ? { projection: [...projection], inverseWorld: [...inverseWorld] }
+                : undefined
+            update({ position: { x, y, z }, ...(clip ? { clip } : {}) })
           }
-          // 趟 4：合成 → 屏幕（屏幕永远是最后一次目标）
-          renderer.render(compositeScene, quadCamera)
-        } else {
-          renderer.setRenderTarget(null)
-          renderer.render(scene, camera)
+          for (const update of updates) update(f)
+          for (const binding of bindings) {
+            binding.update(f, absolute, fps)
+            binding.useChannelFrame(frame)
+          }
+          entities.update(absolute)
+          frame.finish('entity-updated')
+          mirrors.render()
+          ensureLive()
+          frame.finish('reflection-rendered')
+          if (cfg.post.enabled) {
+            try {
+              compositeUniforms.uFrame!.value = f
+              compositeUniforms.uNear!.value = (camera as any).near
+              compositeUniforms.uFar!.value = (camera as any).far
+              // 趟 0：场景 → 场景 target（全分辨率）
+              selectTarget(target, 'main')
+              renderer.render(scene, camera)
+              if (bloom) {
+                // 趟 1：亮度提取（全分辨率 → 半分辨率 A）
+                selectTarget(bloomA, 'bloom-a')
+                renderer.render(brightScene, quadCamera)
+                // 趟 2：横向模糊（A → B）
+                blurUniforms.uScene!.value = bloomA.texture
+                ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(halfTexel.x, 0)
+                selectTarget(bloomB, 'bloom-b')
+                renderer.render(blurScene, quadCamera)
+                // 趟 3：纵向模糊（B → A）
+                blurUniforms.uScene!.value = bloomB.texture
+                ;(blurUniforms.uDir!.value as { set(x: number, y: number): void }).set(0, halfTexel.y)
+                selectTarget(bloomA, 'bloom-a')
+                renderer.render(blurScene, quadCamera)
+              }
+            } finally {
+              renderer.setRenderTarget(null)
+            }
+            // 趟 4：合成 → 屏幕（屏幕永远是最后一次目标）
+            renderer.render(compositeScene, quadCamera)
+          } else {
+            renderer.setRenderTarget(null)
+            renderer.render(scene, camera)
+          }
+          // WebGL may lose the context during a pass without throwing. Do not record that draw.
+          ensureLive()
+          sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
+        } finally {
+          frame.close()
         }
-        // WebGL may lose the context during a pass without throwing. Do not record that draw.
-        ensureLive()
-        sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
       },
       renderCameraWitness(f, absolute, fps) {
         const draw = renderer.renderBufferDirect

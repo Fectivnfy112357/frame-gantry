@@ -161,6 +161,27 @@ test('无水不建水面，无读者不建镜像，释放最后读者即停止�
   }
 })
 
+function readDuringMainDraw<R>(api: ReturnType<ReturnType<typeof runtime>['mount']>, frame: number, read: () => R) {
+  const renderer = api.renderer as { render(scene: unknown, camera: unknown): void }
+  const previous = renderer.render
+  let observed: R | undefined
+  let seen = false
+  renderer.render = function (scene, camera) {
+    if (scene === api.scene && camera === api.camera) {
+      observed = read()
+      seen = true
+    }
+    previous.call(this, scene, camera)
+  }
+  try {
+    api.render(frame)
+    assert.ok(seen, 'read must be made in the actual main draw')
+    return observed!
+  } finally {
+    renderer.render = previous
+  }
+}
+
 test('只读反射机位矩阵不分配栅格资源，颜色的最后读者退出后仍可读机位', () => {
   const { mount, three, calls } = runtime()
   const api = mount('reflector')
@@ -173,8 +194,8 @@ test('只读反射机位矩阵不分配栅格资源，颜色的最后读者退�
       fragment,
       uniforms: { uView: { source: 'pass.viewProjection', pass: 'mirror', type: 'mat4' } }
     }) as { uniforms: Record<string, { value: { toArray(): number[] } }>; dispose(): void }
-    api.render(0)
-    const first = matrixReader.uniforms.uView!.value.toArray()
+    assert.throws(() => matrixReader.uniforms.uView!.value, { code: 'E_SHADER_BINDING' })
+    const first = readDuringMainDraw(api, 0, () => matrixReader.uniforms.uView!.value.toArray())
     assert.equal(calls.targets, 0)
     assert.equal(calls.mirrors, 0)
     const colorReader = api.shader({
@@ -186,10 +207,10 @@ test('只读反射机位矩阵不分配栅格资源，颜色的最后读者退�
     assert.equal(calls.mirrors, 1)
     colorReader.dispose()
     api.lockView({ position: [2, 4, 7], target: [0, 0, 0], fov: 50 })
-    api.render(2)
+    const changed = readDuringMainDraw(api, 2, () => matrixReader.uniforms.uView!.value.toArray())
     assert.equal(calls.freed, 1)
     assert.equal(calls.mirrors, 1)
-    assert.notDeepEqual(first, matrixReader.uniforms.uView!.value.toArray())
+    assert.notDeepEqual(first, changed)
     matrixReader.dispose()
   } finally {
     api.dispose()
@@ -215,23 +236,29 @@ test('最后深度读者释放独立纹理；剩余颜色读者继续沿用一�
     const color = read('pass.color'),
       a = read('pass.depth'),
       b = read('pass.depth')
-    const originalColor = color.uniforms.uBuffer.value
-    const originalDepth = a.uniforms.uBuffer.value
-    assert.equal(b.uniforms.uBuffer.value, originalDepth)
+    const [originalColor, originalDepth, otherDepth] = readDuringMainDraw(api, 0, () => [
+      color.uniforms.uBuffer.value,
+      a.uniforms.uBuffer.value,
+      b.uniforms.uBuffer.value
+    ])
+    assert.equal(otherDepth, originalDepth)
     let depthFreed = 0
-    originalDepth.addEventListener('dispose', () => depthFreed++)
-    api.render(0)
+    originalDepth!.addEventListener('dispose', () => depthFreed++)
     a.dispose()
     assert.equal(depthFreed, 0)
     b.dispose()
     assert.equal(depthFreed, 1)
     assert.equal(calls.freed, 0)
-    api.render(1)
+    assert.equal(
+      readDuringMainDraw(api, 1, () => color.uniforms.uBuffer.value),
+      originalColor
+    )
     assert.equal(calls.mirrors, 2)
-    assert.equal(color.uniforms.uBuffer.value, originalColor)
     const newDepth = read('pass.depth')
-    assert.notEqual(newDepth.uniforms.uBuffer.value, originalDepth)
-    api.render(2)
+    assert.notEqual(
+      readDuringMainDraw(api, 2, () => newDepth.uniforms.uBuffer.value),
+      originalDepth
+    )
     assert.equal(calls.targets, 1)
     newDepth.dispose()
     color.dispose()

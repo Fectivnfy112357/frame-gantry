@@ -583,17 +583,34 @@ test('同组读取共用浮点纹理，按实体 ID 和世界变换生成，空�
   const one = shader('group'),
     two = shader('group'),
     empty = shader('empty')
-  const tex = one.uniforms.uActors!.value
-  assert.equal(tex, two.uniforms.uActors!.value)
-  const version = tex.version
+  assert.throws(() => one.uniforms.uActors!.value, { code: 'E_SHADER_BINDING' })
+  const renderer = api.renderer as { render(scene: unknown, camera: unknown): void }
+  const original = renderer.render
+  let drawn: { tex: any; second: any; empty: any } | undefined
+  renderer.render = function (scene, camera) {
+    if (scene === api.scene && camera === api.camera) {
+      drawn = {
+        tex: one.uniforms.uActors!.value,
+        second: two.uniforms.uActors!.value,
+        empty: empty.uniforms.uActors!.value
+      }
+    }
+    original.call(this, scene, camera)
+  }
   api.render(1)
+  assert.ok(drawn)
+  const { tex, second, empty: emptyTex } = drawn
+  assert.equal(tex, second)
+  const version = tex.version
   assert.deepEqual([...tex.image.data], [5, 2, 3, 1, 0, 0, 0, 1])
-  assert.deepEqual([...empty.uniforms.uActors!.value.image.data], [0, 0, 0, 0])
-  assert.equal(tex.version, version + 1)
+  assert.deepEqual([...emptyTex.image.data], [0, 0, 0, 0])
   parent.visible = false
   a.position.x = 2
   api.render(0.5)
+  assert.equal(drawn.tex, tex)
+  assert.equal(tex.version, version + 1)
   assert.deepEqual([...tex.image.data], [6, 2, 3, 0, 0, 0, 0, 1])
+  renderer.render = original
   a.position.x = Infinity
   assert.throws(() => api.render(1, 44), /invalid world position at frame 44/)
   let disposed = 0
