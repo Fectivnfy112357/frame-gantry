@@ -9,9 +9,9 @@ import { hostPathTrack } from '../../packages/engine/compiler/src/shot-camera.ts
 
 test('adopted shot focus drives the actual depth composite, resetting on cut and cold seek', () => {
   const swatches: Array<{ bands: number[]; hasDepth: boolean }> = []
-  const viewOf = (scene: THREE.Scene) => {
-    const material = (scene.children[0] as THREE.Mesh)?.material as THREE.ShaderMaterial | undefined
-    const u = material?.uniforms
+  type CompositeScene = { children: readonly { material?: { uniforms?: Record<string, { value: unknown }> } }[] }
+  const viewOf = (scene: CompositeScene) => {
+    const u = scene.children[0]?.material?.uniforms
     if (!u?.uDofNear) return
     swatches.push({
       bands: ['uDofNear', 'uDofFar', 'uDofScale', 'uDofLimit'].map((key) => Number(u[key]!.value)),
@@ -32,7 +32,7 @@ test('adopted shot focus drives the actual depth composite, resetting on cut and
         getRenderTarget() {
           return this.target
         }
-        render(scene: THREE.Scene) {
+        render(scene: CompositeScene) {
           viewOf(scene)
         }
         dispose() {}
