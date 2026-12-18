@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sampleTargets } from '../../../packages/engine/authoring/src/geometry/sampling.ts'
-import { measuredCoverage } from '../../../packages/engine/authoring/src/geometry/coverage.ts'
+import { measuredCoverage } from '../../helpers/outline-coverage.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readGlyphOutlines, shapeGlyphRun } from '../../../packages/engine/authoring/src/typography/glyphs.ts'

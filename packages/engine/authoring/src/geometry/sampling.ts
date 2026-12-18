@@ -1,13 +1,22 @@
 import { fail } from '../errors.ts'
-import type { CoverageMask } from './coverage.ts'
 
 type Point = readonly [number, number]
 type Ring = readonly Point[]
+/** Actual coverage input consumed by the target sampler; no rasterizer or
+ * origin discriminator is needed to sample an accepted mask. */
+type CoverageSamples = {
+  width: number
+  height: number
+  scale: number
+  origin: Point
+  samples: Uint8Array
+  errorNote: string
+}
 type Affine = readonly [number, number, number, number, number, number]
 type Region =
   | { id: string; kind: 'boundary'; path: Ring; closed?: boolean }
   | { id: string; kind: 'area'; boundary: Ring; holes?: readonly Ring[] }
-  | { id: string; kind: 'coverage'; mask: CoverageMask }
+  | { id: string; kind: 'coverage'; mask: CoverageSamples }
 
 export interface PointTargetSet {
   unit: 'design' | 'pixel'

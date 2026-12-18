@@ -1,7 +1,8 @@
-import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
+import { prepareScenePath, type BuiltScene, type CameraSpec, type NormalizedScene } from '../scene-doc.ts'
 import { createDomainClock } from '@framegantry/det'
 
-const supportsPath = (camera: NormalizedScene['camera']) => camera.type === 'path'
+const supportsPath = (camera: NormalizedScene['camera']): camera is Extract<CameraSpec, { type: 'path' }> =>
+  camera.type === 'path'
 
 export const cameraOperations = {
   path: {
@@ -13,16 +14,27 @@ export const cameraOperations = {
     phase: 'mount → sample',
     resources: ['requiresThree'],
     level: 'L1',
-    bind: () =>
-      function (o: any, built: BuiltScene, consume: (pose: ReturnType<BuiltScene['camera']['poseAt']>) => void) {
+    bind: (THREE: any) =>
+      function (
+        o: any,
+        built: { camera: Pick<BuiltScene['camera'], 'spec'>; durationFrames: number },
+        consume: (pose: ReturnType<BuiltScene['camera']['poseAt']>) => void
+      ) {
         const { fps, instanceStartFrame, validFrames } = createDomainClock(o.clock)
         const window = { fromSeconds: instanceStartFrame / fps, toSeconds: (instanceStartFrame + validFrames) / fps }
         if (!supportsPath(built.camera.spec)) throw new Error('E_DOMAIN_CAMERA_PATH: expected path camera')
+        const sample = prepareScenePath(THREE, built.camera.spec, built.durationFrames)
         o.domain.add(
           {
             identity: { instancePath: o.instancePath, objectId: 'camera', resultName: 'path' },
             inputVersion: JSON.stringify([built.camera.spec, built.durationFrames, fps, window]),
-            cache: { seed: null, units: 'm', stepSeconds: null, assets: [], solverVersion: 'path-v1' },
+            cache: {
+              seed: null,
+              units: 'm',
+              stepSeconds: null,
+              assets: [{ id: 'assets/scene.json#camera', digest: JSON.stringify(built.camera.spec) }],
+              solverVersion: 'path-v1'
+            },
             control: [],
             dependencies: [],
             window,
@@ -36,7 +48,7 @@ export const cameraOperations = {
                 metric: 'position and target distance',
                 ...window
               },
-              query: (seconds: number) => built.camera.poseAt(seconds * fps - instanceStartFrame)
+              query: (seconds: number) => sample(seconds * fps - instanceStartFrame)
             }
           },
           consume

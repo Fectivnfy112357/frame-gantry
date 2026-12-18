@@ -68,7 +68,7 @@ export {
   checkSolveArm
 } from './assembly.ts'
 export type { AssemblyCompileOptions, AssemblyCompileResult, AssemblyInterpretation } from './assembly.ts'
-export { buildCaptureSealed, sealCaptureIntoArtifact } from './credential.ts'
+export { buildCaptureSealed, sealCaptureIntoArtifact, hasIssuedCaptureCredential } from './credential.ts'
 export { visibilityWitnessVariant, assertSingleDelta } from './assembly-variant.ts'
 export type { VisibilityVariant } from './assembly-variant.ts'
 export { assertNoBarrel } from './closure.ts'
@@ -170,7 +170,7 @@ export interface CompileOptions {
     atoms: Array<{ stage: string; atom: string; instancePath: string }>
   }
   /** 装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
-  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
+  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number; roll?: number }>
   cameraPath?: HostTemplateInput['cameraPath']
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
@@ -681,11 +681,18 @@ export async function compilePlan(
       )
     )
     const localPreviewIdentity = digestOf({
-      project: [realpathSync(opts.repoRoot), plan.compositionId, plan.fps, plan.seed],
+      project: [
+        realpathSync(opts.repoRoot),
+        plan.compositionId,
+        plan.fps,
+        plan.seed,
+        plan.compositionWidth,
+        plan.compositionHeight
+      ],
       // Include host implementation as well as scoped component and vendor
       // bytes. A compiler that no longer speaks this source shape must not
       // accept an old receipt even when its project description is identical.
-      host: sha256Hex(readFileSync(new URL('./host-template.ts', import.meta.url))),
+      host: sha256Hex(readFileSync(join(toolchainRoot, 'packages/engine/compiler/src/host-template.ts'))),
       producers: producers.map(({ globalName: _assigned, ...producer }) => ({
         ...producer,
         responses: opts.responseTrack?.[producer.instancePath]

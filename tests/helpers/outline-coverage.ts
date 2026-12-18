@@ -1,5 +1,5 @@
 import { firstContourSample, prepareContourSpans } from '@framegantry/det'
-import { fail } from '../errors.ts'
+import { fail } from '../../packages/engine/authoring/src/errors.ts'
 
 type Point = readonly [number, number]
 type Ring = readonly Point[]

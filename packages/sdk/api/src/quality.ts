@@ -1,13 +1,4 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
   supersampleEnabled,
@@ -24,14 +15,7 @@ import { frameIntegrityGate } from '@framegantry/gates/mid/frame-integrity'
 import { registerAllGates } from '@framegantry/gates/all'
 import { makeVerdict, applyFailureHint, activeGateIds, runGates, type GateContext } from '@framegantry/gates'
 import type { AudioMeasurement, GateVerdict, RenderFingerprint } from '@framegantry/schema'
-import {
-  buildHyperframesArgv,
-  loadedModules,
-  planSegments,
-  prepareContactAudio,
-  probePage,
-  readContactAudioEvidence
-} from '@framegantry/runtime'
+import { buildHyperframesArgv, loadedModules, planSegments, prepareContactAudio, probePage } from '@framegantry/runtime'
 import {
   regionSampleKey,
   projectColorSample,
@@ -400,19 +384,10 @@ export async function runAssembly(
         totalTimeoutMs,
         stallGapMs
       })
-      if (preparedEventDigest !== undefined) {
-        const logs =
-          rendered.segments.length > 1
-            ? rendered.segments.map(({ logPath }) => readFileSync(logPath, 'utf8'))
-            : [rendered.first.renderLog.text ?? '']
-        for (const log of logs) {
-          const captured = readContactAudioEvidence(log, compiled.plan, compiled.artifact, { requireComplete: true })
-          if (captured.digest !== preparedEventDigest)
-            throw new Error(
-              'E_DOMAIN_CONTACT_AUDIO: production capture disagrees with the identities of prepared mix events'
-            )
-        }
-      }
+      if (preparedEventDigest !== undefined && rendered.contactDigest !== preparedEventDigest)
+        throw new Error(
+          'E_DOMAIN_CONTACT_AUDIO: production capture disagrees with the identities of prepared mix events'
+        )
       reusedSegments.push(...rendered.segments.filter((s) => s.reused).map((s) => s.index))
       frames = rendered.finalFrames.count
       framesDir = rendered.finalFrames.dir

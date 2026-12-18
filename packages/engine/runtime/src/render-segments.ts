@@ -62,6 +62,7 @@ import {
 } from '@framegantry/compiler'
 import { vehicleCapturePage, vehicleReceiptsIn, type VehicleRenderCheckpoint } from './vehicle-checkpoint.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
+import { vehicleContinuation } from './vehicle-continuation.ts'
 
 export interface SegmentRenderOptions {
   root: string
@@ -404,12 +405,15 @@ async function renderSegmented(
     opts.workers === 1 &&
     !layerPlan &&
     !opts.exposure &&
-    base === 0 &&
+    (!sourceClock || opts.resume || base === 0) &&
     segments.every((s, i) => (i === 0 || segments[i - 1]!.end + 1 === s.start) && s.end + 1 - s.start === s.frames)
   const vehicles = useCheckpoints ? plan.components.filter(({ id }) => id === 'shot.game-race') : []
   if (sourceClock && !useCheckpoints)
     throw new Error('E_DOMAIN_VEHICLE_CAPTURE: independent clock needs contiguous capture segments from frame zero')
   const checkpoints = new Map<string, VehicleRenderCheckpoint>()
+  const continuation = opts.resume
+    ? vehicleContinuation(opts.outDir, plan, artifact, credentialDigest, sourceClock)
+    : undefined
   const contactDigest = (batch: NonNullable<ReturnType<typeof vehicleReceiptsIn>>) =>
     digestOf(encodeCheckpointJson(batch.map(({ checkpoint, contacts }) => [checkpoint.owner, contacts])))
   const adopt = (batch: NonNullable<ReturnType<typeof vehicleReceiptsIn>>) => {
@@ -418,12 +422,10 @@ async function renderSegmented(
   for (const seg of segments) {
     const owners = vehicles
       .filter(({ startFrame, endFrame }) => startFrame <= seg.end && endFrame > seg.start)
-      .map(({ instancePath, startFrame, endFrame }) => ({
-        instancePath,
-        startFrame,
-        endFrame,
-        previous: checkpoints.get(instancePath)
-      }))
+      .map(({ instancePath, startFrame, endFrame }) => {
+        const owner = { instancePath, startFrame, endFrame }
+        return { ...owner, previous: checkpoints.get(instancePath) ?? continuation?.before(owner, seg.start) }
+      })
     const readReceipt = (log: string, nonce: string) =>
       vehicleReceiptsIn(log, nonce, seg.start, seg.end + 1, { outputFps: plan.fps, sourceClock }, owners)
     const dir = join(framesDir, 'seg-' + String(seg.index).padStart(4, '0'))
@@ -653,7 +655,13 @@ async function renderSegmented(
       ) + '\n'
     )
     renameSync(tempMeta, metaPath)
-    if (preparedVehicle && opts.resume) adopt(preparedVehicle)
+    if (preparedVehicle && continuation && result.progressObserved && result.killed === null && result.exitCode === 0) {
+      adopt(preparedVehicle)
+      for (const { checkpoint } of preparedVehicle) {
+        const owner = owners.find(({ instancePath }) => instancePath === checkpoint.owner.instancePath)!
+        continuation.seal(owner, checkpoint, result.renderLog.text!)
+      }
+    }
     outcomes.push({
       exitCode: result.exitCode,
       signal: result.signal,
@@ -1108,11 +1116,22 @@ async function renderArtifactInner(
 
   const singleStart = only?.start ?? 0
   const singleEnd = only?.end ?? plan.durationFrames - 1
-  const owners = sourceClock
-    ? plan.components.filter(
-        ({ id, startFrame, endFrame }) => id === 'shot.game-race' && startFrame <= singleEnd && endFrame > singleStart
-      )
-    : []
+  const continuation =
+    opts.resume && opts.workers === 1 && !opts.exposure && !layerPlan
+      ? vehicleContinuation(opts.outDir, plan, artifact, credential.digest, sourceClock)
+      : undefined
+  const owners =
+    sourceClock || continuation
+      ? plan.components
+          .filter(
+            ({ id, startFrame, endFrame }) =>
+              id === 'shot.game-race' && startFrame <= singleEnd && endFrame > singleStart
+          )
+          .map(({ instancePath, startFrame, endFrame }) => {
+            const owner = { instancePath, startFrame, endFrame }
+            return { ...owner, previous: continuation?.before(owner, singleStart) }
+          })
+      : []
   const perform = async (args: string[], folder: string, logPath: string) => {
     const job = sourceClock ? vehicleCapturePage(artifact, singleStart, singleEnd + 1, [], sourceClock) : undefined
     if (sourceClock && !job)
@@ -1129,11 +1148,8 @@ async function renderArtifactInner(
         startFrame: only?.start,
         endFrame: only?.end
       })
-      if (
-        job &&
-        result.exitCode === 0 &&
-        result.killed === null &&
-        !vehicleReceiptsIn(
+      if (job && result.exitCode === 0 && result.killed === null) {
+        const prepared = vehicleReceiptsIn(
           result.renderLog.text!,
           job.nonce,
           singleStart,
@@ -1144,8 +1160,15 @@ async function renderArtifactInner(
           },
           owners
         )
-      )
-        throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid targeted clock receipt ' + logPath)
+        if (!prepared) throw new Error('E_DOMAIN_VEHICLE_CAPTURE: missing or invalid targeted clock receipt ' + logPath)
+        if (continuation && result.progressObserved && result.frames.count === singleEnd + 1 - singleStart)
+          for (const { checkpoint } of prepared)
+            continuation.seal(
+              owners.find(({ instancePath }) => instancePath === checkpoint.owner.instancePath)!,
+              checkpoint,
+              result.renderLog.text!
+            )
+      }
       return result
     } finally {
       job?.dispose()

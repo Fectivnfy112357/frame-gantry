@@ -56,9 +56,9 @@ export function createDomainMount(
               ...node.cache,
               // Capture after real mount-time reads have completed, including
               // asynchronous asset preparation after a node was registered.
-              assets: [...node.cache.assets, ...captureAssets(node.identity.instancePath)].map((asset) => ({
-                ...asset
-              }))
+              assets: (node.cache.assets.length ? node.cache.assets : captureAssets(node.identity.instancePath)).map(
+                (asset) => ({ ...asset })
+              )
             }
           })),
           scheduler

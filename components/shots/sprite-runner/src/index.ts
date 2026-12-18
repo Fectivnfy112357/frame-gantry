@@ -116,7 +116,7 @@ export default {
     const rules = slots.rules ?? []
     el.previewRuleSource = {
       targets: ['gatePassed', 'permit', 'certifiedPass', 'partInside'],
-      bodyIds: ['conveyor-part'],
+      bodyIds: ['player', 'conveyor-part'],
       lapFrames: PREVIEW_LAP_FRAMES,
       rules,
       sampleMotion: (frame, keys, acceptedX) => runnerMotion(st, frame, opts.primitives, keys, acceptedX),
@@ -156,7 +156,7 @@ function runnerMotion(st, frame, p, keys, acceptedX) {
   }
   const platform = { x: 300, y: groundY - 56, width: 48, height: 24 }
   if (p.aabbOverlaps(player, platform)) player.y = platform.y - player.height
-  return { frame, player, bodies: { 'conveyor-part': conveyorPart(frame, keys) } }
+  return { frame, player, bodies: { player, 'conveyor-part': conveyorPart(frame, keys) } }
 }
 
 function paint(st, frame, p, previewInput, publishTarget, ruleState, reverse, committed) {

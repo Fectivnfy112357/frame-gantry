@@ -58,13 +58,14 @@ export function mount(
             nextSample.player.x,
             input.jump,
             nextSample.bodies,
-            lapFrames === undefined ? 0 : Math.floor(tick / lapFrames)
+            lapFrames === undefined ? 0 : Math.floor(tick / lapFrames),
+            (acceptedX) => {
+              if (nextSample!.player.x !== acceptedX) nextSample = source.sampleMotion(frame, input, acceptedX)
+              if (!nextSample || nextSample.frame !== frame || nextSample.player.x !== acceptedX)
+                throw new Error('E_PREVIEW_RULE: constrained motion cannot be adopted')
+              return nextSample.bodies
+            }
           )
-          if (proposal.movement.x !== nextSample.player.x) {
-            nextSample = source.sampleMotion(frame, input, proposal.movement.x)
-            if (!nextSample || nextSample.frame !== frame || nextSample.player.x !== proposal.movement.x)
-              throw new Error('E_PREVIEW_RULE: constrained motion cannot be adopted')
-          }
           settle = proposal.commit
         }
         // Validate both derived reads before advancing motion. A missing
@@ -87,6 +88,9 @@ export function mount(
   let releaseOnResume = false
   let reverse = false
   let visibleFrame = 0
+  let intervalShownAt: number | undefined
+  let stateBeforeInterval: Readonly<Record<string, boolean>> = {}
+  const authoredMotionLocks = source?.rules.some(({ effect }) => effect === 'lock-motion')
   let shownInput: InputState = { left: false, right: false, jump: false }
   const inputTiming = new Map<
     number,
@@ -234,10 +238,23 @@ export function mount(
       // proof that a display panel has scanned out the previous frame.
       for (const sequence of awaitingFrame) inputTiming.get(sequence)!.nextAnimationUs = now
       awaitingFrame = []
+      const before = rules?.state() ?? {}
       const state = session.pulse(now)
       if (state) {
         motion?.present(state.frame)
-        view = present(state.frame, state.input, rules?.state() ?? {}, reverse, sample())
+        const adopted = sample()
+        intervalShownAt = now
+        stateBeforeInterval = before
+        view =
+          authoredMotionLocks && source && rules && adopted
+            ? present(
+                state.frame,
+                state.input,
+                before,
+                reverse,
+                source.sampleMotion(adopted.frame, state.input, rules.readAt(state.frame, 0))
+              )
+            : present(state.frame, state.input, rules?.state() ?? {}, reverse, adopted)
         const submittedUs = clock()
         const latest = new Map(state.applied.map((decision) => [decision.action, decision.sequence]))
         for (const decision of state.applied) {
@@ -272,6 +289,17 @@ export function mount(
           halt()
           play.disabled = pause.disabled = true
           return
+        }
+      } else if (authoredMotionLocks && source && rules && intervalShownAt !== undefined) {
+        const adopted = sample()
+        if (adopted) {
+          const phase = Math.min(1, ((now - intervalShownAt) * fps) / 1_000_000)
+          const movement = source.sampleMotion(adopted.frame, shownInput, rules.readAt(visibleFrame, phase))
+          const accepted = rules.movement()!
+          const changedAt = accepted.trajectory.length === 2 ? accepted.trajectory[1]!.from : 0
+          const visibleRules = phase >= changedAt ? rules.state() : stateBeforeInterval
+          view = present(visibleFrame, shownInput, visibleRules, reverse, movement)
+          picking.publish(visibleFrame, view)
         }
       }
       request = requestAnimationFrame(pulse)

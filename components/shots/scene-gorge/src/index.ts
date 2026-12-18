@@ -23,37 +23,104 @@ export default {
       models[name] = await fetch(opts.asset(MODELS[name])).then((r) => r.json())
     }
 
-    const built = opts.scene3d.buildScene(doc, { models, clock: opts.clock })
-    scene.add(built.root)
-    if (built.root.userData.fog) scene.fog = built.root.userData.fog
-
-    // 留痕（不进判据）：地形高度数组是渲染与物理共用的那一份，摘要 + 一次物理侧采样可复核。
-    if (built.terrain) {
-      console.info(
-        '__renderSdk:scene-terrain ' +
-          JSON.stringify({
-            heights: built.terrain.heights.length,
-            segments: built.terrain.segments,
-            digest: built.terrain.digest,
-            sample: built.terrain.heightAt(0, 0)
-          })
-      )
+    const checked = opts.scene3d.validateScene(doc)
+    const window = {
+      fromSeconds: opts.clock.instanceStartFrame / opts.fps,
+      toSeconds: (opts.clock.instanceStartFrame + opts.frames) / opts.fps
     }
-    console.info(
-      '__renderSdk:scene ' +
-        JSON.stringify({
-          digest: built.digest,
-          terrain: Boolean(built.terrain),
-          water: Boolean(built.water),
-          entities: built.entities.map((e) => e.id),
-          camera: built.camera.spec.type,
-          durationFrames: built.durationFrames
-        })
+    const address = (objectId) => ({ instancePath: opts.instancePath, objectId, resultName: 'resource' })
+    function bindInput(objectId, file, value) {
+      const identity = address(objectId)
+      const inputVersion = JSON.stringify(value)
+      opts.domain.add(
+        {
+          identity,
+          internal: true,
+          inputVersion,
+          cache: {
+            seed: null,
+            units: 'm',
+            stepSeconds: null,
+            assets: [{ id: file, digest: inputVersion }],
+            solverVersion: 'gorge-input-v1'
+          },
+          dependencies: [],
+          control: [],
+          window,
+          execution: { level: 'L0', prepare: () => value }
+        },
+        () => {}
+      )
+      return identity
+    }
+    const terrain = bindInput('terrain', 'assets/scene.json#terrain', doc.terrain ?? null)
+    const modelNames = Object.keys(MODELS).sort()
+    const definitions = modelNames.map((name) => bindInput('model-' + name, MODELS[name], models[name]))
+    const { terrain: _terrain, camera: cameraInput, ...topology } = doc
+    el.__pathFov = checked.camera.fov
+    opts.domain.add(
+      {
+        identity: address('world'),
+        internal: true,
+        inputVersion: JSON.stringify(topology),
+        cache: {
+          seed: null,
+          units: 'm',
+          stepSeconds: null,
+          assets: [{ id: 'assets/scene.json#layout', digest: JSON.stringify(topology) }],
+          solverVersion: 'gorge-world-v1'
+        },
+        dependencies: [terrain, ...definitions],
+        control: [],
+        window,
+        execution: {
+          level: 'L0',
+          prepare([surface, ...parts]) {
+            const modelDocs = Object.fromEntries(modelNames.map((name, index) => [name, parts[index]]))
+            return opts.scene3d.buildScene(
+              { ...topology, camera: cameraInput, ...(surface ? { terrain: surface } : {}) },
+              { models: modelDocs, clock: opts.clock }
+            )
+          }
+        }
+      },
+      (built) => {
+        scene.add(built.root)
+        if (built.root.userData.fog) scene.fog = built.root.userData.fog
+        el.__scene = built
+        if (built.terrain)
+          console.info(
+            '__renderSdk:scene-terrain ' +
+              JSON.stringify({
+                heights: built.terrain.heights.length,
+                segments: built.terrain.segments,
+                digest: built.terrain.digest,
+                sample: built.terrain.heightAt(0, 0)
+              })
+          )
+        console.info(
+          '__renderSdk:scene ' +
+            JSON.stringify({
+              digest: built.digest,
+              terrain: Boolean(built.terrain),
+              water: Boolean(built.water),
+              entities: built.entities.map((e) => e.id),
+              camera: built.camera.spec.type,
+              durationFrames: built.durationFrames
+            })
+        )
+      }
     )
-    opts.scene3d.camera.path(opts, built, (pose) => {
-      el.__pose = pose
-    })
-    el.__scene = built
+    opts.scene3d.camera.path(
+      opts,
+      {
+        durationFrames: opts.frames,
+        camera: { spec: checked.camera }
+      },
+      (pose) => {
+        el.__pose = pose
+      }
+    )
   },
 
   // 位姿与水面相位都只由 frameIndex 算出（DET-008）：乱序 seek 与顺序渲染同帧同画面。
@@ -67,8 +134,9 @@ export default {
     camera.lookAt(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])
     // 天空球跟随相机：球心不在相机上时，远离球心的那一侧会被远裁剪面切掉
     built.sky.mesh.position.set(pose.position[0], pose.position[1], pose.position[2])
-    if (built.camera.fov !== camera.fov) {
-      camera.fov = built.camera.fov
+    const fov = ctx.el.__pathFov ?? built.camera.fov
+    if (fov !== camera.fov) {
+      camera.fov = fov
       camera.updateProjectionMatrix()
     }
   }

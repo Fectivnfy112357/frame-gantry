@@ -84,7 +84,7 @@ export interface HostTemplateInput {
   preloadAssets?: string[]
   faults?: CompileFault[]
   /** 镜头尺度参照解出的逐帧位姿（装配线专用）；缺省时组件自己管相机，行为不变。 */
-  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number }>
+  cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number; roll?: number }>
   cameraPath?: import('@framegantry/authoring').CameraPlan
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
@@ -458,7 +458,7 @@ function bootstrap(
     ...(cameraPath ? ['  var CAMERA_PATH = ' + JSON.stringify(cameraPath).replace(/</g, '\\u003c') + ';'] : []),
     // 盒体效果的相机前提只按**该实例的活动帧窗口**取位姿：窗口外的相机运动与这一帧无关，
     // 拿整片相机轨去拒绝会误杀别的段落。window 为 null（没有相机轨）时整段前提校验跳过。
-    '  var CAMERA_POSES = CAMERA_TRACK ? function (s, e) { var out = []; for (var cf = s; cf < e; cf++) { var cp = CAMERA_TRACK[cf]; if (cp) out.push({ frame: cf, position: cp.position, target: cp.target, fov: cp.fov }); } return out; } : null;',
+    '  var CAMERA_POSES = CAMERA_TRACK ? function (s, e) { var out = []; for (var cf = s; cf < e; cf++) { var cp = CAMERA_TRACK[cf]; if (cp) out.push({ frame: cf, position: cp.position, target: cp.target, fov: cp.fov, roll: cp.roll }); } return out; } : null;',
     // 前提被违反的盒体效果升级成「出帧前失败」——不进成片，也不静默空画面。
     '  var FATAL = null;',
     '  function fatal(e) { var m = String((e && e.message) || e || ""); if (m.indexOf("E_BOX_EFFECTS:") === 0 && !FATAL) FATAL = e; throw e; }',
@@ -578,7 +578,7 @@ function bootstrap(
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
     '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
       (cameraWitness
-        ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, certifyProjection:function(result,visibility,mesh){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility.kind,subjectBounds:o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME)?o.threeApi.cameraSubjectBounds(mesh):null});}'
+        ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, certifyProjection:function(result,visibility,mesh){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility.kind,subjectBounds:o.threeApi.cameraSubjectBounds(mesh)});}'
         : '') +
       ' }) : SCENE3D',
     '    }',
@@ -807,8 +807,8 @@ function bootstrap(
     lines.push(
       '  window.__framegantryCameraWitness=function(frame,requests){',
       '    if(!Number.isSafeInteger(frame)||frame<0||frame>=DURATION||!window.__renderSdk.ready?.ok||!CAMERA_TRACK||!CAMERA_TRACK[frame]) throw new Error("E_CAMERA_WITNESS: frame unavailable");',
-      '    CAMERA_WITNESS_FRAME=frame; try { drawAt(frame); CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame];',
-      '    return {frame:frame,position:view.position,target:view.target,fov:view.fov,observations:requests.map(function(q){',
+      '    CAMERA_WITNESS_FRAME=frame; try { drawAt(frame); CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame], owner=Object.values(components).find(function(o){return o.threeApi&&frame>=o.inst.s&&frame<o.inst.e}), up=owner&&owner.threeApi.camera.matrixWorld.elements.slice(4,7);',
+      '    return {frame:frame,position:view.position,target:view.target,fov:view.fov,roll:view.roll||0,up:up||null,observations:requests.map(function(q){',
       '      var o=components[q.consumer], s=components[q.ref.instancePath];',
       '      if(!o || !s || !s.threeApi || frame<o.inst.s || frame>=o.inst.e || frame<s.inst.s || frame>=s.inst.e) return null;',
       '      var linked=o.inst.refs[q.name]; if(!linked || linked.instancePath!==q.ref.instancePath || linked.objectId!==q.ref.objectId || linked.resultName!==q.ref.resultName) throw new Error("E_CAMERA_WITNESS: fact does not match the bound source");',
@@ -869,7 +869,7 @@ function bootstrap(
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
   lines.push(
-    '    var prepared = await DOMAIN_MOUNT.prepare(); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); });'
+    '    var prepared = await DOMAIN_MOUNT.prepare(); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); }); await Promise.all(prepared.identities.filter(function(id){return INSTANCES.some(function(inst){return inst.p===id.instancePath && inst.cid==="shot.scene-gorge"})}).map(async function(id){var bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(prepared.versionOf(id))); var version=Array.from(new Uint8Array(bytes),function(n){return n.toString(16).padStart(2,"0")}).join(""); console.info("__renderSdk:domain-version "+JSON.stringify({identity:id,version:version}));}));'
   )
   lines.push('    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components)); CONTACT_AUDIO_SEALED = true;')
   lines.push('    window.__renderSdk.ready = r;')

@@ -15,13 +15,20 @@ import type { CameraTrackValue, CameraFrameFact, CameraSpeedFact } from '@frameg
 
 export type Vec3 = [number, number, number]
 export const DEFAULT_SHOT_AZIMUTH = 25
-export type ObservedShotFraming = ReadonlyArray<{ from: number; to: number; center: Vec3 }>
+export type ObservedShotFraming = ReadonlyArray<{
+  from: number
+  to: number
+  center: Vec3
+  halfExtents: Vec3
+  aspect: number
+}>
 
 export interface ShotPose {
   frame: number
   position: Vec3
   target: Vec3
   fov: number
+  roll?: number
 }
 
 export interface ShotTrack {
@@ -46,6 +53,36 @@ function poseAt(
     fov: view.fov ?? scale.fov,
     roll: view.roll ?? 0
   }
+}
+
+/** Eight corners of the admitted subject must fit the actual view frustum.
+ * Preserve author's minimum subject-scale distance and do not adjust author locks. */
+function fitDistance(pose: ReturnType<typeof poseAt>, framing: ObservedShotFraming[number]): number {
+  const length = Math.hypot(...pose.position)
+  const forward = pose.position.map((n) => n / length)
+  const horizontal = Math.hypot(forward[0]!, forward[2]!)
+  if (!Number.isFinite(length) || horizontal <= 1e-6 || framing.aspect <= 0)
+    throw new Error('E_CAMERA_SELECTION: cannot frame the admitted subject at this elevation/aspect')
+  const right = [forward[2]! / horizontal, 0, -forward[0]! / horizontal]
+  const up = [forward[1]! * right[2]!, forward[2]! * right[0]! - forward[0]! * right[2]!, -forward[1]! * right[0]!]
+  const roll = (pose.roll * Math.PI) / 180
+  const cos = Math.cos(roll),
+    sin = Math.sin(roll)
+  const xAxis = right.map((n, i) => n * cos + up[i]! * sin)
+  const yAxis = up.map((n, i) => n * cos - right[i]! * sin)
+  const tanY = Math.tan((pose.fov * Math.PI) / 360)
+  const tanX = tanY * framing.aspect
+  const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, n, i) => sum + n * b[i]!, 0)
+  let distance = length
+  for (const x of [-1, 1])
+    for (const y of [-1, 1])
+      for (const z of [-1, 1]) {
+        const p = [x * framing.halfExtents[0], y * framing.halfExtents[1], z * framing.halfExtents[2]]
+        const depth = dot(p, forward)
+        distance = Math.max(distance, depth + Math.max(Math.abs(dot(p, xAxis)) / tanX, Math.abs(dot(p, yAxis)) / tanY))
+      }
+  if (!Number.isFinite(distance)) throw new Error('E_CAMERA_SELECTION: cannot certify a finite subject distance')
+  return distance * (1 + Number.EPSILON)
 }
 
 export function solveShotTrack(
@@ -77,10 +114,17 @@ export function solveShotTrack(
     const shot = shots[index]!
     const scale = scales[index]!.scale
     const pose = poseAt(shot, scale)
-    const target = opts.observed?.find(({ from, to }) => frame >= from && frame <= to)?.center ?? [0, 0, 0]
-    const position: Vec3 = [target[0] + pose.position[0], target[1] + pose.position[1], target[2] + pose.position[2]]
+    const framing = opts.observed?.find(({ from, to }) => frame >= from && frame <= to)
+    const target = framing?.center ?? [0, 0, 0]
+    const magnitude = Math.hypot(...pose.position)
+    const factor = framing ? fitDistance(pose, framing) / magnitude : 1
+    const position: Vec3 = [
+      target[0] + pose.position[0] * factor,
+      target[1] + pose.position[1] * factor,
+      target[2] + pose.position[2] * factor
+    ]
     const dir: Vec3 = [-pose.position[0], -pose.position[1], -pose.position[2]]
-    poses.push({ frame, position, target, fov: pose.fov })
+    poses.push({ frame, position, target, fov: pose.fov, ...(pose.roll ? { roll: pose.roll } : {}) })
     frames.push({ frame, shot: index, position, target, fov: pose.fov })
     if (prev) {
       const shotChanged = prev.shot !== index

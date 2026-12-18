@@ -126,6 +126,8 @@ export type CameraWitnessFrame = {
   position: [number, number, number]
   target: [number, number, number]
   fov: number
+  roll: number
+  up: [number, number, number] | null
   observations: Array<CameraObservation | null>
 }
 
@@ -133,7 +135,6 @@ export type CameraWitnessFrame = {
  * a whole production film. The capture reader must later verify the same set. */
 export async function prepareContactAudio(artifact: BuildArtifact, plan: RenderPlan) {
   admitCapture(artifact, plan)
-  if (!plan.assets.some(({ kind }) => kind === 'audio')) return readContactAudioEvidence('', plan, artifact)
   const timeLimit = plan.thresholds.readinessTimeoutMs
   const { browser } = await launchProbe({})
   try {
@@ -166,7 +167,7 @@ export async function prepareContactAudio(artifact: BuildArtifact, plan: RenderP
           clearTimeout(timer)
         }
       }, timeLimit)
-      return readContactAudioEvidence(observed.join('\n'), plan, artifact, { requireComplete: true })
+      return readContactAudioEvidence(observed.join('\n'), plan, artifact)
     } finally {
       try {
         await page?.close()

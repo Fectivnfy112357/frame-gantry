@@ -1,7 +1,8 @@
-import { mkdtempSync, writeFileSync, mkdirSync, linkSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, mkdirSync, linkSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   assertGradeBindingConsistency,
+  hasIssuedCaptureCredential,
   lutToCube,
   readCompiledCaptureOrigin,
   readGradeChain
@@ -21,7 +22,7 @@ import {
   renderArtifact as capture,
   scanFrames,
   scanFrameFiles,
-  readContactAudio,
+  readContactCaptureBatch,
   type SegmentRenderOptions
 } from '@framegantry/runtime'
 import { prepareDirectedAssembly } from './director.ts'
@@ -59,6 +60,10 @@ export async function renderArtifact(
   plan: RenderPlan,
   opts: SegmentRenderOptions
 ) {
+  if (!hasIssuedCaptureCredential(artifact)) {
+    admitCapture(artifact, plan)
+    throw new Error('E_CAPTURE_CREDENTIAL_ORIGIN: use an artifact issued by the current compiler')
+  }
   const original = readCompiledCaptureOrigin(artifact)
   if (!original) return renderPreparedArtifact(artifact, plan, opts)
   admitCapture(artifact, plan)
@@ -103,6 +108,13 @@ export async function renderPreparedArtifact(...args: Parameters<typeof capture>
     ...layerOptions(binding, plan, opts, frames)
   })
   assertCaptureComplete(result.first)
+  const receipt = readContactCaptureBatch(
+    result.segments.length > 1
+      ? result.segments.map(({ logPath }) => readFileSync(logPath, 'utf8'))
+      : [result.first.renderLog.text ?? ''],
+    plan,
+    artifact
+  )
   const fps = plan.fps
   let dir = result.exposure?.dir ?? frames
   if (binding && chain) {
@@ -150,6 +162,10 @@ export async function renderPreparedArtifact(...args: Parameters<typeof capture>
   }
   const finalFrames = dir === frames ? result.first.frames : scanFrames(dir)
   if (finalFrames.count !== result.first.frames.count) throw new Error('E_FINAL_FRAME_COUNT')
-  const contactAudio = readContactAudio(result.first.renderLog.text ?? '', plan, artifact)
-  return { ...result, finalFrames, ...(contactAudio.length ? { contactAudio } : {}) }
+  return {
+    ...result,
+    finalFrames,
+    contactDigest: receipt.digest,
+    ...(receipt.tracks.length ? { contactAudio: receipt.tracks } : {})
+  }
 }

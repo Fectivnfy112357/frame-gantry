@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readGlyphOutlines, shapeGlyphRun } from '../../../packages/engine/authoring/src/typography/glyphs.ts'
-import { outlineCoverage } from '../../../packages/engine/authoring/src/geometry/coverage.ts'
+import { outlineCoverage } from '../../helpers/outline-coverage.ts'
 import { compositeMaterials } from '../../../packages/engine/raster/src/material.ts'
 
 const data = readFileSync(

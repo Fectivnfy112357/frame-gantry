@@ -165,7 +165,11 @@ function installSightlineFixture() {
       el.leftRight=panel('slot-wall',0.65,2.4);
       el.axis=panel('axial-wall',0.26,2.4);
       el.axis.position.z=el.leftRight.position.z=2;
-      if(o.slots.label==='translated'){el.target.position.x=1.25;el.axis.position.x=1.25;}
+      if(o.slots.label==='translated'||o.slots.label==='offscreen'){
+        el.target.position.x=o.slots.label==='translated'?1.25:8;
+        el.axis.position.x=el.target.position.x;
+        if(o.slots.label==='offscreen')el.target.frustumCulled=true;
+      }
       o.domain.publish({ref:{instancePath:o.instancePath,objectId:'inserted',resultName:'visible'},kind:'screenProjection',space:'screen',instanceStartSeconds:o.clock.instanceStartFrame/o.fps,window:{fromSeconds:0,toSeconds:o.frames/o.fps},dependencies:[],sample(seconds){
         const observed=o.scene3d.projectOpaqueAnchor(el.target.position.toArray(),{width:o.composition.width,height:o.composition.height},{objectId:'inserted',resultName:'visible',viewId:o.instancePath,seconds});
         return o.slots.label==='unattested'?{...observed,visibility:{kind:'visible'}}:observed;
@@ -228,7 +232,11 @@ async function inspectDirector() {
             ...(locked !== 'absolute'
               ? { scale: { subjectHeight: 1.4, referenceHeight: 1.4, unit: 'scene-unit' } }
               : {}),
-            ...(locked === 'all' || (locked === true && from === 0) ? { view: { azimuth: 25 } } : {})
+            ...(locked === 'all' || (locked === true && from === 0)
+              ? { view: { azimuth: 25 } }
+              : label === 'offscreen'
+                ? { view: { roll: 30 } }
+                : {})
           })),
           ...(locked === 'absolute'
             ? {
@@ -262,7 +270,8 @@ async function inspectDirector() {
     ['director-forward', 'forward', [-1, 1]],
     ['director-reverse', 'reverse', [1, -1]],
     ['director-duration', 'forward', [-1, 1]],
-    ['director-translated', 'translated', [-1, 1]]
+    ['director-translated', 'translated', [-1, 1]],
+    ['director-offscreen-roll', 'offscreen', [-1, 1]]
   ]) {
     const unsplit = name === 'director-duration'
     const compiled = await build(name, label, false, unsplit)
@@ -278,8 +287,10 @@ async function inspectDirector() {
       sides
     )
     assert.ok(trace.choices.every(({ azimuth }) => Math.abs(azimuth) < 90))
-    const subjectX = label === 'translated' ? 1.25 : 0
+    const subjectX = label === 'offscreen' ? 8 : label === 'translated' ? 1.25 : 0
     assert.ok(trace.measured.every(({ target }) => Math.abs(target[0] - subjectX) < 1e-6))
+    if (label === 'offscreen')
+      assert.ok(trace.measured.every(({ roll, up }) => roll === 30 && up && Math.abs(up[0]) > 0.2))
     assert.ok(
       trace.measured
         .flatMap(({ observations }) => observations)
@@ -312,7 +323,8 @@ async function inspectDirector() {
         'final capture must show the bright target, not the dark blocking wall'
       )
     }
-    if (unsplit)
+    if (unsplit) {
+      assert.ok(trace.durationAlternatives.length >= 2)
       assert.deepEqual(
         trace.choices.map(({ from, to }) => [from, to]),
         [
@@ -320,7 +332,15 @@ async function inspectDirector() {
           [8, 11]
         ]
       )
-    console.log(JSON.stringify({ name, adopted: trace.choices, rejections: trace.rejections }))
+    }
+    console.log(
+      JSON.stringify({
+        name,
+        adopted: trace.choices,
+        rejections: trace.rejections,
+        durations: trace.durationAlternatives
+      })
+    )
   }
   async function traceOf(name) {
     const dir = join(output(name), 'director')
@@ -331,7 +351,7 @@ async function inspectDirector() {
   const exposedView = async (name, label, locked) => {
     const { artifact, plan, outDir } = await build(name, label, locked, false, true)
     const framesDir = join(outDir, 'frames')
-    return renderArtifact(artifact, plan, {
+    return renderArtifact(Object.create(artifact), plan, {
       root,
       outDir,
       framesDir,
@@ -371,7 +391,9 @@ async function inspectDirector() {
   assert.ok(exposurePixel[1] > 100 && exposurePixel[2] > 150 && exposurePixel[3] === 255)
   assert.equal((await traceOf('director-direct-exposure')).status, 'adopted')
   await assert.rejects(exposedView('director-direct-exposure-lock', 'forward', 'all'), /author-locked views/)
-  assert.ok(!existsSync(join(output('director-direct-exposure-lock'), 'frames')))
+  const blockedRoot = output('director-direct-exposure-lock')
+  assert.ok(!readdirSync(join(blockedRoot, 'frames')).some((file) => file.endsWith('.png')))
+  assert.ok(!readdirSync(blockedRoot).some((file) => file.includes('hyperframes') && file.endsWith('.log')))
   for (const lock of ['all', 'absolute']) {
     const name = 'director-locked-ok-' + lock
     const locked = await build(name, 'stable', lock)
@@ -655,6 +677,89 @@ async function inspectNarration() {
   )
 }
 
+async function inspectSceneDependencies() {
+  const folder = join(root, 'components/shots/scene-gorge')
+  cpSync(join(builtins, 'shots/scene-gorge'), folder, { recursive: true })
+  const doc = {
+    ...base('scene-dependency-proof', [480, 270], 24, 6),
+    components: [
+      {
+        path: 'gorge',
+        stage: 'three',
+        component: { id: 'shot.scene-gorge', version: '1.0.0' },
+        solve: { level: 'L1', errorBound: 0.01 }
+      }
+    ]
+  }
+  const asset = 'assets/spire.model.json'
+  const assetPath = join(folder, asset)
+  const manifestPath = join(folder, 'manifest.json')
+  const before = readFileSync(assetPath)
+  const manifestBefore = readFileSync(manifestPath)
+  const take = async (name) => {
+    const { artifact, plan, outDir } = await compile(doc, 'scene-deps-' + name)
+    const framesDir = join(outDir, 'frames')
+    const result = await renderArtifact(artifact, plan, {
+      root,
+      outDir,
+      framesDir,
+      workers: 1,
+      envDrift: false,
+      argv: buildHyperframesArgv({
+        compositionFile: artifact.entry,
+        outDir: framesDir,
+        fps: plan.fps,
+        compositionWidth: 480,
+        compositionHeight: 270,
+        workers: 1,
+        envDrift: false
+      })
+    })
+    const versions = {}
+    const tag = '__renderSdk:domain-version '
+    for (const line of result.first.renderLog.text.split('\n'))
+      if (line.includes(tag)) {
+        const { identity, version } = JSON.parse(line.slice(line.indexOf(tag) + tag.length))
+        versions[identity.objectId] = version
+      }
+    assert.deepEqual(Object.keys(versions).sort(), ['camera', 'model-boulder', 'model-spire', 'terrain', 'world'])
+    return { versions, frames: result.finalFrames.frameFileSha256 }
+  }
+  try {
+    const original = await take('base')
+    const model = JSON.parse(before)
+    model.nodes.find(({ id }) => id === 'shaft').size[1] *= 1.25
+    model.materials.stone.base = 'color.accent'
+    const revised = Buffer.from(JSON.stringify(model))
+    const manifest = JSON.parse(manifestBefore)
+    Object.assign(
+      manifest.assets.find(({ path }) => path === asset),
+      {
+        bytes: revised.length,
+        sha256: createHash('sha256').update(revised).digest('hex')
+      }
+    )
+    writeFileSync(assetPath, revised)
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+    const result = await take('revised')
+    const changed = Object.keys(original.versions)
+      .filter((id) => original.versions[id] !== result.versions[id])
+      .sort()
+    assert.deepEqual(changed, ['model-spire', 'world'])
+    assert.notDeepEqual(result.frames, original.frames)
+    console.log(
+      JSON.stringify({
+        changed,
+        kept: Object.keys(original.versions).filter((id) => !changed.includes(id)),
+        observableFramesChanged: true
+      })
+    )
+  } finally {
+    writeFileSync(assetPath, before)
+    writeFileSync(manifestPath, manifestBefore)
+  }
+}
+
 async function inspectExposure() {
   const doc = {
     ...base('exposure-scheduling', [960, 550], 24, 5),
@@ -726,6 +831,7 @@ if (!mode || mode === 'preview') await inspectPicking()
 if (!mode || mode === 'director') await inspectDirector()
 if (!mode || mode === 'exposure') await inspectExposure()
 if (!mode || mode === 'narration') await inspectNarration()
+if (mode === 'scene') await inspectSceneDependencies()
 
 if (mode === 'narration-child') {
   const input = JSON.parse(readFileSync(process.argv[3], 'utf8'))

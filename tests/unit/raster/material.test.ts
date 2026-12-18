@@ -220,7 +220,7 @@ test('recolored coverage keeps holes and a local contour edit invalidates only i
 })
 
 test('布局轮廓覆盖与真实材质使用同一采样边界，孔洞和换色不改几何覆盖', async () => {
-  const { outlineCoverage } = await import('../../../packages/engine/authoring/src/geometry/coverage.ts')
+  const { outlineCoverage } = await import('../../helpers/outline-coverage.ts')
   // Multiple centers are exactly on these hole edges. Reversed direction
   // must not switch a boundary sample, and ink inside the hole stays absent.
   const outer = [

@@ -704,6 +704,38 @@ function tokenNumber(opts: SceneBuildOptions, name: string, where: string): numb
   return n
 }
 
+/** A path is local to its declared camera definition; it does not read world
+ * meshes, terrain, or mutable component objects after preparation. */
+export function prepareScenePath(THREE: any, spec: Extract<CameraSpec, { type: 'path' }>, durationFrames: number) {
+  function preparePath(points: Vec3[]): (t: number) => Vec3 {
+    if (points.length === 2) {
+      const a = points[0] as Vec3
+      const b = points[1] as Vec3
+      return (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+    }
+    const curve = new THREE.CatmullRomCurve3(
+      points.map((p) => new THREE.Vector3(p[0], p[1], p[2])),
+      false,
+      'catmullrom',
+      0.5
+    )
+    return (t) => {
+      const v = curve.getPoint(t)
+      return [v.x, v.y, v.z]
+    }
+  }
+  const ease = spec.ease ?? 'inOut'
+  const positionAt = preparePath(spec.points)
+  const targetAt = Array.isArray(spec.lookAt[0]) ? preparePath(spec.lookAt as Vec3[]) : null
+  return (frameIndex: number) => {
+    const tRaw = progressOf({ localFrame: frameIndex, validFrames: durationFrames })
+    const t = ease === 'linear' ? tRaw : tRaw < 0.5 ? 2 * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 2) / 2
+    const position = positionAt(t)
+    const lookAt = targetAt ? targetAt(t) : ([...(spec.lookAt as Vec3)] as Vec3)
+    return { position, lookAt }
+  }
+}
+
 export function createSceneDoc(opts: SceneBuildOptions): {
   validate: (doc: unknown) => NormalizedScene
   build: (doc: unknown, input?: SceneBuildInput) => BuiltScene
@@ -1132,45 +1164,13 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function preparePath(points: Vec3[]): (t: number) => Vec3 {
-    if (points.length === 2) {
-      const a = points[0] as Vec3
-      const b = points[1] as Vec3
-      return (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-    }
-    const curve = new THREE.CatmullRomCurve3(
-      points.map((p) => new THREE.Vector3(p[0], p[1], p[2])),
-      false,
-      'catmullrom',
-      0.5
-    )
-    return (t) => {
-      const v = curve.getPoint(t)
-      return [v.x, v.y, v.z]
-    }
-  }
-
   function buildCameraRig(spec: CameraSpec, entities: BuiltEntity[], owner: any, durationFrames: number): CameraRig {
     const fov = spec.fov ?? tokenNumber(opts, 'camera.fov', '/camera/fov')
     if (spec.type === 'fixed') {
       return { spec, fov, poseAt: () => ({ position: [...spec.position] as Vec3, lookAt: [...spec.lookAt] as Vec3 }) }
     }
     if (spec.type === 'path') {
-      const ease = spec.ease ?? 'inOut'
-      const positionAt = preparePath(spec.points)
-      const targetAt = Array.isArray(spec.lookAt[0]) ? preparePath(spec.lookAt as Vec3[]) : null
-      return {
-        spec,
-        fov,
-        poseAt(frameIndex: number) {
-          // 位姿只由帧号算出：不做弹簧积分、不读墙钟
-          const tRaw = progressOf({ localFrame: frameIndex, validFrames: durationFrames })
-          const t = ease === 'linear' ? tRaw : tRaw < 0.5 ? 2 * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 2) / 2
-          const position = positionAt(t)
-          const lookAt = targetAt ? targetAt(t) : ([...(spec.lookAt as Vec3)] as Vec3)
-          return { position, lookAt }
-        }
-      }
+      return { spec, fov, poseAt: prepareScenePath(THREE, spec, durationFrames) }
     }
     if (spec.type === 'follow') {
       const target = entities.find((e) => e.id === spec.target)

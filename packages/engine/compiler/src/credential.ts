@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { sha256Hex, sealCaptureCredential } from '@framegantry/schema'
+import { sha256Hex, sealCaptureCredential, readCaptureCredential } from '@framegantry/schema'
 import type {
   BuildArtifact,
   CaptureCredential,
@@ -89,10 +89,19 @@ export function buildCaptureSealed(input: SealInput): CaptureSealed {
   }
 }
 
+// Preserve issuance by this compiler; inheriting/copying a credential envelope
+// is not equivalent to receiving the original admitted compiler-issued token.
+const issuedCaptureCredentials = new WeakSet<CaptureCredential>()
+export function hasIssuedCaptureCredential(artifact: BuildArtifact): boolean {
+  const credential = readCaptureCredential(artifact)
+  return credential !== undefined && issuedCaptureCredentials.has(credential)
+}
+
 /** 封存并挂到产物上（不可枚举字段；不进任何序列化产物）。 */
 export function sealCaptureIntoArtifact(input: SealInput): CaptureCredential {
   const sealed = buildCaptureSealed(input)
   const credential = sealCaptureCredential(sealed)
+  issuedCaptureCredentials.add(credential)
   Object.defineProperty(input.artifact, 'captureCredential', {
     value: credential,
     enumerable: false,

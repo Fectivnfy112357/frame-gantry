@@ -33,18 +33,21 @@ try {
   })
   delete scene.game.ai
   scene.game.inputs = [{ frame: 3, action: 'throttle', value: 1 }]
-  const data = Buffer.from(JSON.stringify(scene))
-  writeFileSync(scenePath, data)
   const manifestPath = join(dir, 'manifest.json')
   const manifest = read(manifestPath)
-  Object.assign(
-    manifest.assets.find(({ path }) => path === 'assets/scene.json'),
-    {
-      bytes: data.length,
-      sha256: createHash('sha256').update(data).digest('hex')
-    }
-  )
-  writeFileSync(manifestPath, JSON.stringify(manifest))
+  const writeScene = () => {
+    const data = Buffer.from(JSON.stringify(scene))
+    writeFileSync(scenePath, data)
+    Object.assign(
+      manifest.assets.find(({ path }) => path === 'assets/scene.json'),
+      {
+        bytes: data.length,
+        sha256: createHash('sha256').update(data).digest('hex')
+      }
+    )
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+  }
+  writeScene()
   for (const fps of [24, 60]) {
     const durationFrames = fps + 1
     const doc = {
@@ -55,13 +58,13 @@ try {
     }
     const path = join(root, 'out/vehicle-clock-' + fps)
     const compiled = await compileAssembly(doc, { root, outDir: join(path, 'build'), theme, themeId })
-    const { artifact, plan } = compiled
     const mid = fps / 2
     const segments = [
       { index: 0, start: 0, end: mid - 1, frames: mid },
       { index: 1, start: mid, end: fps, frames: fps + 1 - mid }
     ]
-    const run = (label, resume, profile = vehicleClock, spans = segments) => {
+    const run = (label, resume, profile = vehicleClock, spans = segments, target = compiled) => {
+      const { artifact, plan } = target
       const outDir = join(path, label),
         framesDir = join(outDir, 'frames')
       const argv = buildHyperframesArgv({
@@ -88,13 +91,13 @@ try {
     }
     const inspect = (capture) =>
       capture.segments.map((seg) => {
-        const meta = read(join(seg.dir, 'segment.meta.json'))
+        const meta = capture.segments.length > 1 ? read(join(seg.dir, 'segment.meta.json')) : null
         const uniq = new Map()
         for (const line of readFileSync(seg.logPath, 'utf8').split('\n')) {
           const key = '__renderSdk:vehicle-prepared '
           if (line.includes(key)) {
             const chunk = JSON.parse(line.slice(line.indexOf(key) + key.length))
-            if (chunk.nonce === meta.vehicleCaptureNonce) uniq.set(chunk.index, chunk)
+            if (!meta || chunk.nonce === meta.vehicleCaptureNonce) uniq.set(chunk.index, chunk)
           }
         }
         const records = [...uniq.values()].sort((a, b) => a.index - b.index)
@@ -143,6 +146,37 @@ try {
     )
     assert.ok(warm[0].contacts.every(({ step }) => step >= 15))
     assert.deepEqual(warm[1].checkpoint.state.motion, cold[1].checkpoint.state.motion)
+    if (fps === 60) {
+      const firstHalf = await run('reopen', true, vehicleClock, [segments[0]])
+      assert.equal(firstHalf.finalFrames.count, mid)
+      scene.game.inputs.push({ frame: 20, action: 'steer', value: 1 })
+      writeScene()
+      const revised = await compileAssembly(doc, { root, outDir: join(path, 'revised-build'), theme, themeId })
+      assert.notEqual(revised.credentialDigest, compiled.credentialDigest)
+      const retained = await run('reopen', true, vehicleClock, [segments[1]], revised)
+      const regenerated = await run('reopen-cold', false, vehicleClock, [segments[1]], revised)
+      assert.deepEqual(retained.finalFrames.frameFileSha256, regenerated.finalFrames.frameFileSha256)
+      assert.ok(inspect(retained)[0].steps < inspect(regenerated)[0].steps)
+      scene.game.inputs[0].value = 0.5
+      writeScene()
+      const changedPrefix = await compileAssembly(doc, {
+        root,
+        outDir: join(path, 'prefix-edit-build'),
+        theme,
+        themeId
+      })
+      const rejected = await run('reopen', true, vehicleClock, [segments[1]], changedPrefix)
+      const trueCold = await run('reopen-prefix-cold', false, vehicleClock, [segments[1]], changedPrefix)
+      assert.deepEqual(rejected.finalFrames.frameFileSha256, trueCold.finalFrames.frameFileSha256)
+      assert.equal(inspect(rejected)[0].steps, inspect(trueCold)[0].steps)
+      console.log(
+        JSON.stringify({
+          reopened: inspect(retained)[0].steps,
+          sameOutputColdSteps: inspect(regenerated)[0].steps,
+          priorInputsChangedSteps: inspect(rejected)[0].steps
+        })
+      )
+    }
     report[fps] = {
       steps: warm.map(({ steps }) => steps),
       frames: durationFrames,

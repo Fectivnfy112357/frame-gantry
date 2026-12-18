@@ -55,7 +55,7 @@ export interface NarrationEdit {
 }
 
 type Baseline = {
-  format: 'framegantry-narration-base/2'
+  format: 'framegantry-narration-base/3'
   movieSha256: string
   decodedStreams: string
   contactTracks: Array<{ track: MixTrackInput; digest: string }>
@@ -228,7 +228,7 @@ export async function rememberNarrationBaseline(
         refuseNarration('retained frame input changed')
     }
     const record: Baseline = {
-      format: 'framegantry-narration-base/2',
+      format: 'framegantry-narration-base/3',
       docDigest: digestOf(original.doc),
       qualityDigest: digestOf(original.quality),
       credentialDigest: selected.credentialDigest,
@@ -373,7 +373,7 @@ export async function planNarrationEdit(
     refuseNarration('use a separate output directory so the old film remains available')
   if (
     !prior ||
-    prior.format !== 'framegantry-narration-base/2' ||
+    prior.format !== 'framegantry-narration-base/3' ||
     !source ||
     !authored ||
     !admitted ||

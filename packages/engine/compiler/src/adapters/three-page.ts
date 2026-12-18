@@ -169,6 +169,7 @@ interface ThreeLike {
     projectionMatrix?: { elements: readonly number[] }
     matrixWorldInverse?: { elements: readonly number[] }
     lookAt(x: number, y: number, z: number): void
+    rotateZ(angle: number): void
     fov: number
     copy(source: unknown, recursive: boolean): void
     updateProjectionMatrix(): void
@@ -845,6 +846,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (track) {
           camera.position.set(track.position[0]!, track.position[1]!, track.position[2]!)
           camera.lookAt(track.target[0]!, track.target[1]!, track.target[2]!)
+          if (track.roll) camera.rotateZ((track.roll * Math.PI) / 180)
           camera.fov = track.fov
           camera.updateProjectionMatrix()
         }

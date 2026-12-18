@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { outlineCoverage, measuredCoverage } from '../../../packages/engine/authoring/src/geometry/coverage.ts'
+import { outlineCoverage, measuredCoverage } from '../../helpers/outline-coverage.ts'
 
 /** Ray crossings use a half-open vertical interval so shared vertices count only once. */
 function outlineContains(

@@ -66,8 +66,10 @@ for (const [id, solve] of [
                           : null
                       if (shifted) window.reviseFixture = () => port.revise([shifted])
                       port.add(shifted && window.coldCameraOffset ? shifted : node, (value) => {
-                        window.observed = structuredClone(value)
-                        if (window.shiftResult) (value.root ?? value).position[0] += 4
+                        if (!node.internal) {
+                          window.observed = structuredClone(value)
+                          if (window.shiftResult) (value.root ?? value).position[0] += 4
+                        }
                         consume(value)
                       })
                     }

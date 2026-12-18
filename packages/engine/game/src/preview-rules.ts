@@ -1,3 +1,5 @@
+import { solvePreviewTravel, previewTravelAt, type HeldMotion, type MotionCommit } from './preview-motion.ts'
+
 // Preview rules only propose business-state writes. Sampling motion and
 // publishing a view are owned by the component and the host respectively.
 type Rect = Readonly<{ x: number; y: number; width: number; height: number }>
@@ -12,10 +14,6 @@ export type PreviewRule = {
 } & ({ lineX: number } | { jumpBeforeX: number } | { enter: Readonly<{ body: string; area: Rect }> })
 
 type Settlement = { frame: number; rule: string; target: string; value: boolean; lap?: number }
-type HeldMotion = Readonly<{ rule: string; x: number; reset?: 'lap' }>
-type MotionPart = Readonly<{ from: number; to: number; fromX: number; toX: number }>
-type MotionCommit = Readonly<{ frame: number; x: number; owner: string | null; trajectory: readonly MotionPart[] }>
-
 function validRect(rect: Rect | undefined): rect is Rect {
   return (
     !!rect &&
@@ -81,7 +79,14 @@ export function createPreviewRules(
   let held: HeldMotion | undefined
   let motion: MotionCommit | undefined
   const receipts: Settlement[] = []
-  function prepare(frame: number, x: number, jump = false, geometry: PreviewBodies = {}, nextLap = lap) {
+  function prepare(
+    frame: number,
+    x: number,
+    jump = false,
+    proposedBodies: PreviewBodies = {},
+    nextLap = lap,
+    acceptBodies?: (acceptedX: number) => PreviewBodies
+  ) {
     if (frame !== committedFrame + 1 || !Number.isFinite(x)) throw new Error('E_PREVIEW_RULE: missing motion sample')
     if (!Number.isSafeInteger(nextLap) || nextLap < lap || nextLap > lap + 1 || (frame === 0 && nextLap !== 0))
       throw new Error('E_PREVIEW_RULE: invalid lap')
@@ -90,6 +95,21 @@ export function createPreviewRules(
       ? new Set(rules.filter(({ id, reset }) => reset !== 'lap' && settled.has(id)).map(({ id }) => id))
       : settled
     const prior = wrap ? new Map([...result].filter(([target]) => !resets.get(target))) : result
+    const isEligible = ({ id, requires }: PreviewRule) =>
+      !activeRules.has(id) && (requires === undefined || prior.get(requires) === true)
+    const startX = wrap ? x : (previousX ?? x)
+    const retained = held && !(wrap && held.reset === 'lap') ? held : undefined
+    const proposals =
+      retained || wrap
+        ? []
+        : rules.flatMap((rule) =>
+            rule.effect === 'lock-motion' && 'lineX' in rule && isEligible(rule)
+              ? [{ rule: rule.id, x: rule.lineX, reset: rule.reset }]
+              : []
+          )
+    const { first, held: nextHeld, movement: nextMotion } = solvePreviewTravel(frame, startX, x, retained, proposals)
+    const acceptedX = nextMotion.x
+    const geometry = acceptBodies?.(acceptedX) ?? proposedBodies
     const occupancy = new Set<string>()
     for (const rule of rules) {
       if (!('enter' in rule)) continue
@@ -106,44 +126,9 @@ export function createPreviewRules(
       )
         occupancy.add(rule.id)
     }
-    const isEligible = ({ id, requires }: PreviewRule) =>
-      !activeRules.has(id) && (requires === undefined || prior.get(requires) === true)
-    // Right-side continuity is owned by the next step. A physical lock at
-    // an ending boundary must wait for that step, unlike an ordinary
-    // output-frame sample of the discrete crossing condition.
-    const startX = wrap ? x : (previousX ?? x)
-    const retained = held && !(wrap && held.reset === 'lap') ? held : undefined
-    const physical =
-      retained || wrap || x <= startX
-        ? []
-        : rules
-            .flatMap((rule) =>
-              rule.effect === 'lock-motion' &&
-              'lineX' in rule &&
-              isEligible(rule) &&
-              startX <= rule.lineX &&
-              rule.lineX < x
-                ? [{ rule, lineX: rule.lineX }]
-                : []
-            )
-            .sort((a, b) => a.lineX - b.lineX)
-    const first = physical[0]
-    if (first && physical[1]?.lineX === first.lineX)
-      throw new Error('E_PREVIEW_RULE_CONFLICT: multiple owners for player position')
-    const nextHeld = retained ?? (first ? { rule: first.rule.id, x: first.lineX, reset: first.rule.reset } : undefined)
-    const acceptedX = nextHeld?.x ?? x
-    const contact = first ? (first.lineX - startX) / (x - startX) : 0
-    const trajectory: MotionPart[] =
-      first && contact > 0
-        ? [
-            { from: 0, to: contact, fromX: startX, toX: acceptedX },
-            { from: contact, to: 1, fromX: acceptedX, toX: acceptedX }
-          ]
-        : [{ from: 0, to: 1, fromX: nextHeld ? acceptedX : startX, toX: acceptedX }]
-    const nextMotion: MotionCommit = { frame, x: acceptedX, owner: nextHeld?.rule ?? null, trajectory }
     const candidates = rules.filter((rule) => {
       if (!isEligible(rule)) return false
-      if (rule.effect === 'lock-motion') return rule === first?.rule
+      if (rule.effect === 'lock-motion') return rule.id === first?.rule
       if ('lineX' in rule) return !wrap && previousX !== undefined && previousX < rule.lineX && acceptedX >= rule.lineX
       if ('jumpBeforeX' in rule) return jump && !previousJump && acceptedX < rule.jumpBeforeX
       return !wrap && committedFrame >= 0 && !previousOccupancy.has(rule.id) && occupancy.has(rule.id)
@@ -177,6 +162,10 @@ export function createPreviewRules(
     prepare,
     step: (...args: Parameters<typeof prepare>) => prepare(...args).commit(),
     movement: () => structuredClone(motion),
+    readAt(frame: number, fraction: number) {
+      if (!motion || motion.frame !== frame) throw new Error('E_PREVIEW_RULE: no adopted interval for this frame')
+      return previewTravelAt(motion, fraction)
+    },
     lap: () => lap,
     state: () => Object.fromEntries(result) as Readonly<Record<string, boolean>>,
     receipt: () => structuredClone(receipts)

@@ -143,6 +143,7 @@ export interface CameraPose {
   position: readonly number[]
   target: readonly number[]
   fov: number
+  roll?: number
   /** 绝对帧号：宿主按实例活动窗口切片时带上，便于定位拒绝原因；没有窗口信息时缺省。 */
   frame?: number
 }
@@ -186,6 +187,8 @@ export function assertBoxEffectsCameraPoses(
   // 近裁面缺值时不静默跳过深度下界：那等于把「看不见」当成「没检查」。
   if (!Number.isFinite(near) || near < 0) throw new Error('E_BOX_EFFECTS: camera near plane is not finite')
   for (const pose of poses) {
+    if (pose.roll !== undefined && (!Number.isFinite(pose.roll) || Math.abs(pose.roll) > 1e-6))
+      throw new Error('E_BOX_EFFECTS: rolled camera is not aligned with the screen-space slice model')
     const p = pose.position
     const t = pose.target
     // 位姿没给 fov 时按「视场角不变」处理（宿主只在拿到数值时才改 fov）。

@@ -695,7 +695,10 @@ const observeCamera = Symbol('observe-adopted-camera')
 const directedCuts = Symbol('use-adopted-camera-cuts')
 const observedFraming = Symbol('observed-camera-subject-framing')
 const cameraFraming = new WeakMap<AssemblyCompileResult, ObservedShotFraming>()
-const compiledCaptureOrigins = new WeakMap<BuildArtifact, AssemblyCompileResult>()
+const compiledCaptureOrigins = new WeakMap<
+  NonNullable<ReturnType<typeof readCaptureCredential>>,
+  AssemblyCompileResult
+>()
 const assemblyInputs = new WeakMap<
   AssemblyCompileResult,
   {
@@ -713,7 +716,8 @@ export function compileCameraWitness(input: unknown, opts: AssemblyCompileOption
 
 /** A public capture must recover the same admitted compile, not infer intent from a RenderPlan. */
 export function readCompiledCaptureOrigin(artifact: BuildArtifact) {
-  return compiledCaptureOrigins.get(artifact)
+  const credential = readCaptureCredential(artifact)
+  return credential && compiledCaptureOrigins.get(credential)
 }
 
 /** Original admitted declaration and compiler settings for the SDK's offline camera preparation. */
@@ -1029,7 +1033,7 @@ export async function compileAssembly(
   if (adopted && framing) cameraFraming.set(compiled, structuredClone(framing))
   if (!witness && !adopted && doc.camera) {
     assemblyInputs.set(compiled, structuredClone({ doc, options: settings, resultInputs: declarations.byInstance }))
-    compiledCaptureOrigins.set(artifact, compiled)
+    compiledCaptureOrigins.set(credential, compiled)
   }
   return compiled
 }

@@ -57,15 +57,17 @@ function positionCost(a: Candidate, b: Candidate): number {
 function observedProposal(
   frames: CameraWitnessFrame[],
   requests: ReturnType<typeof frameRequests>
-): { center: CameraWitnessFrame['target']; angles: number[] } | null {
+): (Omit<ObservedShotFraming[number], 'from' | 'to'> & { angles: number[] }) | null {
   const bounds = new Map<string, { frame: number; center: CameraWitnessFrame['target'] }[]>()
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
+  let aspect = Infinity
   for (const [i, frame] of frames.entries()) {
     for (const [k, observation] of frame.observations.entries()) {
       const geometry = observation?.subjectBounds
       const fact = requests[i]?.requests[k]
       if (!geometry || !fact || frame.frame !== requests[i]?.frame) continue
+      aspect = Math.min(aspect, observation.viewport.width / observation.viewport.height)
       const center: CameraWitnessFrame['target'] = [0, 0, 0]
       for (let axis = 0; axis < 3; axis++) {
         min[axis] = Math.min(min[axis]!, geometry.min[axis]!)
@@ -78,7 +80,7 @@ function observedProposal(
       bounds.set(key, samples)
     }
   }
-  if (![...min, ...max].every(Number.isFinite)) return null
+  if (![...min, ...max, aspect].every(Number.isFinite) || aspect <= 0) return null
   // Choose the strongest observed horizontal travel. For a still subject,
   // prefer looking at its wider supported face rather than world origin.
   let dx = 0,
@@ -113,8 +115,8 @@ function observedProposal(
     nz = -dx / speed
   } else if (width >= length) nz = 1
   else nx = 1
-  const px = pilot.position[0] - center[0]
-  const pz = pilot.position[2] - center[2]
+  const px = pilot.position[0] - pilot.target[0]
+  const pz = pilot.position[2] - pilot.target[2]
   const distance = Math.hypot(px, pz)
   if (!distance) return null
   if (px * nx + pz * nz < 0) {
@@ -130,7 +132,12 @@ function observedProposal(
   if (extent <= 0) return null
   const opening = Math.atan2(2 * extent, distance)
   const degrees = (n: number) => (((n * 180) / Math.PI + 540) % 360) - 180
-  return { center, angles: [heading - opening, heading + opening, heading].map(degrees) }
+  return {
+    center,
+    halfExtents: [(max[0]! - min[0]!) / 2, (max[1]! - min[1]!) / 2, (max[2]! - min[2]!) / 2],
+    aspect,
+    angles: [heading - opening, heading + opening, heading].map(degrees)
+  }
 }
 
 /** Additional seams can only separate already declared operations inside unlocked authored windows. */
@@ -367,7 +374,8 @@ export async function prepareDirectedAssembly(
             required: windows[i]!.required
           })
         windows[i]!.azimuths = proposal.angles
-        generated.push({ from: shots[i]!.from, to: shots[i]!.to, center: proposal.center })
+        const { angles: _, ...range } = proposal
+        generated.push({ from: shots[i]!.from, to: shots[i]!.to, ...range })
       }
     }
     const framing = [...generated, ...(revision?.carryFraming ?? [])]
@@ -431,21 +439,124 @@ export async function prepareDirectedAssembly(
     )
     if (!chosen.ok) return refuse('required operation facts conflict at frame ' + chosen.from, chosen)
     const adopted = chosen.best.candidates
-    const expected = adopted.flatMap((candidate) => candidate.evidence)
+    let expected = adopted.flatMap((candidate) => candidate.evidence)
+    let verifyRequests = allRequests
+    let selectedFraming = framing
+    const durationAlternatives: Array<{ cut: readonly number[]; result: string; cost?: number }> = [
+      { cut: shots.slice(1).map(({ from }) => from), result: 'operation boundaries', cost: chosen.best.penalty }
+    ]
     const finalDoc = withCamera(adopted.map(({ azimuth }) => azimuth))
     const originalStarts = new Set(authored.map((s) => s.from))
     const final: Shot[] = []
     for (const step of finalDoc.camera!.shots) {
       const previous = final.at(-1)
-      const sameTarget = isDeepStrictEqual(
-        framing.find(({ from, to }) => step.from >= from && step.from <= to)?.center,
-        previous && framing.find(({ from, to }) => previous.to >= from && previous.to <= to)?.center
-      )
+      const frameGeometry = (frame: number) => {
+        const sample = framing.find(({ from, to }) => frame >= from && frame <= to)
+        return sample && [sample.center, sample.halfExtents, sample.aspect]
+      }
+      const sameTarget = isDeepStrictEqual(frameGeometry(step.from), previous && frameGeometry(previous.to))
       if (!originalStarts.has(step.from) && previous?.view?.azimuth === step.view?.azimuth && sameTarget) {
         previous!.to = step.to
       } else final.push(step)
     }
     finalDoc.camera!.shots = final
+    // In a gap between distinct authored operations, compare additional
+    // feasible cut times in actual views. Hard author cuts and narration
+    // seams are immutable. Equal measured costs keep the operation boundary.
+    if (!revision && final.some(({ from }) => !originalStarts.has(from))) {
+      const alternative = structuredClone(final)
+      const mappedFraming = framing.map((row) => ({ ...row }))
+      let changed = false
+      for (let i = 1; i < alternative.length; i++) {
+        const right = alternative[i]!,
+          left = alternative[i - 1]!
+        const originalCut = right.from
+        if (originalStarts.has(originalCut) || left.view?.azimuth === undefined || right.view?.azimuth === undefined)
+          continue
+        const predecessor = operations
+          .filter(({ state }) => state.frame >= left.from && state.frame < originalCut)
+          .reduce((latest, { state }) => Math.max(latest, state.frame), left.from)
+        const earliest = Math.max(predecessor + 1, left.from + 2)
+        const middle = Math.floor((earliest + originalCut) / 2)
+        if (middle >= originalCut) continue
+        const earlierRange = mappedFraming.find(({ to }) => to === originalCut - 1)
+        const laterRange = mappedFraming.find(({ from }) => from === originalCut)
+        if (earlierRange) earlierRange.to = middle - 1
+        if (laterRange) laterRange.from = middle
+        left.to = middle - 1
+        right.from = middle
+        changed = true
+      }
+      if (changed) {
+        const alternativeDoc = { ...finalDoc, camera: { ...finalDoc.camera!, shots: alternative } }
+        const requests = alternative.flatMap(({ from, to }) =>
+          frameRequests(
+            from,
+            to,
+            facts.filter(({ frame }) => frame >= from && frame <= to)
+          )
+        )
+        const witness = await compileCameraWitness(
+          alternativeDoc,
+          {
+            ...options,
+            localPreviewInstance: undefined,
+            outDir: join(run, 'candidate-cut-window')
+          },
+          mappedFraming
+        )
+        const sampled = await host.read(witness.artifact.entry, width, height, timeout, requests)
+        const of = (frames: CameraWitnessFrame[]) =>
+          frames.map((frame) => ({
+            penalty: frame.observations.reduce(
+              (sum, item) =>
+                item?.point
+                  ? sum +
+                    (item.point[0] / item.viewport.width - 0.5) ** 2 +
+                    (item.point[1] / item.viewport.height - 0.5) ** 2
+                  : sum,
+              0
+            ),
+            position: frame.position,
+            target: frame.target
+          }))
+        const measure = (frames: CameraWitnessFrame[], sequence: readonly Shot[]) => {
+          const points = of(frames)
+          let cost = points.reduce((sum, p) => sum + p.penalty, 0)
+          for (const { from } of sequence.slice(1)) {
+            const a = frames.findIndex(({ frame }) => frame === from - 1)
+            const b = frames.findIndex(({ frame }) => frame === from)
+            if (a < 0 || b < 0) return Infinity
+            const before = points[a]!,
+              after = points[b]!
+            // Same relative-camera continuity choice used to select actual views.
+            const p = before.position.map((val, i) => val - before.target[i]!)
+            const q = after.position.map((val, i) => val - after.target[i]!)
+            cost += Math.hypot(...p.map((x, i) => x - q[i]!)) / Math.max(Math.hypot(...p), Math.hypot(...q), 1)
+          }
+          return cost
+        }
+        const visible = requests.every(
+          ({ frame, requests }, i) =>
+            sampled[i]?.frame === frame &&
+            requests.every((_, j) => observationState(sampled[i]?.observations[j] ?? null) === 'visible')
+        )
+        const candidateCost = visible ? measure(sampled, alternative) : Infinity
+        const originalCost = measure(expected, final)
+        const wins = candidateCost < originalCost - 1e-12
+        durationAlternatives.push({
+          cut: alternative.slice(1).map(({ from }) => from),
+          result: wins ? 'adopted' : visible ? 'greater or equal cost' : 'required fact not visible',
+          ...(Number.isFinite(candidateCost) ? { cost: candidateCost } : {})
+        })
+        if (wins) {
+          finalDoc.camera!.shots = alternative
+          verifyRequests = requests
+          expected = sampled
+          selectedFraming = mappedFraming
+        }
+      }
+    }
     const proof = await compileCameraWitness(
       finalDoc,
       {
@@ -453,20 +564,21 @@ export async function prepareDirectedAssembly(
         outDir: join(run, 'final-witness'),
         localPreviewInstance: undefined
       },
-      framing
+      selectedFraming
     )
-    const finalEvidence = await host.read(proof.artifact.entry, width, height, timeout, allRequests)
+    const finalEvidence = await host.read(proof.artifact.entry, width, height, timeout, verifyRequests)
     if (!isDeepStrictEqual(expected, finalEvidence))
       refuse('merged path did not reproduce the observed candidate views', { expected, finalEvidence })
     receipt({
       status: 'adopted',
-      choices: final.map(({ from, to, view }) => ({
+      choices: finalDoc.camera!.shots.map(({ from, to, view }) => ({
         from,
         to,
         azimuth: view?.azimuth,
         locked: authored.some((s) => s.from === from && s.view?.azimuth !== undefined)
       })),
       rejections: chosen.rejections,
+      durationAlternatives,
       measured: finalEvidence
     })
     // The proof page is never captured: re-enter the existing SDK renderer with a normal sealed assembly.
@@ -476,10 +588,10 @@ export async function prepareDirectedAssembly(
         ...options,
         outDir:
           revision?.outputDir ??
-          join(dir, 'adopted-' + digestOf([compiled.credentialDigest, finalDoc.camera, framing])),
+          join(dir, 'adopted-' + digestOf([compiled.credentialDigest, finalDoc.camera, selectedFraming])),
         localPreviewInstance: undefined
       },
-      framing
+      selectedFraming
     )
   } finally {
     await host.close()

@@ -12,12 +12,7 @@ function invalid(reason: string): never {
 /** Accept only compiled audio assets and complete adopted-event sets. Each
  * repeated page/segment observes the same prepared events, not new sounds.
  */
-export function readContactAudioEvidence(
-  text: string,
-  plan: RenderPlan,
-  artifact: BuildArtifact,
-  { requireComplete = false }: { requireComplete?: boolean } = {}
-) {
+export function readContactAudioEvidence(text: string, plan: RenderPlan, artifact: BuildArtifact) {
   const tracks = new Map<string, Track>()
   const events = new Map<string, Map<number, Cue>>()
   const label = (v: unknown): v is string => typeof v === 'string' && v.length > 0
@@ -77,16 +72,14 @@ export function readContactAudioEvidence(
     return true
   })
   if (invalidTracks || invalidEvents) invalid('inconsistent or malformed preparation')
-  if (requireComplete) {
-    const counts = new Set<number>()
-    const malformed = logRecords(text, '__renderSdk:contact-audio-complete ', '', ({ tracks: count }) => {
-      if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return false
-      counts.add(count)
-      return true
-    })
-    if (malformed || counts.size !== 1 || !counts.has(tracks.size))
-      invalid('missing or inconsistent complete contact-audio preparation receipt')
-  }
+  const counts = new Set<number>()
+  const malformed = logRecords(text, '__renderSdk:contact-audio-complete ', '', ({ tracks: count }) => {
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return false
+    counts.add(count)
+    return true
+  })
+  if (malformed || counts.size !== 1 || !counts.has(tracks.size))
+    invalid('missing or inconsistent complete contact-audio preparation receipt')
   const lifetime = plan.durationFrames / plan.fps
   const heard = new Map<string, ContactMixTrack>()
   for (const [instance, { asset, gain, count, worldOwner }] of tracks) {
@@ -131,6 +124,12 @@ export function readContactAudioEvidence(
   }
 }
 
-export function readContactAudio(text: string, plan: RenderPlan, artifact: BuildArtifact): ContactMixTrack[] {
-  return readContactAudioEvidence(text, plan, artifact).tracks
+/** Every admitted capture segment must independently account for its complete
+ * event set. A repeated concatenated list is not proof every page prepared it. */
+export function readContactCaptureBatch(logs: readonly string[], plan: RenderPlan, artifact: BuildArtifact) {
+  const accepted = logs.map((log) => readContactAudioEvidence(log, plan, artifact))
+  const first = accepted[0]
+  if (!first || accepted.some(({ digest }) => digest !== first.digest))
+    invalid('capture segments disagree about the prepared contact events')
+  return first
 }
