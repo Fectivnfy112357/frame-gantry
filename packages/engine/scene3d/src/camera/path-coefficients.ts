@@ -5,16 +5,18 @@ type Polynomial = [number, number, number, number]
 type Segment = [Polynomial, Polynomial, Polynomial]
 type Curve = { line: [Vec3, Vec3] } | { segments: Segment[] }
 
-export type ScenePathInput = Pick<Extract<CameraSpec, { type: 'path' }>, 'points' | 'lookAt'>
+export type ScenePathInput = Pick<Extract<CameraSpec, { type: 'path' }>, 'points' | 'lookAt' | 'loop'>
 export type PathCoefficients = { position: Curve; lookAt: Curve | null }
 
-function prepareCurve(points: Vec3[]): Curve {
-  if (points.length === 2) return { line: [points[0]!, points[1]!] }
+function prepareCurve(points: Vec3[], closed: boolean): Curve {
+  if (!closed && points.length === 2) return { line: [points[0]!, points[1]!] }
+  const count = points.length
+  const at = (i: number) => points[closed ? ((i % count) + count) % count : i]
   return {
-    segments: points.slice(0, -1).map((begin, i) => {
-      const end = points[i + 1]!
-      const left = points[i - 1]
-      const right = points[i + 2]
+    segments: points.slice(0, closed ? count : count - 1).map((begin, i) => {
+      const end = at(i + 1)!
+      const left = at(i - 1)
+      const right = at(i + 2)
       // Uniform Catmull–Rom with tangents from the immediately adjacent
       // knots (tension .5); end tangents use reflected endpoint knots.
       return begin.map((p1, axis): Polynomial => {
@@ -31,8 +33,8 @@ function prepareCurve(points: Vec3[]): Curve {
 
 export function preparePathCoefficients(spec: ScenePathInput): PathCoefficients {
   return {
-    position: prepareCurve(spec.points),
-    lookAt: Array.isArray(spec.lookAt[0]) ? prepareCurve(spec.lookAt as Vec3[]) : null
+    position: prepareCurve(spec.points, spec.loop === true),
+    lookAt: Array.isArray(spec.lookAt[0]) ? prepareCurve(spec.lookAt as Vec3[], spec.loop === true) : null
   }
 }
 
