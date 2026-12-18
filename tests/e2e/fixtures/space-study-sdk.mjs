@@ -36,7 +36,7 @@ const almost = (actual, expected) => {
   assert.equal(actual.length, expected.length)
   actual.forEach((v, i) => assert.ok(Math.abs(v - expected[i]) < 1e-9, JSON.stringify({ actual, expected })))
 }
-function readLoad(png, projected) {
+function readLoad(png, { view: projected, appearance }) {
   const { width, height } = composition
   const [x, y, z] = projected
   assert.ok(
@@ -74,8 +74,26 @@ function readLoad(png, projected) {
       if (r > 150 && r > g * 1.6 && b > g * 1.4) return [px, py, r, g, b]
     }
   }
+  const sample = (px, py) => {
+    const i = (py * width + px) * 4
+    return [...rgba.stdout.subarray(i, i + 3)]
+  }
+  const bounds = [width, height, -1, -1]
+  let magentaPixels = 0
+  for (let py = 0; py < height; py++)
+    for (let px = 0; px < width; px++) {
+      const [r, g, b] = sample(px, py)
+      if (r > 150 && r > g * 1.6 && b > g * 1.4) {
+        magentaPixels++
+        bounds[0] = Math.min(bounds[0], px)
+        bounds[1] = Math.min(bounds[1], py)
+        bounds[2] = Math.max(bounds[2], px)
+        bounds[3] = Math.max(bounds[3], py)
+      }
+    }
   assert.fail(
-    'the adopted carriage was not visible at its projected position: ' + JSON.stringify({ projected, xc, yc })
+    'the adopted carriage was not visible at its projected position: ' +
+      JSON.stringify({ projected, xc, yc, appearance, center: sample(xc, yc), magentaPixels, bounds })
   )
 }
 const facts = []
@@ -115,11 +133,15 @@ try {
         )
         const png = Buffer.from(await page.screenshot())
         writeFileSync(join(out, 'frame-' + frame + '-' + run + '.png'), png)
-        rows.push({
-          ...evidence,
-          drawnLoad: readLoad(png, evidence.slide.view),
-          sha256: createHash('sha256').update(png).digest('hex')
-        })
+        const sha256 = createHash('sha256').update(png).digest('hex')
+        const evidenceDir = process.env.FRAMEGANTRY_GEOMETRY_EVIDENCE_DIR
+        if (evidenceDir) {
+          mkdirSync(evidenceDir, { recursive: true })
+          const name = join(evidenceDir, variant + '-' + frame + '-' + run)
+          writeFileSync(name + '.png', png)
+          writeFileSync(name + '.json', JSON.stringify({ evidence, sha256 }))
+        }
+        rows.push({ ...evidence, drawnLoad: readLoad(png, evidence.slide), sha256 })
       }
       assert.deepEqual(rows[0], rows[3])
       const [lo, hi] = variant === 'steelframe' ? [-3.1, 3.1] : [-1.1, 2]
