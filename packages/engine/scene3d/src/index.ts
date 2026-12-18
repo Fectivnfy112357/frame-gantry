@@ -1,7 +1,7 @@
 export * from './model-doc.ts'
 export * from './scene-doc.ts'
 export * from './game-doc.ts'
-export { domains, bindDomain } from './domains.ts'
+export { domains, bindDomain, describeComponentDomains } from './domains.ts'
 export * from './play-docs.ts'
 export * from './digest.ts'
 export * from './motion.ts'

@@ -41,6 +41,17 @@ test('随包领域描述逐项对应实际组件清单、样例及入口', () =>
   }
 })
 
+test('组件内的扫掠入口可发现，但不冒充已登记 SceneDoc 装配运算', () => {
+  const description = describe('geom.sweep')
+  assert.equal(description.domains.length, 0)
+  assert.equal(description.componentDomains.length, 1)
+  const [sweep] = description.componentDomains
+  assert.equal(sweep?.entry, 'ctx.scene3d.geom.sweep')
+  assert.equal(sweep?.phase, 'mount')
+  assert.deepEqual(sweep?.resources, ['requiresThree'])
+  assert.deepEqual(describe('geom.not-a-capability').componentDomains, [])
+})
+
 test('合法的非路径相机不能被生成目录宣称为路径运算', () => {
   const root = mkdtempSync(join(tmpdir(), 'framegantry-domain-catalog-'))
   try {

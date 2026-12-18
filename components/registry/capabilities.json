@@ -1713,5 +1713,71 @@
         }
       }
     }
+  ],
+  "componentDomains": [
+    {
+      "name": "geom.sweep",
+      "audience": "component-developer",
+      "entry": "ctx.scene3d.geom.sweep",
+      "phase": "mount",
+      "input": "SweepSpec",
+      "units": "instance-local metres",
+      "constraints": "path and section must be finite, consecutive path points distinct, section area nonzero, steps a positive integer",
+      "missing": "A Three-enabled component is required; otherwise refuse before the first drawable frame.",
+      "result": [
+        "geometry",
+        "length",
+        "frames"
+      ],
+      "example": {
+        "spec": {
+          "path": [
+            [
+              -1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              0
+            ],
+            [
+              1,
+              2,
+              0
+            ]
+          ],
+          "profile": [
+            [
+              -0.16,
+              -0.18
+            ],
+            [
+              0.16,
+              -0.18
+            ],
+            [
+              0.16,
+              0.18
+            ],
+            [
+              -0.16,
+              0.18
+            ]
+          ],
+          "steps": 8
+        },
+        "length": 4
+      },
+      "resources": [
+        "requiresThree"
+      ]
+    }
   ]
 }

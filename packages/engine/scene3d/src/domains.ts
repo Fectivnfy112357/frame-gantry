@@ -1,7 +1,27 @@
 import { cameraOperations } from './camera/index.ts'
 import { motionOperations } from './motion/index.ts'
+import { geometryOperations } from './geometry/index.ts'
 
+/** Scheduled operations require a matching production SceneDoc component. */
 export const domains = { camera: cameraOperations, motion: motionOperations }
+const componentDomains = { geom: geometryOperations }
+
+export function bindComponentDomains(three: any) {
+  return { geom: bindDomain(componentDomains.geom, three) }
+}
+
+export function describeComponentDomains() {
+  return Object.entries(componentDomains).flatMap(([domain, members]) => {
+    bindDomain(members, {})
+    return Object.entries(members).flatMap(([member, operation]) => {
+      if (!('developer' in operation)) return []
+      const name = domain + '.' + member
+      if (operation.developer.entry !== 'ctx.scene3d.' + name || !operation.resources.includes('requiresThree'))
+        throw Error('E_DOMAIN_RESOURCE: developer entry ' + name)
+      return [{ name, ...operation.developer, resources: operation.resources }]
+    })
+  })
+}
 
 interface Operation {
   resources: string[]

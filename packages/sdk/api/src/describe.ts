@@ -28,9 +28,23 @@ interface DomainDescription {
   level: string
   example: { path: string; stage: string; component: { id: string; version: string } }
 }
+export interface ComponentDomainDescription {
+  name: string
+  audience: 'component-developer'
+  entry: string
+  phase: string
+  input: string
+  units: string
+  constraints: string
+  missing: string
+  result: readonly string[]
+  resources: readonly string[]
+  example: Record<string, unknown>
+}
 export interface DescribeResult {
   assembly: ReturnType<typeof buildCatalog>['assembly']
   domains: DomainDescription[]
+  componentDomains: ComponentDomainDescription[]
   namespaces: DescribeEntry[]
   docs: { kinds: string[]; schemas: Record<string, unknown> }
   observations: { primitiveCount: number; authoringCount: number; docKindCount: number }
@@ -55,10 +69,14 @@ export function describe(query?: string): DescribeResult {
     assembly,
     entries,
     docs: files,
-    domains
+    domains,
+    componentDomains
   } = JSON.parse(
     readFileSync(new URL('../../../../components/registry/capabilities.json', import.meta.url), 'utf8')
-  ) as ReturnType<typeof buildCatalog> & { domains: DomainDescription[] }
+  ) as ReturnType<typeof buildCatalog> & {
+    domains: DomainDescription[]
+    componentDomains: ComponentDomainDescription[]
+  }
   const authoring = JSON.parse(
     readFileSync(new URL('../../../engine/authoring/catalog.json', import.meta.url), 'utf8')
   ) as { members: Array<Record<string, unknown>> }
@@ -92,6 +110,9 @@ export function describe(query?: string): DescribeResult {
   return {
     assembly,
     domains: domains.filter((op) => !queryText || op.name === queryText || op.name.startsWith(queryText + '.')),
+    componentDomains: componentDomains.filter(
+      (op) => !queryText || op.name === queryText || op.name.startsWith(queryText + '.')
+    ),
     namespaces: filtered,
     docs,
     observations: { primitiveCount: entries.length, authoringCount: members.length, docKindCount: docs.kinds.length }

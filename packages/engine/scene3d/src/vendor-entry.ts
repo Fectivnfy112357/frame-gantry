@@ -8,7 +8,6 @@ import { createDiveConstraintSources } from './character/dive-constraint-sources
 import { createStaging } from './staging.ts'
 import { createScenery } from './scenery.ts'
 import { waterTrack } from './motion.ts'
-import { geometryOperations } from './geometry/index.ts'
 import { staticGroup } from './geometry/batching.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
@@ -17,7 +16,7 @@ import { createSceneDoc } from './scene-doc.ts'
 import { sceneInputSignature, type ScenePreparedSource } from './scene-preparation.ts'
 import * as bindings from './bindings.ts'
 import { validateGameSpec } from './game-doc.ts'
-import { bindDomain, domains } from './domains.ts'
+import { bindComponentDomains, bindDomain, domains } from './domains.ts'
 import { bindLiveVehicle, bindVehicleMotion } from './motion/index.ts'
 import { projectOpaqueAnchor } from './camera/opaque-projection.ts'
 import { createOpaqueGeometryIndex } from './camera/opaque-index.ts'
@@ -134,7 +133,7 @@ export function install(
         }),
       bindings,
       ...createStaging(THREE, (meshes) => staticGroup(THREE, meshes)),
-      geom: bindDomain(geometryOperations, THREE),
+      ...bindComponentDomains(THREE),
       observeOpaqueMesh(mesh: any) {
         let scene = mesh
         while (scene?.parent) scene = scene.parent

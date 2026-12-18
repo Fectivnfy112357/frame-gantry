@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, relative } from 'node:path'
 import { findComponentDir, loadManifest } from '@framegantry/registry'
-import { domains, bindDomain, validateSceneDoc } from '@framegantry/scene3d'
+import { domains, bindDomain, describeComponentDomains, validateSceneDoc } from '@framegantry/scene3d'
 import { GEOMETRY_ASSEMBLY_CAPABILITIES } from '../../../packages/engine/authoring/src/geometry/index.ts'
 import { buildCatalog } from '../../../packages/sdk/api/src/catalog-source.ts'
 
@@ -48,5 +48,8 @@ export function generateCapabilities(root) {
     }
   }
   operations.push(...GEOMETRY_ASSEMBLY_CAPABILITIES.map((op) => installedOperation(root, op)))
-  return JSON.stringify({ ...buildCatalog(), domains: operations }, null, 2) + '\n'
+  return (
+    JSON.stringify({ ...buildCatalog(), domains: operations, componentDomains: describeComponentDomains() }, null, 2) +
+    '\n'
+  )
 }
