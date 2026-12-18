@@ -64,7 +64,9 @@ test('UT sRGB 传递可逆且 GLSL 片段与 TS 常量同源', () => {
     assert.ok(Math.abs(decodeSrgbV1(encodeSrgbV1(x)) - x) < 1e-9, 'roundtrip ' + x)
   }
   for (const w of ['0.2126', '0.7152', '0.0722']) assert.ok(TONE_MAP_V1_GLSL.includes(w), 'glsl carries luma ' + w)
-  assert.ok(TONE_MAP_V1_GLSL.includes('1.0 + y'))
+  assert.ok(TONE_MAP_V1_GLSL.includes('float d = white + y;'))
+  assert.ok(TONE_MAP_V1_GLSL.includes('toneMapV1Positive(x, y, 1.0)'))
+  assert.ok(TONE_MAP_V1_GLSL.includes('toneMapV1Positive(x, y, 1.0 / gain)'))
   assert.ok(TONE_MAP_V1_GLSL.includes('(1.0 - l) / (m - l)'))
   // three 的 chunk 必须被真正替换；找不到空实现就抛错，不能静默留两条链
   const chunk = readFileSync(join(process.cwd(), 'node_modules/three/build/three.module.js'), 'utf8')
