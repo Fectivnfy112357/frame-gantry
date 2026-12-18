@@ -107,7 +107,9 @@ try {
     writeFileSync(join(outDir, name + '.png'), image)
     return image
   }
-  const world = { wet: [-1, 0, 0], outside: [1, 0, 0], separate: [-1, 0, 0], separateOutside: [1, 0, 0] }
+  // Each half-width host panel clips a full-size Three canvas. Both probes
+  // must land in its left half; -3 is outside the rain but still on the yard.
+  const world = { wet: [-1, 0, 0], outside: [-3, 0, 0], separate: [-1, 0, 0], separateOutside: [-3, 0, 0] }
   function project(page, left) {
     return page.evaluate(
       ({ left, world, rainRect }) => {
