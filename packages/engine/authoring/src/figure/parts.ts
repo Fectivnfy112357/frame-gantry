@@ -81,7 +81,7 @@ export function prepareParts(input: readonly PartNode[]) {
   return (seconds: number): ReadonlyMap<string, PartPose> => {
     if (!Number.isFinite(seconds)) return reject('time', 'expected finite local seconds')
     const poses = new Map<string, PartPose>()
-    const frames = new Map<string, (s: number) => Frame>()
+    const frames = new Map<string, { joint: Frame; surface(s: number): Frame }>()
     for (const {
       id,
       parent,
@@ -94,7 +94,12 @@ export function prepareParts(input: readonly PartNode[]) {
       delaySeconds = 0,
       attachAt
     } of ordered) {
-      const basis = parent === null ? { x: 0, y: 0, angle: 0 } : frames.get(parent)!(attachAt ?? 0)
+      const inherited = parent === null ? undefined : frames.get(parent)!
+      const basis = !inherited
+        ? { x: 0, y: 0, angle: 0 }
+        : attachAt === undefined
+          ? inherited.joint
+          : inherited.surface(attachAt)
       const origin = place(basis, pivot.x, pivot.y)
       const angle = basis.angle + restAngle + (hinge?.(seconds) ?? 0)
       if (![origin.x, origin.y, angle].every(Number.isFinite)) return reject(id, 'non-finite joint frame')
@@ -130,7 +135,7 @@ export function prepareParts(input: readonly PartNode[]) {
           return { ...place(frame, (n - i) * step, 0), angle }
         }
       }
-      frames.set(id, frameAt)
+      frames.set(id, { joint: { ...origin, angle }, surface: frameAt })
       poses.set(id, {
         transform,
         point(s, across) {

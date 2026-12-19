@@ -105,3 +105,25 @@ test('off-axis outlines and child attachments stay continuous at a bend segment 
     }
   }
 })
+
+test('joint children ignore parent bend unless explicitly attached to the deformed strip', () => {
+  const parent: PartNode = { ...wing, hinge: () => Math.PI / 2, bend: () => Math.PI / 2 }
+  const child: PartNode = {
+    id: 'joint-child',
+    parent: parent.id,
+    pivot: { x: 1, y: 0 },
+    restAngle: 0,
+    length: 1
+  }
+  const stripChild: PartNode = { ...child, id: 'strip-child', pivot: { x: 0, y: 0.4 }, attachAt: 0 }
+  const at = prepareParts([stripChild, child, parent])(0.5)
+  const joint = at.get(child.id)!
+  near(joint.transform[4], 0)
+  near(joint.transform[5], 1)
+  near(joint.point(1, 0).y, 2)
+  const strip = at.get(stripChild.id)!
+  const expected = at.get(parent.id)!.point(0, 0.4)
+  near(strip.transform[4], expected.x)
+  near(strip.transform[5], expected.y)
+  near(strip.point(1, 0).x, expected.x - 1)
+})
