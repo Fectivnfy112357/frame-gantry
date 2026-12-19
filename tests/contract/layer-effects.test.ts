@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { bindRasterPage } from '../../packages/engine/compiler/src/adapters/raster-page.ts'
 import {
   planLayerEffects,
   prepareVectorEffects,
@@ -69,4 +70,38 @@ test('owned vector geometry distinguishes a fully clipped layer from an unbounde
   assert.equal(prepareVectorEffects(vector, [15, 6, 3, 3], false), null)
   assert.equal(prepareVectorEffects(vector, [6, 7, 0, 3], true), null)
   assert.throws(() => prepareVectorEffects(vector, [6, 7, 4, -1], true), /view\/smoke: invalid crop rectangle/)
+})
+
+test('the native raster effect consumes only its live mount output and crops actual straight RGBA', () => {
+  const a = bindRasterPage('pixelate-a')
+  const b = bindRasterPage('dither-b')
+  const sameName = bindRasterPage('pixelate-a')
+  const source = a.api.create(3, 2, [73, 16, 95, 255])
+  a.api.setPixel(source, 1, 0, [255, 40, 3, 128])
+  a.api.setPixel(source, 1, 1, [9, 30, 77, 0])
+  const output = a.api.crop(source, { x: 1, y: 0, w: 1, h: 2 })
+  assert.deepEqual([...a.api.bytes(output)], [255, 40, 3, 128, 9, 30, 77, 0])
+  assert.equal(a.api.isImage(output), true)
+  assert.deepEqual(a.api.pixelAt(source, 0, 0), [73, 16, 95, 255])
+  assert.deepEqual([...a.api.bytes(a.api.crop(output, { x: 0, y: 1, w: 1, h: 1 }))], [9, 30, 77, 0])
+  const moved = a.api.crop(a.api.upscale(source, 2), { x: 2, y: 0, w: 2, h: 2 })
+  for (let y = 0; y < 2; y++)
+    for (let x = 0; x < 2; x++) assert.deepEqual(a.api.pixelAt(moved, x, y), [255, 40, 3, 128])
+  for (const rect of [
+    { x: -1, y: 0, w: 2, h: 2 },
+    { x: 0.5, y: 0, w: 2, h: 2 },
+    { x: 0, y: 0, w: 4, h: 2 }
+  ])
+    assert.throws(() => a.api.crop(source, rect), { code: 'E_RASTER_RECT' })
+  const foreignCrop = { x: 0, y: 0, w: 1, h: 1 }
+  assert.throws(() => b.api.crop(source, foreignCrop), /dither-b\/raster\/crop: source has no readable output/)
+  assert.throws(() => sameName.api.crop(output, foreignCrop), { code: 'E_DOMAIN_LAYER_EFFECT' })
+  assert.throws(() => a.api.crop({ width: 1, height: 1, data: new Uint8ClampedArray(4) }, foreignCrop), {
+    code: 'E_RASTER_NOT_IMAGE'
+  })
+  a.dispose()
+  assert.throws(() => a.api.crop(output, foreignCrop), /pixelate-a\/raster: readable layer owner has been disposed/)
+  assert.throws(() => a.api.create(1, 1), { code: 'E_DOMAIN_LAYER_EFFECT' })
+  const own = b.api.create(1, 1, [12, 9, 8, 127])
+  assert.deepEqual([...b.api.bytes(b.api.crop(own, foreignCrop))], [12, 9, 8, 127])
 })
