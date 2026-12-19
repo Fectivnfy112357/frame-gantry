@@ -2894,8 +2894,8 @@
         "subject": "scene1",
         "contentDigest": "0bee5fa0d46b65898497ebae0da8517a2d04e918bd4e3afbc2ac505a89c4010d",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "e59989077232bf28925ca1ab9f92103f28ce57bb043d4bcdd9dc62c9f92c136e",
-        "pixelDigest": "498c1792a2ac753eb37378fd2cee56ded6dd88e3e6726023b3e3548d118f74d2",
+        "sceneDigest": "146d443a7d2db61ea423413db7ca28a15c4771ba9b2807002bfe5a2631aaf978",
+        "pixelDigest": "033b7fff0667cc8a6291f9c6f8fb8b03f1704cf2316e88b19c3dacc08cd320ed",
         "moduleDigest": "b7a90dd279e24cfcc71c1e09925498d35a7c1509bfce499bf4e057b4a20d9def",
         "passed": true,
         "verdicts": [
@@ -2911,8 +2911,8 @@
         "subject": "scene1",
         "contentDigest": "0bee5fa0d46b65898497ebae0da8517a2d04e918bd4e3afbc2ac505a89c4010d",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "402daf4209f631e65726e61789f5a1e54460f8464180b286c165d453b6c468f6",
-        "pixelDigest": "0dbe1dc76a5c2247bce6ff1a1e21c4c395388c9517aaa71b37b2f9f8e181c20c",
+        "sceneDigest": "44177e29191c47708e219a76352335357e4097630d0f2d5d95a559adbb49b940",
+        "pixelDigest": "3d8305e8e254f2b3e78d28d5ee88a9639d63b9560da0f5cc6e00ce83ae65bc72",
         "moduleDigest": "b7a90dd279e24cfcc71c1e09925498d35a7c1509bfce499bf4e057b4a20d9def",
         "passed": true,
         "verdicts": [
@@ -2928,8 +2928,8 @@
         "subject": "scene2",
         "contentDigest": "0b69baf37a97a565c89a63bd811cfe3d2c80b375d4821d35bec0b8900e89b524",
         "themeDigest": "f1eaccf7783f25e4cdd47929b2284949757a186d7fa4821e9194e9297774411b",
-        "sceneDigest": "34699a66394b7b787e1d8d6e707e500d2fa3a33e3f3e77c490ab6c8850896f83",
-        "pixelDigest": "498c1792a2ac753eb37378fd2cee56ded6dd88e3e6726023b3e3548d118f74d2",
+        "sceneDigest": "ac11e43571fd088a14d251ea637663b432322d2e53e07e5adc8c8b7ae8e34c80",
+        "pixelDigest": "033b7fff0667cc8a6291f9c6f8fb8b03f1704cf2316e88b19c3dacc08cd320ed",
         "moduleDigest": "b7a90dd279e24cfcc71c1e09925498d35a7c1509bfce499bf4e057b4a20d9def",
         "passed": true,
         "verdicts": [
@@ -2945,8 +2945,8 @@
         "subject": "scene2",
         "contentDigest": "0b69baf37a97a565c89a63bd811cfe3d2c80b375d4821d35bec0b8900e89b524",
         "themeDigest": "c734402478a2a44aa1dd6e40678bc880d6c12038cfa179d3ee5ebb426433c418",
-        "sceneDigest": "4138cb08d65fd8040ed78420f505bb7d4974339fc15d2ccf785abfa0cdcf4b4f",
-        "pixelDigest": "0dbe1dc76a5c2247bce6ff1a1e21c4c395388c9517aaa71b37b2f9f8e181c20c",
+        "sceneDigest": "da8c684cc703572adf44f9adc1e04625e74cb2a749002b3538c0ca479bc99ba1",
+        "pixelDigest": "3d8305e8e254f2b3e78d28d5ee88a9639d63b9560da0f5cc6e00ce83ae65bc72",
         "moduleDigest": "b7a90dd279e24cfcc71c1e09925498d35a7c1509bfce499bf4e057b4a20d9def",
         "passed": true,
         "verdicts": [
