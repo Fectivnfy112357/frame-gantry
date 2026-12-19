@@ -294,14 +294,18 @@ export function prepareDiveAction(
     const t = seconds - takeoffSeconds
     const source = Math.max(0, Math.min(end, t))
     const bend = crouchAt(t)
-    const endpoint = finalHand(source).point
-    endpoint[1] -= bend * scale
     actor.rig.adopt(poseAt(t))
     // Keep root travel and clearance certification on the same existing owner.
     actor.root.position.set(...rootFlight(source).position)
     actor.root.position.y -= bend * scale
     actor.root.rotation.set(pitch(t), yaw, 0, 'YXZ')
-    return endpoint
+    // The immutable flight track certifies the event before any scene is
+    // painted. The displayed proxy instead reads the pose that was adopted.
+    const points = actor.sides.map(({ side, palm }) => {
+      const world = actor.rig.endpoint(side < 0 ? 'palmL' : 'palmR', [0, palm.position.y - palm.scale.y, 0])
+      return (actor.root.parent ? actor.root.parent.worldToLocal(world) : world).toArray() as Vec3
+    })
+    return midpoint(points[0]!, points[1]!)
   }
   return {
     endpointAt: finalHand,

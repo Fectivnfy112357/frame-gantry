@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { bindHumanAppearance, humanBindRest } from '../../../packages/engine/scene3d/src/character/human-appearance.ts'
+import { prepareDiveAction } from '../../../packages/engine/scene3d/src/character/dive-action.ts'
 
 const material = new T.MeshStandardMaterial()
 const props = { skin: material, outfit: material, label: 'actor', seed: 8, height: 1.74 }
@@ -42,4 +43,31 @@ test('palm effector is relative to the real wrist and reports missing asset or j
   const long = make({ ...props, dimensions: { ...humanBindRest, upperLeg: 0.64, lowerLeg: 0.33 } })
   assert.equal(long.rig.joints.find((joint) => joint.id === 'kneeL')!.length, 0.64)
   assert.equal(long.rig.joints.find((joint) => joint.id === 'footL')!.length, 0.33)
+})
+
+test('diver publishes the adopted palm tips in cast space after reverse and fractional seeks', () => {
+  const actor = bindHumanAppearance(T)(props)
+  const cast = new T.Group()
+  const scene = new T.Group()
+  scene.position.set(2, -3, 6)
+  scene.rotation.set(0.2, 0.4, -0.3)
+  scene.scale.set(1.4, 0.85, 1.3)
+  scene.add(cast)
+  cast.add(actor.root)
+  const action = prepareDiveAction(T, actor, {
+    id: 'diver',
+    launch: [0, 1, 0],
+    velocity: [1, 2, 2],
+    takeoffSeconds: 0.5,
+    fps: 60,
+    level: 0,
+    diveKeepouts: []
+  })
+  for (const seconds of [0.25, 0.73, 1.02, 0.731, 0.25]) {
+    const actual = action.apply(seconds)
+    const [left, right] = actor.sides.map(({ hand, palm }) =>
+      cast.worldToLocal(hand.localToWorld(new T.Vector3(0, palm.position.y - palm.scale.y, 0)))
+    )
+    assert.deepEqual(actual, left!.multiplyScalar(0.5).addScaledVector(right!, 0.5).toArray())
+  }
 })
