@@ -237,6 +237,13 @@ export function install(
           const mesh = enrolled?.name === identity.objectId ? enrolled : undefined
           let axisDistance: number | undefined
           let tracked: { bounds: WorldBounds; pixel: [number, number] } | undefined
+          const isTrackedDraw = (candidate: object) => {
+            if (!mesh) return false
+            let node = candidate as { name?: string; parent?: object }
+            if (!node.name || opaqueObjects.get(node.name)?.deref() !== node) return false
+            while (node !== mesh && node.parent) node = node.parent
+            return node === mesh
+          }
           const verified = projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex, {
             target: mesh,
             size: paintSize,
@@ -249,13 +256,7 @@ export function install(
               ? {
                   tracking: {
                     draws: trackingDraws,
-                    member(candidate: object) {
-                      if (!mesh) return false
-                      let node = candidate as { name?: string; parent?: object }
-                      if (!node.name || opaqueObjects.get(node.name)?.deref() !== node) return false
-                      while (node !== mesh && node.parent) node = node.parent
-                      return node === mesh
-                    },
+                    member: isTrackedDraw,
                     witness(bounds: WorldBounds, pixel: [number, number], value: number) {
                       axisDistance = value
                       tracked = { bounds, pixel }
@@ -265,49 +266,64 @@ export function install(
               : {})
           })
           let visibility = verified.visibility
-          // Depth does not prove visibility or focus ownership. The
-          // rigid target must have the exact uploaded vertices of its draw.
-          if (
-            !trackingDraws &&
-            visibility.kind === 'unknown' &&
-            verified.clip === 'inside' &&
-            verified.point &&
-            mesh &&
-            paintDepthMaximum
-          ) {
-            const target = mesh as any
+          // Focus selection runs on the adopted primary draw before its
+          // final composite. A full footprint can disprove visibility, but
+          // it cannot select focus or stand in for a positive geometry hit.
+          const bits = paintDepthBits?.()
+          const proveFullyBehind = (target: any) => {
             const camera = view as any
             const position = target.geometry?.attributes?.position
             const index = target.geometry?.index
             const count = index?.count ?? position?.count
             target.updateWorldMatrix(true, false)
             if (
-              !target.isSkinnedMesh &&
-              !target.isBatchedMesh &&
-              !target.isInstancedMesh &&
-              !target.children.length &&
-              !target.geometry?.morphAttributes?.position?.length &&
-              position?.itemSize === 3 &&
-              Number.isSafeInteger(count) &&
-              count > 0 &&
-              count <= 100_000 &&
-              readPaint(target) &&
-              opaqueIndex.get(target) &&
-              camera?.isPerspectiveCamera
-            ) {
-              const matrix = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, target.matrixWorld)
-              function* points() {
-                for (let i = 0; i < count; i++) {
-                  const at = index ? index.getX(i) : i
-                  yield [position.getX(at), position.getY(at), position.getZ(at)]
-                }
+              target.isSkinnedMesh ||
+              target.isBatchedMesh ||
+              target.isInstancedMesh ||
+              target.children.length ||
+              target.geometry?.morphAttributes?.position?.length ||
+              position?.itemSize !== 3 ||
+              !Number.isSafeInteger(count) ||
+              count <= 0 ||
+              count > 100_000 ||
+              !readPaint(target) ||
+              !opaqueIndex.get(target) ||
+              !camera?.isPerspectiveCamera ||
+              bits == null ||
+              !paintDepthMaximum
+            )
+              return false
+            const matrix = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, target.matrixWorld)
+            function* points() {
+              for (let i = 0; i < count; i++) {
+                const at = index ? index.getX(i) : i
+                yield [position.getX(at), position.getY(at), position.getZ(at)]
               }
-              const extent = rigidDepthExtent(matrix.elements, camera.projectionMatrix.elements, points())
-              const rectangle = extent && rigidDepthRectangle(extent, viewport)
-              const bits = paintDepthBits?.()
-              const maximum = rectangle && bits != null ? paintDepthMaximum(rectangle, viewport) : null
-              if (maximum !== null && extent && bits != null && depthProvesForeground(maximum, bits, extent.lower))
-                visibility = { kind: 'occluded', by: [], evidence: 'depth' }
+            }
+            const extent = rigidDepthExtent(matrix.elements, camera.projectionMatrix.elements, points())
+            const rectangle = extent && rigidDepthRectangle(extent, viewport)
+            const maximum = rectangle ? paintDepthMaximum(rectangle, viewport) : null
+            return maximum !== null && !!extent && depthProvesForeground(maximum, bits, extent.lower)
+          }
+          // Do not certify a grouped subject from only some descendants:
+          // unobserved/unnamed draws may block layout proof, so require the
+          // named target itself to be the sole leaf draw for depth fallback.
+          if (
+            mesh &&
+            verified.clip === 'inside' &&
+            verified.point &&
+            paintDepthMaximum &&
+            bits != null &&
+            (!trackingDraws || trackingDraws.includes(mesh)) &&
+            (visibility.kind === 'unknown' || (trackingDraws && visibility.kind === 'visible')) &&
+            proveFullyBehind(mesh)
+          ) {
+            if (visibility.kind === 'visible') {
+              visibility = { kind: 'unknown', reason: 'no-occluder-set' }
+              tracked = undefined
+              axisDistance = undefined
+            } else {
+              visibility = { kind: 'occluded', by: [], evidence: 'depth' }
             }
           }
           certifyProjection(result, visibility, mesh, axisDistance, tracked)

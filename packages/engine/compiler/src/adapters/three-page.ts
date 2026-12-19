@@ -1107,7 +1107,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         !bloom &&
         !dof &&
         !focus &&
-        focusFrame === undefined &&
+        // The main attachment is read before applying this frame’s adopted focus.
         occlusion === 0 &&
         witnessedTarget.width === cfg.width &&
         witnessedTarget.height === cfg.height &&
