@@ -787,6 +787,7 @@ test('swim reports the adopted painted root and its source-time derivative, not 
     assert.equal(adopted.phase, 'swimming')
     assert.equal(adopted.sample.endpoints.length, 4)
     assert.notEqual(adopted.root.position[1], group.contacts[0]!.object.position.y)
+    assert.deepEqual(group.adoptedPoint('swim', adopted.seconds), adopted.root.position)
     const left = read(1 - 1e-5)!
     const right = read(1 + 1e-5)!
     const checkVelocity = (velocity: Vec3, before: Vec3, after: Vec3) =>
@@ -798,6 +799,18 @@ test('swim reports the adopted painted root and its source-time derivative, not 
     assert.deepEqual(read(1)!.root, mount(60).read(1)!.root)
     assert.equal(read(0), null)
     assert.equal(read(4), null)
+    group.root.position.y = 3
+    for (const seconds of [0, 4]) {
+      const clock = clockAt(seconds * 24, 24, 4 * 24 + 1)
+      group.setFrame(clock)
+      const sourceSeconds = clock.projectSeconds - 60 / 24
+      const point = group.adoptedPoint('swim', sourceSeconds)
+      const center = group.contacts[0]!.object.getWorldPosition(new T.Vector3()).toArray()
+      assert.equal(point[0], center[0])
+      assert.equal(point[2], center[2])
+      assert.notEqual(point[1], center[1])
+      assert.throws(() => group.adoptedPoint('swim', sourceSeconds + 0.1), /E_CHARACTER_SAMPLE_TIME/)
+    }
   }
 })
 

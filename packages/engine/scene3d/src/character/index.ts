@@ -178,6 +178,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
     const declaredStances = new Set<string>()
     const adoptedStances = new Map<string, AdoptedCharacter>()
     const adoptedSwims = new Map<string, AdoptedCharacter>()
+    const swimProjectionRoots = new Map<string, () => InstanceType<typeof T.Object3D>>()
     const adoptedDives = new Map<string, ReturnType<ReturnType<typeof prepareDiveAction>['apply']>>()
     const worldBasis = new T.Matrix4()
     const contacts: { id: string; object: any }[] = []
@@ -251,6 +252,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const { level, id: surface, size: waterSize } = water!
       const { actor, contact } = athlete(swim, true)
       const readActor = bindSceneObjectLifetime(actor.root, rigs, swim.id)
+      swimProjectionRoots.set(swim.id, readActor)
       const { from, to, stroke = 'crawl' } = swim
       if (!validPoint(from) || !validPoint(to) || !['crawl', 'breast'].includes(stroke)) throw new Error('E_SWIM_PATH')
       const yaw = Math.atan2(to[0] - from[0], to[2] - from[2])
@@ -555,6 +557,9 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       if (declaredStances.has(id)) throw Error('E_CHARACTER_SAMPLE_WINDOW: ' + spec.instancePath + '/' + id)
       const dive = adoptedDives.get(id)
       if (dive) return root.localToWorld(new T.Vector3(...dive.point)).toArray()
+      // Screen placement follows the painted actor, not the separate water contact.
+      const readSwimRoot = swimProjectionRoots.get(id)
+      if (readSwimRoot) return readSwimRoot().getWorldPosition(new T.Vector3()).toArray()
       return marker.getWorldPosition(new T.Vector3()).toArray()
     }
     return {
