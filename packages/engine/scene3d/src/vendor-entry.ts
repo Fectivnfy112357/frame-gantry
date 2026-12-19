@@ -27,6 +27,7 @@ import { validateGameSpec } from './game-doc.ts'
 import { bindComponentDomains, bindDomain, domains } from './domains.ts'
 import { bindLiveVehicle, bindVehicleMotion } from './motion/index.ts'
 import { projectOpaqueAnchor } from './camera/opaque-projection.ts'
+import { depthProvesForeground, nearestRigidDepth } from './camera/depth-witness.ts'
 import { createOpaqueGeometryIndex } from './camera/opaque-index.ts'
 
 /**
@@ -94,7 +95,8 @@ export function install(
     prepared?: ScenePreparedSource,
     instancePath?: string,
     paintDepthBits?: () => number | null,
-    readTrackingDraws?: () => readonly object[] | null | undefined
+    readTrackingDraws?: () => readonly object[] | null | undefined,
+    paintDepthSample?: (pixel: readonly [number, number], viewport: { width: number; height: number }) => number | null
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -259,7 +261,53 @@ export function install(
                 }
               : {})
           })
-          certifyProjection(result, verified.visibility, mesh, axisDistance, tracked)
+          let visibility = verified.visibility
+          // Depth does not prove visibility or whole-subject tracking. The
+          // rigid target must have the exact uploaded vertices of its draw.
+          if (
+            !trackingDraws &&
+            visibility.kind === 'unknown' &&
+            verified.clip === 'inside' &&
+            verified.point &&
+            mesh &&
+            paintDepthSample
+          ) {
+            const target = mesh as any
+            const camera = view as any
+            const position = target.geometry?.attributes?.position
+            const index = target.geometry?.index
+            const count = index?.count ?? position?.count
+            target.updateWorldMatrix(true, false)
+            if (
+              !target.isSkinnedMesh &&
+              !target.isBatchedMesh &&
+              !target.isInstancedMesh &&
+              !target.children.length &&
+              !target.geometry?.morphAttributes?.position?.length &&
+              position?.itemSize === 3 &&
+              Number.isSafeInteger(count) &&
+              count > 0 &&
+              count <= 100_000 &&
+              readPaint(target) &&
+              opaqueIndex.get(target) &&
+              camera?.isPerspectiveCamera
+            ) {
+              const matrix = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, target.matrixWorld)
+              function* points() {
+                for (let i = 0; i < count; i++) {
+                  const at = index ? index.getX(i) : i
+                  yield [position.getX(at), position.getY(at), position.getZ(at)]
+                }
+              }
+              const bound = nearestRigidDepth(matrix.elements, camera.projectionMatrix.elements, points())
+              const bits = paintDepthBits?.()
+              const pixel: [number, number] = [Math.floor(verified.point[0]), Math.floor(verified.point[1])]
+              const sample = bound !== null && bits != null ? paintDepthSample(pixel, viewport) : null
+              if (sample !== null && bound !== null && bits != null && depthProvesForeground(sample, bits, bound))
+                visibility = { kind: 'occluded', by: [], evidence: 'depth' }
+            }
+          }
+          certifyProjection(result, visibility, mesh, axisDistance, tracked)
         }
         return result
       },
@@ -325,6 +373,10 @@ export function install(
       paintSize?: () => number
       paintDepthBits?: () => number | null
       readTrackingDraws?: () => readonly object[] | null | undefined
+      paintDepthSample?: (
+        pixel: readonly [number, number],
+        viewport: { width: number; height: number }
+      ) => number | null
       prepared?: ScenePreparedSource
     } & Partial<ReflectionHooks>
   ) => {
@@ -344,7 +396,8 @@ export function install(
       hooks?.prepared,
       hooks?.instancePath,
       hooks?.paintDepthBits,
-      hooks?.readTrackingDraws
+      hooks?.readTrackingDraws,
+      hooks?.paintDepthSample
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

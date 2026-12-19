@@ -355,6 +355,11 @@ export interface ThreeAdapterApi {
   cameraPaintSize(absolute: number): number
   cameraPaintMeshes(absolute: number): readonly object[] | null
   cameraPaintDepthBits(absolute: number): number | null
+  cameraPaintDepthSample(
+    absolute: number,
+    pixel: readonly [number, number],
+    viewport: { width: number; height: number }
+  ): number | null
   cameraPaintView(absolute: number): CameraPaintView | null
   cameraSubjectBounds(mesh: unknown): { min: readonly number[]; max: readonly number[] } | null
   /** Replaces render for this exposure sample. Never claims a previous render. */
@@ -568,7 +573,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     el: any,
     cfg: ThreeInstanceConfig,
     cameraPoses?: readonly CameraPose[] | null,
-    focusReader?: SubjectFocusReader
+    focusReader?: SubjectFocusReader,
+    depthWitness?: boolean
   ): ThreeAdapterApi
 } {
   // 组件可在挂载期间直接向场景添加对象。仅在释放时核对其余实例的实际引用，
@@ -596,7 +602,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     el: any,
     cfg: ThreeInstanceConfig,
     cameraPoses?: readonly CameraPose[] | null,
-    focusReader?: SubjectFocusReader
+    focusReader?: SubjectFocusReader,
+    depthWitness = false
   ): ThreeAdapterApi {
     const trackDof = !!focusReader || cameraPoses?.some((pose) => pose.depthOfField !== undefined) === true
     if (trackDof && !cfg.post.enabled)
@@ -721,7 +728,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const passes = cfg.post.enabled ? (bloom ? 5 : 2) : 1
     const dof = cfg.post.enabled && cfg.post.dof?.aperture ? cfg.post.dof : null
     const occlusion = cfg.post.enabled ? (cfg.post.occlusion ?? 0) : 0
-    const needsDepth = trackDof || !!dof || occlusion > 0
+    const needsDepth = trackDof || !!dof || occlusion > 0 || (depthWitness && cfg.post.enabled)
     // The existing theme settings describe a symmetric in-focus span with a
     // max blur. Convert to the shared interval once, without changing that look.
     const themeDepth = dof
@@ -1029,6 +1036,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           size: number
           view: CameraPaintView
           depthBits: number | null
+          sampleDepth?: (pixel: readonly [number, number]) => number | null
         }
       | undefined
     function measurePaintView(): CameraPaintView | null {
@@ -1083,6 +1091,31 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return
       }
       const mainStorage = cameraDrawStorage(gl)
+      const witnessedTarget = activePostScene
+      const attachmentTexture = witnessedTarget?.depthTexture
+      const three = THREE as any
+      const drawRenderer = renderer as any
+      const callbacks = three.Object3D?.prototype
+      const sceneState = scene as any
+      let depthWriters =
+        !!witnessedTarget &&
+        !!attachmentTexture &&
+        !!mainStorage?.depth &&
+        !bloom &&
+        !dof &&
+        !focus &&
+        focusFrame === undefined &&
+        occlusion === 0 &&
+        witnessedTarget.width === cfg.width &&
+        witnessedTarget.height === cfg.height &&
+        witnessedTarget.samples === 0 &&
+        sceneState.onBeforeRender === callbacks?.onBeforeRender &&
+        sceneState.onAfterRender === callbacks?.onAfterRender &&
+        !sceneState.overrideMaterial &&
+        !scene.background &&
+        !drawRenderer.localClippingEnabled &&
+        !drawRenderer.clippingPlanes?.length &&
+        (gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision ?? 0) >= 23
       let supported = Boolean(mainStorage)
       let meshInventory = true
       let size = 0
@@ -1103,6 +1136,43 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           )
         }
         if (!checkDrawStorage()) supported = false
+        if (inMain && depthWriters && gl) {
+          const vp = gl.getParameter(gl.VIEWPORT)
+          const mesh = object as any
+          const writer = material as any
+          depthWriters = Boolean(
+            main &&
+            !group &&
+            mesh.onBeforeRender === callbacks.onBeforeRender &&
+            mesh.onAfterRender === callbacks.onAfterRender &&
+            !mesh.isBatchedMesh &&
+            !mesh.isInstancedMesh &&
+            writer?.constructor === three.MeshBasicMaterial &&
+            writer.onBeforeCompile === three.Material.prototype.onBeforeCompile &&
+            writer.visible &&
+            writer.colorWrite &&
+            writer.depthWrite &&
+            writer.depthTest &&
+            writer.depthFunc === three.LessEqualDepth &&
+            writer.blending === three.NormalBlending &&
+            !writer.transparent &&
+            !writer.wireframe &&
+            writer.opacity === 1 &&
+            !writer.alphaTest &&
+            !writer.map &&
+            !writer.alphaMap &&
+            !writer.alphaHash &&
+            !writer.alphaToCoverage &&
+            !writer.stencilWrite &&
+            !writer.polygonOffset &&
+            !writer.clippingPlanes?.length &&
+            !gl.isEnabled(gl.SCISSOR_TEST) &&
+            vp?.[0] === 0 &&
+            vp?.[1] === 0 &&
+            vp?.[2] === cfg.width &&
+            vp?.[3] === cfg.height
+          )
+        }
         const before = main && cameraPaintState(object, material)
         const parents = main && focusFrame === absolute && paintAncestry(object as any, scene as any)
         if (main) {
@@ -1157,7 +1227,59 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             ancestry,
             size,
             view: submitted,
-            depthBits: attachment.valid ? (attachment.main?.bits ?? null) : null
+            depthBits: attachment.valid ? (attachment.main?.bits ?? null) : null,
+            sampleDepth:
+              depthWriters && attachment.valid && attachment.main && mainStorage
+                ? (pixel) => {
+                    if (witnessedTarget.depthTexture !== attachmentTexture) return null
+                    if (
+                      !gl ||
+                      !pixel.every(Number.isInteger) ||
+                      pixel[0] < 0 ||
+                      pixel[1] < 0 ||
+                      pixel[0] >= cfg.width ||
+                      pixel[1] >= cfg.height
+                    )
+                      return null
+                    const previous = renderer.getRenderTarget?.() ?? null
+                    let staging: any
+                    let material: any
+                    try {
+                      renderer.setRenderTarget(witnessedTarget)
+                      const current = cameraDrawStorage(gl)
+                      if (!current || !sameCameraDrawStorage(mainStorage, current)) return null
+                      staging = rt(1, 1, { type: three.UnsignedByteType, depthBuffer: false })
+                      const uniforms = {
+                        sourceDepth: { value: attachmentTexture },
+                        addressedTexel: { value: new three.Vector2(pixel[0], cfg.height - 1 - pixel[1]) }
+                      }
+                      const sampler = new three.Scene()
+                      material = new three.ShaderMaterial({
+                        uniforms,
+                        glslVersion: three.GLSL3,
+                        depthWrite: false,
+                        depthTest: false,
+                        blending: three.NoBlending,
+                        toneMapped: false,
+                        vertexShader: 'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',
+                        fragmentShader:
+                          'precision highp float; uniform highp sampler2D sourceDepth; uniform vec2 addressedTexel; out vec4 outputDepth; void main(){float depth=texelFetch(sourceDepth,ivec2(addressedTexel),0).r; float u=floor(depth*65535.0); outputDepth=vec4(floor(u/256.0),mod(u,256.0),173.0,97.0)/255.0;}'
+                      })
+                      sampler.add(new three.Mesh(quadGeo, material))
+                      renderer.setRenderTarget(staging)
+                      const rendered = new Uint8Array(4)
+                      drawRenderer.render(sampler, quadCamera)
+                      drawRenderer.readRenderTargetPixels(staging, 0, 0, 1, 1, rendered)
+                      return rendered[2] === 173 && rendered[3] === 97 ? rendered[0]! * 256 + rendered[1]! : null
+                    } catch {
+                      return null
+                    } finally {
+                      renderer.setRenderTarget(previous)
+                      material?.dispose()
+                      staging?.dispose()
+                    }
+                  }
+                : undefined
           }
       } finally {
         renderer.renderBufferDirect = draw
@@ -1677,6 +1799,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       cameraPaintDepthBits(absolute) {
         return cameraPaint?.absolute === absolute ? cameraPaint.depthBits : null
+      },
+      cameraPaintDepthSample(absolute, pixel, viewport) {
+        if (viewport.width !== cfg.width || viewport.height !== cfg.height || !api.cameraPaintView(absolute))
+          return null
+        return cameraPaint?.sampleDepth?.(pixel) ?? null
       },
       cameraPaintView(absolute) {
         if (cameraPaint?.absolute !== absolute || paintViewKey(cameraPaint.view) !== paintViewKey(measurePaintView()))
