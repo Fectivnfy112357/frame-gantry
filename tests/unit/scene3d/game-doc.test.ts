@@ -15,7 +15,7 @@ import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.t
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
 import { bakeGameWindow, prepareGame } from '../../../packages/engine/scene3d/src/game-doc.ts'
 import { createVehicleSession } from '../../../packages/engine/scene3d/src/motion/vehicle-session.ts'
-import { readViewTrace } from '../../../packages/engine/scene3d/src/motion/vehicle-view-history.ts'
+import { encodeViewTrace, readViewTrace } from '../../../packages/engine/scene3d/src/motion/vehicle-view-history.ts'
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
 import {
   bindLiveVehicle,
@@ -1155,8 +1155,8 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
         { ...continuedOpts, maxTableFloats: 10 },
         {
           ...restart,
-          get checkpoints() {
-            assert.fail('capacity refusal must not touch checkpoint candidates')
+          get checkpoints(): never {
+            throw new Error('capacity refusal must not touch checkpoint candidates')
           }
         }
       ),
@@ -2155,6 +2155,65 @@ test('vehicle window adopts the same latest physical checkpoint irrespective of 
       })
     }
   }
+})
+
+test('vehicle replay ignores unrepresentable checkpoint view history, not usable alternate state', () => {
+  const camera = { mode: 'chase' as const, distance: 7, height: 3, lookAhead: 5, damping: 0.5 }
+  const spec = specOf(gameDoc({ camera, inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 40 }
+  const opts = { spec, entities: ENTITIES, clock }
+  const { checkpoint } = bakeGameWindow(opts, { from: 0, to: 20 })
+  const overflow = {
+    ...checkpoint,
+    viewTrace: encodeViewTrace(
+      0,
+      Array.from({ length: 20 }, (_, i) => [i % 2 ? -Number.MAX_VALUE : Number.MAX_VALUE, 0, 0, 0])
+    )
+  }
+  const changed = { ...opts, spec: { ...spec, camera: { ...camera, damping: 0.8 } } }
+  const window = { from: 20, to: 40 }
+  const exact = bakeGameWindow(changed, { ...window, checkpoints: [checkpoint] })
+  for (const checkpoints of [
+    [overflow, checkpoint],
+    [checkpoint, overflow]
+  ]) {
+    const result = bakeGameWindow(changed, { ...window, checkpoints })
+    assert.equal(result.steps, exact.steps)
+    assert.deepEqual(result.adopted, exact.adopted)
+    assert.deepEqual(result.checkpoint, exact.checkpoint)
+    assert.equal(result.table.digest, exact.table.digest)
+  }
+  assert.throws(() => bakeGameWindow(changed, { ...window, checkpoints: [overflow] }), { code: 'E_GAME_VIEW_HISTORY' })
+  const fallback = bakeGameWindow(changed, { ...window, checkpoints: [overflow], recoverPrefix: true })
+  assert.equal(fallback.adopted, null)
+  assert.equal(fallback.table.digest, exact.table.digest)
+})
+
+test('vehicle replay owns the adopted cursor and contact prefix during terrain callbacks', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 40 }
+  const window = { from: 20, to: 40, terrainVersion: 'flat-height' }
+  const opts = { spec, entities: ENTITIES, clock, heightAt: () => 0 }
+  const { checkpoint } = bakeGameWindow(opts, { ...window, from: 0, to: 20 })
+  const expected = bakeGameWindow(opts, { ...window, checkpoints: [checkpoint] })
+  const supplied = structuredClone(checkpoint)
+  const resumed = bakeGameWindow(
+    {
+      ...opts,
+      heightAt() {
+        supplied.nextFrame = 1
+        supplied.inputPrefix = 'changed'
+        supplied.motion.x += 500
+        Object.assign(supplied.contactPrefix, { count: 50, digest: 99 })
+        return 0
+      }
+    },
+    { ...window, checkpoints: [supplied] }
+  )
+  assert.equal(supplied.nextFrame, 1)
+  assert.deepEqual(resumed.adopted, expected.adopted)
+  assert.deepEqual(resumed.checkpoint, expected.checkpoint)
+  assert.equal(resumed.table.digest, expected.table.digest)
 })
 
 test('scene-rig vehicle replay has no chase pose table or switch-array allocation', async () => {
