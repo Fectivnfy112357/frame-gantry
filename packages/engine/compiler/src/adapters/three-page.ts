@@ -1,5 +1,6 @@
 import { hasPaintAncestry, paintAncestry } from './paint-ancestry.ts'
 import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
+import { observedFocusSwitch, type SubmittedFocus } from './focus-switch.ts'
 import {
   cameraDepthAttachment,
   cameraDrawStorage,
@@ -297,6 +298,7 @@ export interface CameraPaintView {
 }
 
 type AdoptedSubjectFocus = {
+  scope: string
   dof?: CameraPose['depthOfField']
   mark: {
     key: string
@@ -1074,6 +1076,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     const paintViewKey = (view: CameraPaintView | null) =>
       view && JSON.stringify([view.viewProjection, view.referenceUp, view.right, view.up])
+    let previousSubmittedFocus: SubmittedFocus | undefined
     let witnessFrame: number | undefined
     let focusFrame: number | undefined
     function renderMainView(view: unknown, absolute: number) {
@@ -1681,6 +1684,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       colorOutputWritePoint: () => colorWrites.writer('scene'),
       sceneExposureWrite: () => sceneExposureReceipt,
       render(f = 0, absolute = f, fps = Number.NaN) {
+        const previousFocus = previousSubmittedFocus
+        previousSubmittedFocus = undefined
         gradeReceipt = undefined
         sceneExposureReceipt = undefined
         exposureFrame = undefined
@@ -1694,7 +1699,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             'E_SHOT_EXPOSURE_TIME: exposure does not belong to frame ' + absolute + ' at ' + cfg.instancePath
           )
         const colorSample = post && (grade || sceneExposure) ? colorWrites.beginSample() : undefined
-        let focusReceipt: AdoptedSubjectFocus['mark'] | undefined
+        let adoptedFocus: AdoptedSubjectFocus | undefined
         try {
           // A repeated or fractional seek still starts a fresh attachment proof.
           channels.beginFrame(renderAttempt++)
@@ -1738,7 +1743,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               if (focusFrame !== undefined && focusReader) {
                 const adopted = focusReader.read(absolute)
                 applyFocus(adopted.dof)
-                focusReceipt = adopted.mark
+                adoptedFocus = adopted
               }
               compositeUniforms.uScene!.value = output.scene.texture
               compositeUniforms.uDepth!.value = needsDepth ? output.scene.depthTexture : output.scene.texture
@@ -1758,11 +1763,6 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           finalView.read()
           // WebGL may lose the context during a pass without throwing. Do not record that draw.
           ensureLive()
-          if (focusReceipt)
-            win.console.info(
-              '__renderSdk:camera-focus ' +
-                JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...focusReceipt })
-            )
           const receipt = colorSample?.report()[0]
           if (receipt?.applied) {
             if (grade) gradeReceipt = Object.freeze(receipt)
@@ -1772,6 +1772,20 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         } finally {
           emission?.endFrame()
           channels.endFrame()
+        }
+        if (adoptedFocus) {
+          const { cut, subject } = adoptedFocus.mark
+          const current = { frame: absolute, scope: adoptedFocus.scope, cut, subject }
+          const transition = witnessFrame === undefined ? observedFocusSwitch(previousFocus, current) : null
+          if (witnessFrame === undefined) previousSubmittedFocus = current
+          win.console.info(
+            '__renderSdk:camera-focus ' +
+              JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...adoptedFocus.mark })
+          )
+          if (transition)
+            win.console.info(
+              '__renderSdk:camera-focus-switch ' + JSON.stringify({ instance: cfg.instancePath, ...transition })
+            )
         }
       },
       renderCameraWitness(f, absolute, fps) {
