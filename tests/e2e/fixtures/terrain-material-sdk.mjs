@@ -85,9 +85,9 @@ try {
   })
   page.on('pageerror', (err) => errors.push(String(err)))
   await page.setViewport({ width: 320, height: 180 })
-  await page.goto(pathToFileURL(result.entry).href)
+  await page.goto(pathToFileURL(result.artifact.entry).href)
   const proof = await page.evaluate(async () => {
-    await window.__ready
+    await (window.__ready ?? Promise.reject(new Error('no host ready signal')))
     return window.terrainMaterialProof
   })
   assert.ok(proof, JSON.stringify(errors))

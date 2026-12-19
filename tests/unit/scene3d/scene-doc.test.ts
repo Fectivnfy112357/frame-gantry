@@ -1759,3 +1759,62 @@ test('independent authored terrain edges must match their key, adopted positions
     /positions or blended colors disagree/
   )
 })
+
+function terrainSeamPair() {
+  const base = sceneDoc({ entities: [] })
+  const terrain = {
+    ...(base.terrain as object),
+    size: [4, 4],
+    material: {
+      surfaceId: 'terrain',
+      frame: { origin: [0, 0, 0], axis: 'y-up', units: 'm', transformOwner: 'surface' },
+      scale: 4,
+      boundaries: { east: 'seam' }
+    }
+  }
+  const a = sceneApi.build({ ...base, terrain }),
+    b = sceneApi.build({ ...base, terrain })
+  const scene = new THREE_CORE.Scene()
+  scene.add(a.root, b.root)
+  b.root.scale.x = -1
+  b.root.position.x = 4
+  return { a, b, scene, verify: () => a.terrain!.verifyMaterialBoundary!('east', b.terrain!, 'east') }
+}
+
+test('a hidden ancestor on either terrain disqualifies its edge', () => {
+  const { a, b, scene, verify } = terrainSeamPair()
+  assert.doesNotThrow(verify)
+  b.root.visible = false
+  assert.throws(verify, /visible ancestry/)
+  b.root.visible = true
+  a.root.visible = false
+  assert.throws(verify, /visible ancestry/)
+  a.root.visible = true
+  scene.visible = false
+  assert.throws(verify, /visible ancestry/)
+})
+
+test('a real one-metre gap is not hidden by a large scene origin', () => {
+  const { a, b, verify } = terrainSeamPair()
+  const origin = 2 ** 50
+  a.root.position.x = origin
+  b.root.position.x = origin + 4
+  assert.doesNotThrow(verify)
+  b.root.position.x = origin + 5
+  assert.equal(b.root.position.x - (a.root.position.x + 4), 1)
+  assert.throws(verify, /positions or blended colors disagree/)
+})
+
+test('shear along a verified shared edge does not make same-side interiors opposite', () => {
+  const { a, b, verify } = terrainSeamPair()
+  const set = (root: any, west: number, shear: number) => {
+    root.matrixAutoUpdate = false
+    root.matrix.set(west, 0, 0, 2 - 2 * west, 0, 1, 0, 0, shear, 0, 1, -2 * shear, 0, 0, 0, 1)
+    root.matrixWorldNeedsUpdate = true
+  }
+  set(a.root, 1, 10)
+  set(b.root, 1, -10)
+  assert.throws(verify, /interiors on opposite sides/)
+  set(b.root, -1, 10)
+  assert.doesNotThrow(verify)
+})

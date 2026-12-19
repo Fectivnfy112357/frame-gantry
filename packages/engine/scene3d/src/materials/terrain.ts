@@ -39,20 +39,46 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
       return fail('terrain', path, 'matching edge sampling is required for ' + left)
     const leftMesh = source.read()
     const rightMesh = other.read()
-    function scene(mesh: any) {
-      for (let node = mesh.parent; node; node = node.parent) if (node.isScene) return node
-      return null
+    function visibleScene(mesh: any) {
+      let scene: any = null
+      for (let node = mesh; node; node = node.parent) {
+        if (!node.visible) return null
+        if (node.isScene && !scene) scene = node
+      }
+      return scene
     }
-    const adoptedScene = scene(leftMesh)
-    if (!adoptedScene || adoptedScene !== scene(rightMesh) || !leftMesh.visible || !rightMesh.visible)
-      return fail('terrain', path, 'shared boundary requires both original terrain meshes in the same adopted scene')
-    function inward(mesh: any, side: TerrainEdge) {
+    const adoptedScene = visibleScene(leftMesh)
+    if (!adoptedScene || adoptedScene !== visibleScene(rightMesh))
+      return fail('terrain', path, 'shared boundary requires visible ancestry in the same adopted scene')
+    function horizontal(mesh: any, x: number, z: number) {
+      const m = mesh.matrixWorld.elements
+      return mesh.position.clone().set(m[0] * x + m[8] * z, m[1] * x + m[9] * z, m[2] * x + m[10] * z)
+    }
+    function edgeAxes(mesh: any, side: TerrainEdge) {
       const x = side === 'west' ? 1 : side === 'east' ? -1 : 0
       const z = side === 'north' ? 1 : side === 'south' ? -1 : 0
-      return mesh.position.clone().set(x, 0, z).transformDirection(mesh.matrixWorld)
+      const tangent = horizontal(mesh, Math.abs(z), Math.abs(x))
+      const inward = horizontal(mesh, x, z)
+      const length = Math.hypot(tangent.x, tangent.y, tangent.z)
+      if (!(Number.isFinite(length) && length > 0)) return null
+      tangent.multiplyScalar(1 / length)
+      // A shear along the edge does not move the interior to the other side.
+      const transverse = inward.clone().addScaledVector(tangent, -inward.dot(tangent))
+      if (!(transverse.length() > inward.length() * Number.EPSILON * 32)) return null
+      return { tangent, transverse: transverse.normalize() }
     }
-    if (!(inward(leftMesh, edge).dot(inward(rightMesh, neighborEdge)) < 0))
+    const leftAxes = edgeAxes(leftMesh, edge)
+    const rightAxes = edgeAxes(rightMesh, neighborEdge)
+    if (
+      !leftAxes ||
+      !rightAxes ||
+      !(1 - Math.abs(leftAxes.tangent.dot(rightAxes.tangent)) <= Number.EPSILON * 32) ||
+      !(leftAxes.transverse.dot(rightAxes.transverse) < -Number.EPSILON * 32)
+    )
       return fail('terrain', path, 'shared edge must have interiors on opposite sides for ' + left)
+    const leftOrigin = leftMesh.matrixWorld.elements.slice(12, 15)
+    const rightOrigin = rightMesh.matrixWorld.elements.slice(12, 15)
+    const originDelta: number[] = leftOrigin.map((value: number, i: number) => value - rightOrigin[i])
     const n = source.segments
     function readSamples(mesh: any, side: TerrainEdge) {
       const position = mesh.geometry.getAttribute('position')
@@ -60,21 +86,27 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
       return Array.from({ length: n + 1 }, (_, i) => {
         const j =
           side === 'west' ? i * (n + 1) : side === 'east' ? i * (n + 1) + n : side === 'north' ? i : n * (n + 1) + i
-        const point = mesh.position.clone().fromBufferAttribute(position, j).applyMatrix4(mesh.matrixWorld)
-        return [point.x, point.y, point.z, color.getX(j), color.getY(j), color.getZ(j)]
+        const x = position.getX(j),
+          y = position.getY(j),
+          z = position.getZ(j)
+        const m = mesh.matrixWorld.elements
+        const row = (i: number) => m[i] * x + m[4 + i] * y + m[8 + i] * z
+        return [row(0), row(1), row(2), color.getX(j), color.getY(j), color.getZ(j)]
       })
     }
     const a = readSamples(leftMesh, edge)
     const b = readSamples(rightMesh, neighborEdge)
-    // Allow only arithmetic roundoff from matrix application, not a visual tolerance.
-    const close = (x: number, y: number) =>
+    // Subtract the origins before comparing vertex offsets. The roundoff
+    // budget depends on local offsets, not translation of the whole scene.
+    const close = (x: number, y: number, translation: number) =>
+      Number.isFinite(translation) &&
       Number.isFinite(x) &&
       Number.isFinite(y) &&
-      Math.abs(x - y) <= Number.EPSILON * 32 * Math.max(1, Math.abs(x), Math.abs(y))
+      Math.abs(translation + (x - y)) <= Number.EPSILON * 32 * Math.max(Math.abs(translation), Math.abs(x), Math.abs(y))
     const matches = (reverse: boolean) =>
       a.every((sample, i) =>
         sample.every((value, j) =>
-          j < 3 ? close(value, b[reverse ? n - i : i]![j]!) : value === b[reverse ? n - i : i]![j]
+          j < 3 ? close(value, b[reverse ? n - i : i]![j]!, originDelta[j]!) : value === b[reverse ? n - i : i]![j]
         )
       )
     if (!matches(false) && !matches(true))
