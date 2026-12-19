@@ -6,7 +6,9 @@ import { projectScreenPoint } from './camera/projection.ts'
 import { compareSurfaceHits } from './geometry/surface-selection.ts'
 import { bindSceneObjectLifetime } from './bindings.ts'
 import { waterEventLedger } from './motion/contact-replay.ts'
-import { prepareSupportedDrop, type SupportedDrop } from './motion/supported-drop.ts'
+import { prepareHandoff, prepareOwnership, type RigidReader } from './character/interaction.ts'
+import { attachedRigidFrame } from './character/rigid-attachment.ts'
+import { prepareSupportedDrop, type HandOwner, type SupportedDrop } from './motion/supported-drop.ts'
 import { gaitSupports, validateTerrainGait } from './character/terrain-gait.ts'
 import { pinLandingGeometry } from './character/landing-surface.ts'
 import { bindPlanarGraspSet, type PlanarGrasp } from './character/planar-grasp.ts'
@@ -108,7 +110,14 @@ export function createDirection(
     }
     if (s.spray) requireWaterSurface(water ?? undefined, o.instancePath, '/spray')
     const plane = water ?? floor
-    const declaredDrops = (s.drops ?? []).map((drop) => ({ ...drop }))
+    const declaredDrops = (s.drops ?? []).map((drop) => {
+      if ((drop.hold === undefined) === (drop.support === undefined))
+        throw Error('E_PROP_HAND: declare exactly one support or initial hand for ' + drop.id)
+      if (!drop.hold) return { ...drop }
+      if (drop.hold.transfers !== undefined && !Array.isArray(drop.hold.transfers))
+        throw Error('E_PROP_HAND: expected transfers for ' + drop.id)
+      return { ...drop, hold: { ...drop.hold, transfers: drop.hold.transfers?.map((x) => ({ ...x })) } }
+    })
     const rebounds = declaredDrops.filter(({ restitution }) => restitution !== undefined)
     if (
       rebounds.length > 1 ||
@@ -382,7 +391,11 @@ export function createDirection(
         return { ...grasp, rig: { ...grasp.rig, joints: [...grasp.rig.joints] }, support: { ...grasp.support } }
       })
       const requested = [
-        ...[...(castSpec?.stances ?? []), ...declaredDrops, ...declaredGrasps].map(({ support }) => support),
+        ...[
+          ...(castSpec?.stances ?? []),
+          ...declaredDrops.flatMap(({ support }) => (support === undefined ? [] : [{ support }])),
+          ...declaredGrasps
+        ].map(({ support }) => support),
         ...gaitSupports(castSpec?.gait)
       ]
       const supportIdentity = { instancePath: o.instancePath, objectId: 'set-pieces', resultName: 'support-motion' }
@@ -531,7 +544,42 @@ export function createDirection(
                   )
                     throw Error('E_PROP_DECLARATION: duplicate prop or unsupported source interval')
                   ids.add(drop.id)
-                  const support = readSupport!(drop.support)
+                  let support: RigidReader
+                  let motionDrop: SupportedDrop = drop
+                  if (drop.hold) {
+                    const handAt = ({ actorId, hand }: HandOwner, from: number, to: number) => {
+                      const binding = (hand === 'left' || hand === 'right') && cast?.propHand(actorId, hand)
+                      if (!binding || from < binding.from || to > binding.to)
+                        throw Error(
+                          'E_PROP_HAND: ' + drop.id + ' / unsupported hand window for ' + actorId + '/' + hand
+                        )
+                      return binding.read
+                    }
+                    const stages = [
+                      { actorId: drop.hold.actorId, hand: drop.hold.hand, seconds: drop.fromSeconds },
+                      ...(drop.hold.transfers ?? [])
+                    ]
+                    let read: RigidReader | undefined
+                    const owners = stages.map((stage, i) => {
+                      const to = stages[i + 1]?.seconds ?? drop.releaseSeconds
+                      if (!Number.isFinite(stage.seconds) || !(stage.seconds < to))
+                        throw Error('E_PROP_HAND: transfers must be increasing within the hold window for ' + drop.id)
+                      const incoming = handAt(stage, stage.seconds, to)
+                      read = read
+                        ? prepareHandoff(T, drop.id, stage.seconds, read, incoming)
+                        : (seconds, side) =>
+                            attachedRigidFrame(T, incoming(seconds, side), {
+                              position: drop.offset,
+                              quaternion: drop.orientation ?? [0, 0, 0, 1],
+                              velocity: [0, 0, 0],
+                              angularVelocity: [0, 0, 0]
+                            })
+                      return { id: stage.actorId + '/' + stage.hand, from: stage.seconds, to, read }
+                    })
+                    const sample = prepareOwnership(drop.id, owners)
+                    support = (seconds, side) => sample(seconds, side).frame
+                    motionDrop = { ...drop, offset: [0, 0, 0], orientation: [0, 0, 0, 1] }
+                  } else support = readSupport!(drop.support)
                   const object = k.build(drop.model).root
                   object.name = 'supported-drop:' + drop.id
                   // Keep staged resources in the host's teardown path. A
@@ -539,7 +587,7 @@ export function createDirection(
                   object.visible = false
                   scene.add(object)
                   preparedDrops.push(
-                    prepareSupportedDrop(T, drop, object, scene, support, {
+                    prepareSupportedDrop(T, motionDrop, object, scene, support, {
                       scope: o.instancePath,
                       surfaceId: surface,
                       level: plane!.level,

@@ -10,7 +10,7 @@ import { prepareDiveAction } from './dive-action.ts'
 import { prepareSwimmingAction } from './swimming-action.ts'
 import { bindGroundCrowd, bindCrowdMatrices, layoutCrowdRows, type CrowdRow, type GroundActor } from './crowd.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
-import type { RigidFrame } from './rigid-attachment.ts'
+import { attachedRigidFrame, type RigidFrame } from './rigid-attachment.ts'
 import { prepareSupportConstraint } from './support-pose.ts'
 import { carriedRootInFrame } from '../motion/carried-motion.ts'
 import { adoptActorRoot, prepareLinearActorRoot } from '../motion/actor-root.ts'
@@ -284,6 +284,14 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       })
     }
 
+    const propHands = new Map<
+      string,
+      (hand: 'left' | 'right') => {
+        from: number
+        to: number
+        read: (seconds: number, side: 'left' | 'right') => RigidFrame
+      }
+    >()
     for (const stance of spec.stances ?? []) {
       const { support, fromSeconds, toSeconds, foot, pelvis } = stance
       if (
@@ -334,6 +342,59 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         return { root, support, pose: constraint.sample(seconds, root, support) }
       }
       sample(fromSeconds)
+      // Stance arm channels are rigid relative to the adopted root; only the leg is solved.
+      // Read the actual rig hierarchy once, independently of the last sampled world pose.
+      const handRootScale = actor.root.scale.clone()
+      const handFrames = actor.sides.map(({ hand, palm }) => {
+        const chain = [palm, hand]
+        for (let node = hand.parent; node && node !== actor.root; node = node.parent) chain.push(node)
+        const rotations = chain.map((node) => node.quaternion.clone())
+        const positions = chain.map((node) => node.position.clone())
+        const scales = chain.map((node) => node.scale.clone())
+        const position = palm.position.clone()
+        const quaternion = new T.Quaternion()
+        for (const node of chain.slice(1)) {
+          position.multiply(node.scale).applyQuaternion(node.quaternion).add(node.position)
+          quaternion.premultiply(node.quaternion)
+        }
+        return {
+          local: {
+            position: position.multiply(actor.root.scale).toArray() as Vec3,
+            quaternion: quaternion.toArray(),
+            velocity: [0, 0, 0] as Vec3,
+            angularVelocity: [0, 0, 0] as Vec3
+          },
+          verify() {
+            if (
+              chain.some(
+                (node, i) =>
+                  node.parent !== (chain[i + 1] ?? actor.root) ||
+                  !node.position.equals(positions[i]!) ||
+                  !node.quaternion.equals(rotations[i]!) ||
+                  !node.scale.equals(scales[i]!)
+              ) ||
+              !actor.root.scale.equals(handRootScale)
+            )
+              throw Error('E_PROP_HAND: adopted hand frame changed for ' + stance.id)
+          }
+        }
+      })
+      propHands.set(stance.id, (hand) => {
+        const rigid = handFrames[hand === 'left' ? 0 : 1]!
+        return {
+          from: fromSeconds,
+          to: toSeconds,
+          read(seconds, side) {
+            readActor()
+            actor.rig.verify()
+            rigid.verify()
+            root.updateWorldMatrix(true, false)
+            if (!root.matrixWorld.equals(new T.Matrix4()))
+              throw Error('E_PROP_HAND: character requires the identity shot basis')
+            return attachedRigidFrame(T, carriedRootInFrame(T, at(seconds, side), constraint.rootOffset), rigid.local)
+          }
+        }
+      })
       prepareStances.push((seconds) => {
         if (seconds < fromSeconds || seconds >= toSeconds)
           return () => {
@@ -508,6 +569,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       adoptedEndpoint,
       adoptedPoint,
       adoptedCharacter,
+      propHand: (actorId: string, hand: 'left' | 'right') => propHands.get(actorId)?.(hand),
       wakes,
       contacts,
       aquaticContacts,

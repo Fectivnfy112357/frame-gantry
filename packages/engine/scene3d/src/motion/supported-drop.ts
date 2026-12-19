@@ -7,10 +7,9 @@ import { prepareFloorRebound } from './floor-rebound.ts'
 import { firstSurfaceEntry } from './surface-contact.ts'
 import { prepareConstantAcceleration } from './trajectory.ts'
 
-export interface SupportedDrop {
+interface DropSpec {
   id: string
   model: unknown
-  support: ResultRef
   /** Metres from the declared anchor to the asset origin in the anchor's frame. */
   offset: Vec3
   orientation?: Quat
@@ -20,6 +19,13 @@ export interface SupportedDrop {
   releaseSeconds: number
   toSeconds: number
 }
+
+export type HandOwner = { actorId: string; hand: 'left' | 'right' }
+export type SupportedDrop = DropSpec &
+  (
+    | { support: ResultRef; hold?: never }
+    | { support?: never; hold: HandOwner & { transfers?: readonly (HandOwner & { seconds: number })[] } }
+  )
 
 const gravity: Vec3 = [0, -9.81, 0]
 const zero: Vec3 = [0, 0, 0]

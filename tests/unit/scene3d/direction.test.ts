@@ -1322,7 +1322,8 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     xOffset = -0.75,
     fps = 24,
     invalid?: 'water' | 'duplicate',
-    spin = 0
+    spin = 0,
+    held: 'no' | 'valid' | 'missing' = 'no'
   ): Promise<Mounted> {
     const o = host()
     const frames = fps * 5
@@ -1351,7 +1352,18 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     })
     const drop = {
       id: 'sample',
-      support,
+      ...(held === 'no'
+        ? { support }
+        : {
+            hold: {
+              actorId: 'source',
+              hand: 'left' as const,
+              transfers: [
+                { actorId: 'source', hand: 'right' as const, seconds: 0.25 },
+                { actorId: held === 'missing' ? 'absent' : 'recipient', hand: 'left' as const, seconds: 0.375 }
+              ]
+            }
+          }),
       model: {
         materials: { shell: { base: 'color.success' } },
         nodes: [{ id: 'body', type: 'box', size: [0.16, 0.18, 0.16], material: 'shell' }]
@@ -1385,9 +1397,51 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
                     topAnchors: { landing: [0, 0] }
                   }
                 ]
-              }
+              },
+              ...(held === 'no'
+                ? []
+                : [
+                    {
+                      id: 'recipient-carrier',
+                      from: [0.4, releaseY, 0] as [number, number, number],
+                      to: [0.4 - (frames - 1) / (2 * fps), releaseY, 0] as [number, number, number],
+                      parts: [
+                        {
+                          kind: 'box' as const,
+                          at: [0, -0.125, 0] as [number, number, number],
+                          size: [1, 0.25, 1] as [number, number, number],
+                          material: 'wood',
+                          topAnchors: { landing: [0, 0] as [number, number] }
+                        }
+                      ]
+                    }
+                  ])
             ]
           },
+          ...(held === 'no'
+            ? {}
+            : {
+                cast: {
+                  stances: [
+                    {
+                      id: 'source',
+                      support,
+                      foot: 'left' as const,
+                      pelvis: [0.63, 0.02] as [number, number],
+                      fromSeconds: 0,
+                      toSeconds: 0.75
+                    },
+                    {
+                      id: 'recipient',
+                      support: { ...support, objectId: 'recipient-carrier' },
+                      foot: 'right' as const,
+                      pelvis: [0.6, 0] as [number, number],
+                      fromSeconds: 0,
+                      toSeconds: 0.75
+                    }
+                  ]
+                }
+              }),
           drops: invalid === 'duplicate' ? [drop, { ...drop, id: 'duplicate' }] : [drop],
           ...(invalid === 'water'
             ? { water: { angularSpeed: 1.44, size: [6, 4], level: 0, color: 'color.accent' } }
@@ -1437,6 +1491,22 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     near(row.position[2], 0)
   }
   try {
+    const handoff = await mount(undefined, -0.1, 24, undefined, 0.6, 'valid')
+    const coldHandoff = await mount(undefined, -0.1, 60, undefined, 0.6, 'valid')
+    for (const t of [0.25, 0.375, 0.5]) {
+      const pose = handoff.at(t)
+      const before = handoff.at(t - 1e-6)
+      assert.ok(Math.hypot(...pose.position.map((v, i) => v - before.position[i]!)) < 1e-5)
+      assert.ok(Math.hypot(...pose.quaternion.map((v, i) => v - before.quaternion[i]!)) < 1e-5)
+      assert.deepEqual(handoff.at(t), pose)
+      const compare = coldHandoff.at(t)
+      pose.position.forEach((v, i) => near(v, compare.position[i]!))
+      pose.quaternion.forEach((v, i) => near(v, compare.quaternion[i]!))
+    }
+    assert.equal(handoff.take.impacts.length, 1)
+    near(handoff.at(0.45).position[0] - handoff.at(0.4).position[0], -0.025)
+    near(handoff.take.impacts[0]!.relativeVelocity[0], -0.5)
+    await assert.rejects(mount(undefined, 0, 24, undefined, 0, 'missing'), /E_PROP_HAND.*absent/)
     const legacy = await mount()
     expectPoint(legacy, 1.25, releaseY - 0.5 * g * 0.75 ** 2)
     const sequences = [2.5, 1.0625, 3.75, 0.75, 1, 1.125, 1.25, 2.125, 3.875]
