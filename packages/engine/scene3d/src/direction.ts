@@ -1,3 +1,4 @@
+import { gazeReference } from './character/gaze.ts'
 import { mountSpray } from './environment/spray-mesh.ts'
 import { requireWaterSurface } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
@@ -392,6 +393,10 @@ export function createDirection(
       })
       const requested = [
         ...[...(castSpec?.stances ?? []), ...declaredDrops, ...declaredGrasps].map(({ support }) => support),
+        ...(castSpec?.stances ?? []).flatMap(({ gaze }) => {
+          const ref = gazeReference(gaze)
+          return ref ? [ref] : []
+        }),
         ...gaitSupports(castSpec?.gait)
       ]
       const supportIdentity = { instancePath: o.instancePath, objectId: 'set-pieces', resultName: 'support-motion' }

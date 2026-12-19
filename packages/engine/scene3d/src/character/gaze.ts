@@ -1,4 +1,4 @@
-import type { Vec3 } from '@framegantry/schema'
+import type { ResultRef, Vec3 } from '@framegantry/schema'
 import { limitJointAngle } from './constraint-window.ts'
 
 type Limit = Readonly<{ joint: string; yaw: number; pitch: number }>
@@ -44,7 +44,8 @@ export function solveGaze(T: typeof import('three'), actor: string, direction: V
 
 type AxisRange = readonly [number, number]
 export type StanceGaze = Readonly<{
-  target: Vec3
+  target: Vec3 | ResultRef
+  window?: readonly [fromSeconds: number, toSeconds: number]
   rig: Readonly<{ head: readonly [AxisRange, AxisRange, AxisRange] }>
 }>
 
@@ -54,14 +55,34 @@ export function bindStanceGaze(
   id: string,
   root: InstanceType<(typeof import('three'))['Object3D']>,
   head: InstanceType<(typeof import('three'))['Object3D']>,
-  spec: StanceGaze
+  spec: StanceGaze,
+  stanceWindow: readonly [number, number],
+  bindTarget?: (ref: ResultRef) => (seconds: number, side: 'left' | 'right') => { position: Vec3 }
 ) {
   const reject = (detail: string): never => {
     throw Error('E_CHARACTER_GAZE: ' + id + ' / ' + detail)
   }
   const limits = spec?.rig?.head
-  const vector = spec?.target
-  if (!Array.isArray(vector) || vector.length !== 3 || !vector.every(Number.isFinite)) reject('target')
+  const ref = gazeReference(spec)
+  const fixed =
+    Array.isArray(spec?.target) && spec.target.length === 3 && spec.target.every(Number.isFinite)
+      ? new T.Vector3(...spec.target)
+      : null
+  if (!fixed && (!ref || !bindTarget)) return reject('target must be a world point or an adopted same-shot anchor')
+  const read = ref && bindTarget ? bindTarget(ref) : undefined
+  const interval = spec.window ?? stanceWindow
+  if (
+    !Array.isArray(interval) ||
+    interval.length !== 2 ||
+    !interval.every(Number.isFinite) ||
+    interval[0] < stanceWindow[0] ||
+    interval[1] > stanceWindow[1] ||
+    interval[0] >= interval[1]
+  )
+    return reject('window must be a positive half-open subset of the stance')
+  const [from, to] = interval
+  const rest = head.quaternion.clone()
+
   if (
     !Array.isArray(limits) ||
     limits.length !== 3 ||
@@ -77,7 +98,6 @@ export function bindStanceGaze(
   )
     return reject('rig/head requires ordered local x/y/z limits in radians')
   const axes = limits.map(([min, max]) => [min, max] as const)
-  const target = new T.Vector3(...vector)
   const chain: InstanceType<(typeof import('three'))['Object3D']>[] = []
   for (let node = head.parent; node && node !== root; node = node.parent) chain.unshift(node)
   if ((chain[0]?.parent ?? head.parent) !== root) reject('head does not belong to the rig')
@@ -87,7 +107,14 @@ export function bindStanceGaze(
     return direction.divideScalar(n)
   }
   return {
-    prepare(placement: { position: Vec3; quaternion: readonly [number, number, number, number] }) {
+    prepare(seconds: number, placement: { position: Vec3; quaternion: readonly [number, number, number, number] }) {
+      if (!Number.isFinite(seconds)) return reject('source seconds')
+      if (seconds < from || seconds >= to) return { rotation: rest.clone(), report: undefined }
+      const p = read?.(seconds, 'right')?.position
+      const target = fixed?.clone() ?? (p && new T.Vector3(...p))
+      if (!target || !target.toArray().every(Number.isFinite))
+        return reject('anchor unavailable at source seconds ' + seconds)
+
       root.parent?.updateWorldMatrix(true, false)
       const mounted = new T.Matrix4()
       if (root.parent) mounted.copy(root.parent.matrixWorld)
@@ -111,15 +138,36 @@ export function bindStanceGaze(
         0
       ]
       const [x, y, z] = axes.map(([min, max], i) => limitJointAngle(id, 'head/' + i, requested[i]!, [min, max]).angle)
-      return new T.Quaternion().setFromEuler(new T.Euler(x!, y!, z!, 'YXZ'))
-    },
-    residual() {
-      head.updateWorldMatrix(true, false)
-      const origin = new T.Vector3().setFromMatrixPosition(head.matrixWorld)
-      const desired = normalized(target.clone().sub(origin))
-      const actual = normalized(new T.Vector3(0, 0, 1).applyMatrix4(head.matrixWorld).sub(origin))
-      const radians = Math.atan2(actual.clone().cross(desired).length(), actual.dot(desired))
-      return { target: target.toArray(), actualDirection: actual.toArray(), radians, satisfied: radians <= 1e-8 }
+      const axisResidual: Vec3 = [requested[0]! - x!, requested[1]! - y!, requested[2]! - z!]
+      return {
+        rotation: new T.Quaternion().setFromEuler(new T.Euler(x!, y!, z!, 'YXZ')),
+        report() {
+          head.updateWorldMatrix(true, false)
+          const origin = new T.Vector3().setFromMatrixPosition(head.matrixWorld)
+          const desired = normalized(target.clone().sub(origin))
+          const actual = normalized(new T.Vector3(0, 0, 1).applyMatrix4(head.matrixWorld).sub(origin))
+          const radians = Math.atan2(actual.clone().cross(desired).length(), actual.dot(desired))
+          return {
+            target: target.toArray(),
+            actualDirection: actual.toArray(),
+            radians,
+            axisResidual,
+            satisfied: radians <= 1e-8 && axisResidual.every((amount) => Math.abs(amount) <= 1e-8)
+          }
+        }
+      }
     }
   }
+}
+
+export function gazeReference(spec: StanceGaze | undefined): ResultRef | undefined {
+  const value = spec?.target
+  if (value == null || Array.isArray(value)) return
+  if (
+    typeof value !== 'object' ||
+    Object.keys(value).length !== 3 ||
+    ![value.instancePath, value.objectId, value.resultName].every((id) => typeof id === 'string' && id.trim())
+  )
+    throw Error('E_CHARACTER_GAZE: expected an exact target ResultRef')
+  return { ...value }
 }

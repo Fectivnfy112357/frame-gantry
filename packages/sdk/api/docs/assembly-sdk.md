@@ -612,3 +612,11 @@ residual in radians, and whether it was satisfied. Without a gaze
 declaration, no gaze is solved or reported; an invalid declared target
 or range is rejected with `E_CHARACTER_GAZE`. This component-local
 option adds no persistent Assembly field.
+
+Alternatively, `gaze.target` can be the exact `ResultRef` of a declared
+same-shot moving set-piece anchor. The target is read at the sampled
+source seconds, not at the previous rendered frame. An optional
+`gaze.window: [fromSeconds, toSeconds]` is half-open within the stance;
+outside it, the head returns to its bound rest orientation and there
+is no gaze sample. In addition to the angular residual, `axisResidual`
+reports the signed requested-minus-applied local X, Y and Z angles.

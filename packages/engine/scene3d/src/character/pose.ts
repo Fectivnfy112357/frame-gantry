@@ -9,7 +9,7 @@ export type AdoptedCharacterSample = {
   root: RootSample
   phase: 'planted' | 'prelaunch' | 'flight' | 'settled'
   residuals: readonly ReturnType<typeof endpointResidual>[]
-  gaze?: Readonly<{ target: Vec3; actualDirection: Vec3; radians: number; satisfied: boolean }>
+  gaze?: Readonly<{ target: Vec3; actualDirection: Vec3; radians: number; axisResidual: Vec3; satisfied: boolean }>
 }
 export type AdoptedCharacter = { value: AdoptedCharacterSample; verify(): void }
 

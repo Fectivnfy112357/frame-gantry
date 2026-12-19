@@ -316,7 +316,9 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         actor.rig.verify()
       })
       const gaze =
-        stance.gaze === undefined ? undefined : bindStanceGaze(T, stance.id, actor.root, actor.head, stance.gaze)
+        stance.gaze === undefined
+          ? undefined
+          : bindStanceGaze(T, stance.id, actor.root, actor.head, stance.gaze, [fromSeconds, toSeconds], supportFor)
       const leg = actor.sides[foot === 'left' ? 0 : 1]!
       const sole = leg.shoe
       const effector = 'toe' + (foot === 'left' ? 'L' : 'R')
@@ -346,6 +348,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
           }
         readActor()
         const state = sample(seconds)
+        const head = gaze?.prepare(seconds, state.root)
         const rotations = actor.rig.prepareRotations({
           ...Object.fromEntries(
             [leg.thigh, leg.knee, leg.foot].map((node, i) => [
@@ -353,7 +356,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
               new T.Quaternion().fromArray(state.pose.joints[i]!.localRotation)
             ])
           ),
-          ...(gaze ? { head: gaze.prepare(state.root) } : {})
+          ...(head ? { head: head.rotation } : {})
         })
         return () => {
           adoptActorRoot(actor.root, state.root)
@@ -383,7 +386,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
               },
               sample: adopted.value,
               residuals: [endpointResidual(state.support.position, actual.worldPoint)],
-              ...(gaze ? { gaze: gaze.residual() } : {})
+              ...(head?.report ? { gaze: head.report() } : {})
             }
           })
           actor.root.visible = true
