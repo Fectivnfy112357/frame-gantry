@@ -755,7 +755,11 @@ test('swim reports the adopted painted root and its source-time derivative, not 
   const swimmers = [{ id: 'swim', from: [0, 0.4, 2] as Vec3, to: [2, 0.4, 4] as Vec3 }]
   for (const stroke of ['crawl', 'breast'] as const) {
     const mount = (fps: number) => {
-      const group = performers({ ...spec, clock: clockAt(0, fps, 4 * fps + 1), swimmers: [{ ...swimmers[0]!, stroke }] })
+      const group = performers({
+        ...spec,
+        clock: clockAt(0, fps, 4 * fps + 1),
+        swimmers: [{ ...swimmers[0]!, stroke }]
+      })
       const read = (seconds: number) => {
         const clock = clockAt(seconds * fps, fps, 4 * fps + 1)
         group.setFrame(clock)
@@ -767,11 +771,16 @@ test('swim reports the adopted painted root and its source-time derivative, not 
     const adopted = read(1)!
     assert.ok(adopted)
     assert.equal(adopted.phase, 'swimming')
-    assert.deepEqual(adopted.sample.endpoints, [])
+    assert.equal(adopted.sample.endpoints.length, 4)
     assert.notEqual(adopted.root.position[1], group.contacts[0]!.object.position.y)
-    const left = read(1 - 1e-5)!.root.position
-    const right = read(1 + 1e-5)!.root.position
-    adopted.root.worldVelocity.forEach((v, i) => assert.ok(Math.abs(v - (right[i]! - left[i]!) / 2e-5) < 1e-7))
+    const left = read(1 - 1e-5)!
+    const right = read(1 + 1e-5)!
+    const checkVelocity = (velocity: Vec3, before: Vec3, after: Vec3) =>
+      velocity.forEach((v, i) => assert.ok(Math.abs(v - (after[i]! - before[i]!) / 2e-5) < 1e-7))
+    checkVelocity(adopted.root.worldVelocity, left.root.position, right.root.position)
+    adopted.sample.endpoints.forEach((e, i) =>
+      checkVelocity(e.worldVelocity, left.sample.endpoints[i]!.worldPoint, right.sample.endpoints[i]!.worldPoint)
+    )
     assert.deepEqual(read(1)!.root, mount(60).read(1)!.root)
     assert.equal(read(0), null)
     assert.equal(read(4), null)

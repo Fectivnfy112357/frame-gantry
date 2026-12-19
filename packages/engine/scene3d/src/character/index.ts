@@ -276,7 +276,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const samplePose = prepareSwimmingAction(T, actor, stroke, speed)
       samples.push((f, seconds) => {
         readActor()
-        const { lift, liftVelocity, roll } = samplePose(seconds)
+        const { lift, liftVelocity, roll } = samplePose.apply(seconds)
         const [x, y, z] = path.at(f)
         const position: Vec3 = [x, y + (lift - 0.095) * actor.scale, z]
         const quaternion = new T.Quaternion().setFromEuler(new T.Euler(Math.PI / 2 - 0.2, yaw, roll, 'YXZ')).toArray()
@@ -284,13 +284,13 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         const parent = actor.root.parent
         parent?.updateWorldMatrix(true, false)
         // The center path clamps at its endpoints; at the clamp itself the
-        // two-sided root derivative is not defined. Limb velocities are not
-        // part of this receipt until the stroke supplies joint derivatives.
+        // two-sided root derivative is not defined. The stroke supplies
+        // limb derivatives only where its own joint curves are differentiable.
         const end = secondsOf(durationFrames - 1)
         if (seconds > 0 && seconds !== end && (!parent || parent.matrixWorld.equals(worldBasis))) {
           const velocity: Vec3 = seconds < end ? path.trajectoryAt(seconds).velocity : [0, 0, 0]
           velocity[1] += liftVelocity * actor.scale
-          const captured = actor.rig.capturePose(seconds, [])
+          const captured = actor.rig.capturePose(seconds, samplePose.effectors(seconds, velocity))
           adoptedSwims.set(swim.id, {
             verify: captured.verify,
             value: {

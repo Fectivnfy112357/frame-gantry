@@ -84,7 +84,9 @@ test('standing and swimming use the same exclusive bound rig writer and cannot o
     const right = actor.sides[1]!.arm
     const before = left.quaternion.clone()
     const apply =
-      mode === 'stand' ? prepareGroundAction(T, actor, 'stand', 1, 8) : prepareSwimmingAction(T, actor, 'crawl', 1)
+      mode === 'stand'
+        ? prepareGroundAction(T, actor, 'stand', 1, 8)
+        : prepareSwimmingAction(T, actor, 'crawl', 1).apply
     apply(0.75)
     assert.ok(left.quaternion.angleTo(before) > 0.01)
     assert.throws(
@@ -98,4 +100,19 @@ test('standing and swimming use the same exclusive bound rig writer and cannot o
     assert.throws(() => apply(0.22), /E_CHARACTER_POSE_OWNERSHIP: retired binding/)
     assert.deepEqual(right.quaternion.toArray(), current)
   }
+})
+
+test('crawl withholds only the effectors on a non-differentiable stroke boundary', () => {
+  const actor = bindHumanAppearance(T)(props)
+  const speed = 1
+  const rate = 2 * Math.PI * (0.43 + 0.29 * speed)
+  const action = prepareSwimmingAction(T, actor, 'crawl', speed)
+  const names = (phase: number) => {
+    const seconds = (phase - actor.phase) / rate
+    action.apply(seconds)
+    return action.effectors(seconds, [0, 0, 0]).map(({ name }) => name)
+  }
+  assert.deepEqual(names(2 * Math.PI), ['toeL', 'toeR'])
+  assert.deepEqual(names(2 * Math.PI + Math.PI / 6), ['palmL', 'palmR'])
+  assert.equal(names(2 * Math.PI + Math.PI / 12).length, 4)
 })
