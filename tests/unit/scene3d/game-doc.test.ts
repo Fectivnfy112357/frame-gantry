@@ -361,6 +361,28 @@ test('UT-SCENE-17 内存降级：超表上限切关键帧 + 插值，再超则�
   )
 })
 
+test('vehicle replay budgets reserve the final row before selecting a sparse stride', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const row = estimateTable(1, ENTITIES.length).floats
+  for (const [durationFrames, slots, expectedStride] of [
+    [4, 2, 3],
+    [8, 4, 3]
+  ] as const) {
+    const dense = bake(spec, { durationFrames })
+    const sparse = bake(spec, { durationFrames, maxTableFloats: slots * row })
+    assert.equal(sparse.mode, 'keyframe')
+    assert.equal(sparse.stride, expectedStride)
+    assert.equal(sparse.floatsStored, slots * row)
+    // Read backwards first so the final clipped row cannot be reconstructed
+    // by an incremental reader or replaced with the preceding sample.
+    for (const frame of [durationFrames - 1, 0, expectedStride, durationFrames - 1])
+      assert.deepEqual(sparse.poseAt(frame), dense.poseAt(frame))
+  }
+  assert.throws(() => bake(spec, { durationFrames: 4, maxTableFloats: 2 * row - 1 }), {
+    code: 'E_GAME_BAKE_BUDGET'
+  })
+})
+
 test('车辆世界速度包含朝向、侧滑与悬架，字节与全部浮点通道一致', () => {
   const spec = specOf(
     gameDoc({
@@ -1127,7 +1149,19 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
   assert.throws(() => bakeGameWindow({ ...continuedOpts, clock: { ...clock, fps: 48 } }, restart), {
     code: 'E_GAME_WINDOW_CHECKPOINT'
   })
-  assert.throws(() => bakeGameWindow({ ...continuedOpts, maxTableFloats: 10 }, restart), { code: 'E_GAME_BAKE_BUDGET' })
+  assert.throws(
+    () =>
+      bakeGameWindow(
+        { ...continuedOpts, maxTableFloats: 10 },
+        {
+          ...restart,
+          get checkpoints() {
+            assert.fail('capacity refusal must not touch checkpoint candidates')
+          }
+        }
+      ),
+    { code: 'E_GAME_BAKE_BUDGET' }
+  )
   assert.equal(groundCalls, (durationFrames - 20) * (4 + 8) + 4, 'refused histories do not begin solving')
   const tailSpec = { ...spec, inputs: [...spec.inputs, { frame: 20, action: 'steer' as const, value: -0.6 }] }
   const fullTail = bakeGame({ ...opts, spec: tailSpec })

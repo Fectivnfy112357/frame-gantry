@@ -714,7 +714,6 @@ export function prepareGame(opts: BakeOptions, window?: VehicleWindow): Prepared
 
   const from = window?.from ?? 0
   const to = window?.to ?? durationFrames
-  let restored: ReturnType<typeof restoreVehiclePrefix>
   let source: string | undefined
   if (window) {
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > durationFrames)
@@ -744,16 +743,6 @@ export function prepareGame(opts: BakeOptions, window?: VehicleWindow): Prepared
       opts.heightAt ? window.terrainVersion : null,
       ...(opts.sourceClock ? [opts.sourceClock.authoredFps, opts.sourceClock.physicsFps] : [])
     ])
-    restored = restoreVehiclePrefix({
-      checkpoints: window.checkpoints ?? [],
-      from,
-      recoverPrefix: window.recoverPrefix === true,
-      source,
-      motionFields: Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>,
-      stepAt: (frame) => sourceTime.atFrame(frame).step,
-      inputPrefixAt,
-      camera: chaseCamera
-    })
   }
 
   // 表规模：先定存储模式（内存降级是的义务，阈值由调用方给）
@@ -770,19 +759,36 @@ export function prepareGame(opts: BakeOptions, window?: VehicleWindow): Prepared
         '/game/budget',
         `window [${from},${to}) requires ${rawFloats} floats, exceeds ${limit}, and cannot degrade to keyframes`
       )
-    mode = 'keyframe'
-    stride = Math.max(1, Math.ceil(rawFloats / limit))
-    framesStored = Math.ceil((durationFrames - 1) / stride) + 1
-    if (framesStored * perFrameFloats > limit)
+    // Reserve both endpoints. Thinning by the ratio of original to
+    // allowed floats can accidentally demand one extra row for the last frame.
+    const availableRows = Math.floor(limit / perFrameFloats)
+    const endpointRows = Math.min(durationFrames, 2)
+    if (availableRows < endpointRows)
       fail(
         'E_GAME_BAKE_BUDGET',
         '/game/budget',
-        framesStored * perFrameFloats +
-          ' floats still exceed the limit ' +
-          limit +
+        `required keyframe endpoints need ${endpointRows * perFrameFloats} floats, exceed ${limit}` +
           '; shorten the clip, drop entities, or raise maxTableFloats'
       )
+    mode = 'keyframe'
+    stride = Math.ceil((durationFrames - 1) / (availableRows - 1))
+    framesStored = Math.ceil((durationFrames - 1) / stride) + 1
   }
+  // Reject an over-capacity delivery window before reconstructing a saved
+  // camera recurrence or visiting checkpoint candidates.
+  const restored =
+    window && source !== undefined
+      ? restoreVehiclePrefix({
+          checkpoints: window.checkpoints ?? [],
+          from,
+          recoverPrefix: window.recoverPrefix === true,
+          source,
+          motionFields: Object.keys(initialVehicleMotion(v)) as Array<keyof VehicleMotionState>,
+          stepAt: (frame) => sourceTime.atFrame(frame).step,
+          inputPrefixAt,
+          camera: chaseCamera
+        })
+      : undefined
   // Dense and thinned tables are both arithmetic grids. A clipped terminal
   // row is the only exception; no growing frame-index array is needed during
   // preparation or retained by the table's read closure.
