@@ -178,7 +178,10 @@ try {
       latter = await sample(0.75)
       close(latter.witness.position, [-1.6, latter.witness.ground + rail.clearance, 1.8])
       close(latter.witness.direction, [-0.8, 0, -0.6])
-      assert.deepEqual((await sample(0.75)).png, latter.png)
+      await sample(0.25)
+      const returned = await sample(0.75)
+      assert.deepEqual(returned.witness, latter.witness)
+      assert.deepEqual(returned.png, latter.png)
     },
     namedCurves
   )
@@ -202,7 +205,12 @@ try {
       async (sample) => {
         const first = await sample(0.35)
         assert.ok(first.witness)
-        assert.deepEqual((await sample(0.35)).witness, first.witness)
+        // Revisit after painting a different frame; a duplicate time can reuse
+        // the existing paint and must not be required to emit a fresh witness.
+        await sample(0.6)
+        const returned = await sample(0.35)
+        assert.deepEqual(returned.witness, first.witness)
+        assert.deepEqual(returned.png, first.png)
         if (hard) assert.notDeepEqual(first.witness.position, hard.witness.position)
         hard = first
       },
