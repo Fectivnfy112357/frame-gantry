@@ -4,6 +4,7 @@ import { build, buildSync } from 'esbuild'
 import type { Plugin } from 'esbuild'
 import { sha256Hex } from '@framegantry/schema'
 import { SCENE_INPUT_BINDING, SCENE_PRODUCER_EXPORT } from './scene-input-binding.ts'
+import { resolveToolchainExport } from './toolchain-package.ts'
 
 export interface BundleResult {
   text: string
@@ -143,17 +144,9 @@ function toolchainPackageAlias(toolchainRoot: string): Plugin {
     name: 'framegantry-toolchain-packages',
     setup(pluginBuild) {
       pluginBuild.onResolve({ filter: /@framegantry/ }, (args) => {
-        if (!args.path.startsWith('@framegantry/')) return
-        const parts = args.path.slice('@framegantry/'.length).split('/')
-        const packageName = parts.shift() as string
-        const subpath = parts.length > 0 ? './' + parts.join('/') : '.'
-        const packageRoot = resolve(toolchainRoot, 'packages/engine', packageName)
-        const manifestPath = resolve(packageRoot, 'package.json')
-        if (!existsSync(manifestPath)) return { errors: [{ text: 'toolchain package missing: ' + args.path }] }
-        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { exports?: Record<string, string> }
-        const target = manifest.exports?.[subpath]
-        if (!target) return { errors: [{ text: 'toolchain package export missing: ' + args.path }] }
-        return { path: resolve(packageRoot, target) }
+        const target = resolveToolchainExport(toolchainRoot, args.path)
+        if (!target) return
+        return target.error ? { errors: [{ text: target.error }] } : { path: target.path }
       })
     }
   }

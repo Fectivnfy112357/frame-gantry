@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { build } from 'esbuild'
 import { generateCapabilities } from './capabilities.mjs'
+import { verifyBrowserPackageSources } from './browser-package-sources.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const destination = process.argv[2]
@@ -119,6 +120,7 @@ try {
     const path = join('packages/engine', name, 'package.json')
     await cp(join(root, path), join(stage, path))
   }
+  await verifyBrowserPackageSources(stage, browser.metafile)
   await cp(join(root, 'components'), join(stage, 'components'), {
     recursive: true,
     filter: (path) =>

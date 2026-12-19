@@ -35,9 +35,9 @@ writeFileSync(
           return o.scene3d.projectOpaqueAnchor(mesh.getWorldPosition(new T.Vector3()).toArray(),{width:o.composition.width,height:o.composition.height},{objectId:name,resultName:'eye',viewId:o.instancePath,seconds})}
       }); return mesh
     }
-    el.a=note('foreground',0,o.theme['color.accent']);
-    el.b=note('other',1,o.theme['color.surface']);
-    const wing=new T.Mesh(new T.PlaneGeometry(.8,.8),new T.MeshBasicMaterial({color:o.theme['color.accent']}));
+    el.a=note('foreground',0,'#f6ca70');
+    el.b=note('other',1,'#778eb8');
+    const wing=new T.Mesh(new T.PlaneGeometry(.8,.8),new T.MeshBasicMaterial({color:'#f6ca70'}));
     wing.name='foreground-detail'; wing.frustumCulled=false; wing.visible=false;
     wing.position.set(-2.1,0,.15);
     el.aRig=new T.Group(); el.bRig=new T.Group(); el.a.add(el.aRig); el.b.add(el.bRig);
@@ -130,13 +130,15 @@ const browser = await puppeteer.launch({
   executablePath: process.env.FRAMEGANTRY_CONTACT_CHROME,
   args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
 })
-async function sample(buildResult, id, frames, fractional = false) {
+async function sample(buildResult, id, frames, { fractional = false, focus = true } = {}) {
   const page = await browser.newPage()
   const records = new Map()
   const errors = []
+  const graphics = []
   page.on('pageerror', (err) => errors.push(String(err)))
   page.on('console', (message) => {
     const line = message.text()
+    if (line.startsWith('__renderSdk:graphics ')) graphics.push(JSON.parse(line.slice('__renderSdk:graphics '.length)))
     if (line.startsWith('__renderSdk:camera-focus ')) {
       const item = JSON.parse(line.slice('__renderSdk:camera-focus '.length))
       records.set(item.frame, item)
@@ -144,15 +146,50 @@ async function sample(buildResult, id, frames, fractional = false) {
   })
   try {
     await page.setViewport({ width: 320, height: 180 })
-    await page.goto(pathToFileURL(fractional ? buildResult.artifact.exposurePage : buildResult.artifact.entry).href)
-    await page.evaluate(async () => await window.__ready)
+    const entry = fractional ? buildResult.artifact.exposurePage : buildResult.artifact.entry
+    try {
+      await page.goto(pathToFileURL(entry).href, { waitUntil: 'load', timeout: 10_000 })
+      await page.evaluate(() =>
+        Promise.race([
+          window.__ready ?? Promise.reject(new Error('no host ready signal')),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('host ready timed out')), 8000))
+        ])
+      )
+    } catch (error) {
+      throw new Error(entry + ': ' + error + '\n' + errors.join('\n'), { cause: error })
+    }
+    if (process.env.FRAMEGANTRY_REQUIRE_HARDWARE_GPU === '1')
+      assert.ok(
+        graphics.length &&
+          graphics.every(
+            ({ renderer }) => renderer && !/SwiftShader|llvmpipe|softpipe|Software Rasterizer/i.test(renderer)
+          ),
+        JSON.stringify(graphics)
+      )
     const read = []
     for (const frame of frames) {
-      await page.evaluate(({ id, frame, fps }) => window.__timelines[id].time(frame / fps, false), { id, frame, fps })
+      records.clear()
+      const adopted = await page.evaluate(
+        ({ id, frame, fps }) => {
+          const host = window.__renderSdk
+          const previous = host.renderCounts.cast
+          window.__timelines[id].time(frame / fps, false)
+          if (host.renderCounts.cast !== previous + 1 || Math.abs(host.frame - frame) > 0.0001)
+            throw new Error('requested capture clock was not rendered: ' + frame)
+          return host.frame
+        },
+        { id, frame, fps }
+      )
       const png = await page.screenshot()
-      read.push({ png, mark: [...records].find(([time]) => Math.abs(time - frame) < 1e-7)?.[1] })
+      assert.equal(
+        records.has(adopted),
+        focus,
+        'unexpected focus receipt state for the actual draw at frame ' + adopted
+      )
+      read.push({ png, mark: records.get(adopted) })
     }
     assert.deepEqual(errors, [])
+    if (process.env.FRAMEGANTRY_REQUIRE_HARDWARE_GPU === '1') console.log(JSON.stringify({ id, fractional, graphics }))
     return read
   } finally {
     await page.close()
@@ -183,14 +220,14 @@ try {
   assert.ok(Math.abs(receipt[7].distance - 5.85) < 1e-10)
   assert.ok(receipt[7].pixel.every((p) => p % 1 === 0.5))
   assert.equal(receipt[8].bounds, undefined)
-  const [reference] = await sample(fixed, 'physical-fixed-focus', [1])
+  const [reference] = await sample(fixed, 'physical-fixed-focus', [1], { focus: false })
   assert.deepEqual(actual[1].png, reference.png, 'subject focus must actually drive the existing depth composite')
   const [exposed] = await sample(dynamicExposure, 'dynamic-focus-with-exposure', [1])
-  const [fixedExposed] = await sample(fixedExposure, 'fixed-focus-with-exposure', [1])
+  const [fixedExposed] = await sample(fixedExposure, 'fixed-focus-with-exposure', [1], { focus: false })
   assert.equal(exposed.mark?.distance, receipt[1].distance, 'regional color intent must not change the adopted focus')
   assert.notDeepEqual(exposed.png, actual[1].png, 'the authorized region must change the image with tracking enabled')
   assert.deepEqual(exposed.png, fixedExposed.png, 'the same composite must apply both the actual focus and region gain')
-  const fractional = await sample(dynamic, 'dynamic-focus', [3.5, 8, 2.5], true)
+  const fractional = await sample(dynamic, 'dynamic-focus', [3.5, 8, 2.5], { fractional: true })
   assert.deepEqual(
     fractional.map(({ mark }) => mark?.subject?.objectId),
     ['foreground', 'other', 'other']

@@ -51,12 +51,14 @@ const lut = JSON.stringify({
   id: 'grade.alpha-layer-proof',
   version: '1.0.0',
   scope: 'layers',
-  layers: ['three'],
+  layers: ['backdrop'],
   includesDisplayReference: false,
   domain: 'srgb',
   range: 'full',
   dim: 2,
-  entries: [0, 0, 0, 250, 0, 0, 0, 250, 0, 250, 250, 0, 0, 0, 250, 250, 0, 250, 0, 250, 250, 250, 250, 250]
+  // Nonidentity layer grade, but its red axis is unchanged. The alpha
+  // witness below uses a purely red backdrop and a purely blue target.
+  entries: [0, 0, 0, 255, 0, 0, 0, 250, 0, 255, 250, 0, 0, 0, 250, 255, 0, 250, 0, 250, 250, 255, 250, 250]
 })
 writeFileSync(join(alphaComponent, 'grade.json'), lut)
 writeFileSync(
@@ -78,7 +80,10 @@ writeFileSync(
 )
 writeFileSync(
   join(alphaComponent, 'src/index.ts'),
-  readFileSync(join(component, 'src/index.ts'), 'utf8').replace("opts.slots?.label === 'transparent'", 'true')
+  readFileSync(join(component, 'src/index.ts'), 'utf8')
+    .replace("opts.slots?.label === 'transparent'", 'true')
+    .replace('setRGB(1.25,1.25,1.25)', 'setRGB(0,0,0.125)')
+    .replace('\n  }\n}', '\n  },\n  drawAt(ctx){ctx.fill("color.surface")}\n}')
 )
 
 // Scene colour is deliberately non-commutative: a scene LUT halves display RGB.
@@ -147,7 +152,7 @@ for (const [width, height] of [
     rect: { x: (i * width) / 2, y: 0, w: width / 2, h: height },
     component: { id: 'shot.' + leaf, version: '1.0.0' }
   }))
-  async function build(group, middle, nodes = components) {
+  async function build(group, middle, nodes = components, chosenTheme = theme) {
     const id = group + '-' + width
     const result = await compileAssembly(
       {
@@ -165,7 +170,7 @@ for (const [width, height] of [
           }))
         }
       },
-      { root, theme, themeId, outDir: join(output, id), subframe: true }
+      { root, theme: chosenTheme, themeId, outDir: join(output, id), subframe: true }
     )
     const resolved = result.plan.components.find(({ instancePath }) => instancePath === 'paint')
     assert.ok(resolved?.capabilities.requiresThree)
@@ -211,9 +216,13 @@ for (const [width, height] of [
     ['alpha-control', {}],
     ['alpha-region', { layerExposure: regional }]
   ]) {
-    const entry = await build(name, extra, alphaNodes)
-    alpha[name] = join(dirname(entry), 'capture-pages/index.layer-three.html')
-    readFileSync(alpha[name])
+    const redBackdrop = { ...theme, semantic: { ...theme.semantic, 'color.surface': '#c80000' } }
+    const entry = await build(name, extra, alphaNodes, redBackdrop)
+    alpha[name] = {
+      three: join(dirname(entry), 'capture-pages/index.layer-three.html'),
+      backdrop: join(dirname(entry), 'capture-pages/index.layer-backdrop.html')
+    }
+    for (const source of Object.values(alpha[name])) readFileSync(source)
   }
   builds.push({ width, height, entries, alpha })
 }
@@ -407,28 +416,47 @@ try {
     )
     assert.deepEqual(whole[0].records.map(({ instance }) => instance).sort(), ['paint', 'sibling'])
     const alphaSamples = {}
-    for (const [name, entry] of Object.entries(alpha)) {
+    const overlapSamples = {}
+    for (const [name, pages] of Object.entries(alpha)) {
       const page = await browser.newPage()
       try {
         await page.setViewport({ width, height, deviceScaleFactor: width === 192 ? 1 : 2 })
-        await open(page, entry)
-        await page.evaluate(
-          ({ id, fps }) => {
-            window.__timelines[id].time(7 / fps)
+        const captures = {}
+        for (const [layer, entry] of Object.entries(pages)) {
+          await open(page, entry)
+          await page.evaluate(
+            ({ id, fps }) => {
+              window.__timelines[id].time(7 / fps)
+            },
+            { id: name + '-' + width, fps }
+          )
+          const capture = Buffer.from(await page.screenshot({ omitBackground: true }))
+          writeFileSync(join(output, name + '-' + width + '-' + layer + '.png'), capture)
+          captures[layer] = capture.toString('base64')
+        }
+        const result = await page.evaluate(
+          async ({ captures, width, height }) => {
+            const imageOf = (b64) => createImageBitmap(new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))]))
+            const three = await imageOf(captures.three)
+            const background = await imageOf(captures.backdrop)
+            const ctx = new OffscreenCanvas(width, height).getContext('2d', { colorSpace: 'srgb' })
+            const read = () => (width === 192 ? [39, 40] : [38, 41]).map((x) => [...ctx.getImageData(x, 48, 1, 1).data])
+            ctx.drawImage(three, 0, 0, width, height)
+            const foreground = read()
+            ctx.clearRect(0, 0, width, height)
+            ctx.drawImage(background, 0, 0, width, height)
+            const backdrop = read()
+            ctx.globalCompositeOperation = 'source-over'
+            ctx.drawImage(three, 0, 0, width, height)
+            const composited = read()
+            three.close()
+            background.close()
+            return { foreground, backdrop, composited }
           },
-          { id: name + '-' + width, fps }
+          { captures, width, height }
         )
-        const capture = Buffer.from(await page.screenshot({ omitBackground: true }))
-        alphaSamples[name] = await page.evaluate(
-          async ({ b64, width, height }) => {
-            const image = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))]))
-            const ctx = new OffscreenCanvas(width, height).getContext('2d')
-            ctx.drawImage(image, 0, 0, width, height)
-            image.close()
-            return (width === 192 ? [39, 40] : [38, 41]).map((x) => [...ctx.getImageData(x, 48, 1, 1).data])
-          },
-          { b64: capture.toString('base64'), width, height }
-        )
+        alphaSamples[name] = result.foreground
+        overlapSamples[name] = { backdrop: result.backdrop, composited: result.composited }
       } finally {
         await page.close()
       }
@@ -441,8 +469,31 @@ try {
       JSON.stringify(alphaControl)
     )
     assert.equal(alphaRegion[1][3], alphaControl[1][3])
-    assert.ok(alphaRegion[1][0] > alphaControl[1][0] + 20)
-    evidence.push({ width, height, ...observations, alphaSamples })
+    assert.ok(alphaRegion[1][2] > alphaControl[1][2] + 20)
+    for (const name of Object.keys(alpha)) {
+      const { backdrop, composited } = overlapSamples[name]
+      for (const i of [0, 1]) {
+        assert.deepEqual(backdrop[i], [200, 0, 0, 255], 'same-pixel backdrop stays red and opaque')
+        const front = alphaSamples[name][i]
+        assert.deepEqual(front.slice(0, 2), [0, 0], 'foreground must not contribute red or green')
+        const a = front[3] / 255
+        // The captured PNGs are already tone-mapped straight sRGB; compare source-over
+        // in that display space, not a sum of unencoded scene-linear radiance.
+        const expected = front.slice(0, 3).map((channel, c) => Math.round(channel * a + backdrop[i][c] * (1 - a)))
+        assert.ok(expected.every((channel, c) => Math.abs(channel - composited[i][c]) <= 1))
+        assert.equal(composited[i][3], 255)
+      }
+    }
+    const overlapBefore = overlapSamples['alpha-control'].composited
+    const overlapAfter = overlapSamples['alpha-region'].composited
+    assert.deepEqual(overlapBefore[0], overlapAfter[0], 'the outside screen pixel is byte-identical')
+    assert.deepEqual(
+      overlapBefore[1].slice(0, 2),
+      overlapAfter[1].slice(0, 2),
+      'exposure cannot reach the red underlay at the very same pixel'
+    )
+    assert.ok(overlapAfter[1][2] > overlapBefore[1][2] + 10)
+    evidence.push({ width, height, ...observations, alphaSamples, overlapSamples })
   }
   const gradeSamples = {}
   for (const [name, pages] of Object.entries(gradeRuns)) {
