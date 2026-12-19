@@ -1,5 +1,5 @@
 import type { WorldBounds } from '@framegantry/schema'
-import { snapshotDrawnBounds } from '../geometry/bounds.ts'
+import { snapshotDrawnBounds } from '../geometry/drawn-bounds.ts'
 import { trackingPixels } from './tracking.ts'
 import { MAX_OPAQUE_TRIANGLES, type createOpaqueGeometryIndex } from './opaque-index.ts'
 import { projectScreenPoint } from './projection.ts'

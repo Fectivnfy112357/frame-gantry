@@ -1,5 +1,5 @@
 import { hasPaintAncestry, paintAncestry } from './paint-ancestry.ts'
-import { snapshotDrawnBounds } from '@framegantry/scene3d/internal'
+import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
 import {
   cameraDepthAttachment,
   sameCameraDepthAttachment,

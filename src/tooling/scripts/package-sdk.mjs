@@ -94,6 +94,7 @@ try {
       'compiler/src/adapters/raster-page.ts',
       'scene3d/src/vendor-entry.ts',
       'scene3d/src/three-global-shim.ts',
+      'scene3d/src/geometry/drawn-bounds.ts',
       'scene3d/src/lighting/shadow-binding.ts',
       'authoring/src/vendor-entry.ts',
       'authoring/src/internal.ts',
