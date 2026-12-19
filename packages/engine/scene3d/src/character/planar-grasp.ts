@@ -134,6 +134,8 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
         ' ' +
         JSON.stringify({
           seconds,
+          space: 'world',
+          satisfied: false,
           actualKind: 'nearest-geometric-candidate',
           ...endpointResidual(world(local), world(reachable))
         })
@@ -252,6 +254,9 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
                 'the final end-effector position or velocity did not reach its target ' +
                   JSON.stringify({
                     seconds,
+                    space: 'world',
+                    actualKind: 'solved-geometric-candidate',
+                    satisfied: false,
                     ...endpointResidual(target.position, endpoint.worldPoint),
                     velocity: endpointResidual(target.worldVelocity, endpoint.worldVelocity)
                   })

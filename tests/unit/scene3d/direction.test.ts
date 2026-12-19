@@ -725,8 +725,10 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
         const reason = String(error)
         assert.match(reason, /E_POSE_GRASP_REACH.*second.*phase is unreachable/)
         const json = reason.slice(reason.lastIndexOf('{'))
-        const { seconds, actualKind, target, actual, distance } = JSON.parse(json)
+        const { seconds, actualKind, space, satisfied, target, actual, distance } = JSON.parse(json)
         assert.equal(actualKind, 'nearest-geometric-candidate')
+        assert.equal(space, 'world')
+        assert.equal(satisfied, false)
         assert.equal(seconds, 1.5)
         const expected = new T.Vector3(0, 0.6, 1.8 + (0.1 * 1.5) / (47 / 24))
         const shoulder = new T.Vector3(0, 1.2, 0)
@@ -928,9 +930,10 @@ test('泳池接触准备与源秒波源不受反射开启或画幅影响，水�
 })
 
 test('different bodies plant on adopted terrain and swing onto distinct moving supports', async () => {
-  async function mount(fps: number, miss = false, unreachable = false, tall = false) {
+  async function mount(fps: number, miss = false, unreachable: false | 'height' | 'horizontal' = false, tall = false) {
     const bodyHeight = tall ? 1.82 : 1.62
-    const rootY = unreachable ? 3 : tall ? 0.99 : 0.9
+    const rootX = unreachable === 'horizontal' ? 4 : 0
+    const rootY = unreachable === 'height' ? 3 : tall ? 0.99 : 0.9
     const carrierY = tall ? 0.16 : 0.05
     const spin = tall ? -0.62 : 0.9
     const o = { ...host(), fps, frames: fps * 2 }
@@ -989,7 +992,7 @@ test('different bodies plant on adopted terrain and swing onto distinct moving s
                 seed: 19,
                 colorBand: { low: 'color.muted', mid: 'color.accent', high: 'color.surface' }
               },
-              root: { from: [0, rootY, -0.14], to: [0, rootY, 0.32], yaw: 0 },
+              root: { from: [rootX, rootY, -0.14], to: [rootX, rootY, 0.32], yaw: 0 },
               rayDistance: 3,
               lift: 0.09,
               feet: {
@@ -1071,7 +1074,31 @@ test('different bodies plant on adopted terrain and swing onto distinct moving s
   assert.ok(landedAt[1]!.points[2]!.y - landedAt[0]!.points[2]!.y > 0.1)
   assert.ok(landedAt[1]!.femur - landedAt[0]!.femur > 0.04)
   await assert.rejects(mount(24, true), /E_TERRAIN_GAIT_MISS.*walker.*-99/)
-  await assert.rejects(mount(24, false, true), /E_TERRAIN_GAIT_REACH.*walker.*root.*surface.*seconds/)
+  const unreachableAt = async (fps: number, axis: 'height' | 'horizontal') => {
+    let diagnostic: unknown
+    await assert.rejects(mount(fps, false, axis), (error: unknown) => {
+      const message = String(error)
+      assert.match(message, /E_TERRAIN_GAIT_REACH.*walker.*root.*surface.*seconds/)
+      const why = JSON.parse(message.slice(message.indexOf('{')))
+      assert.equal(why.reason, axis === 'height' ? 'no common pelvis height' : 'horizontal reach')
+      assert.equal(why.seconds, 0.25)
+      assert.equal(why.foot, 'left')
+      assert.equal(why.root[axis === 'height' ? 1 : 0], axis === 'height' ? 3 : 4)
+      assert.equal(why.space, 'world')
+      assert.equal(why.satisfied, false)
+      assert.equal(why.actualKind, 'nearest-rig-space-candidate-at-pelvis')
+      assert.ok(why.distance > 0.5)
+      const target = new T.Vector3().fromArray(why.target)
+      const actual = new T.Vector3().fromArray(why.actual)
+      assert.ok(Math.abs(why.distance - actual.distanceTo(target)) < 1e-12)
+      assert.ok(axis === 'height' ? actual.y > target.y : actual.x > target.x)
+      diagnostic = why
+      return true
+    })
+    return diagnostic
+  }
+  for (const axis of ['height', 'horizontal'] as const)
+    assert.deepEqual(await unreachableAt(24, axis), await unreachableAt(60, axis))
 })
 
 test('an adopted two-level landing ray locks the precise bridge triangle in the moving carrier frame', async () => {

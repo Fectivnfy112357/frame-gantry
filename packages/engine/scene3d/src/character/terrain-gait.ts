@@ -4,6 +4,7 @@ import { adoptActorRoot, type ActorRootReader } from '../motion/actor-root.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
 import { rigidPointVelocity, type RigidFrame } from './rigid-attachment.ts'
 import type { LandingRay } from './landing-surface.ts'
+import { endpointResidual } from './constraint-window.ts'
 
 type Three = typeof import('three')
 type Actor = ReturnType<ReturnType<typeof bindHumanAppearance>>
@@ -211,10 +212,11 @@ export function prepareTerrainGait(
       }
     const root = rootAt(t)
     const p = v(root.position)
-    const inverse = new T.Quaternion(...root.quaternion).invert()
+    const orientation = new T.Quaternion(...root.quaternion)
+    const inverse = orientation.clone().invert()
     const resolved = feet.map(({ leg, ankleToSole, target, side }) => {
       const { point, normal, surface } = target(t)
-      const failReach = (detail: Record<string, unknown>): never => {
+      const refusal = (detail: Record<string, unknown>): never => {
         throw Error(
           'E_TERRAIN_GAIT_REACH: ' +
             JSON.stringify({
@@ -223,7 +225,9 @@ export function prepareTerrainGait(
               root: p.toArray(),
               surface,
               seconds: t,
+              space: 'world',
               target: point.toArray(),
+              satisfied: false,
               ...detail
             })
         )
@@ -231,25 +235,47 @@ export function prepareTerrainGait(
       // Inverse normal transform for the nonuniformly scaled authored rig.
       const localUp = normal.applyQuaternion(inverse).multiply(scale).normalize()
       const localForward = forward.clone().addScaledVector(localUp, -forward.dot(localUp)).normalize()
-      if (!localForward.lengthSq() || !localUp.lengthSq()) failReach({ reason: 'undefined sole basis' })
+      if (!localForward.lengthSq() || !localUp.lengthSq())
+        refusal({ reason: 'undefined sole basis', actualKind: 'unavailable', actual: null, distance: null })
       const localRight = new T.Vector3().crossVectors(localUp, localForward)
       const soleRotation = new T.Quaternion().setFromRotationMatrix(
         new T.Matrix4().makeBasis(localRight, localUp, localForward)
       )
       const hip = leg.thigh.position.clone().add(restPelvis)
-      const ankle = point
-        .clone()
-        .sub(p)
-        .applyQuaternion(inverse)
-        .divide(scale)
-        .sub(ankleToSole.clone().applyQuaternion(soleRotation))
+      const footOffset = ankleToSole.clone().applyQuaternion(soleRotation)
+      const ankle = point.clone().sub(p).applyQuaternion(inverse).divide(scale).sub(footOffset)
       const a = -leg.knee.position.y,
         b = -leg.foot.position.y
       const maximum = a + b,
         minimum = Math.abs(a - b)
       const horizontal = Math.hypot(ankle.x - hip.x, ankle.z - hip.z)
       const tolerance = Number.EPSILON * 32 * maximum
-      if (!(horizontal <= maximum + tolerance)) failReach({ reason: 'horizontal reach', horizontal, maximum })
+      function failReach(pelvisCorrection: number, detail: Record<string, unknown>): never {
+        const localHip = hip.clone()
+        localHip.y += pelvisCorrection
+        const delta = ankle.clone().sub(localHip)
+        // The allowed pelvis is above the ankle. Find a point on that
+        // leg's reachable half-shell at the reported candidate pelvis,
+        // not the clamped target disguised as an adopted result.
+        delta.y = Math.min(0, delta.y)
+        const length = delta.length()
+        if (!Number.isFinite(length))
+          return refusal({ ...detail, actualKind: 'unavailable', actual: null, distance: null })
+        const radius = Math.max(minimum, Math.min(maximum, length))
+        if (length) delta.multiplyScalar(radius / length)
+        else if (ankle.y > localHip.y) delta.set(0, 0, radius)
+        else delta.set(0, -radius, 0)
+        const actual = localHip.add(delta).add(footOffset).multiply(scale).applyQuaternion(orientation).add(p)
+        if (!actual.toArray().every(Number.isFinite))
+          return refusal({ ...detail, actualKind: 'unavailable', actual: null, distance: null })
+        return refusal({
+          ...detail,
+          actualKind: 'nearest-rig-space-candidate-at-pelvis',
+          pelvisCorrection,
+          ...endpointResidual(point.toArray(), actual.toArray())
+        })
+      }
+      if (!(horizontal <= maximum + tolerance)) failReach(0, { reason: 'horizontal reach', horizontal, maximum })
       const vertical = (length: number) =>
         horizontal >= length ? 0 : Math.sqrt((length - horizontal) * (length + horizontal))
       const anchor = ankle.y - hip.y
@@ -273,30 +299,44 @@ export function prepareTerrainGait(
     const correctionLimit = Math.min(...resolved.map(({ a, b }) => a + b))
     const lower = Math.max(-correctionLimit, ...resolved.map(({ interval }) => interval[0]))
     const upper = Math.min(correctionLimit, ...resolved.map(({ interval }) => interval[1]))
-    if (!(lower <= upper))
-      (resolved.find(({ interval }) => interval[0] > upper || interval[1] < lower) ?? resolved[0]!).failReach({
-        reason: 'no common pelvis height',
-        lower,
-        upper
-      })
+    if (!(lower <= upper)) {
+      // Diagnose with the first incompatible leg in anatomical left-to-right
+      // order and the nearest-to-rest pelvis still allowed by preceding inputs.
+      let allowedLower = -correctionLimit
+      let allowedUpper = correctionLimit
+      for (const { interval, failReach } of resolved) {
+        const nextLower = Math.max(allowedLower, interval[0])
+        const nextUpper = Math.min(allowedUpper, interval[1])
+        if (nextLower > nextUpper)
+          failReach(Math.max(allowedLower, Math.min(0, allowedUpper)), {
+            reason: 'no common pelvis height',
+            lower,
+            upper
+          })
+        allowedLower = nextLower
+        allowedUpper = nextUpper
+      }
+      throw Error('E_TERRAIN_GAIT_REACH: inconsistent pelvis intersection for ' + input.id)
+    }
     const correction = Math.max(lower, Math.min(0, upper))
     const rotations: Record<string, InstanceType<Three['Quaternion']>> = {}
     for (const { leg, hip, ankle, soleRotation, a, b, tolerance, failReach } of resolved) {
-      hip.y += correction
-      const reach = ankle.clone().sub(hip)
+      const adoptedHip = hip.clone()
+      adoptedHip.y += correction
+      const reach = ankle.clone().sub(adoptedHip)
       const length = reach.length()
       if (!(length > 0 && length >= Math.abs(a - b) - tolerance && length <= a + b + tolerance))
-        failReach({ reason: 'leg reach', reach: length })
+        failReach(correction, { reason: 'leg reach', reach: length })
       const axis = reach.multiplyScalar(1 / length)
       const bend = forward.clone().addScaledVector(axis, -forward.dot(axis))
       if (!bend.lengthSq()) bend.copy(up).addScaledVector(axis, -up.dot(axis))
       bend.normalize()
       const along = Math.max(-a, Math.min(a, (a * a - b * b + length * length) / (2 * length)))
-      const knee = hip
+      const knee = adoptedHip
         .clone()
         .addScaledVector(axis, along)
         .addScaledVector(bend, Math.sqrt(Math.max(0, a * a - along * along)))
-      const hipRotation = new T.Quaternion().setFromUnitVectors(down, knee.clone().sub(hip).normalize())
+      const hipRotation = new T.Quaternion().setFromUnitVectors(down, knee.clone().sub(adoptedHip).normalize())
       const kneeWorld = new T.Quaternion().setFromUnitVectors(down, ankle.sub(knee).normalize())
       rotations[leg.thigh.name] = hipRotation
       rotations[leg.knee.name] = hipRotation.clone().invert().multiply(kneeWorld)

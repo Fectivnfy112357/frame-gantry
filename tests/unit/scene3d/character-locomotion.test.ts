@@ -53,19 +53,42 @@ test('moving platform keeps a noncentral foot on the same local mark across rota
   at(24 / 24)
   at(1 / 24)
   assert.deepEqual(at(30 / 60), middle)
-  assert.throws(
-    () => prepareSupportConstraint(T, 'walker', { ...input, rootHeight: 2 }),
-    (error: unknown) => {
-      const message = String(error)
-      assert.match(message, /E_SUPPORT_REACH: walker/)
-      const { space, actualKind, target, actual, distance } = JSON.parse(message.slice(message.indexOf('{')))
-      assert.equal(actualKind, 'nearest-geometric-candidate')
-      assert.equal(space, 'proximal-local')
-      assert.ok(Math.abs(target[1] + 1.96) < 1e-12)
-      assert.ok(Math.abs(target[2] + 0.12) < 1e-12)
-      assert.ok(Math.abs(Math.hypot(...actual) - 0.802) < 1e-12)
-      assert.ok(Math.abs(distance - (Math.hypot(1.96, 0.12) - 0.802)) < 1e-12)
-      return true
-    }
-  )
+  const impossible = prepareSupportConstraint(T, 'walker', { ...input, rootHeight: 2 })
+  const seconds = 0.375
+  const rotatedSupport = {
+    position: [5, 1.4, -2] as Vec3,
+    quaternion: new T.Quaternion().setFromAxisAngle(yAxis, Math.PI / 2).toArray() as Quat,
+    worldVelocity: zero,
+    worldAngularVelocity: zero
+  }
+  const root = carriedRootInFrame(T, rotatedSupport, impossible.rootOffset)
+  const checkRefusal = () => {
+    assert.throws(
+      () => impossible.sample(seconds, root, rotatedSupport),
+      (error: unknown) => {
+        const message = String(error)
+        assert.match(message, /E_SUPPORT_REACH: walker/)
+        const why = JSON.parse(message.slice(message.indexOf('{')))
+        assert.equal(why.satisfied, false)
+        assert.equal(why.actualKind, 'nearest-geometric-candidate')
+        assert.equal(why.space, 'world')
+        assert.equal(why.seconds, seconds)
+        assert.deepEqual(why.target, rotatedSupport.position)
+        const actual = new T.Vector3().fromArray(why.actual)
+        const target = new T.Vector3(...rotatedSupport.position)
+        assert.ok(Math.abs(why.distance - actual.distanceTo(target)) < 1e-12)
+        assert.ok(Math.abs(why.distance - (Math.hypot(1.96, 0.12) - 0.802)) < 1e-12)
+        const relative = actual
+          .sub(new T.Vector3(...root.position))
+          .applyQuaternion(new T.Quaternion(...root.quaternion).invert())
+          .sub(new T.Vector3(...input.proximal))
+          .sub(new T.Vector3(...input.terminal))
+        assert.ok(Math.abs(relative.length() - 0.802) < 1e-12)
+        return true
+      }
+    )
+  }
+  checkRefusal()
+  at(0.625)
+  checkRefusal()
 })

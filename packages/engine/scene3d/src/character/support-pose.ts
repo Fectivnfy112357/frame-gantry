@@ -23,23 +23,7 @@ export function prepareSupportConstraint(T: typeof import('three'), objectId: st
   const down = rootOffset[1] + proximal[1] + terminal[1]
   const forward = -rootOffset[2] - proximal[2] - terminal[2]
   const angles = hingePose(first, second, forward, down)
-  if (angles.residual !== 0) {
-    const requested = Math.hypot(down, forward)
-    const closest = Math.max(Math.abs(first - second), Math.min(first + second, requested))
-    const actual: Vec3 = requested
-      ? [0, (-down / requested) * closest, (forward / requested) * closest]
-      : [0, -closest, 0]
-    throw Error(
-      'E_SUPPORT_REACH: ' +
-        objectId +
-        ' / terminal cannot reach the declared support ' +
-        JSON.stringify({
-          space: 'proximal-local',
-          actualKind: 'nearest-geometric-candidate',
-          ...endpointResidual([0, -down, forward], actual)
-        })
-    )
-  }
+  const invalid = angles.residual !== 0 || ![angles.first, angles.second].every(Number.isFinite)
   const x = new T.Vector3(1, 0, 0)
   const rotate = (angle: number): Quat => new T.Quaternion().setFromAxisAngle(x, angle).toArray()
   const zero: Vec3 = [0, 0, 0]
@@ -62,6 +46,30 @@ export function prepareSupportConstraint(T: typeof import('three'), objectId: st
     // It is not an output root sample, and is never written by the pose solver.
     rootOffset: [...rootOffset] as Vec3,
     sample(seconds: number, root: RigidFrame, support: RigidFrame): PoseSample {
+      if (invalid) {
+        const requested = Math.hypot(down, forward)
+        const closest = Math.max(Math.abs(first - second), Math.min(first + second, requested))
+        const nearest = requested ? new T.Vector3(0, -down / requested, forward / requested) : new T.Vector3(0, -1, 0)
+        const actual = nearest
+          .multiplyScalar(closest)
+          .add(new T.Vector3(...proximal))
+          .add(new T.Vector3(...terminal))
+          .applyQuaternion(new T.Quaternion(...root.quaternion).normalize())
+          .add(new T.Vector3(...root.position))
+          .toArray()
+        throw Error(
+          'E_SUPPORT_REACH: ' +
+            objectId +
+            ' / terminal cannot reach the declared support ' +
+            JSON.stringify({
+              space: 'world',
+              seconds,
+              actualKind: 'nearest-geometric-candidate',
+              satisfied: false,
+              ...endpointResidual(support.position, actual)
+            })
+        )
+      }
       const pose = solveLocalPose(T, { ...root, objectId, seconds }, root.worldAngularVelocity, joints, [
         { id: 'support', joint: 'end', localPosition: terminal, localVelocity: zero }
       ])
@@ -73,6 +81,9 @@ export function prepareSupportConstraint(T: typeof import('three'), objectId: st
             ' / root and support disagree ' +
             JSON.stringify({
               seconds,
+              space: 'world',
+              actualKind: 'solved-geometric-candidate',
+              satisfied: false,
               ...endpointResidual(support.position, foot.worldPoint),
               velocity: endpointResidual(support.worldVelocity, foot.worldVelocity)
             })
