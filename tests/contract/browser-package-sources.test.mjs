@@ -64,13 +64,19 @@ test('type-only names and third-party shims do not need staged engine files, but
         resolveDir: process.cwd(),
         sourcefile: 'browser-probe.ts',
         contents: `
-          import type { Contract } from '@framegantry/imagined/type-only'
+          import type { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
           import * as three from 'three/webgpu'
           import * as pixi from '@pixi/core'
-          export const asView = (value: Contract) => [value, three, pixi]
+          export const asView = (value: typeof snapshotDrawnBounds) => [value, three, pixi]
         `
       }
     })
+    assert.ok(
+      !Object.values(metafile.inputs).some((input) =>
+        input.imports.some((entry) => entry.path.endsWith('/drawn-bounds'))
+      ),
+      'esbuild must erase the type-only reference before the staged runtime check'
+    )
     await verifyBrowserPackageSources(stage, metafile)
     const packageDir = join(stage, 'packages/engine/known')
     await mkdir(packageDir, { recursive: true })
