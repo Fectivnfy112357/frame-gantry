@@ -27,6 +27,7 @@ export function buildCoverageSurface(
     (!response || ![response.dry, response.wet].every((v) => Number.isFinite(v) && v >= 0 && v <= 1))
   )
     throw new Error('E_COVERAGE_ROUGHNESS: expected two endpoints within [0,1]')
+  const adoptedRoughness = response === undefined ? undefined : { ...response }
   const coverage = createWetCoverage(input)
   const d = coverage.descriptor
   const staticMask = input.staticMask
@@ -192,7 +193,7 @@ export function buildCoverageSurface(
     const footprint = coverageTexelBounds(coverage)
     const [cropX, cropZ, cropWidth, cropHeight] = footprint
     const initial = copyCoverageUpload(coverage)
-    const lit = response
+    const lit = adoptedRoughness
       ? litMaterial(
           T,
           initial,
@@ -200,7 +201,7 @@ export function buildCoverageSurface(
           height,
           footprint,
           tint,
-          response,
+          adoptedRoughness,
           (value) => {
             material = value
           },
@@ -295,7 +296,11 @@ export function buildCoverageSurface(
       requireAdopted()
       if (drawingScene !== scene || drawObject !== mesh || drawGeometry !== geometry)
         throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' received a foreign draw')
-      lit?.prepareForDraw(renderer)
+      if (lit) lit.prepareForDraw(renderer)
+      else if (material.uniforms.coverage.value !== texture)
+        throw new Error(
+          'E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' received a foreign coverage texture'
+        )
     }
     let preparedAt = d.validWindow.fromSeconds
     return {
@@ -407,16 +412,19 @@ function litMaterial(
   const covered = maps(width, height, data)
   const absent = maps(1, 1)
   let present = false
+  let selected = absent
   let samples = data
   const composite = staticMask ? maps(width, height) : null
   let compositeState: { wet: boolean; samples: Float32Array } | undefined
   function setPresent(active: boolean, staticActive = false) {
     present = active && !staticActive
     if (!composite || !staticMask || !staticColor || !staticActive) {
-      Object.assign(material, active ? covered : absent)
+      selected = active ? covered : absent
+      Object.assign(material, selected)
       return
     }
-    Object.assign(material, composite)
+    selected = composite
+    Object.assign(material, selected)
     if (compositeState?.wet === active && compositeState.samples === samples) return
     const albedo = composite.map.image.data as Float32Array
     const rough = composite.roughnessMap.image.data as Float32Array
@@ -442,6 +450,8 @@ function litMaterial(
   type Receipt = { renderer: unknown; record: object; samples: Float32Array }
   const receipts = new Map<unknown, Receipt>()
   function prepareForDraw(renderer: any) {
+    if (material.map !== selected.map || material.roughnessMap !== selected.roughnessMap)
+      throw new Error('E_COVERAGE_SCOPE: adopted wet material maps were replaced')
     if (!present) return
     for (const texture of [covered.map, covered.roughnessMap]) {
       const receipt = receipts.get(texture)

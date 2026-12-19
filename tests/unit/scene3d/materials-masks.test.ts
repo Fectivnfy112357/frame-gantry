@@ -59,6 +59,22 @@ test('actual material uses wet coverage only over its translated finite region a
   assert.notDeepEqual(at(wet, 0).color, at(dry, 0).color)
   assert.equal(at(wet, 0).roughness, 0.25)
   assert.equal(at(dry, 0).roughness, 0.75)
+  const wetMaterial = wet.mesh.material
+  const wetMaps = { map: wetMaterial.map, roughnessMap: wetMaterial.roughnessMap }
+  const drawWet = () => wetMaterial.onBeforeRender({}, scene, null, wet.mesh.geometry, wet.mesh)
+  const dryMaterial = dry.mesh.material
+  wetMaterial.roughnessMap = dryMaterial.roughnessMap
+  assert.throws(drawWet, /E_COVERAGE_SCOPE.*maps were replaced/)
+  wetMaterial.roughnessMap = wetMaps.roughnessMap
+  wet.at(3)
+  wetMaterial.map = wetMaps.map
+  assert.throws(
+    drawWet,
+    /E_COVERAGE_SCOPE.*maps were replaced/,
+    'even the same mount cannot borrow its wet map in a dry window'
+  )
+  wet.at(3)
+  assert.doesNotThrow(drawWet)
   wet.mesh.geometry.dispose()
   assert.throws(
     () => coverageMasksOf(scene, 'assembly/wet').coverageAt('deck', 'deck-a', 'rain', [4.5, 0, 0.5], 1, 'environment'),
@@ -220,6 +236,7 @@ test('only the real environment can register dynamic wetness in the materials re
 test('unloading the adopted wet ancestor retires dynamic and static leases before a same-name cold rebuild', () => {
   const scene = new T.Scene()
   const instancePath = bound.owner.instancePath
+  const mutableRoughness = { dry: 0.75, wet: 0.25 }
   const allocate = (path: string, start: number, rainy: boolean, staticAmount: number) =>
     buildCoverageSurface(
       T,
@@ -246,10 +263,12 @@ test('unloading the adopted wet ancestor retires dynamic and static leases befor
           environment: 'rain'
         }
       },
-      { dry: '#333333', wet: '#445566', roughness: { dry: 0.75, wet: 0.25 } },
+      { dry: '#333333', wet: '#445566', roughness: mutableRoughness },
       { instancePath: path, scene }
     )
   const wet = allocate(instancePath, 13, true, 1)
+  mutableRoughness.dry = 0.9
+  mutableRoughness.wet = 0.6
   const dry = allocate('assembly/dry', 13, false, 1)
   const ancestor = new T.Group()
   // Attach the mesh under its intended parent before the parent adopts the scene.
@@ -267,6 +286,9 @@ test('unloading the adopted wet ancestor retires dynamic and static leases befor
   wet.at(14.25)
   const old = wet.mesh.material.roughnessMap
   const warm = old.image.data.slice()
+  assert.equal(warm[49], 0.25, 'advancing a moving mask uses the adopted wet endpoint, not a mutated input')
+  assert.equal(warm[53], 0.75, 'advancing a moving mask uses the adopted dry endpoint')
+  Object.assign(mutableRoughness, { dry: 0.75, wet: 0.25 })
   let disposed = 0
   old.addEventListener('dispose', () => disposed++)
   scene.remove(ancestor)
