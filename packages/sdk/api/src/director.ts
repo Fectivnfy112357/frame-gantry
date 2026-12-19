@@ -17,6 +17,13 @@ import { resolveScale } from '@framegantry/authoring/internal'
 import { selectMeasuredCameras, type CameraFact, type CameraFactObservation } from './camera-selection.ts'
 
 type Shot = NonNullable<AssemblyDoc['camera']>['shots'][number]
+const requiresFramingWitness = (shot: Shot) => {
+  const lock = shot.view?.lock
+  return (
+    shot.scale?.maxCrop !== undefined ||
+    (lock !== undefined && (!lock.position || !lock.direction || shot.scale?.framing !== undefined))
+  )
+}
 type Fact = CameraFact & CameraWitnessRequest
 type Candidate = {
   id: string
@@ -37,14 +44,16 @@ function observationState(observed: CameraWitnessFrame['observations'][number]):
 function adoptedObservation(
   frame: CameraWitnessFrame | undefined,
   observation: CameraWitnessFrame['observations'][number],
-  intended: number | undefined
+  intended: { height?: number; maxCrop: number } | undefined
 ): CameraFactObservation['state'] {
   const state = observationState(observation)
   if (state !== 'visible' || intended === undefined) return state
   if (!frame || !observation?.subjectBounds || !observation.view) return 'unknown'
   const { height } = observation.viewport
   const projected = readShotFraming(observation.view.viewProjection, observation.subjectBounds)
-  if (!projected?.fit || Math.abs(projected.height - intended) > 1 / height) return 'outside'
+  if (!projected?.depthFit || (intended.maxCrop === 0 ? !projected.fit : projected.crop > intended.maxCrop))
+    return 'outside'
+  if (intended.height !== undefined && Math.abs(projected.height - intended.height) > 1 / height) return 'outside'
   return 'visible'
 }
 
@@ -173,7 +182,7 @@ function operationWindows(shots: readonly Shot[], operations: NonNullable<Assemb
     const eligible = operations
       .filter(({ trigger, state }) => trigger.frame >= shot.from && state.frame <= shot.to)
       .sort((a, b) => a.trigger.frame - b.trigger.frame || a.state.frame - b.state.frame)
-    if (shot.view?.azimuth !== undefined || shot.response || eligible.length < 2) return [shot]
+    if (shot.view?.azimuth !== undefined || shot.view?.lock || shot.response || eligible.length < 2) return [shot]
     const spans: Shot[] = []
     let from = shot.from
     let priorEnd = eligible[0]!.state.frame
@@ -205,7 +214,8 @@ export async function prepareDirectedAssembly(
   }
   const { options, resultInputs } = original
   const operations = doc.operations ?? []
-  if (!revision && !operations.some(({ visible }) => visible.length > 0)) return compiled
+  const framingRequested = camera.shots.some(requiresFramingWitness)
+  if (!revision && !framingRequested && !operations.some(({ visible }) => visible.length > 0)) return compiled
   const { durationFrames, width, height } = doc.composition
   const authored = camera.shots
   const dir = join(compiled.outDir, 'director')
@@ -251,10 +261,56 @@ export async function prepareDirectedAssembly(
     const surveyed = observations?.some(({ from, to }) => fact.frame >= from && fact.frame <= to)
     // A direction lock does not waive an explicitly required screen proportion.
     // The implicit scale default remains a distance estimate on unsurveyed views.
-    if (!surveyed && shot.scale.framing === undefined) return
+    if (!surveyed && shot.scale.framing === undefined && shot.scale.maxCrop === undefined) return
     const subject = subjectAt(shot, fact.frame)
     if (!subject || !sameRef(fact, subject)) return
-    return resolveScale(shot.scale, { fov: shot.view?.fov ?? 35, frameHeightPx: height }).framing
+    return {
+      ...((surveyed && !shot.view?.lock?.position) || shot.scale.framing !== undefined
+        ? { height: resolveScale(shot.scale, { fov: shot.view?.fov ?? 35, frameHeightPx: height }).framing }
+        : {}),
+      maxCrop: shot.scale.maxCrop ?? 0
+    }
+  }
+  function constraintConflict(
+    shot: Shot | undefined,
+    fact: Fact,
+    frame: CameraWitnessFrame | undefined,
+    observation: CameraWitnessFrame['observations'][number],
+    framing: ObservedShotFraming | undefined
+  ) {
+    if (!shot || (!shot.view?.lock && shot.scale?.maxCrop === undefined)) return
+    const originalIndex = authored.findIndex(({ from, to }) => fact.frame >= from && fact.frame <= to)
+    const pointer = '/camera/shots/' + originalIndex
+    const expected = framingAt(shot, fact, framing)
+    const projected =
+      observation?.view && observation.subjectBounds
+        ? readShotFraming(observation.view.viewProjection, observation.subjectBounds)
+        : undefined
+    return {
+      frame: fact.frame,
+      cameraSource: shot.view?.lock ? pointer + '/view/lock' : pointer + '/view',
+      expectationSources: [
+        ...(shot.scale?.framing === undefined ? [] : [pointer + '/scale/framing']),
+        ...(shot.scale?.maxCrop === undefined ? [] : [pointer + '/scale/maxCrop']),
+        { factId: fact.id, subject: fact.ref, consumer: fact.consumer }
+      ],
+      requested: {
+        ...(shot.view?.lock ? { lock: shot.view.lock } : {}),
+        ...(expected
+          ? { maxCrop: expected.maxCrop, ...(expected.height === undefined ? {} : { framing: expected.height }) }
+          : {}),
+        visibility: 'visible'
+      },
+      measured: {
+        position: frame?.position ?? null,
+        target: frame?.target ?? null,
+        framing: projected?.height ?? null,
+        crop: projected?.crop ?? null,
+        depthFit: projected?.depthFit ?? null,
+        anchorClip: observation?.clip ?? null,
+        visibility: observation?.visibility ?? 'unknown'
+      }
+    }
   }
   const facts: Fact[] = []
   const missing: Array<CameraFact & { reason: string }> = []
@@ -287,9 +343,21 @@ export async function prepareDirectedAssembly(
       facts.push({ id, frame, ...matches[0]! })
     }
   }
+  // Partial locks must solve their free axis; locked proportion and crop need evidence.
+  for (const shot of authored) {
+    if (!requiresFramingWitness(shot)) continue
+    const frame = Math.floor((shot.from + shot.to) / 2)
+    const binding = subjectAt(shot, frame)
+    if (!binding)
+      return refuse('no unique certified draw geometry binding for required framing', { subject: shot.subject, frame })
+    if (!facts.some((fact) => fact.frame === frame && sameRef(fact, binding)))
+      facts.push({ ...binding, id: JSON.stringify(['declared-framing', shot.subject, frame]), frame })
+  }
   if (missing.length || (!revision && !facts.length))
     refuse('required operation facts have no unique adopted-view binding', { missing })
-  const lockedTrack = camera.plan || authored.every((shot) => shot.view?.azimuth !== undefined)
+  const fixedView = (shot: Shot) =>
+    shot.view?.lock ? !!(shot.view.lock.position && shot.view.lock.direction) : shot.view?.azimuth !== undefined
+  const lockedTrack = camera.plan || authored.every(fixedView)
   if (lockedTrack) {
     // The author controls the trajectory or chose each direction. Measure the
     // locked track itself, and never unlock a view to overcome a missing fact.
@@ -323,16 +391,12 @@ export async function prepareDirectedAssembly(
       const rejected = requests.flatMap(({ frame, requests }, i) =>
         requests.flatMap((fact, j) => {
           const selected = measured[i]?.frame === frame ? measured[i] : undefined
-          const state = adoptedObservation(
-            selected,
-            selected?.observations[j] ?? null,
-            framingAt(
-              authored.find(({ from, to }) => frame >= from && frame <= to),
-              fact,
-              revision?.carryFraming
-            )
-          )
-          return state === 'visible' ? [] : [{ ...fact, reason: state }]
+          const shot = authored.find(({ from, to }) => frame >= from && frame <= to)
+          const observation = selected?.observations[j] ?? null
+          const state = adoptedObservation(selected, observation, framingAt(shot, fact, revision?.carryFraming))
+          if (state === 'visible') return []
+          const conflict = constraintConflict(shot, fact, selected, observation, revision?.carryFraming)
+          return [{ ...fact, reason: state, ...(conflict ? { conflict } : {}) }]
         })
       )
       if (rejected.length)
@@ -374,18 +438,17 @@ export async function prepareDirectedAssembly(
     const required = facts.filter(({ frame }) => frame >= shot.from && frame <= shot.to)
     const center = Math.floor((shot.from + shot.to) / 2)
     const times = [...new Set(required.length ? required.map(({ frame }) => frame) : [center])]
-    const subject =
-      shot.view?.azimuth !== undefined
-        ? []
-        : times.map((frame): Fact => {
-            const binding = subjectAt(shot, frame)
-            if (!binding)
-              return refuse('no unique certified draw geometry binding for shot subject', {
-                subject: shot.subject,
-                frame
-              })
-            return { ...binding, id: JSON.stringify(['framing-only', shot.subject, frame]), frame }
-          })
+    const subject = fixedView(shot)
+      ? []
+      : times.map((frame): Fact => {
+          const binding = subjectAt(shot, frame)
+          if (!binding)
+            return refuse('no unique certified draw geometry binding for shot subject', {
+              subject: shot.subject,
+              frame
+            })
+          return { ...binding, id: JSON.stringify(['framing-only', shot.subject, frame]), frame }
+        })
     const proof = [
       ...required,
       ...subject.filter((target) => !required.some((fact) => target.frame === fact.frame && sameRef(target, fact)))
@@ -409,7 +472,7 @@ export async function prepareDirectedAssembly(
   try {
     const generated: Array<ObservedShotFraming[number]> = []
     const geometryRequests = shots.map((shot, i) => {
-      if (shot.view?.azimuth !== undefined) return []
+      if (fixedView(shot)) return []
       const subject = windows[i]!.subject
       const samples = subject.flatMap((fact) =>
         [fact.frame - 1, fact.frame, fact.frame + 1]
@@ -444,13 +507,14 @@ export async function prepareDirectedAssembly(
             span: [shots[i]!.from, shots[i]!.to],
             required: windows[i]!.required
           })
-        windows[i]!.azimuths = proposal.angles
+        if (!shots[i]!.view?.lock) windows[i]!.azimuths = proposal.angles
         const { angles: _, ...range } = proposal
         generated.push({ from: shots[i]!.from, to: shots[i]!.to, ...range })
       }
     }
     const framing = [...generated, ...(revision?.carryFraming ?? [])]
     const count = Math.max(...windows.map((w) => w.azimuths.length))
+    const conflicts: NonNullable<ReturnType<typeof constraintConflict>>[] = []
     for (let variant = 0; variant < count; variant++) {
       const angles = windows.map(({ azimuths }) => azimuths[variant] ?? azimuths[0]!)
       const witness = await compileCameraWitness(
@@ -479,6 +543,10 @@ export async function prepareDirectedAssembly(
             const sample = row.observations[k]!
             const state = adoptedObservation(row, sample, framingAt(shots[i], fact, framing))
             observations.push({ id: fact.id, frame: fact.frame, state })
+            if (state !== 'visible') {
+              const conflict = constraintConflict(shots[i], fact, row, sample, framing)
+              if (conflict) conflicts.push(conflict)
+            }
             if (state === 'visible' && sample?.point) {
               const x = sample.point[0] / sample.viewport.width - 0.5
               const y = sample.point[1] / sample.viewport.height - 0.5
@@ -508,7 +576,11 @@ export async function prepareDirectedAssembly(
       })),
       positionCost
     )
-    if (!chosen.ok) return refuse('required operation facts conflict at frame ' + chosen.from, chosen)
+    if (!chosen.ok)
+      return refuse('required operation facts conflict at frame ' + chosen.from, {
+        ...chosen,
+        ...(conflicts.length ? { conflicts } : {})
+      })
     const adopted = chosen.best.candidates
     let expected = adopted.flatMap((candidate) => candidate.evidence)
     let verifyRequests = allRequests
@@ -668,7 +740,8 @@ export async function prepareDirectedAssembly(
         from,
         to,
         azimuth: view?.azimuth,
-        locked: authored.some((s) => s.from === from && s.view?.azimuth !== undefined)
+        locked: authored.some((s) => s.from === from && fixedView(s)),
+        ...(view?.lock ? { lock: view.lock } : {})
       })),
       rejections: chosen.rejections,
       durationAlternatives,

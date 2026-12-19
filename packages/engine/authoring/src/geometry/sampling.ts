@@ -13,6 +13,7 @@ type CoverageSamples = {
   source: 'outline-rasterized' | 'measured'
   errorNote: string
 }
+type CoverageProvenance = Readonly<Omit<CoverageSamples, 'samples'>>
 type Affine = readonly [number, number, number, number, number, number]
 type Contours = Readonly<{ rings: readonly Ring[]; fillRule: 'nonzero' | 'evenodd' }>
 type Region =
@@ -31,6 +32,7 @@ export interface PointTargetSet {
       holes: readonly Ring[]
       /** An oriented fill cannot be described as one outer ring and a list of holes. */
       outline?: Contours
+      coverage?: CoverageProvenance
       area: number
       share: number
     }>
@@ -46,6 +48,7 @@ type Prepared = {
   boundary: Ring
   holes: readonly Ring[]
   outline?: Contours
+  coverage?: CoverageProvenance
   read(u: number, v: number): Point
 }
 const bad = (why: string): never => fail('E_DOMAIN_2D_SAMPLE_INPUT', '/targets', why)
@@ -67,7 +70,7 @@ function locate<T extends { end: number }>(runs: readonly T[], n: number): T {
   }
   return runs[left]!
 }
-function choose(by: Region): Prepared {
+function choose(by: Region, spend?: () => void): Prepared {
   switch (by.kind) {
     case 'boundary': {
       verify(by.path, 2)
@@ -131,6 +134,7 @@ function choose(by: Region): Prepared {
       return {
         measure: area,
         area,
+        coverage: { width, height, scale, origin: [x, y], source, errorNote },
         // The rectangular image extent is not an authored contour.
         boundary: [],
         holes: [],
@@ -143,17 +147,23 @@ function choose(by: Region): Prepared {
       }
     }
     case 'area':
-      return byArea([by.boundary, ...(by.holes ?? [])], 'evenodd', copy(by.boundary), (by.holes ?? []).map(copy))
+      return byArea([by.boundary, ...(by.holes ?? [])], 'evenodd', copy(by.boundary), (by.holes ?? []).map(copy), spend)
     case 'outline': {
       const rings = by.rings.map(copy)
-      return { ...byArea(rings, by.fillRule, [], []), outline: { rings, fillRule: by.fillRule } }
+      return { ...byArea(rings, by.fillRule, [], [], spend), outline: { rings, fillRule: by.fillRule } }
     }
   }
 }
-function byArea(rings: readonly Ring[], rule: Contours['fillRule'], boundary: Ring, holes: readonly Ring[]): Prepared {
+function byArea(
+  rings: readonly Ring[],
+  rule: Contours['fillRule'],
+  boundary: Ring,
+  holes: readonly Ring[],
+  spend?: () => void
+): Prepared {
   if (rule !== 'nonzero' && rule !== 'evenodd') bad('invalid contour fill rule')
   rings.forEach((ring) => verify(ring, 3))
-  const { area, bands } = filledBands(rings, rule)
+  const { area, bands } = filledBands(rings, rule, spend)
   return {
     measure: area,
     area,
@@ -226,14 +236,18 @@ function spacingRejector(spacing: number, accepted: readonly PointTargetSet['poi
   }
 }
 
-export function sampleTargets(input: {
-  regions: readonly Region[]
-  count?: number
-  density?: number
-  minSpacing?: number
-  unit: PointTargetSet['unit']
-  transform: Affine
-}): PointTargetSet {
+export function sampleTargets(
+  input: {
+    regions: readonly Region[]
+    count?: number
+    density?: number
+    minSpacing?: number
+    unit: PointTargetSet['unit']
+    transform: Affine
+  },
+  maxPoints = Number.MAX_SAFE_INTEGER,
+  spend?: () => void
+): PointTargetSet {
   const { unit, transform, minSpacing = 0 } = input
   if (
     (unit !== 'design' && unit !== 'pixel') ||
@@ -253,7 +267,7 @@ export function sampleTargets(input: {
     .map((region) => {
       if (!region.id.trim() || ids.has(region.id)) bad('region identity must be unique')
       ids.add(region.id)
-      const prepared = choose(region)
+      const prepared = choose(region, spend)
       if (!Number.isFinite(prepared.measure) || prepared.measure < 0) bad('invalid region measure')
       return { id: region.id, prepared, share: 0, remainder: 0 }
     })
@@ -261,6 +275,7 @@ export function sampleTargets(input: {
   if (!Number.isFinite(total)) bad('combined region measure is not finite')
   const requested = input.count ?? Math.round(total * input.density!)
   if (!Number.isSafeInteger(requested) || requested < 0) bad('sample count must be a nonnegative safe integer')
+  if (requested > maxPoints) bad('sample count exceeds consumer budget')
   if (total) {
     for (const p of plan) {
       const exact = (p.prepared.measure / total) * requested
@@ -288,11 +303,12 @@ export function sampleTargets(input: {
     unit,
     transform: [...transform],
     points: output,
-    regions: plan.map(({ id, prepared: { boundary, holes, outline, area }, share }) => ({
+    regions: plan.map(({ id, prepared: { boundary, holes, outline, coverage, area }, share }) => ({
       id,
       boundary,
       holes,
       ...(outline ? { outline } : {}),
+      ...(coverage ? { coverage } : {}),
       area,
       share
     })),

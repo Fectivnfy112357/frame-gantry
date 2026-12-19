@@ -20,18 +20,19 @@ export function filledArea(rings: readonly (readonly Point[])[], rule: Rule): nu
 }
 
 /** Record the width distribution of the same filled area for inverse-area sampling. */
-export function filledBands(rings: readonly (readonly Point[])[], rule: Rule) {
+export function filledBands(rings: readonly (readonly Point[])[], rule: Rule, spend?: () => void) {
   const bands: Band[] = []
-  const area = scan(rings, rule, bands)
+  const area = scan(rings, rule, bands, spend)
   return { area, bands }
 }
 
-function scan(rings: readonly (readonly Point[])[], rule: Rule, bands?: Band[]): number {
+function scan(rings: readonly (readonly Point[])[], rule: Rule, bands?: Band[], spend?: () => void): number {
   const edges: Segment[] = []
   const cuts = new Set<number>()
   for (const ring of rings) {
     let previous = ring.at(-1)
     for (const p of ring) {
+      spend?.()
       const q = previous!
       cuts.add(p[1])
       if (p[1] !== q[1]) edges.push(p[1] < q[1] ? { a: p, b: q, delta: -1 } : { a: q, b: p, delta: 1 })
@@ -47,6 +48,7 @@ function scan(rings: readonly (readonly Point[])[], rule: Rule, bands?: Band[]):
       const lo = b.a[1]
       const hi = Math.min(a.b[1], b.b[1])
       if (lo >= a.b[1]) break
+      spend?.()
       if (lo >= hi) continue
       const first = xAt(a, lo) - xAt(b, lo)
       const last = xAt(a, hi) - xAt(b, hi)
@@ -74,6 +76,7 @@ function scan(rings: readonly (readonly Point[])[], rule: Rule, bands?: Band[]):
     crossings.length = 0
     let retained = 0
     for (const edge of active) {
+      spend?.()
       if (edge.b[1] <= mid) continue
       const x = xAt(edge, mid)
       if (!Number.isFinite(x)) return NaN

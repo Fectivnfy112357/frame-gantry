@@ -265,9 +265,17 @@ export interface AssemblyCameraShot {
     unit: 'meter' | 'scene-unit'
     /** 主体高度占画幅高度的比例（0,1]；缺省 0.6。 */
     framing?: number
+    /** Maximum lost fraction of either projected extent; omitted forbids screen crop. */
+    maxCrop?: number
   }
   /** 机位方向（加性，度）：给了 scale 才用得上；缺省 azimuth 25 / elevation 8 / fov 35。 */
-  view?: { azimuth?: number; elevation?: number; fov?: number; roll?: number }
+  view?: {
+    azimuth?: number
+    elevation?: number
+    fov?: number
+    roll?: number
+    lock?: { position?: [number, number, number]; direction?: [number, number, number] }
+  }
   /** Positive linear scene exposure gain before tone mapping. Omitted and 1 are neutral. */
   exposureGain?: number
 }
@@ -370,7 +378,8 @@ const cameraShotSchema = z.strictObject({
       subjectHeight: z.number().positive(),
       referenceHeight: z.number().positive(),
       unit: z.enum(['meter', 'scene-unit']),
-      framing: z.number().gt(0).lte(1).optional()
+      framing: z.number().gt(0).lte(1).optional(),
+      maxCrop: z.number().gte(0).lt(1).optional()
     })
     .optional(),
   view: z
@@ -378,7 +387,19 @@ const cameraShotSchema = z.strictObject({
       azimuth: z.number().finite().optional(),
       elevation: z.number().finite().optional(),
       fov: z.number().gt(0).lt(180).optional(),
-      roll: z.number().finite().optional()
+      roll: z.number().finite().optional(),
+      lock: z
+        .strictObject({
+          position: vec3Schema.optional(),
+          direction: vec3Schema
+            .refine(
+              (v) => Number.isFinite(Math.hypot(...v)) && Math.hypot(...v) > 0,
+              'direction must have a finite positive length'
+            )
+            .optional()
+        })
+        .refine((v) => v.position !== undefined || v.direction !== undefined, 'expected a position or direction lock')
+        .optional()
     })
     .optional()
 })

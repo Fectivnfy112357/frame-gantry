@@ -162,10 +162,11 @@ function installSightlineFixture() {
       const T=o.three;
       if(o.slots.label==='framed-custom-up'||o.slots.label==='blocked-custom-up')o.camera.up.set(0.5,1,0);
       const panel=(id,w,h)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial()); m.name=id; m.frustumCulled=false; o.scene.add(m); o.scene3d.observeOpaqueMesh(m); return m};
-      el.target=panel('inserted',o.slots.label==='unfittable'?10:o.slots.label?.startsWith('framed')?1.2:0.8,0.8);
+      el.target=panel('inserted',o.slots.label==='unfittable'?10:o.slots.label?.startsWith('native-crop')?2:o.slots.label?.startsWith('framed')?1.2:0.8,0.8);
       el.leftRight=panel('slot-wall',0.65,2.4);
       el.axis=panel('axial-wall',0.26,2.4);
       el.axis.position.z=el.leftRight.position.z=1.2;
+      if(o.slots.label?.startsWith('native-')) { el.leftRight.visible=el.axis.visible=false; if(o.slots.label==='native-partial')el.target.position.x=0.4; }
       if(o.slots.label==='translated'||o.slots.label==='offscreen'){
         el.target.position.x=o.slots.label==='translated'?1.25:8;
         el.axis.position.x=el.target.position.x;
@@ -206,7 +207,7 @@ function installSightlineFixture() {
 async function inspectDirector() {
   installSightlineFixture()
   let defaultFramingShots
-  const build = (name, label, locked = false, unsplit = false, subframe = false, lockedFraming) =>
+  const build = (name, label, locked = false, unsplit = false, subframe = false, lockedFraming, native) =>
     compile(
       {
         ...base('director-' + name, [480, 270]),
@@ -224,7 +225,7 @@ async function inspectDirector() {
             resultRefs: { anchor: { instancePath: 'shot', objectId: 'inserted', resultName: 'visible' } }
           }
         ],
-        operations: [2, 8].map((frame) => ({
+        operations: (native?.withoutOperations ? [] : [2, 8]).map((frame) => ({
           id: 'seat-' + frame,
           trigger: { frame },
           source: { path: 'shot', frame },
@@ -243,6 +244,7 @@ async function inspectDirector() {
                     subjectHeight: lockedFraming === undefined ? 1.4 : (1.4 * lockedFraming) / 0.6,
                     referenceHeight: 1.4,
                     unit: 'scene-unit',
+                    ...(native?.maxCrop === undefined ? {} : { maxCrop: native.maxCrop }),
                     ...(lockedFraming !== undefined
                       ? { framing: lockedFraming }
                       : label.startsWith('framed')
@@ -257,11 +259,13 @@ async function inspectDirector() {
                   }
                 }
               : {}),
-            ...(locked === 'all' || (locked === true && from === 0)
-              ? { view: { azimuth: 25 } }
-              : label === 'offscreen'
-                ? { view: { roll: 30 } }
-                : {})
+            ...(native?.lock
+              ? { view: { lock: native.lock } }
+              : locked === 'all' || (locked === true && from === 0)
+                ? { view: { azimuth: 25 } }
+                : label === 'offscreen'
+                  ? { view: { roll: 30 } }
+                  : {})
           })),
           ...(locked === 'absolute'
             ? {
@@ -499,6 +503,117 @@ async function inspectDirector() {
         assert.ok(row.position.every((n, j) => Math.abs(n - proof.measured[i].position[j]) < 1e-12))
     }
   }
+  const nativeCases = [
+    ['position', 'native-partial', { position: [2, 1, 5] }],
+    ['orientation', 'native-partial', { direction: [0, 0, -2] }]
+  ]
+  for (const [kind, label, lock] of nativeCases) {
+    const name = 'director-native-' + kind
+    const rendered = await runAssembly(
+      await build(name, label, false, false, false, undefined, { lock, withoutOperations: true })
+    )
+    assert.equal(rendered.frames, 12)
+    const proof = await traceOf(name)
+    assert.equal(proof.status, 'adopted')
+    const row = proof.measured.find((entry) => entry.observations.some(Boolean))
+    if (kind === 'position') {
+      assert.deepEqual(row.position, [2, 1, 5])
+      assert.ok(Math.abs(row.target[0] - 0.4) < 1e-10)
+    } else {
+      assert.ok(Math.abs(row.position[0] - 0.4) < 1e-10)
+      assert.ok(Math.abs(row.target[0] - row.position[0]) < 1e-10 && row.target[2] < row.position[2])
+    }
+  }
+  const cropLock = { position: [0, 0, 1.5], direction: [0, 0, -1] }
+  const cropName = 'director-native-crop-allowed'
+  assert.equal(
+    (
+      await runAssembly(
+        await build(cropName, 'native-crop', false, false, false, undefined, {
+          lock: cropLock,
+          maxCrop: 0.2
+        })
+      )
+    ).frames,
+    12
+  )
+  const acceptedCrop = await traceOf(cropName)
+  assert.equal(acceptedCrop.status, 'verified-author-lock')
+  assert.deepEqual(acceptedCrop.measured[0].position, cropLock.position)
+  const rejectedCropName = 'director-native-crop-refused'
+  await assert.rejects(
+    runAssembly(
+      await build(rejectedCropName, 'native-crop', false, false, false, undefined, {
+        lock: cropLock,
+        maxCrop: 0.1
+      })
+    ),
+    /author-locked views/
+  )
+  const deniedCrop = await traceOf(rejectedCropName)
+  assert.equal(deniedCrop.status, 'blocked')
+  const cropProof = deniedCrop.measured.flatMap(({ observations }) => observations).find(Boolean)
+  // Confirm the anchor still qualified; only the independently measured side crop exceeded 10%.
+  assert.equal(cropProof.clip, 'inside')
+  assert.equal(cropProof.visibility, 'visible')
+  const m = cropProof.view.viewProjection
+  const bbox = cropProof.subjectBounds
+  const horizontal = [bbox.min[0], bbox.max[0]].flatMap((x) =>
+    [bbox.min[1], bbox.max[1]].flatMap((y) =>
+      [bbox.min[2], bbox.max[2]].map(
+        (z) => (m[0] * x + m[4] * y + m[8] * z + m[12]) / (m[3] * x + m[7] * y + m[11] * z + m[15])
+      )
+    )
+  )
+  const min = Math.min(...horizontal),
+    max = Math.max(...horizontal)
+  const removed = 1 - (Math.min(1, max) - Math.max(-1, min)) / (max - min)
+  assert.ok(removed > 0.1 && removed < 0.2)
+  const cropConflict = deniedCrop.rejected[0].conflict
+  assert.equal(cropConflict.cameraSource, '/camera/shots/0/view/lock')
+  assert.ok(cropConflict.expectationSources.includes('/camera/shots/0/scale/maxCrop'))
+  assert.equal(cropConflict.requested.maxCrop, 0.1)
+  assert.ok(Math.abs(cropConflict.measured.crop - removed) < 1e-12)
+
+  await assert.rejects(
+    runAssembly(
+      await build('director-native-reverse-refused', 'native-crop', false, false, false, undefined, {
+        lock: { position: cropLock.position, direction: [0, 0, 1] },
+        maxCrop: 0.9
+      })
+    ),
+    /author-locked views/
+  )
+  // A locked explicit proportion is independently required even without
+  // an operation or crop declaration. The 0.8-high plane is three units from a 35° camera.
+  const proportion = 0.8 / (2 * 3 * Math.tan((35 * Math.PI) / 360))
+  const proportionLock = { position: [0, 0, 3], direction: [0, 0, -1] }
+  const noOperation = { lock: proportionLock, withoutOperations: true }
+  const validName = 'director-native-locked-proportion-alone'
+  assert.equal(
+    (await runAssembly(await build(validName, 'native-proportion', false, false, false, proportion, noOperation)))
+      .frames,
+    12
+  )
+  assert.equal((await traceOf(validName)).status, 'verified-author-lock')
+  const invalidName = 'director-native-locked-proportion-alone-refused'
+  await assert.rejects(
+    runAssembly(await build(invalidName, 'native-proportion', false, false, false, 0.1, noOperation)),
+    /author-locked views/
+  )
+  const deniedProportion = await traceOf(invalidName)
+  assert.equal(deniedProportion.status, 'blocked')
+  const proportionConflict = deniedProportion.rejected[0].conflict
+  assert.equal(proportionConflict.cameraSource, '/camera/shots/0/view/lock')
+  assert.ok(proportionConflict.expectationSources.includes('/camera/shots/0/scale/framing'))
+  assert.equal(proportionConflict.requested.framing, 0.1)
+  assert.ok(Math.abs(proportionConflict.measured.framing - proportion) < 1e-7)
+
+  assert.ok(
+    deniedProportion.measured
+      .flatMap(({ observations }) => observations)
+      .some((observation) => observation?.clip === 'inside' && observation.visibility === 'visible')
+  )
   for (const [label, lock, reason] of [
     ['unknown', false, /required operation facts conflict/],
     ['blocked-custom-up', false, /required operation facts conflict/],

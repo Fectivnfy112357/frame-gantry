@@ -1,3 +1,4 @@
+import { illustrationMarks, type IllustrationSampling } from './illustration-sampling.ts'
 import { fitParts } from './part-framing.ts'
 import { fail } from '../errors.ts'
 import { solvePartPattern, type PartInstance } from './part-pattern.ts'
@@ -21,6 +22,7 @@ export interface IllustrationDesign {
   colors?: Partial<typeof palette>
   quality?: 'standard' | 'adaptive' | 'fine'
   finish?: 'cel' | 'print' | 'comic'
+  sampling?: IllustrationSampling
   ripple?: { mask: readonly (readonly [number, number])[]; direction: readonly [number, number]; strength: number }
 }
 
@@ -42,7 +44,11 @@ function paletteOverrides(colors: unknown): IllustrationDesign['colors'] {
 function planIllustration(input: IllustrationDesign) {
   if (!record(input)) return reject('', 'expected an illustration design')
   for (const k of Object.keys(input))
-    if (!['width', 'height', 'slots', 'background', 'seed', 'colors', 'quality', 'finish', 'ripple'].includes(k))
+    if (
+      !['width', 'height', 'slots', 'background', 'seed', 'colors', 'quality', 'finish', 'ripple', 'sampling'].includes(
+        k
+      )
+    )
       reject(k, 'unknown illustration option')
   const {
     width,
@@ -53,7 +59,8 @@ function planIllustration(input: IllustrationDesign) {
     quality = 'adaptive',
     finish = 'cel',
     colors = {},
-    ripple
+    ripple,
+    sampling
   } = input
   if (!['standard', 'adaptive', 'fine'].includes(quality)) reject('quality', 'expected standard, adaptive or fine')
   if (!['cel', 'print', 'comic'].includes(finish)) reject('finish', 'expected cel, print or comic')
@@ -125,9 +132,20 @@ function planIllustration(input: IllustrationDesign) {
   const depthContact = slots.surfaceContact ?? 0
   if (typeof depthContact !== 'number' || !(depthContact >= 0 && depthContact <= 1))
     return reject('slots/surfaceContact', 'expected strength in [0,1]')
+  const marks = sampling === undefined ? undefined : illustrationMarks(sampling, width, height)
   return {
     initialColors,
-    scene: { width, height, layers, quality, finish, ripple, depthContact, ...(background ? { background } : {}) }
+    scene: {
+      width,
+      height,
+      layers,
+      quality,
+      finish,
+      ripple,
+      depthContact,
+      ...(marks ? { marks } : {}),
+      ...(background ? { background } : {})
+    }
   }
 }
 
@@ -138,7 +156,7 @@ function paintIllustration({ initialColors, scene }: ReturnType<typeof planIllus
     colors: roles.map((role) => colors[role]),
     ...(coats ? { coats: coats.map(({ color, ...coat }) => ({ ...coat, color: colors[color] })) } : {})
   }))
-  return { ...scene, layers }
+  return { ...scene, layers, ...(scene.marks ? { markColor: colors.highlight } : {}) }
 }
 
 export function composeIllustration(input: IllustrationDesign) {

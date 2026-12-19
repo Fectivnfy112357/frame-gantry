@@ -1,3 +1,4 @@
+import { parseHex } from './color.ts'
 import { compositeTiled, type MaterialLayer } from './material.ts'
 import { bytesOf, RasterError, type RasterImage } from './image.ts'
 import { grain } from './grain.ts'
@@ -8,6 +9,8 @@ interface Illustration {
   width: number
   height: number
   layers: readonly MaterialLayer[]
+  marks?: readonly { x: number; y: number }[]
+  markColor?: string
   background?: string
   depthContact?: number
   quality?: 'standard' | 'adaptive' | 'fine'
@@ -77,7 +80,7 @@ export function renderIllustration(scene: Illustration): RasterImage {
       }
     }
   }
-  if (scene.finish === 'print') return grain(image, { amount: 0.13, seed: 73 })
+  const finished = scene.finish === 'print' ? grain(image, { amount: 0.13, seed: 73 }) : image
   if (scene.finish === 'comic') {
     const dots = halftone(image, {
       pitch: Math.max(3, width / 166),
@@ -96,5 +99,16 @@ export function renderIllustration(scene: Illustration): RasterImage {
         dest[i + 2] = dest[i + 2]! * 0.55 + 12
       }
   }
-  return image
+  // Foreground markers never participate in a base-image warp or finish.
+  if (scene.marks?.length) {
+    const output = bytesOf(finished)
+    const { r, g, b, a } = parseHex(scene.markColor!)
+    const pixel = [r, g, b, a]
+    for (const { x, y } of scene.marks) {
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !(x >= 0 && x < width && y >= 0 && y < height))
+        throw new RasterError('E_RASTER_MATERIAL', 'sample mark outside illustration canvas')
+      output.set(pixel, (y * width + x) * 4)
+    }
+  }
+  return finished
 }

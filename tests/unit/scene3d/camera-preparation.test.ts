@@ -43,3 +43,13 @@ test('adopted projection uses the actual non-default viewing axes and clipping',
   assert.ok(read([1, 1, 0]) > read([0, 1, 0]) * 8)
   assert.equal(readShotFraming(new THREE.Matrix4().elements, { ...bounds, max: [1.2, 0.1, 3] })?.fit, false)
 })
+
+test('screen crop measures lost projected extent and never masks depth failure', () => {
+  const identity = new THREE.Matrix4().elements
+  const bounds = { min: [-1.5, -0.1, 0] as Vec3, max: [1.5, 0.1, 0] as Vec3 }
+  const reading = readShotFraming(identity, bounds)!
+  assert.equal(reading.fit, false)
+  assert.equal(reading.depthFit, true)
+  assert.ok(Math.abs(reading.crop - 1 / 3) < 1e-15)
+  assert.equal(readShotFraming(identity, { ...bounds, max: [1.5, 0.1, 2] })?.depthFit, false)
+})

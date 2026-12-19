@@ -413,6 +413,10 @@ describe('Installed package acceptance', () => {
     }
   )
 
+  test('Installed illustration draws scoped non-text samples in SDK and Pixi', { timeout: 120_000 }, async () => {
+    await verifyInstalledScene(projectRoot, 'illustration-sampling-sdk.mjs', 100_000)
+  })
+
   test('Installed domains: geometry and bounded space assembly', { timeout: 120_000 }, async () => {
     const source = 'space-study-source.txt'
     await writeFile(join(projectRoot, source), await readFile(join(repoRoot, 'tests/e2e/fixtures', source)))

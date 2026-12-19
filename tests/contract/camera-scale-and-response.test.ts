@@ -1,3 +1,5 @@
+import { solveShotTrack } from '../../packages/engine/compiler/src/shot-camera.ts'
+import { parseAssembly } from '../../packages/engine/schema/src/assembly.ts'
 import { readExposurePage } from '../../packages/engine/compiler/src/exposure-page.ts'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -432,4 +434,36 @@ test('capture materialization precomputes only the exact shutter response key; h
     assert.equal(table.flight[f].trailOpacity, 0.55)
     assert.equal(table.flight[f].cutResetFrame, null)
   }
+})
+
+test('position and direction locks independently own the compiled camera pose', () => {
+  const assembly = doc()
+  const make = (
+    lock: NonNullable<NonNullable<NonNullable<AssemblyDoc['camera']>['shots'][number]['view']>['lock']>
+  ) => {
+    assembly.camera!.shots[0]!.view = { lock }
+    const result = solveShotTrack(assembly, {
+      frameHeightPx: 180,
+      observed: [
+        { from: 0, to: 11, center: [1, 0, 0], halfExtents: [0.4, 0.4, 0.2], aspect: 16 / 9, referenceUp: [0, 1, 0] }
+      ]
+    })!
+    return result.hostTrack[0]!
+  }
+  const position = make({ position: [2, 1, 5] })
+  assert.deepEqual(position.position, [2, 1, 5])
+  assert.deepEqual(position.target, [1, 0, 0])
+  const direction = make({ direction: [0, 0, -2] })
+  assert.deepEqual(direction.target, [1, 0, 0])
+  assert.equal(direction.position[0], 1)
+  assert.ok(direction.position[2] > 0)
+  const both = make({ direction: [0, 0, -2], position: [2, 1, 5] })
+  assert.deepEqual(both.position, [2, 1, 5])
+  assert.deepEqual(both.target.slice(0, 2), [2, 1])
+  assert.ok(both.target[2] < 5)
+  assembly.camera!.shots[0]!.view = { lock: { direction: [0, 0, 0] } }
+  assert.equal(parseAssembly(assembly).ok, false)
+  assembly.camera!.shots[0]!.view = { lock: { direction: [0, 0, -2] } }
+  assembly.camera!.shots[0]!.scale!.maxCrop = 1
+  assert.equal(parseAssembly(assembly).ok, false)
 })

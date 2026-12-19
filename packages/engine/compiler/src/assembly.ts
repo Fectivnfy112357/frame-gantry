@@ -616,6 +616,16 @@ export function interpretAssembly(
     const base = '/camera/shots/' + i
     // 只有声明了**绑定曲线**（速度/高度 → 材质/尾迹）才需要尺度参照；
     // 旧图的 response 只是效果区间，没有绑定，保持原样可通过（已签件不动）。
+    if ((shot.view?.lock || shot.scale?.maxCrop !== undefined) && (!shot.scale || doc.camera?.plan)) {
+      faults.push({
+        code: 'E_DOMAIN_CAMERA_LOCK_VS_FRAMING',
+        pointer: base + (shot.view?.lock ? '/view/lock' : '/scale/maxCrop'),
+        stage: 'structure',
+        what: 'Position/direction locks and crop require a shot scale and cannot be combined with a separate camera plan',
+        why: 'The locked shot must be the sole camera owner',
+        alternatives: ['Supply shot.scale and remove the competing camera.plan']
+      })
+    }
     if (shot.response?.curve && !shot.scale) {
       faults.push({
         code: 'E_ASM_R4_SCALE_MISSING',
@@ -935,6 +945,19 @@ export async function compileAssembly(
     (doc.camera?.plan && preparedCameraPlan
       ? hostPathTrack(doc.camera.plan, doc.camera.shots, preparedCameraPlan, resolved.plan.durationFrames)
       : undefined)
+  for (const shot of doc.camera?.shots ?? []) {
+    if (!shot.view?.lock && shot.scale?.maxCrop === undefined) continue
+    if (
+      !resolved.plan.components.some(
+        (component) =>
+          component.capabilities.requiresThree &&
+          Math.max(shot.from, component.startFrame) < Math.min(shot.to + 1, component.endFrame)
+      )
+    )
+      throw new Error(
+        'E_DOMAIN_CAMERA_LOCK_VS_FRAMING: shot [' + shot.from + ',' + shot.to + '] has no active Three view'
+      )
+  }
   const submittedPath = !shotTrack && hostCameraTrack ? cameraPlan : null
   const shotExposure = shotExposureIntents(doc.camera?.shots ?? [])
   for (const { span } of requestedFocus) {

@@ -79,8 +79,11 @@ function projectedFrame(corners: readonly ProjectedCorner[], distance: number) {
  * viewport, not only at the surveyed bounding-box center. */
 export function readShotFraming(viewProjection: readonly number[], bounds: { min: Vec3; max: Vec3 }) {
   if (viewProjection.length !== 16 || !viewProjection.every(Number.isFinite)) return undefined
-  let minY = Infinity,
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
     maxY = -Infinity,
+    depthFit = true,
     fit = true
   for (const x of [bounds.min[0], bounds.max[0]])
     for (const y of [bounds.min[1], bounds.max[1]])
@@ -93,11 +96,19 @@ export function readShotFraming(viewProjection: readonly number[], bounds: { min
           v = row(1) / w,
           depth = row(2) / w
         if (![u, v, depth].every(Number.isFinite)) return undefined
+        minX = Math.min(minX, u)
+        maxX = Math.max(maxX, u)
+        depthFit = depthFit && Math.abs(depth) <= 1 + 1e-12
         minY = Math.min(minY, v)
         maxY = Math.max(maxY, v)
         fit = fit && Math.abs(u) <= 1 + 1e-12 && Math.abs(v) <= 1 + 1e-12 && Math.abs(depth) <= 1 + 1e-12
       }
-  return { height: (maxY - minY) / 2, fit }
+  const loss = (min: number, max: number) => {
+    if (min >= -1 - 1e-12 && max <= 1 + 1e-12) return 0
+    if (min === max) return 1
+    return 1 - Math.max(0, Math.min(1, max) - Math.max(-1, min)) / (max - min)
+  }
+  return { height: (maxY - minY) / 2, fit, depthFit, crop: Math.max(loss(minX, maxX), loss(minY, maxY)) }
 }
 
 /** Use actual frustum occupancy. An impossible explicit proportion yields a
@@ -105,7 +116,8 @@ export function readShotFraming(viewProjection: readonly number[], bounds: { min
 export function fitObservedDistance(
   pose: { position: Vec3; roll: number; fov: number },
   framing: ObservedShotFraming[number],
-  proportion: number
+  proportion: number,
+  permitCrop = false
 ): number {
   const projection = frameProjection(pose.position, pose.roll, pose.fov, framing.aspect, framing.referenceUp)
   if (!projection) throw new Error('E_CAMERA_SELECTION: cannot frame the admitted subject at this elevation/aspect')
@@ -116,7 +128,9 @@ export function fitObservedDistance(
     extents,
     [0, 0, 0]
   )
-  const minimum = Math.max(...corners.map(({ x, y, z }) => z + Math.max(Math.abs(x), Math.abs(y))), 1e-8) * (1 + 1e-12)
+  const minimum =
+    Math.max(...corners.map(({ x, y, z }) => z + (permitCrop ? 0 : Math.max(Math.abs(x), Math.abs(y)))), 1e-8) *
+    (1 + 1e-12)
   let low = minimum
   if ((projectedFrame(corners, low)?.height ?? 0) <= proportion) return low
   let high = Math.max(low * 2, projection.length)

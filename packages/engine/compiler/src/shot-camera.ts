@@ -56,8 +56,17 @@ export function solveShotTrack(
 ): ShotTrack | null {
   const shots = doc.camera?.shots ?? []
   if (shots.length === 0) return null
-  if (!shots.every((s) => s.scale !== undefined)) return null
   const duration = doc.composition.durationFrames
+  const completeScaleTrack = shots.every((shot) => shot.scale !== undefined)
+  const constrained = shots.some((shot) => shot.view?.lock || shot.scale?.maxCrop !== undefined)
+  if (
+    constrained &&
+    (!completeScaleTrack ||
+      shots.some((shot, i) => shot.from !== (i === 0 ? 0 : shots[i - 1]!.to + 1)) ||
+      shots.at(-1)!.to !== duration - 1)
+  )
+    throw new Error('E_DOMAIN_CAMERA_LOCK_VS_FRAMING: lock or crop requires a complete scale track')
+  if (!completeScaleTrack) return null
   const fps = doc.composition.fps
   const scales: Array<{ shot: number; from: number; to: number; scale: ScaleSolution }> = []
   const poses: ShotPose[] = []
@@ -80,22 +89,40 @@ export function solveShotTrack(
     const shot = shots[index]!
     const scale = scales[index]!.scale
     const pose = poseAt(shot, scale)
+    const lock = shot.view?.lock
     const framing = opts.observed?.find(({ from, to }) => frame >= from && frame <= to)
-    const target = framing?.center ?? [0, 0, 0]
-    const magnitude = Math.hypot(...pose.position)
+    const center: Vec3 = framing?.center ?? [0, 0, 0]
+    const directionLength = lock?.direction ? Math.hypot(...lock.direction) : undefined
+    const forward = lock?.direction?.map((v) => v / directionLength!) as Vec3 | undefined
+    const offset = forward?.map((v) => -v * scale.distance) as Vec3 | undefined
+    const radial = offset ?? pose.position
+    const magnitude = Math.hypot(...radial)
     let factor = 1
-    if (framing) {
+    if (framing && !lock?.position) {
       const key = index + ':' + framing.from
-      const distance = distances.get(key) ?? fitObservedDistance(pose, framing, scale.framing)
+      const distance =
+        distances.get(key) ??
+        fitObservedDistance({ ...pose, position: radial }, framing, scale.framing, (shot.scale?.maxCrop ?? 0) > 0)
       distances.set(key, distance)
       factor = distance / magnitude
     }
-    const position: Vec3 = [
-      target[0] + pose.position[0] * factor,
-      target[1] + pose.position[1] * factor,
-      target[2] + pose.position[2] * factor
+    const position: Vec3 = lock?.position ?? [
+      center[0] + radial[0] * factor,
+      center[1] + radial[1] * factor,
+      center[2] + radial[2] * factor
     ]
-    const dir: Vec3 = [-pose.position[0], -pose.position[1], -pose.position[2]]
+    const target = (
+      lock?.position && forward ? position.map((v, axis) => v + forward[axis]! * scale.distance) : center
+    ) as Vec3
+    const dir: Vec3 = lock
+      ? [target[0] - position[0], target[1] - position[1], target[2] - position[2]]
+      : [-pose.position[0], -pose.position[1], -pose.position[2]]
+    if (lock && (!Number.isFinite(Math.hypot(...dir)) || Math.hypot(...dir) === 0))
+      throw new Error(
+        'E_DOMAIN_CAMERA_LOCK_VS_FRAMING: shot ' +
+          index +
+          ' camera position and viewing direction conflict with the framing target'
+      )
     poses.push({ frame, position, target, fov: pose.fov, ...(pose.roll ? { roll: pose.roll } : {}) })
     frames.push({ frame, shot: index, position, target, fov: pose.fov })
     if (prev) {
