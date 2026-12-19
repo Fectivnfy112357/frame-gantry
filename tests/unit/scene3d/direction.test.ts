@@ -1312,6 +1312,7 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
   const support = { instancePath: 'shot/test', objectId: 'carrier', resultName: 'landing' }
   type Mounted = {
     domain: ReturnType<typeof createDomainMount>
+    movePalmDecoration?(): void
     take: { impacts: readonly DomainContact[] }
     received: DomainContact[][]
     at(seconds: number): { position: [number, number, number]; quaternion: number[]; visible: boolean }
@@ -1469,6 +1470,15 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
         domain,
         take,
         received,
+        ...(held === 'no'
+          ? {}
+          : {
+              movePalmDecoration() {
+                const palm = o.scene.getObjectByName('support-actor:source')!.getObjectByName('handR')!.children[0]!
+                assert.ok(palm && 'isMesh' in palm)
+                palm.position.x += 0.42
+              }
+            }),
         at(seconds: number) {
           take.setFrame(at(seconds))
           return { position: prop.position.toArray(), quaternion: prop.quaternion.toArray(), visible: prop.visible }
@@ -1503,6 +1513,9 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
       pose.position.forEach((v, i) => near(v, compare.position[i]!))
       pose.quaternion.forEach((v, i) => near(v, compare.quaternion[i]!))
     }
+    const beforeDecoration = handoff.at(0.3)
+    handoff.movePalmDecoration!()
+    assert.deepEqual(handoff.at(0.3), beforeDecoration)
     assert.equal(handoff.take.impacts.length, 1)
     near(handoff.at(0.45).position[0] - handoff.at(0.4).position[0], -0.025)
     near(handoff.take.impacts[0]!.relativeVelocity[0], -0.5)

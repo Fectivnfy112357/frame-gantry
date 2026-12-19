@@ -342,29 +342,33 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         return { root, support, pose: constraint.sample(seconds, root, support) }
       }
       sample(fromSeconds)
-      // Stance arm channels are rigid relative to the adopted root; only the leg is solved.
-      // Read the actual rig hierarchy once, independently of the last sampled world pose.
-      const handRootScale = actor.root.scale.clone()
-      const handFrames = actor.sides.map(({ hand, palm }) => {
-        const chain = [palm, hand]
-        for (let node = hand.parent; node && node !== actor.root; node = node.parent) chain.push(node)
+      propHands.set(stance.id, (hand) => {
+        // The rig's registered effector, not the palm display mesh, defines the held point.
+        // Supported stance arms remain rigid relative to the driven actor root.
+        const suffix = hand === 'left' ? 'L' : 'R'
+        const effector = 'palm' + suffix
+        const point = actor.rig.endpoint(effector)
+        const handNode = actor.rig.joint('hand' + suffix)
+        const chain = [handNode]
+        for (let node = handNode.parent; node && node !== actor.root; node = node.parent) chain.push(node)
         const rotations = chain.map((node) => node.quaternion.clone())
         const positions = chain.map((node) => node.position.clone())
         const scales = chain.map((node) => node.scale.clone())
-        const position = palm.position.clone()
+        const handRootScale = actor.root.scale.clone()
         const quaternion = new T.Quaternion()
-        for (const node of chain.slice(1)) {
-          position.multiply(node.scale).applyQuaternion(node.quaternion).add(node.position)
-          quaternion.premultiply(node.quaternion)
+        for (const rotation of rotations) quaternion.premultiply(rotation)
+        const local = {
+          position: actor.root.worldToLocal(point).multiply(handRootScale).toArray() as Vec3,
+          quaternion: quaternion.toArray(),
+          velocity: [0, 0, 0] as Vec3,
+          angularVelocity: [0, 0, 0] as Vec3
         }
         return {
-          local: {
-            position: position.multiply(actor.root.scale).toArray() as Vec3,
-            quaternion: quaternion.toArray(),
-            velocity: [0, 0, 0] as Vec3,
-            angularVelocity: [0, 0, 0] as Vec3
-          },
-          verify() {
+          from: fromSeconds,
+          to: toSeconds,
+          read(seconds, side) {
+            readActor()
+            actor.rig.verify()
             if (
               chain.some(
                 (node, i) =>
@@ -375,23 +379,11 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
               ) ||
               !actor.root.scale.equals(handRootScale)
             )
-              throw Error('E_PROP_HAND: adopted hand frame changed for ' + stance.id)
-          }
-        }
-      })
-      propHands.set(stance.id, (hand) => {
-        const rigid = handFrames[hand === 'left' ? 0 : 1]!
-        return {
-          from: fromSeconds,
-          to: toSeconds,
-          read(seconds, side) {
-            readActor()
-            actor.rig.verify()
-            rigid.verify()
+              throw Error('E_PROP_HAND: adopted hand frame changed for ' + stance.id + '/' + effector)
             root.updateWorldMatrix(true, false)
             if (!root.matrixWorld.equals(new T.Matrix4()))
               throw Error('E_PROP_HAND: character requires the identity shot basis')
-            return attachedRigidFrame(T, carriedRootInFrame(T, at(seconds, side), constraint.rootOffset), rigid.local)
+            return attachedRigidFrame(T, carriedRootInFrame(T, at(seconds, side), constraint.rootOffset), local)
           }
         }
       })
