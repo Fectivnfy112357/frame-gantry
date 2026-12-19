@@ -26,7 +26,7 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
       slots: { label: JSON.stringify(input) },
       material: () => new THREE.MeshBasicMaterial({ color: theme['color.accent'] })
     })
-    const { field, roofs } = el.__wetCoverage
+    const { field, roofs, falling } = el.__wetCoverage
     const material = field.mesh.material
     const draw = (projectSeconds: number) => rainShelter.drawAt({ el, clock: { projectSeconds } })
     const point: [number, number, number] = [-2.125, 0, -0.625]
@@ -36,7 +36,7 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
       const data = material.uniforms.coverage!.value.image.data
       return data[(13 - crop.y) * crop.z + (11 - crop.x)]
     }
-    return { scene, field, roofs, draw, wetAt, texel, material }
+    return { scene, field, roofs, falling, draw, wetAt, texel, material }
   }
   await assert.rejects(createYard('selected-yard', {}, 'spoofed-yard'), /E_COVERAGE_SCOPE.*spoofed-yard.*selected-yard/)
   const moving = await createYard('moving-yard', { shelterVelocities: [[8, 0]] })
@@ -87,6 +87,50 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
   assert.throws(() => drawMaterial(moving.scene), /E_COVERAGE_SCOPE.*released/)
   assert.equal(uncovered.wetAt(first), 1)
   uncovered.material.dispose()
+
+  const precipitation = { seed: 7, emitterHeight: 2, roofHeight: 1, fallSpeed: 4, ratePerSecond: 96, lifeSeconds: 0.75 }
+  const makeRain = () => createYard('stationary-rain', { precipitation, shelterYaw: [[Math.PI / 2, 0]] })
+  const rain = await makeRain()
+  const canopy = rain.roofs[0].roof.children[0]
+  rain.draw(1.65)
+  const previousDrops = rain.falling.drops.instanceMatrix.array.slice()
+  const previousCount = rain.falling.drops.count
+  assert.ok(previousCount > 0)
+  rain.draw(1.2)
+  assert.equal(rain.falling.drops.count, 0)
+  rain.draw(1.65)
+  assert.equal(rain.falling.drops.count, previousCount)
+  assert.deepEqual(rain.falling.drops.instanceMatrix.array, previousDrops)
+  // Keep the very same adopted scene; the old binding used only this fact
+  // and would cast against the changed footprint with an unchanged mask.
+  canopy.scale.x = 2
+  assert.throws(() => rain.draw(1.76), /E_PRECIPITATION_BINDING.*stationary-rain\/roof\/0/)
+  assert.equal(rain.material.uniforms.present.value, 1, 'a refused capture cannot publish the next wet sample')
+  assert.equal(rain.falling.drops.count, previousCount)
+  canopy.scale.x = 1
+  rain.draw(1.65)
+  assert.deepEqual(rain.falling.drops.instanceMatrix.array, previousDrops)
+  const positions = canopy.geometry.attributes.position
+  const original = positions.getX(0)
+  positions.setX(0, original + 2)
+  assert.throws(() => rain.draw(1.65), /E_PRECIPITATION_BINDING.*stationary-rain\/roof\/0/)
+  positions.setX(0, original)
+  positions.needsUpdate = true
+  assert.throws(() => rain.draw(1.65), /E_PRECIPITATION_BINDING.*stationary-rain\/roof\/0/)
+
+  const resumed = await makeRain()
+  resumed.draw(1.65)
+  assert.equal(resumed.falling.drops.count, previousCount)
+  assert.deepEqual(resumed.falling.drops.instanceMatrix.array, previousDrops)
+  const replacementCanopy = resumed.roofs[0].roof.children[0]
+  replacementCanopy.geometry.dispose()
+  assert.throws(() => resumed.draw(1.65), /E_PRECIPITATION_SCOPE.*stationary-rain\/roof\/0.*released/)
+  const detached = await makeRain()
+  const detachedCanopy = detached.roofs[0].roof.children[0]
+  detachedCanopy.removeFromParent()
+  detached.roofs[0].roof.add(detachedCanopy)
+  assert.throws(() => detached.draw(1.65), /E_PRECIPITATION_SCOPE.*stationary-rain\/roof\/0.*released/)
+  for (const item of [rain, resumed, detached]) item.material.dispose()
 })
 
 test('实际 vendor mount 只接纳一代同名遮罩，失败不占位，释放不能撤下后继', () => {

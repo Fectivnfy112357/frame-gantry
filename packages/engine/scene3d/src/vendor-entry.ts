@@ -154,20 +154,70 @@ export function install(
         if (!instancePath || !scene) throw new Error('E_PRECIPITATION_SCOPE: no adopted component mount')
         const groundId = instancePath + '/yard-top'
         const shelters = roofs.map((_, index) => instancePath + '/roof/' + index)
-        const targets = [ground, ...roofs]
-        function requireAdopted() {
-          for (const mesh of targets) {
-            let root = mesh
-            while (root?.parent) root = root.parent
-            if (!mesh?.isMesh || root !== scene)
-              throw new Error('E_PRECIPITATION_SCOPE: surface outside the bound scene')
-          }
-        }
-        requireAdopted()
-        const surfaces = bindSurfaceQueries(THREE, [
+        const targets = [
           { surfaceId: groundId, mesh: ground },
           ...roofs.map((mesh, i) => ({ surfaceId: shelters[i]!, mesh }))
-        ])
+        ]
+        const previousVersion = (attribute: any) => attribute?.version ?? attribute?.data?.version
+        function requireScene(mesh: any, surfaceId: string) {
+          let root = mesh
+          while (root?.parent) root = root.parent
+          if (!mesh?.isMesh || root !== scene || readScene?.() !== scene)
+            throw new Error('E_PRECIPITATION_SCOPE: ' + surfaceId + ' is outside the bound scene')
+          mesh.updateWorldMatrix(true, false)
+        }
+        const bound = targets.map(({ mesh, surfaceId }) => {
+          requireScene(mesh, surfaceId)
+          const geometry = mesh.geometry
+          const { position, normal } = geometry.attributes
+          const index = geometry.index
+          const attributes = [position, normal, index]
+          const version = attributes.map(previousVersion)
+          // An authored rain plane is a two-triangle quad. Its tiny buffers
+          // can also be verified directly when a caller forgot needsUpdate.
+          const quad =
+            position?.count === 4 &&
+            normal?.count === 4 &&
+            index?.count === 6 &&
+            attributes.every((attribute) => attribute.isBufferAttribute)
+              ? attributes.map(({ array }) => ({ array, values: [...array] }))
+              : null
+          const drawRange = [geometry.drawRange.start, geometry.drawRange.count]
+          const groups = JSON.stringify(geometry.groups)
+          const materials = Array.isArray(mesh.material) ? [...mesh.material] : [mesh.material]
+          const matrix = mesh.matrixWorld.clone()
+          return {
+            mesh,
+            geometry,
+            materials,
+            surfaceId,
+            verify() {
+              requireScene(mesh, surfaceId)
+              const current = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+              if (
+                !mesh.matrixWorld.equals(matrix) ||
+                mesh.geometry !== geometry ||
+                geometry.attributes.position !== position ||
+                geometry.attributes.normal !== normal ||
+                geometry.index !== index ||
+                attributes.some((attribute, i) => previousVersion(attribute) !== version[i]) ||
+                quad?.some(
+                  ({ array, values }, i) =>
+                    attributes[i].array !== array ||
+                    array.length !== values.length ||
+                    values.some((value, j) => !Object.is(array[j], value))
+                ) ||
+                geometry.drawRange.start !== drawRange[0] ||
+                geometry.drawRange.count !== drawRange[1] ||
+                JSON.stringify(geometry.groups) !== groups ||
+                current.length !== materials.length ||
+                materials.some((material, i) => material !== current[i])
+              )
+                throw new Error('E_PRECIPITATION_BINDING: ' + surfaceId + ' changed after stationary adoption')
+            }
+          }
+        })
+        const surfaces = bindSurfaceQueries(THREE, targets)
         const emitter = createPrecipitationEmitter({
           ...input,
           id: instancePath,
@@ -175,11 +225,28 @@ export function install(
           receivers: [groundId],
           ray: surfaces.ray
         })
+        let releasedSurface: string | undefined
+        const dropListeners: Array<() => void> = []
+        for (const { mesh, geometry, materials, surfaceId } of bound) {
+          const retire = () => {
+            if (releasedSurface !== undefined) return
+            releasedSurface = surfaceId
+            for (const remove of dropListeners.splice(0)) remove()
+          }
+          for (const [resource, event] of [
+            [mesh, 'removed'],
+            [geometry, 'dispose'],
+            ...materials.map((material) => [material, 'dispose'])
+          ]) {
+            resource.addEventListener(event, retire)
+            dropListeners.push(() => resource.removeEventListener(event, retire))
+          }
+        }
         return {
           capacity: emitter.capacity,
           sampleAt(seconds: number) {
-            requireAdopted()
-            for (const mesh of targets) mesh.updateWorldMatrix(true, false)
+            if (releasedSurface) throw new Error('E_PRECIPITATION_SCOPE: ' + releasedSurface + ' released')
+            for (const target of bound) target.verify()
             return emitter.sampleAt(seconds)
           }
         }

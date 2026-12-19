@@ -189,16 +189,18 @@ export default {
   drawAt(ctx) {
     const { field, roofs, falling } = ctx.el.__wetCoverage
     const seconds = ctx.clock.projectSeconds
-    field.at(seconds)
     const poses = field.shelterPosesAt(seconds)
     roofs.forEach(({ roof, x, y, z }, i) => {
       const pose = poses[i]
       roof.position.set(x + pose.x, y, z + pose.z)
       roof.rotation.y = -pose.yaw
     })
+    // A stale/retired stationary shelter invalidates the shared draw before
+    // publishing a new material or drop sample.
+    const samples = falling?.emitter.sampleAt(seconds)
+    field.at(seconds)
     if (falling) {
-      const { emitter, drops, matrix } = falling
-      const samples = emitter.sampleAt(seconds)
+      const { drops, matrix } = falling
       drops.count = samples.length
       samples.forEach(({ point }, i) => drops.setMatrixAt(i, matrix.makeTranslation(...point)))
       drops.instanceMatrix.needsUpdate = true
