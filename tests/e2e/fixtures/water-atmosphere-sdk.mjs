@@ -32,11 +32,17 @@ Object.assign(
     sha256: createHash('sha256').update(referenceBytes).digest('hex')
   }
 )
-const subject = {
-  id: 'fog-reference',
-  model: 'boulder',
-  transform: { position: [0.05, 2, -3] }
+function mountedEntity(model, id, position) {
+  const declared = original.entities.find((entity) => entity.model === model)
+  assert.ok(declared, 'the built-in scene must declare this model: ' + model)
+  return { ...declared, id, transform: { ...declared.transform, position } }
 }
+const subject = mountedEntity('boulder', 'fog-reference', [0.05, 2, -3])
+// The installed scene's mount contract requires both declared model assets
+// in each variant. Keep these adopted outside both cameras' far ranges so
+// they cannot shade or occlude the center or solid reference probes.
+const auxiliarySpire = mountedEntity('spire', 'bound-spire', [1000, 1000, 0])
+const auxiliaryBoulder = mountedEntity('boulder', 'bound-boulder', [-1000, 1000, 0])
 const browser = await puppeteer.launch({
   executablePath: process.env.FRAMEGANTRY_CONTACT_CHROME,
   args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
@@ -45,7 +51,7 @@ async function capture(id, fog, reflection, solid = false) {
   const bytes = Buffer.from(
     JSON.stringify({
       ...original,
-      entities: solid ? [subject] : [],
+      entities: [auxiliarySpire, solid ? subject : auxiliaryBoulder],
       terrain: null,
       camera: {
         type: 'path',
@@ -128,18 +134,24 @@ async function capture(id, fog, reflection, solid = false) {
                   create(...args) {
                     const api = runtime.create(...args)
                     const draw = api.renderer.render
-                    const witness = { reflected: null, direct: null }
+                    const witness = { reflected: null, direct: null, views: {} }
                     window.__fogWitness = witness
                     api.renderer.render = function (scene, camera) {
                       const target = scene.getObjectByName('entity:fog-reference')
+                      if (camera.isPerspectiveCamera) {
+                        const id = camera.position.y < 0 ? 'reflected' : 'direct'
+                        witness.views[id] = { target: Boolean(target), position: camera.position.toArray() }
+                      }
                       if (target && camera.isPerspectiveCamera) {
                         const T = window.THREE
                         camera.updateMatrixWorld()
                         const center = new T.Vector3(...point)
                         const projected = center.clone().project(camera)
                         const depth = -center.clone().applyMatrix4(camera.matrixWorldInverse).z
-                        const ray = new T.Raycaster()
-                        ray.setFromCamera(new T.Vector2(projected.x, projected.y), camera)
+                        // The mirror has an oblique near plane. The world ray through
+                        // this projected center is stable even though its clip-space Z is not.
+                        const origin = camera.getWorldPosition(new T.Vector3())
+                        const ray = new T.Raycaster(origin, center.clone().sub(origin).normalize())
                         const hit = ray.intersectObject(target, true)[0]
                         if (hit) {
                           const hitDepth = -hit.point.clone().applyMatrix4(camera.matrixWorldInverse).z
@@ -210,7 +222,7 @@ try {
   const solidSplit = await capture('fog-between-neutral-view-depths', splitFog, true, true)
   for (const result of [solidClear, solidSplit]) {
     const { direct, reflected } = result.geometry
-    assert.ok(direct && reflected, 'actual primary and reflected cameras both see the neutral mesh')
+    assert.ok(direct && reflected, 'both real views must intersect the neutral mesh: ' + JSON.stringify(result.geometry))
     assert.ok(direct.hitDepth < splitFog.near && reflected.hitDepth > splitFog.far, JSON.stringify(result.geometry))
     assert.ok(Math.abs(reflected.ndc[0]) < 0.01 && Math.abs(reflected.ndc[1]) < 0.01)
   }

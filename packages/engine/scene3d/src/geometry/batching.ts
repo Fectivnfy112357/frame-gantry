@@ -1,3 +1,5 @@
+import { buildInstanceBatch } from './instance-batch.ts'
+
 /** 仅处理作者显式标为静态、尚未挂载的局部网格，活动和透明对象保持独立。 */
 export function staticGroup(T: any, meshes: any[]) {
   const group = new T.Group()
@@ -62,9 +64,7 @@ export function staticGroup(T: any, meshes: any[]) {
     const geometries = [...new Set(items.map((o) => o.geometry))]
     let batch: any
     if (geometries.length === 1) {
-      batch = new T.InstancedMesh(first.geometry, first.material, items.length)
-      items.forEach((o, i) => batch.setMatrixAt(i, o.matrix))
-      batch.instanceMatrix.needsUpdate = true
+      batch = buildInstanceBatch(T, first, items.length, (index) => items[index].matrix)
     } else {
       const vertices = geometries.reduce((s, g) => s + g.attributes.position.count, 0)
       const indices = geometries.reduce((s, g) => s + (g.index?.count ?? 0), 0)

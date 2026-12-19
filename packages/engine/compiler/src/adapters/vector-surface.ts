@@ -107,49 +107,69 @@ async function prepareTextureSurface(input: LayerInput, assertMounted?: () => vo
     // Renderer handles are disposed before their backing store is released.
     ctx.canvas.width = ctx.canvas.height = 0
   }
+  const at = input.at
+  let paintedFrame = 0
+  let closed = false
+
+  function repaint(layer: LayerInput, frameClip: Rect | undefined) {
+    // Timed layers have a single synchronous paint path, including mount's
+    // initial sample. Decode-vs-draw differences must not change a cold seek.
+    ctx.clearRect(0, 0, width, height)
+    ctx.save()
+    try {
+      if (frameClip) {
+        ctx.beginPath()
+        ctx.rect(...frameClip)
+        ctx.clip()
+      }
+      drawVectorAtoms(ctx, layer.atoms)
+    } finally {
+      ctx.restore()
+    }
+    if (effects && mask && layer.mask) {
+      mask.clearRect(0, 0, width, height)
+      drawVectorAtoms(mask, layer.mask)
+      effects.apply(ctx, mask.canvas)
+    }
+  }
+
   try {
     if (effects) {
       mask = newSurface(width, height)
       effects.register(ctx.canvas, output)
       effects.register(mask.canvas, outputOf('vector mask', input))
     }
-    await rasterize(ctx, width, height, input.atoms, clip, assertMounted)
-    if (mask && effects && input.mask) {
-      await rasterize(mask, width, height, input.mask, undefined, assertMounted)
-      effects.apply(ctx, mask.canvas)
+    if (at) {
+      assertMounted?.()
+      repaint(input, clip)
+    } else {
+      await rasterize(ctx, width, height, input.atoms, clip, assertMounted)
+      if (mask && effects && input.mask) {
+        await rasterize(mask, width, height, input.mask, undefined, assertMounted)
+        effects.apply(ctx, mask.canvas)
+      }
     }
   } catch (error) {
     dispose()
     throw error
   }
-  const at = input.at
-  let closed = false
   return {
     canvas: ctx.canvas,
     update: at
       ? (frame: number) => {
           if (closed) throw new Error('E_VECTOR_SURFACE_CONTEXT: disposed visual layer')
+          assertMounted?.()
+          if (paintedFrame === frame) return false
           const layer = at(frame)
           if (layer.width !== width || layer.height !== height || Boolean(layer.mask) !== Boolean(mask))
             throw new Error('E_VECTOR_SURFACE_SIZE: authoring cannot change the mounted surface or coverage layout')
-          const clip = planVector(layer, output)
-          ctx.clearRect(0, 0, width, height)
-          ctx.save()
-          try {
-            if (clip) {
-              ctx.beginPath()
-              ctx.rect(...clip)
-              ctx.clip()
-            }
-            drawVectorAtoms(ctx, layer.atoms)
-          } finally {
-            ctx.restore()
-          }
-          if (effects && mask && layer.mask) {
-            mask.clearRect(0, 0, width, height)
-            drawVectorAtoms(mask, layer.mask)
-            effects.apply(ctx, mask.canvas)
-          }
+          const frameClip = planVector(layer, output)
+          // If drawing throws after clearing a backing store, no frame has a
+          // usable result until it is rebuilt, including the last good frame.
+          paintedFrame = Number.NaN
+          repaint(layer, frameClip)
+          paintedFrame = frame
+          return true
         }
       : undefined,
     dispose() {
@@ -186,8 +206,7 @@ export async function pixiVectorLayer(
     object,
     update: source.update
       ? (frame: number) => {
-          source.update!(frame)
-          texture.baseTexture.update()
+          if (source.update!(frame)) texture.baseTexture.update()
         }
       : undefined,
     dispose() {
@@ -263,8 +282,7 @@ export async function threeVectorLayer(
     object,
     update: source.update
       ? (frame: number) => {
-          source.update!(frame)
-          texture.needsUpdate = true
+          if (source.update!(frame)) texture.needsUpdate = true
         }
       : undefined,
     dispose

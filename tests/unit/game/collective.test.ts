@@ -288,3 +288,115 @@ test('one enabled neighborhood contribution never reads the disabled force chann
   assert.deepEqual(steerOnce(initial, policy), expected)
   assert.deepEqual(steerOnce([...initial].reverse(), policy), expected)
 })
+
+test('bound steering preserves finite states through overflowing neighborhood intermediates', () => {
+  const max = Number.MAX_VALUE
+  const start = {
+    tick: 0,
+    individuals: [
+      { id: 'a', position: [0, 0, 0] as Point, velocity: [max, 0, 0] as Point },
+      { id: 'b', position: [1, 0, 0] as Point, velocity: [-max, 0, 0] as Point }
+    ]
+  }
+  let fieldReads = 0
+  const run = prepareSteering(
+    start,
+    1,
+    {
+      stepSeconds: 0.25,
+      radius: 2,
+      minSeparation: 0,
+      separation: 0,
+      alignment: 1,
+      cohesion: 0,
+      acceleration: {
+        epochSeconds: 9,
+        field: {
+          kind: 'external',
+          quantity: 'acceleration',
+          strength: () => 1,
+          sample: () => {
+            fieldReads++
+            return [0, 0, 0]
+          }
+        }
+      }
+    },
+    { maxSteps: 1, maxStateRows: 4 }
+  )
+  assert.deepEqual(
+    run.at(1).individuals.map((row) => row.velocity),
+    [
+      [max / 2, 0, 0],
+      [-max / 2, 0, 0]
+    ]
+  )
+  assert.deepEqual(
+    run.at(1).individuals.map((row) => row.position[0]),
+    [max / 8, 1 - max / 8]
+  )
+  assert.equal(fieldReads, 2, 'exact recovery reuses the adopted same-tick field sample')
+  assert.deepEqual(run.at(0).individuals, start.individuals)
+  assert.deepEqual(run.at(1), run.at(1))
+})
+
+test('cold steering rejects unrepresentable committed output with the actor and tick, not intermediate overflow', () => {
+  const max = Number.MAX_VALUE
+  const policy = { stepSeconds: 2, radius: 1, minSeparation: 0, separation: 0, alignment: 0, cohesion: 0 }
+  const individual = { id: 'edge', position: [-max, 0, 0] as Point, velocity: [max, 0, 0] as Point }
+  assert.deepEqual(steerOnce([individual], policy)[0]?.position, [max, 0, 0])
+  assert.throws(
+    () =>
+      prepareSteering({ tick: 0, individuals: [{ ...individual, position: [max, 0, 0] }] }, 1, policy, {
+        maxSteps: 1,
+        maxStateRows: 2
+      }),
+    /E_COLLECTIVE_POINT.*"id":"edge","tick":0/
+  )
+})
+
+test('bounded separation reports and preserves the requested direction when force overflows before the time step', () => {
+  const max = Number.MAX_VALUE
+  const subjects = [
+    { id: 'a', position: zero, velocity: zero },
+    { id: 'b', position: [0.5, 0, 0] as Point, velocity: zero }
+  ]
+  const step = {
+    stepSeconds: 0.125,
+    radius: 3,
+    minSeparation: 3,
+    separation: max,
+    alignment: 0,
+    cohesion: 0
+  }
+  const expected = (max / 16) * 5
+  const adopted = steerOnce(subjects, step)
+  assert.deepEqual(
+    adopted.map((row) => row.velocity),
+    [
+      [-expected, 0, 0],
+      [expected, 0, 0]
+    ]
+  )
+  assert.deepEqual(steerOnce([...subjects].reverse(), step), adopted)
+})
+
+test('arrival failures identify the retained assignment without rewriting the path', () => {
+  const input = {
+    initial: [{ id: 'worker', position: [-Number.MAX_VALUE, 0, 0] as Point, velocity: zero }],
+    targets: [{ id: 'present', position: [Number.MAX_VALUE, 0, 0] as Point }],
+    startSeconds: 0,
+    arrivalSeconds: new Map([['present', 1]]),
+    mode: 'ordered' as const,
+    occupancy: 'unique' as const
+  }
+  const staged = prepareFormation(input)
+  // The existing formation sampler must reject an unrepresentable
+  // velocity even though its requested endpoint remains reportable.
+  assert.throws(() => staged.at(0.5), /E_COLLECTIVE_POINT.*"id":"worker","targetId":"present","seconds":0.5/)
+  assert.deepEqual(staged.at(1)[0]?.position, input.targets[0]?.position)
+  assert.throws(
+    () => arrivalResidual(input.initial[0]!, input.targets[0]!.position),
+    /E_COLLECTIVE_POINT.*"id":"worker".*"target":/
+  )
+})

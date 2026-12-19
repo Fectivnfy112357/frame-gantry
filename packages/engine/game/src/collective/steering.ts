@@ -1,3 +1,4 @@
+import { binary64Units, roundBinary64Ratio } from '@framegantry/det'
 import { axes, mapPoint, stableById, validatePoint, type Point } from './distribution.ts'
 import type { IndividualState } from './formation.ts'
 import { sampleDeclaredField, snapshotField, type Field } from './field.ts'
@@ -103,51 +104,115 @@ function steerDeclared(input: readonly IndividualState[], policy: StepPolicy, ti
     if (row) row.push(item)
     else cells.set(cell, [item])
   }
-  return ordered.map(({ id, position, velocity }) => {
-    const force: [number, number, number] = [0, 0, 0]
-    const align: [number, number, number] = [0, 0, 0]
-    const center: [number, number, number] = [0, 0, 0]
-    let nearby = 0
-    if (cells) {
-      const [cx, cy, cz] = cellOf(position)
-      for (let x = cx - 1; x <= cx + 1; x++) {
-        for (let y = cy - 1; y <= cy + 1; y++) {
-          for (let z = cz - 1; z <= cz + 1; z++) {
-            for (const other of cells.get(key(x, y, z)) ?? []) {
-              if (other.id === id) continue
-              const [dx, dy, dz] = mapPoint((axis) => position[axis] - other.position[axis])
-              const gap = [dx, dy, dz] as const
-              const distance = Math.hypot(...gap)
-              if (distance > radius) continue
-              nearby++
-              for (const axis of axes) {
-                if (alignNeighbors) align[axis] += other.velocity[axis] - velocity[axis]
-                if (gather) center[axis] -= gap[axis]
-                if (separate && distance < minSeparation) {
-                  const direction = distance === 0 ? (axis === 0 ? (id < other.id ? -1 : 1) : 0) : gap[axis] / distance
-                  force[axis] += policy.separation * (minSeparation - distance) * direction
-                }
-              }
-            }
+  function visitNeighbors(
+    id: string,
+    position: Point,
+    visit: (other: IndividualState, gap: Point, distance: number) => void
+  ) {
+    if (!cells) return
+    const [cx, cy, cz] = cellOf(position)
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let z = cz - 1; z <= cz + 1; z++) {
+          for (const other of cells.get(key(x, y, z)) ?? []) {
+            if (other.id === id) continue
+            const gap = mapPoint((axis) => position[axis] - other.position[axis])
+            const distance = Math.hypot(...gap)
+            if (distance <= radius) visit(other, gap, distance)
           }
         }
       }
     }
-    const acceleration: Point = external
-      ? sampleDeclaredField(external.field, Object.freeze([...position] as Point), seconds!).vector
-      : [0, 0, 0]
-    const next = mapPoint(
-      (axis) =>
-        velocity[axis] +
-        stepSeconds *
-          (acceleration[axis] +
-            force[axis] +
-            (nearby ? (align[axis] * policy.alignment + center[axis] * policy.cohesion) / nearby : 0))
-    )
-    const point = mapPoint((axis) => position[axis] + stepSeconds * next[axis])
-    validatePoint(next)
-    validatePoint(point)
-    return { id, position: point, velocity: next }
+  }
+
+  return ordered.map(({ id, position, velocity }) => {
+    try {
+      const direction = (axis: (typeof axes)[number], other: string, gap: Point, distance: number) =>
+        distance === 0 ? (axis === 0 ? (id < other ? -1 : 1) : 0) : gap[axis] / distance
+      const force: [number, number, number] = [0, 0, 0]
+      const align: [number, number, number] = [0, 0, 0]
+      const center: [number, number, number] = [0, 0, 0]
+      let nearby = 0
+      visitNeighbors(id, position, (other, gap, distance) => {
+        nearby++
+        for (const axis of axes) {
+          if (alignNeighbors) align[axis] += other.velocity[axis] - velocity[axis]
+          if (gather) center[axis] -= gap[axis]
+          if (separate && distance < minSeparation)
+            force[axis] += policy.separation * (minSeparation - distance) * direction(axis, other.id, gap, distance)
+        }
+      })
+      const acceleration: Point = external
+        ? sampleDeclaredField(external.field, Object.freeze([...position] as Point), seconds!).vector
+        : [0, 0, 0]
+      let next = mapPoint(
+        (axis) =>
+          velocity[axis] +
+          stepSeconds *
+            (acceleration[axis] +
+              force[axis] +
+              (nearby ? (align[axis] * policy.alignment + center[axis] * policy.cohesion) / nearby : 0))
+      )
+      if (!next.every(Number.isFinite)) {
+        // Keep the ordinary arithmetic unchanged. On intermediate overflow,
+        // revisit only this actor's same indexed neighbors and same field sample.
+        const exactAlign = [0n, 0n, 0n]
+        const exactCenter = [0n, 0n, 0n]
+        const exactForce = [0n, 0n, 0n]
+        const alignment = binary64Units(policy.alignment)
+        const cohesion = binary64Units(policy.cohesion)
+        const separation = binary64Units(policy.separation)
+        const dt = binary64Units(stepSeconds)
+        const scale = 1n << 1074n
+        const square = scale * scale
+        const cube = square * scale
+        const count = BigInt(nearby || 1)
+        visitNeighbors(id, position, (other, gap, distance) => {
+          for (const axis of axes) {
+            if (alignNeighbors) exactAlign[axis]! += binary64Units(other.velocity[axis]) - binary64Units(velocity[axis])
+            if (gather) exactCenter[axis]! += binary64Units(other.position[axis]) - binary64Units(position[axis])
+            if (separate && distance < minSeparation)
+              exactForce[axis]! +=
+                separation *
+                binary64Units(minSeparation - distance) *
+                binary64Units(direction(axis, other.id, gap, distance))
+          }
+        })
+        const denominator = cube * count * scale
+        const ordinary = next
+        next = mapPoint((axis) => {
+          if (Number.isFinite(ordinary[axis])) return ordinary[axis]
+          const total =
+            binary64Units(acceleration[axis]) * square * count +
+            exactForce[axis]! * count +
+            (exactAlign[axis]! * alignment + exactCenter[axis]! * cohesion) * scale
+          const v = binary64Units(velocity[axis]) * cube * count
+          return roundBinary64Ratio(v + dt * total, denominator)
+        })
+      }
+      validatePoint(next)
+      const point = mapPoint((axis) => {
+        const positionNext = position[axis] + stepSeconds * next[axis]
+        if (Number.isFinite(positionNext)) return positionNext
+        const scale = 1n << 1074n
+        return roundBinary64Ratio(
+          binary64Units(position[axis]) * scale + binary64Units(stepSeconds) * binary64Units(next[axis]),
+          scale * scale
+        )
+      })
+      validatePoint(point)
+      return { id, position: point, velocity: next }
+    } catch (error) {
+      // Keep the original named failure and locate the rejected source state.
+      // This path does not run another neighborhood query or publish a tick.
+      if (!(error instanceof Error) || !error.message.startsWith('E_COLLECTIVE_')) throw error
+      throw Error(
+        error.message +
+          '; steering sample ' +
+          JSON.stringify({ id, tick, seconds, position, velocity, requestedSeparation: minSeparation }),
+        { cause: error }
+      )
+    }
   })
 }
 
@@ -203,6 +268,10 @@ export function arrivalResidual(individual: IndividualState, target: Point): num
   validatePoint(individual.position)
   validatePoint(target)
   const residual = Math.hypot(...axes.map((i) => target[i] - individual.position[i]))
-  if (!Number.isFinite(residual)) throw Error('E_COLLECTIVE_POINT: unrepresentable residual')
+  if (!Number.isFinite(residual))
+    throw Error(
+      'E_COLLECTIVE_POINT: unrepresentable residual; arrival sample ' +
+        JSON.stringify({ id: individual.id, position: individual.position, target })
+    )
   return residual
 }

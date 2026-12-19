@@ -1,4 +1,5 @@
 import { geometryDigest } from './digest.ts'
+import { buildTrsInstanceBatch } from './geometry/instance-batch.ts'
 import type { DigestableObject } from './digest.ts'
 // 形状的唯一声明在 schema（`schema/src/docs/model-doc.ts`）：这里只 import type，
 // 编译期即被擦除，因此页面 vendor 里不会出现 @framegantry/schema 的运行期代码（那会带进 zod）。
@@ -686,26 +687,15 @@ export function createModelDoc(opts: BuildOptions): {
         const source = buildNode(node.source as string)
         if (!source.isMesh) fail('E_MODEL_INSTANCE', where + '/source', 'instance source must be a geometry node')
         const transforms = node.transforms as Transform[]
-        const mesh = new THREE.InstancedMesh(source.geometry, source.material, transforms.length)
-        const m4 = new THREE.Matrix4()
-        const pos = new THREE.Vector3()
-        const quat = new THREE.Quaternion()
-        const euler = new THREE.Euler()
-        const scl = new THREE.Vector3(1, 1, 1)
-        for (const [i, t] of transforms.entries()) {
+        obj = buildTrsInstanceBatch(THREE, source, transforms.length, (i) => {
+          const t = transforms[i]!
           const tw = where + '/transforms/' + i
-          const p = t.position ? scaleVec(t.position, 3, tw + '/position', doc.unitScale) : [0, 0, 0]
-          const r = t.rotation ? vec(t.rotation, 3, tw + '/rotation') : [0, 0, 0]
-          const sc = t.scale ? vec(t.scale, 3, tw + '/scale') : [1, 1, 1]
-          pos.set(p[0] as number, p[1] as number, p[2] as number)
-          euler.set(r[0] as number, r[1] as number, r[2] as number)
-          quat.setFromEuler(euler)
-          scl.set(sc[0] as number, sc[1] as number, sc[2] as number)
-          m4.compose(pos, quat, scl)
-          mesh.setMatrixAt(i, m4)
-        }
-        mesh.instanceMatrix.needsUpdate = true
-        obj = mesh
+          return {
+            position: t.position ? (scaleVec(t.position, 3, tw + '/position', doc.unitScale) as Vec3) : [0, 0, 0],
+            rotation: t.rotation ? (vec(t.rotation, 3, tw + '/rotation') as Vec3) : [0, 0, 0],
+            scale: t.scale ? (vec(t.scale, 3, tw + '/scale') as Vec3) : [1, 1, 1]
+          }
+        })
       } else if (node.type === 'csg') {
         obj = buildCsg(node, where)
       } else {

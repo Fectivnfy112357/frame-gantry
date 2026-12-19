@@ -1,4 +1,5 @@
 import { ModelDocError } from '../model-doc.ts'
+import { buildInstanceBatch } from './instance-batch.ts'
 
 interface ArraySource {
   geometry: any
@@ -49,10 +50,8 @@ export function arrayOf(T: any, source: ArraySource, placements: readonly Placem
         'expected a finite non-mirrored affine transform'
       )
   }
-  const object = new T.InstancedMesh(source.geometry, source.material, placements.length)
+  const object = buildInstanceBatch(T, source, placements.length, (index) => placements[index]!.matrix)
   object.castShadow = source.castShadow ?? false
   object.receiveShadow = source.receiveShadow ?? false
-  placements.forEach(({ matrix }, index) => object.setMatrixAt(index, matrix))
-  object.instanceMatrix.needsUpdate = true
   return { object, ids: [...ids] }
 }

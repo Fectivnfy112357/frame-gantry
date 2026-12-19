@@ -21,17 +21,27 @@ export function prepareFormation(input: {
     const person = initial.get(individualId)!
     const target = targets.get(targetId)!
     const arrival = input.arrivalSeconds.get(targetId)
-    if (arrival === undefined) throw Error('E_COLLECTIVE_TIME: target arrival was not declared')
+    if (arrival === undefined)
+      throw Error('E_COLLECTIVE_TIME: target arrival was not declared; target ' + JSON.stringify(targetId))
     validatePoint(person.velocity)
     const at = hermite(person.position, person.velocity, target.position, input.startSeconds, arrival)
-    return { id: individualId, at }
+    return { id: individualId, targetId, arrival, at }
   })
   const start = input.startSeconds
   return {
     assignments,
     at(seconds: number): readonly IndividualState[] {
       if (!Number.isFinite(seconds) || seconds < start) throw Error('E_COLLECTIVE_TIME: outside formation')
-      return paths.map(({ id, at }) => ({ id, ...at(seconds) }))
+      return paths.map(({ id, targetId, arrival, at }) => {
+        try {
+          return { id, ...at(seconds) }
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.startsWith('E_COLLECTIVE_')) throw error
+          throw Error(error.message + '; formation sample ' + JSON.stringify({ id, targetId, seconds, arrival }), {
+            cause: error
+          })
+        }
+      })
     }
   }
 }

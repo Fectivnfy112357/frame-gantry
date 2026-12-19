@@ -648,8 +648,12 @@ test('泳池接触准备与源秒波源不受反射开启或画幅影响，水�
   assert.deepEqual(outside.waves, [])
 })
 
-test('a single actor plants each foot on adopted terrain and swings onto a moving named support', async () => {
-  async function mount(fps: number, miss = false, low = false) {
+test('different bodies plant on adopted terrain and swing onto distinct moving supports', async () => {
+  async function mount(fps: number, miss = false, unreachable = false, tall = false) {
+    const bodyHeight = tall ? 1.82 : 1.62
+    const rootY = unreachable ? 3 : tall ? 0.99 : 0.9
+    const carrierY = tall ? 0.16 : 0.05
+    const spin = tall ? -0.62 : 0.9
     const o = { ...host(), fps, frames: fps * 2 }
     const clock = (t: number) => ({
       fps,
@@ -678,9 +682,9 @@ test('a single actor plants each foot on adopted terrain and swings onto a movin
             groups: [
               {
                 id: 'carrier',
-                from: [0, 0.05, 0.27],
-                to: [(0.08 * (o.frames - 1)) / fps, 0.05, 0.27],
-                spin: [0, 0.9, 0],
+                from: [0, carrierY, 0.27],
+                to: [(0.08 * (o.frames - 1)) / fps, carrierY, 0.27],
+                spin: [0, spin, 0],
                 parts: [
                   {
                     kind: 'box',
@@ -696,7 +700,7 @@ test('a single actor plants each foot on adopted terrain and swings onto a movin
           cast: {
             gait: {
               id: 'walker',
-              height: 1.62,
+              height: bodyHeight,
               fromSeconds: 0.25,
               toSeconds: 1.75,
               terrain: {
@@ -706,7 +710,7 @@ test('a single actor plants each foot on adopted terrain and swings onto a movin
                 seed: 19,
                 colorBand: { low: 'color.muted', mid: 'color.accent', high: 'color.surface' }
               },
-              root: { from: [0, low ? 3 : 0.9, -0.14], to: [0, low ? 3 : 0.9, 0.32], yaw: 0 },
+              root: { from: [0, rootY, -0.14], to: [0, rootY, 0.32], yaw: 0 },
               rayDistance: 3,
               lift: 0.09,
               feet: {
@@ -746,7 +750,7 @@ test('a single actor plants each foot on adopted terrain and swings onto a movin
       const start = solo(0.25, 'L')
       const pelvis = body.getObjectByName('hip')!
       const initialPelvisY = pelvis.position.y
-      assert.equal(body.position.y, 0.9, 'the 05 root is not lowered')
+      assert.equal(body.position.y, rootY, 'the 05 root is not lowered')
       assert.ok(initialPelvisY < 0, 'should lower the pelvis when the nominal root overextends a leg')
       const groundY = height(-0.085, -0.2)
       assert.ok(start.distanceTo(new T.Vector3(-0.085, groundY, -0.2)) < 1e-10)
@@ -758,7 +762,7 @@ test('a single actor plants each foot on adopted terrain and swings onto a movin
       assert.ok(swing.y > height(swing.x, swing.z) + 0.05)
       const landed = solo(1, 'L')
       const carried = (t: number) =>
-        new T.Vector3(0.08 * t - 0.085 * Math.cos(0.9 * t), 0.1, 0.27 + 0.085 * Math.sin(0.9 * t))
+        new T.Vector3(0.08 * t - 0.085 * Math.cos(spin * t), carrierY + 0.05, 0.27 + 0.085 * Math.sin(spin * t))
       assert.ok(landed.distanceTo(carried(1)) < 1e-10)
       const later = solo(1.5, 'L')
       assert.ok(later.distanceTo(carried(1.5)) < 1e-10)
@@ -769,14 +773,24 @@ test('a single actor plants each foot on adopted terrain and swings onto a movin
       assert.deepEqual(take.impacts, [])
       take.setFrame(clock(1.75))
       assert.equal(body.visible, false)
-      return [start, swing, landed, later]
+      const thigh = body.getObjectByName('thighL')!
+      const knee = body.getObjectByName('kneeL')!
+      const femur = thigh.getWorldPosition(new T.Vector3()).distanceTo(knee.getWorldPosition(new T.Vector3()))
+      return { points: [start, swing, landed, later], femur }
     } finally {
       domain.dispose()
     }
   }
-  const lowRate = await mount(24)
-  const highRate = await mount(60)
-  lowRate.forEach((point, i) => assert.ok(point.distanceTo(highRate[i]!) < 1e-10))
+  const landedAt = []
+  for (const tall of [false, true]) {
+    const lowRate = await mount(24, false, false, tall)
+    const highRate = await mount(60, false, false, tall)
+    lowRate.points.forEach((point, i) => assert.ok(point.distanceTo(highRate.points[i]!) < 1e-10))
+    assert.ok(Math.abs(lowRate.femur - highRate.femur) < 1e-10)
+    landedAt.push(lowRate)
+  }
+  assert.ok(landedAt[1]!.points[2]!.y - landedAt[0]!.points[2]!.y > 0.1)
+  assert.ok(landedAt[1]!.femur - landedAt[0]!.femur > 0.04)
   await assert.rejects(mount(24, true), /E_TERRAIN_GAIT_MISS.*walker.*-99/)
   await assert.rejects(mount(24, false, true), /E_TERRAIN_GAIT_REACH.*walker.*root.*surface.*seconds/)
 })

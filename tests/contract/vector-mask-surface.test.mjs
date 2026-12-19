@@ -11,8 +11,9 @@ test('the real vector component texture applies owned alpha coverage without cha
       resolveDir: process.cwd(),
       contents: `
 import * as THREE from 'three'
+import * as PIXI from 'pixi.js'
 import component from './tests/fixtures/component-roots/compositing/shots/atomlayer/src/index.ts'
-import {prepareVector,threeVectorLayer} from './packages/engine/compiler/src/adapters/vector-surface.ts'
+import {prepareVector,pixiVectorLayer,threeVectorLayer} from './packages/engine/compiler/src/adapters/vector-surface.ts'
 import {createCanvasMaskScope} from './packages/engine/compiler/src/adapters/layer-effects.ts'
 const tokens={
   'color.accent':'#ff0000','color.danger':'#00ff00','color.success':'#0000ff',
@@ -35,24 +36,47 @@ window.sampleComponent = async () => {
   const result={
     full:px(full,58,41), half:px(masked,58,41), clipped:px(masked,74,27),
     presentControl:px(full,74,27), exterior:px(masked,102,42),
-    repeated:null, shifted:null, earlier:null, released:null, readAfterRelease:null
+    repeated:null, shifted:null, earlier:null, released:null, readAfterRelease:null,
+    mountedEqualsSeek:null, repeatDoesNotUpload:null, clippedDynamic:null, pixiEquivalent:null
   }
   const marker={kind:'marker',points:[[8,8],[24,8]],radius:5,fill:{kind:'solid',token:'color.accent'}}
-  const dynamic=await threeVectorLayer(THREE,prepareVector({width:32,height:16,atoms:[marker],
-    mask:[{...marker,radius:3,fill:{kind:'solid',token:'half'}}]},k=>tokens[k]??null,{fps:24,frames:3}))
+  const savedDecode=HTMLImageElement.prototype.decode
+  let dynamic, pixiDynamic
+  try {
+    HTMLImageElement.prototype.decode=()=>{throw Error('timed mount must use the same painter as a seek')}
+    const input=prepareVector({width:32,height:16,atoms:[marker],
+      clip:[0,0,26,16],mask:[{...marker,radius:5,fill:{kind:'solid',token:'half'}}]},k=>tokens[k]??null,{fps:24,frames:3})
+    dynamic=await threeVectorLayer(THREE,input)
+    pixiDynamic=await pixiVectorLayer(PIXI,input)
+  } finally { HTMLImageElement.prototype.decode=savedDecode }
   const image=dynamic.object.material.map.image
   const frame=()=>{
     const ctx=image.getContext('2d')
     return [...ctx.getImageData(0,0,32,16).data]
   }
+  const initial=frame()
+  const pixiCanvas=pixiDynamic.object.texture.baseTexture.resource.source
+  const pixiFrame=()=>[...pixiCanvas.getContext('2d').getImageData(0,0,32,16).data]
+  const sameFirst=initial.join(',')===pixiFrame().join(',')
+  const version=dynamic.object.material.map.version
+  const pixiVersion=pixiDynamic.object.texture.baseTexture.dirtyId
+  pixiDynamic.update(0)
+  dynamic.update(0)
+  result.repeatDoesNotUpload=dynamic.object.material.map.version===version &&
+      pixiDynamic.object.texture.baseTexture.dirtyId===pixiVersion
   dynamic.update(2)
   result.shifted=px(image,24,8)
+  result.clippedDynamic=px(image,27,8)
   const later=frame()
   dynamic.update(0)
+  result.mountedEqualsSeek=initial.join(',')===frame().join(',')
   result.earlier=px(image,8,8)
   dynamic.update(2)
   const replay=frame()
   result.repeated=later.every((v,i)=>v===replay[i])
+  pixiDynamic.update(2)
+  result.pixiEquivalent=sameFirst && later.join(',')===pixiFrame().join(',')
+  pixiDynamic.dispose()
   result.released=0
   dynamic.object.material.map.addEventListener('dispose',()=>result.released++)
   dynamic.dispose()
@@ -109,7 +133,11 @@ window.refusal = () => {
       shifted: [255, 0, 0, 128],
       earlier: [255, 0, 0, 128],
       released: 1,
-      readAfterRelease: true
+      readAfterRelease: true,
+      mountedEqualsSeek: true,
+      repeatDoesNotUpload: true,
+      clippedDynamic: [0, 0, 0, 0],
+      pixiEquivalent: true
     })
     const errors = await page.evaluate(() => window.refusal())
     for (const [code] of errors) assert.equal(code, 'E_DOMAIN_LAYER_EFFECT')
