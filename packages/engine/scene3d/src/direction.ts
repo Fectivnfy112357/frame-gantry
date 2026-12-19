@@ -11,10 +11,10 @@ import { bindPlanarGraspSet, type PlanarGrasp } from './character/planar-grasp.t
 import type { DomainContact, ResultRef } from '@framegantry/schema'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
-import type { createPerformers, PerformanceSeedScope } from './character/index.ts'
+import type { createCharacterMount, PerformanceSeedScope } from './character/index.ts'
 import type { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 
-type Cast = Parameters<ReturnType<typeof createPerformers>['performers']>[0]
+type Cast = Parameters<ReturnType<typeof createCharacterMount>>[0]
 interface Shot {
   camera: CameraSpec
   sky: SkySpec
@@ -61,6 +61,7 @@ const SHOT_FIELDS = {
 export function createDirection(
   T: any,
   k: any,
+  mountCast: ReturnType<typeof createCharacterMount>,
   resolve?: (key: string) => unknown,
   readView?: () => any,
   performanceSeed?: PerformanceSeedScope,
@@ -149,7 +150,7 @@ export function createDirection(
     const skins = s.cast
       ? [0.72, 1, 1.18].map((a) => new T.MeshStandardMaterial({ color: color('success').multiplyScalar(a) }))
       : []
-    let cast: ReturnType<ReturnType<typeof createPerformers>['performers']> | null = null
+    let cast: ReturnType<ReturnType<typeof createCharacterMount>> | null = null
     let sampleGrasps: ReturnType<ReturnType<typeof bindPlanarGraspSet>['prepare']> | undefined
     let drops: ReturnType<typeof prepareSupportedDrop>[] = []
     const sources = () => [...(cast?.waveSources ?? []), ...drops.map((item) => item.waveSource)]
@@ -465,7 +466,7 @@ export function createDirection(
               if (requested.length && typeof readSupport !== 'function')
                 throw Error('E_PIECE_SUPPORT: anchor producer did not prepare its dependency')
               if (castSpec)
-                cast = k.performers(
+                cast = mountCast(
                   {
                     ...castSpec,
                     instancePath: o.instancePath,

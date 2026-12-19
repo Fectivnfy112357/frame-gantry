@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import type { GroundActor } from '../../../packages/engine/scene3d/src/character/index.ts'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 
 const vendor = install({ THREE: T })
@@ -55,7 +56,7 @@ test('静态组共享几何使用实例，不同几何按兼容状态合批，�
 
 test('群体的坐站姿态与步行路径按本地时间重建，种子相同时逐矩阵复现', () => {
   const base = {
-    position: [0, 0, 0],
+    position: [0, 0, 0] as GroundActor['position'],
     height: 1.8,
     seed: 73,
     outfit: kit.surface({ ...paint, kind: 'cloth' }),
@@ -100,13 +101,13 @@ test('群体的坐站姿态与步行路径按本地时间重建，种子相同�
 
 test('带标识的走路演员使用真实骨骼，插入未命名观众后仍按同一标识与秒重放', () => {
   const look = {
-    position: [0, 0, 0],
+    position: [0, 0, 0] as GroundActor['position'],
     height: 1.8,
     seed: 73,
     outfit: kit.surface({ ...paint, kind: 'cloth' }),
     skin: new T.MeshStandardMaterial()
   }
-  const named = {
+  const named: GroundActor = {
     ...look,
     label: 'commuter',
     pose: 'walk',

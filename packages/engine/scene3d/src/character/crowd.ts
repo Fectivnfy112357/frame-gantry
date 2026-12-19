@@ -13,6 +13,7 @@ export type CrowdRow = Readonly<{
 
 type CrowdMember = {
   memberId: string
+  appearanceKey: string
   garment: number
   pose: 'sit' | 'walk' | 'stand'
   position: Vec3
@@ -23,7 +24,7 @@ type CrowdMember = {
 const validPoint = (p: Vec3) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
 
 /** Placement consumes the row layout stream; member identity never uses the index within a walking pair. */
-export function layoutCrowdRow(T: typeof import('three'), seed: number, row: CrowdRow) {
+function layoutCrowdRow(T: typeof import('three'), seed: number, row: CrowdRow, rowId: string, layoutKey: string) {
   const { from, to, count, facing, walk = 0, sit = false, spread = 0 } = row
   if (
     !validPoint(from) ||
@@ -38,9 +39,7 @@ export function layoutCrowdRow(T: typeof import('three'), seed: number, row: Cro
     walk > 1
   )
     throw new Error('E_CAST_ROW')
-  // 群体没有逐人 ID：用稳定组标识 + 组内索引；组间布局互不推进游标
-  const rowLabel = 'spectators[' + from.join(',') + '>' + to.join(',') + ']'
-  const layoutStream = rngStream(seed, rowLabel + '.layout')
+  const layoutStream = rngStream(seed, layoutKey + '.layout')
   const layout = () => layoutStream.next()
   const delta = new T.Vector3(...to).sub(new T.Vector3(...from))
   const length = delta.length()
@@ -77,7 +76,8 @@ export function layoutCrowdRow(T: typeof import('three'), seed: number, row: Cro
       const partner = Math.atan2(axis.x, axis.z) + j * Math.PI - facing
       const angle = pair ? Math.atan2(Math.sin(partner), Math.cos(partner)) * 0.72 : 0
       ground.push({
-        memberId: rowLabel + '[' + memberIndex++ + ']',
+        memberId: JSON.stringify([rowId, memberIndex]),
+        appearanceKey: layoutKey + '[' + memberIndex++ + ']',
         garment: layout(),
         pose: sit ? 'sit' : moving ? 'walk' : 'stand',
         position: position.toArray(),
@@ -93,4 +93,33 @@ export function layoutCrowdRow(T: typeof import('three'), seed: number, row: Cro
     start += (pair ? 2 : 1) * margin + (extra + extent) * 0.5
   }
   return ground
+}
+
+/** Distinguish existing authored rows without mixing palette, count or order into member identity. */
+export function layoutCrowdRows(T: typeof import('three'), seed: number, rows: readonly CrowdRow[]) {
+  const descriptors = rows.map((row, at) => {
+    if (!row || !validPoint(row.from) || !validPoint(row.to)) throw Error('E_CAST_ROW')
+    const position = 'spectators[' + row.from.join(',') + '>' + row.to.join(',') + ']'
+    const intent = JSON.stringify([row.facing, row.walk ?? 0, row.sit ?? false, row.spread ?? 0])
+    return { row, position, intent, at }
+  })
+  // Exact anonymous twins have no input evidence that can distinguish them.
+  // Sort by capacity before assigning ordinals; identical rows remain interchangeable.
+  descriptors.sort((a, b) => {
+    const left = a.position + a.intent,
+      right = b.position + b.intent
+    return left < right ? -1 : left > right ? 1 : a.row.count - b.row.count
+  })
+  const duplicates = new Map<string, number>()
+  return descriptors
+    .map(({ row, position, intent, at }) => {
+      const key = JSON.stringify([position, intent])
+      const ordinal = duplicates.get(key) ?? 0
+      duplicates.set(key, ordinal + 1)
+      const rowId = JSON.stringify([key, ordinal])
+      // Keep the established visual seed even when a distinct row is added on the same axis.
+      return { at, members: layoutCrowdRow(T, seed, row, rowId, position) }
+    })
+    .sort((a, b) => a.at - b.at)
+    .flatMap(({ members }) => members)
 }

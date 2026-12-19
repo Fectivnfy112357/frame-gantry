@@ -5,12 +5,11 @@ import * as T from 'three'
 import { deriveInstanceSeed } from '@framegantry/registry'
 import { renderHostHtml } from '@framegantry/compiler'
 import type { RenderPlan } from '@framegantry/schema'
-import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
-import { createScenery } from '../../../packages/engine/scene3d/src/scenery.ts'
-import { createPerformers, groundCast, type GroundActor } from '../../../packages/engine/scene3d/src/character/index.ts'
+import { createCharacterMount, groundCast } from '../../../packages/engine/scene3d/src/character/index.ts'
+import { layoutCrowdRows, type CrowdRow } from '../../../packages/engine/scene3d/src/character/crowd.ts'
 import type { Vec3 } from '../../../packages/engine/scene3d/src/model-doc.ts'
 
-const { performers } = createPerformers(T, createScenery(T))
+const performers = createCharacterMount(T)
 const clockAt = (frame: number, fps = 30, validFrames = 100) => ({
   fps,
   projectSeconds: (60 + frame) / fps,
@@ -72,10 +71,9 @@ test('两只手的真实网格末端与入水事件重合，改变跳台和起�
   assert.deepEqual(doubled.impacts[0]!.worldPoint, e.worldPoint)
 })
 
-test('vendor dive clip boundaries preserve drawn joints and palm contact under cold and reverse seeks', () => {
-  const sdk = install({ THREE: T }).bind({}) as { performers: typeof performers }
+test('character mount dive clip boundaries preserve drawn joints and palm contact under cold and reverse seeks', () => {
   const at = (fps: number) => {
-    const group = sdk.performers({ ...spec, clock: clockAt(0, fps, 4 * fps), dives: [{ ...dive, takeoff: 0.6 * fps }] })
+    const group = performers({ ...spec, clock: clockAt(0, fps, 4 * fps), dives: [{ ...dive, takeoff: 0.6 * fps }] })
     return {
       impact: group.impacts[0]!,
       read(seconds: number) {
@@ -210,18 +208,24 @@ test('对角栈道上组间留空、伙伴相向，双向步行不超出横向�
     walk: 0.38,
     facing: Math.atan2(-0.8, 0.6)
   }
-  let group: any
-  let records: GroundActor[] = []
-  const build = createPerformers(T, {
-    crowd(actors) {
-      records = actors
-      group = groundCast(T, actors)
-      return group
-    }
-  }).performers
-  const cast = build({ ...spec, spectators: [{ ...row, spread: 0.38 }] })
+  const build = (row: CrowdRow) => {
+    const records = layoutCrowdRows(T, spec.seed, [row])
+    const group = groundCast(
+      T,
+      records.map(({ appearanceKey, garment, ...motion }) => ({
+        ...motion,
+        label: appearanceKey,
+        seed: spec.seed,
+        height: 1.7,
+        skin: spec.skin,
+        outfit: spec.outfits[0]!,
+        bottoms: spec.outfits[Math.floor(garment * spec.outfits.length)]
+      }))
+    )
+    return { records, group }
+  }
+  const { records, group } = build({ ...row, spread: 0.38 })
   assert.equal(records.length, row.count)
-  assert.ok(records.some((a) => a.bottoms !== a.outfit))
   assert.ok(records.some((a) => a.path && a.path[1]![0] < 0))
   assert.ok(records.some((a) => a.path && a.path[1]![0] > 0))
   assert.ok(
@@ -238,7 +242,7 @@ test('对角栈道上组间留空、伙伴相向，双向步行不超出横向�
   const offsets = lateral()
   assert.ok(Math.max(...offsets) - Math.min(...offsets) > 0.35)
   for (const f of [0, 71, 9, 43, 18]) {
-    cast.setFrame(clockAt(f))
+    group.setTime(f / 30)
     const distances = group.root.children.map((g: any) =>
       g.position
         .clone()
@@ -252,9 +256,77 @@ test('对角栈道上组间留空、伙伴相向，双向步行不超出横向�
       if (i) assert.ok(distances[i] - distances[i - 1] > 0.63)
     }
   }
-  build({ ...spec, spectators: [row] })
-  assert.ok(lateral().every((v: number) => Math.abs(v) < 1e-6))
-  assert.throws(() => build({ ...spec, spectators: [{ ...row, spread: -1 }] }), /E_CAST_ROW/)
+  const plain = build(row)
+  assert.ok(
+    plain.group.root.children.every(
+      (actor: any) =>
+        Math.abs(
+          actor.position
+            .clone()
+            .sub(origin)
+            .dot(new T.Vector3(-0.8, 0, 0.6))
+        ) < 1e-6
+    )
+  )
+  assert.throws(() => build({ ...row, spread: -1 }), /E_CAST_ROW/)
+})
+
+test('coincident standing and sitting rows keep actor identities and bone phase across order and count edits', () => {
+  const walk = { from: [0, 0, 0] as Vec3, to: [10, 0, 0] as Vec3, count: 4, facing: 0, walk: 1 }
+  const sit = { ...walk, sit: true }
+  const added = { ...walk, from: [0, 0, 1] as Vec3, to: [10, 0, 1] as Vec3 }
+  const at = (rows: readonly CrowdRow[]) => {
+    const members = layoutCrowdRows(T, spec.seed, rows)
+    const group = groundCast(
+      T,
+      members.map(({ appearanceKey, garment, ...motion }) => ({
+        ...motion,
+        label: appearanceKey,
+        seed: spec.seed,
+        height: 1.72,
+        skin: spec.skin,
+        outfit: spec.outfits[0]!,
+        bottoms: spec.outfits[Math.floor(garment * spec.outfits.length)]
+      })),
+      members.map(({ memberId }) => memberId)
+    )
+    // Capacity changes placement and may shorten the path; check the initial phase, before time runs along that path.
+    group.setTime(0)
+    group.root.updateMatrixWorld(true)
+    return new Map(
+      (group.root.children as InstanceType<typeof T.Object3D>[]).map(
+        (actor, i) =>
+          [
+            actor.name,
+            {
+              pose: members[i]!.pose,
+              seedKey: members[i]!.appearanceKey,
+              rotation: actor.getObjectByName('chest')!.quaternion.toArray(),
+              length: actor
+                .getObjectByName('thighL')!
+                .getWorldPosition(new T.Vector3())
+                .distanceTo(actor.getObjectByName('kneeL')!.getWorldPosition(new T.Vector3()))
+            }
+          ] as const
+      )
+    )
+  }
+  const original = at([walk, sit])
+  assert.equal(original.size, 8)
+  const beforeOverlap = at([walk])
+  assert.equal(beforeOverlap.size, 4)
+  for (const [id, actor] of beforeOverlap) assert.deepEqual(original.get(id), actor)
+  assert.equal([...original.values()].filter(({ pose }) => pose === 'sit').length, 4)
+  for (const [id, actor] of at([sit, walk])) assert.deepEqual(actor, original.get(id))
+  const changed = at([sit, added, { ...walk, count: 5 }])
+  for (const [id, actor] of original) {
+    const same = changed.get(id)!
+    assert.equal(same.seedKey, actor.seedKey)
+    assert.equal(same.pose, actor.pose)
+    assert.ok(Math.abs(same.length - actor.length) < 1e-12)
+    assert.deepEqual(same.rotation, actor.rotation)
+  }
+  assert.equal(at([sit, sit]).size, 8, 'exact anonymous twins remain interchangeable, not duplicated IDs')
 })
 
 test('角色身高、触水时间和位置不受无关输入影响，自身种子变化生效', async () => {

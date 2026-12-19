@@ -4,11 +4,16 @@ import { environmentOperations } from './environment/index.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
 import { createPlanarSurface } from './materials/planar-surface.ts'
-import { bindCharacter, createPerformers, type PerformanceSeedScope } from './character/index.ts'
+import {
+  bindCharacter,
+  createCharacterMount,
+  groundCast,
+  type GroundActor,
+  type PerformanceSeedScope
+} from './character/index.ts'
 import { createDirection } from './direction.ts'
 import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 import { createStaging } from './staging.ts'
-import { createScenery } from './scenery.ts'
 import { waterTrack } from './motion/water-contact-track.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
@@ -74,7 +79,7 @@ export function install(
     readView?: () => unknown,
     readScene?: () => unknown,
     ownsOpaqueUpload: () => boolean = () => false,
-    stageContactSound?: Parameters<typeof createDirection>[5],
+    stageContactSound?: Parameters<typeof createDirection>[6],
     certifyProjection?: (
       result: ReturnType<typeof projectOpaqueAnchor>,
       paintVisibility: ReturnType<typeof projectOpaqueAnchor>['visibility'],
@@ -109,7 +114,6 @@ export function install(
       diveConstraints.add(built)
       return built
     }
-    const scenery = createScenery(THREE)
     const surface = createSurface(THREE, (name) => resolveToken?.(name) ?? null)
     function readCoverageTint(token: string): string {
       const value = resolveToken?.(token)
@@ -123,8 +127,8 @@ export function install(
     const { motion: componentMotion, geom } = bindComponentDomains(THREE)
     const { motion: scheduledMotion, ...otherDomains } = domains
     const kit = {
-      ...scenery,
       character: bindCharacter(THREE),
+      crowd: (actors: GroundActor[]) => groundCast(THREE, actors),
       environment: environmentOperations,
       surface,
       ...createPlanarSurface(THREE, graphics),
@@ -238,7 +242,6 @@ export function install(
     }
     const stage = {
       ...kit,
-      ...createPerformers(THREE, kit, performanceSeed),
       localVehicle: bindLiveVehicle(THREE)
     }
     return {
@@ -246,6 +249,7 @@ export function install(
       ...createDirection(
         THREE,
         stage,
+        createCharacterMount(THREE, performanceSeed),
         resolveToken,
         readView,
         performanceSeed,
@@ -273,7 +277,7 @@ export function install(
       readView?: () => unknown
       readScene?: () => unknown
       ownsOpaqueUpload?: () => boolean
-      stageContactSound?: Parameters<typeof createDirection>[5]
+      stageContactSound?: Parameters<typeof createDirection>[6]
       certifyProjection?: Parameters<typeof makeApi>[6]
       readPaint?: (mesh: object) => boolean
       paintSize?: () => number

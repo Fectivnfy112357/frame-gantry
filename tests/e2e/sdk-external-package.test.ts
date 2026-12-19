@@ -417,6 +417,10 @@ describe('Installed package acceptance', () => {
     await verifyInstalledScene(projectRoot, 'illustration-sampling-sdk.mjs', 100_000)
   })
 
+  test('Installed vector mirror preserves compound fill, stroke and layer order', { timeout: 120_000 }, async () => {
+    await verifyInstalledScene(projectRoot, 'vector-mirror-sdk.mjs', 100_000)
+  })
+
   test('Installed domains: geometry and bounded space assembly', { timeout: 120_000 }, async () => {
     const source = 'space-study-source.txt'
     await writeFile(join(projectRoot, source), await readFile(join(repoRoot, 'tests/e2e/fixtures', source)))

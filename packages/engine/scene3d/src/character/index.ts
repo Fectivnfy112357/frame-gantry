@@ -9,7 +9,7 @@ import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
 import { prepareDiveAction } from './dive-action.ts'
 import { prepareGroundAction } from './ground-action.ts'
 import { prepareSwimmingAction } from './swimming-action.ts'
-import { layoutCrowdRow, type CrowdRow } from './crowd.ts'
+import { layoutCrowdRows, type CrowdRow } from './crowd.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
 import type { RigidFrame } from './rigid-attachment.ts'
 import { prepareSupportConstraint } from './support-pose.ts'
@@ -76,7 +76,7 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v))
 const WAKE_INTERVAL_SECONDS = 0.5
 
 /** 根据指定步速与支撑脚解膝关节。停步后姿态固定，足底不继续滑行。 */
-export function groundCast(T: any, actors: GroundActor[]) {
+export function groundCast(T: any, actors: GroundActor[], identities?: readonly string[]) {
   const root = new T.Group(),
     body = bindHumanAppearance(T)
   const samples = actors.map((a, index) => {
@@ -95,6 +95,7 @@ export function groundCast(T: any, actors: GroundActor[]) {
     if (curve && !(length > 0 && Number.isFinite(length))) throw new Error('E_ACTOR_PATH')
     const label = a.label ?? JSON.stringify(['crowd', index])
     const actor = body({ ...a, label })
+    if (identities) actor.root.name = identities[index]!
     root.add(actor.root)
     const origin = new T.Vector3(...position)
     actor.root.position.copy(origin)
@@ -154,13 +155,9 @@ export type PerformanceSeedScope = Readonly<{
   bindings?: readonly { instancePath: string; ownerKey: string }[]
 }>
 
-export function createPerformers(
-  T: any,
-  kit: { crowd: (actors: GroundActor[]) => { root: any; setTime: (seconds: number) => void } },
-  world?: PerformanceSeedScope
-) {
+export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
   const declaredOwners = new Map(world?.bindings?.map(({ instancePath, ownerKey }) => [instancePath, ownerKey]))
-  function performers(
+  return function mountCast(
     spec: Cast,
     supportFor?: (ref: ResultRef) => (seconds: number, side: 'left' | 'right') => RigidFrame,
     diveKeepouts: readonly DiveConstraint[] = []
@@ -230,17 +227,20 @@ export function createPerformers(
     if (typeof spec.instancePath !== 'string' || !spec.instancePath) throw new Error('E_PERFORMER_SCOPE')
     const samples: Array<(frame: number, seconds: number) => void> = []
     const prepareStances: Array<(seconds: number) => () => void> = []
-    const ground: GroundActor[] = []
-    for (const row of spec.spectators ?? []) {
-      for (const { memberId, garment, ...motion } of layoutCrowdRow(T, seed, row)) {
-        ground.push({
-          ...appearance(memberId),
-          bottoms: outfits[Math.floor(garment * outfits.length)],
-          ...motion
-        })
-      }
-    }
-    const crowd = kit.crowd(ground)
+    const members = layoutCrowdRows(T, seed, spec.spectators ?? [])
+    const crowd = groundCast(
+      T,
+      members.map(({ appearanceKey, garment, pose, position, facing, path, speed }) => ({
+        ...appearance(appearanceKey),
+        bottoms: outfits[Math.floor(garment * outfits.length)],
+        pose,
+        position,
+        facing,
+        path,
+        speed
+      })),
+      members.map(({ memberId }) => memberId)
+    )
     rigs.add(crowd.root)
     samples.push((_, seconds) => crowd.setTime(seconds))
     function athlete(a: Athlete, aquatic = false) {
@@ -375,7 +375,15 @@ export function createPerformers(
           actor.root.position.set(...state.root.position)
           actor.root.quaternion.set(...state.root.quaternion)
           rotations()
-          contact.position.set(...state.pose.endpoints[0]!.worldPoint)
+          contact.position.copy(
+            root.worldToLocal(
+              actor.rig.endpoint('toe' + (foot === 'left' ? 'L' : 'R'), [
+                0,
+                sole.position.y - sole.scale.y,
+                sole.position.z
+              ])
+            )
+          )
           actor.root.visible = true
           contact.visible = true
         }
@@ -450,5 +458,4 @@ export function createPerformers(
     setFrame(initialClock)
     return { root, setFrame, bindGait, wakes, contacts, aquaticContacts, impacts, waveSources }
   }
-  return { performers }
 }

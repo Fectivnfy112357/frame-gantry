@@ -147,6 +147,8 @@ export default {
     const far = ctx.slots.case === 'unreachable'
     const y = inner ? 1.32 : 0.61
     const children = new Set(ctx.scene.children)
+    const dryCast = ctx.slots.case === 'independent'
+    const row = { from: [-3,0,-1.6], to:[3,0,-1.6], count: 2, facing: 0, walk: 1 }
     el.take = ctx.scene3d.direct(ctx, {
       camera: { type: 'fixed', position: [3.2, 2.5, 5.2], lookAt: [0, 1, 0] },
       sky: { kind: 'gradient', zenith: 'color.surface', horizon: 'color.muted', sun: { elevation: 48, azimuth: 30 } },
@@ -154,6 +156,7 @@ export default {
         id: 'carrier', from: [0,y,inner ? -0.94 : far ? 2.4 : 0.25], to: [0,y,inner ? 1.02 : far ? 2.6 : 0.73],
         parts: [{ kind: 'box', at: [0,.02,0], size: [.6,.12,.30], material: 'wood', topAnchors: { grasp: [0,0] } }]
       }] },
+      ...(dryCast && { cast: { spectators: [row, {...row, sit: true}] } }),
       planarGrasps: ctx.slots.case === 'two-owners' ? [grasp, { ...grasp, id: 'same-bones' }]
         : ctx.slots.case === 'nested-reverse' ? [second, grasp] : second ? [grasp, second] : [grasp]
     })
@@ -170,7 +173,12 @@ export default {
       const projected = visible.clone()
         .applyMatrix4(new ctx.three.Matrix4().fromArray(acceptedView.inverseWorld))
         .applyMatrix4(new ctx.three.Matrix4().fromArray(acceptedView.projection))
-      return { target: target.toArray(), end: visible.toArray(), error: visible.distanceTo(target),
+      const crowdMatrices = []
+      if (dryCast) ctx.scene.traverse((item) => {
+        if (item.isInstancedMesh) crowdMatrices.push(...item.instanceMatrix.array)
+      })
+      return { ...(dryCast && {crowdMatrices, water: !!ctx.scene.getObjectByName('water')}),
+        target: target.toArray(), end: visible.toArray(), error: visible.distanceTo(target),
         ...(other && {otherError: other.scene.getObjectByName('visible-end-effector').getWorldPosition(v()).distanceTo(target)}),
         screen: [(projected.x + 1) * ctx.composition.width / 2, (1 - projected.y) * ctx.composition.height / 2],
         lengths: [world('proximal').distanceTo(world('distal')), world('distal').distanceTo(visible)] }
@@ -290,7 +298,13 @@ try {
       assert.equal(new Set(rows.map(({ png }) => png)).size, rows.length)
       const error = Math.max(...rows.map(({ error }) => error))
       assert.ok(error < 1e-8)
-      if (variant === 'independent') assert.ok(rows.every(({ otherError }) => otherError < 1e-8))
+      if (variant === 'independent') {
+        assert.ok(rows.every(({ otherError }) => otherError < 1e-8))
+        assert.equal(rows[0].water, false)
+        assert.ok(rows[0].crowdMatrices.length > 0 && rows[0].crowdMatrices.every(Number.isFinite))
+        assert.notDeepEqual(rows[0].crowdMatrices, rows.at(-1).crowdMatrices)
+        assert.deepEqual(replay.evidence.crowdMatrices, rows[3].crowdMatrices)
+      }
       results[variant] = {
         frames: rows.length,
         error,

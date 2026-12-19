@@ -172,3 +172,119 @@ const record = await runAssembly(
 assert.equal(record.frames, 1)
 assert.deepEqual(decode(readFileSync(join(record.framesDir, 'frame_000001.png'))), expected)
 console.log(JSON.stringify(changes))
+
+// One source for each actual vector: the SVG path and the paper-cut atom
+// both draw the same rings that the illustration sampler adopts.
+const paperCut = {
+  id: 'paper-cut',
+  kind: 'outline',
+  fillRule: 'evenodd',
+  rings: [ring(33, 7, 30, 20), ring(42, 10, 13, 12)]
+}
+const domId = 'shot.visible-sampling-sources'
+const domComponent = join(root, 'components/shots/visible-sampling-sources')
+const vectorDesign = { ...base, sampling: { count: 76, regions: [outline, paperCut, coverage] } }
+writeFileSync(
+  join(component, 'src/index.ts'),
+  'export default { mount(el, {authoring,pixi}) { authoring.solve.illustrate(pixi,' +
+    JSON.stringify(vectorDesign) +
+    ') }, drawAt() {} }'
+)
+mkdirSync(join(domComponent, 'src'), { recursive: true })
+const domManifest = JSON.parse(readFileSync(join(component, 'manifest.json'), 'utf8'))
+writeFileSync(
+  join(component, 'manifest.json'),
+  JSON.stringify({
+    ...domManifest,
+    timing: { durationFrames: 2, cutPointsDeclared: [] }
+  })
+)
+writeFileSync(
+  join(domComponent, 'manifest.json'),
+  JSON.stringify({
+    ...domManifest,
+    id: domId,
+    modality: 'dom',
+    themeTokens: { consumes: ['color.accent', 'color.success', 'color.warning'], optional: [] },
+    timing: { durationFrames: 2, cutPointsDeclared: [] },
+    capabilities: { requiresWebGL: false, requiresThree: false, requiresPixi: false, perFrameRender: true }
+  })
+)
+const asSvgPath = (rings) => rings.map((line) => 'M' + line.map(([x, y]) => x + ',' + y).join('L') + 'Z').join(' ')
+writeFileSync(
+  join(domComponent, 'src/index.ts'),
+  `
+  export default {
+    mount(el, {dom}) {
+      dom.vectorLayer({
+        width: ${width}, height: ${height},
+        atoms:[{kind:'path',closed:true,contours:${JSON.stringify(paperCut.rings)},
+          stroke:{token:'color.success',width:2}}]
+      })
+      dom.tree({children:[{
+        id:'authored-mark', tag:'svg', attrs:{width:${width},height:${height}},
+        style:{x:0,y:0}, children:[
+          {tag:'path',attrs:{d:${JSON.stringify(asSvgPath(outline.rings))},fill:'none',fillRule:'evenodd',
+            stroke:'color.accent',strokeWidth:2}},
+          {id:'independent-letter',tag:'text',text:'H',attrs:{x:44,y:19,fontSize:10,fill:'color.warning'}}
+        ]
+      }]})
+    },
+    drawAt(ctx) { ctx.dom.get('independent-letter').set({visible:ctx.frameIndex > 0}) }
+  }`
+)
+const vectorRecord = await runAssembly(
+  await compileAssembly(
+    {
+      assemblyVersion: 'qpa/1.1.0',
+      composition: { id: 'visible-sampling', width, height, durationFrames: 2, fps: 24, seed: 7 },
+      theme: { base: themeId },
+      components: [
+        { path: 'sampled', component: { id, version: '1.0.0' }, stage: 'pixi' },
+        { path: 'source', component: { id: domId, version: '1.0.0' }, stage: 'dom' }
+      ]
+    },
+    { root, themeId, theme: loadTheme(root, themeId), outDir: join(root, 'out', 'visible-sampling') }
+  )
+)
+assert.equal(vectorRecord.frames, 2)
+const beforeLetter = decode(readFileSync(join(vectorRecord.framesDir, 'frame_000001.png')))
+const withLetter = decode(readFileSync(join(vectorRecord.framesDir, 'frame_000002.png')))
+const exact = (image, tint) => {
+  const indices = []
+  for (let i = 0; i < width * height; i++) {
+    if (image.subarray(i * 4, i * 4 + 4).equals(tint)) indices.push(i)
+  }
+  return indices
+}
+const marksBefore = exact(beforeLetter, Buffer.from([19, 247, 75, 255]))
+assert.ok(
+  marksBefore.some((i) => i % width < 23),
+  'native SVG-ring placement must be mounted'
+)
+assert.ok(
+  marksBefore.some((i) => i % width >= 33 && i % width < 63),
+  'native paper-cut placement must be mounted'
+)
+assert.deepEqual(exact(withLetter, Buffer.from([19, 247, 75, 255])), marksBefore)
+assert.ok(exact(beforeLetter, Buffer.from([56, 189, 248, 255])).length > 0, 'the authored SVG outline actually painted')
+assert.ok(exact(beforeLetter, Buffer.from([34, 197, 94, 255])).length > 0, 'the paper cut vector actually painted')
+const letterInk = []
+for (let i = 0; i < width * height; i++) {
+  const [r, g, b] = withLetter.subarray(i * 4, i * 4 + 3)
+  if (r > 210 && g > 140 && b < 70) letterInk.push(i)
+}
+assert.ok(
+  letterInk.some((i) => !withLetter.subarray(i * 4, i * 4 + 4).equals(beforeLetter.subarray(i * 4, i * 4 + 4))),
+  'the second frame visibly paints independently rendered title pixels'
+)
+assert.ok(
+  letterInk.every(
+    (i) => i % width >= 42 && i % width < 55 && Math.floor(i / width) >= 10 && Math.floor(i / width) < 22
+  ),
+  'true text is wholly inside the paper cut counter'
+)
+assert.ok(
+  letterInk.every((i) => !marksBefore.includes(i)),
+  'rendered letter never becomes a sample target'
+)
