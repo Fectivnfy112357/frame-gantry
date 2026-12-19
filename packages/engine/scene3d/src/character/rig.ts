@@ -77,13 +77,11 @@ export function bindRig(
       throw Error('E_CHARACTER_EFFECTOR: ' + id + ' / non-finite adopted point ' + name)
     return world
   }
-  /** Sample only effectors with a same-second velocity supplied by the physical owner. */
-  function capturePose(
-    seconds: number,
-    targets: readonly { name: string; offset: Vec3; expectedPoint: Vec3; velocity: Vec3 }[]
-  ) {
+  /** Snapshot real FK plus the exact pose generation, independent of availability of a derivative. */
+  function capturePositions(seconds: number, targets: readonly { name: string; offset: Vec3 }[]) {
     verify()
     if (!Number.isFinite(seconds)) throw Error('E_CHARACTER_SAMPLE_TIME: ' + id)
+    const points: Vec3[] = targets.map(({ name, offset }) => endpoint(name, offset).toArray())
     const actual = [...owned].map(([jointId, { node }]) => {
       const localPosition: Vec3 = node.position.toArray()
       const localRotation: Quat = node.quaternion.toArray()
@@ -97,25 +95,13 @@ export function bindRig(
         matrix: node.matrixAutoUpdate ? undefined : node.matrix.clone()
       }
     })
-    const endpoints = targets.map(({ name, offset, expectedPoint, velocity }) => {
-      const worldPoint: Vec3 = endpoint(name, offset).toArray()
-      const tolerance = Number.EPSILON * 32 * Math.max(1, ...worldPoint.map(Math.abs), ...expectedPoint.map(Math.abs))
-      if (
-        expectedPoint.length !== 3 ||
-        velocity.length !== 3 ||
-        ![...expectedPoint, ...velocity].every(Number.isFinite) ||
-        worldPoint.some((value, i) => Math.abs(value - expectedPoint[i]!) > tolerance)
-      )
-        throw Error('E_CHARACTER_EFFECTOR: ' + id + ' / adopted point disagrees with solved motion ' + name)
-      return { pointId: name, worldPoint, worldVelocity: [...velocity] as Vec3 }
-    })
-    const value: PoseSample = { objectId: id, seconds, joints: actual.map(({ value }) => value), endpoints }
     // Capture only the adopted rig and its root matrix. The reader must not
     // repeat FK or traverse neighboring objects to prove freshness.
     root.updateWorldMatrix(true, false)
     const mounted = root.matrixWorld.clone()
     return {
-      value,
+      joints: actual.map(({ value }) => value),
+      points,
       verify() {
         verify()
         root.updateWorldMatrix(true, false)
@@ -141,6 +127,27 @@ export function bindRig(
       }
     }
   }
+  /** Pair adopted points only with same-second velocities witnessed by the physical owner. */
+  function capturePose(
+    seconds: number,
+    targets: readonly { name: string; offset: Vec3; expectedPoint: Vec3; velocity: Vec3 }[]
+  ) {
+    const { points, joints, verify } = capturePositions(seconds, targets)
+    const endpoints = targets.map(({ name, expectedPoint, velocity }, at) => {
+      const worldPoint = points[at]!
+      const tolerance = Number.EPSILON * 32 * Math.max(1, ...worldPoint.map(Math.abs), ...expectedPoint.map(Math.abs))
+      if (
+        expectedPoint.length !== 3 ||
+        velocity.length !== 3 ||
+        ![...expectedPoint, ...velocity].every(Number.isFinite) ||
+        worldPoint.some((value, i) => Math.abs(value - expectedPoint[i]!) > tolerance)
+      )
+        throw Error('E_CHARACTER_EFFECTOR: ' + id + ' / adopted point disagrees with solved motion ' + name)
+      return { pointId: name, worldPoint, worldVelocity: [...velocity] as Vec3 }
+    })
+    const value: PoseSample = { objectId: id, seconds, joints, endpoints }
+    return { value, verify }
+  }
   function prepareRotations(rotations: JointPose) {
     ownership.verify()
     const write = prepareJointRotations(id, joint, rotations)
@@ -159,5 +166,5 @@ export function bindRig(
     length: Math.hypot(...bone.bind),
     rotation: bone.node.quaternion.toArray() as Quat
   }))
-  return { id, root, joints, joint, endpoint, capturePose, verify, adopt, prepareRotations, rest }
+  return { id, root, joints, joint, endpoint, capturePositions, capturePose, verify, adopt, prepareRotations, rest }
 }

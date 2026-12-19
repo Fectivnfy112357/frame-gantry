@@ -1,8 +1,9 @@
-import type { Vec3 } from '@framegantry/schema'
+import type { RootSample, Vec3 } from '@framegantry/schema'
 import { descendingGapEntry } from '../motion/continuous-crossing.ts'
 import { prepareReleasedFlight } from '../motion/released-flight.ts'
+import { adoptActorRoot } from '../motion/actor-root.ts'
 import { blendPose, type ActionClip, type JointPose } from './blend.ts'
-import { solveLocalPose, type SolvedEndpoint, type SolvedJoint } from './pose.ts'
+import { solveLocalPose, type AdoptedCharacter, type SolvedEndpoint, type SolvedJoint } from './pose.ts'
 import { rigidPointVelocity } from './rigid-attachment.ts'
 import {
   certifyDiveClearance,
@@ -43,6 +44,7 @@ export function prepareDiveAction(
   }
 ) {
   const { id, launch, velocity, takeoffSeconds, fps, level, diveKeepouts } = input
+  if (actor.rig.id !== id) throw Error('E_CHARACTER_RIG: dive subject does not own the bound rig ' + id)
   const yaw = Math.atan2(velocity[0], velocity[2])
   const hips = actor.dimensions.pelvisHeight,
     handAngle = actor.dimensions.diveHandAngle
@@ -197,25 +199,24 @@ export function prepareDiveAction(
   const finalGap = constraint
     ? (seconds: number) => rootFlight(seconds).position[1] + localPoint[1] * Math.cos(pitch(seconds)) - level
     : gap
+  const rotationAt = (t: number) => new T.Quaternion().setFromEuler(new T.Euler(pitch(t), yaw, 0, 'YXZ'))
+  const angularAt = (rate: number): Vec3 => [Math.cos(yaw) * rate, 0, -Math.sin(yaw) * rate]
+  function palmTrack(point: Vec3, root: RootSample, angularVelocity: Vec3) {
+    const rotation = new T.Quaternion(...root.quaternion)
+    const offset = new T.Vector3(point[0] * widthScale, point[1], point[2]).applyQuaternion(rotation)
+    return {
+      point: offset
+        .clone()
+        .add(new T.Vector3(...root.position))
+        .toArray() as Vec3,
+      velocity: rigidPointVelocity(root.worldVelocity, angularVelocity, offset.toArray(), zero)
+    }
+  }
   function finalHand(seconds: number) {
-    const angle = pitch(seconds)
-    const angular = seconds <= rotationTime ? angleLimit / rotationTime : 0
-    const rootMotion = rootFlight(seconds)
-    // The real model applies horizontal style scaling in its root before
-    // pitch and yaw. Transform the solved midpoint by that same root.
-    const rotation = new T.Quaternion().setFromEuler(new T.Euler(angle, yaw, 0, 'YXZ'))
-    const offset = new T.Vector3(localPoint[0] * widthScale, localPoint[1], localPoint[2]).applyQuaternion(rotation)
-    const point = offset
-      .clone()
-      .add(new T.Vector3(...rootMotion.position))
-      .toArray() as Vec3
-    const velocity = rigidPointVelocity(
-      rootMotion.worldVelocity,
-      [Math.cos(yaw) * angular, 0, -Math.sin(yaw) * angular],
-      offset.toArray(),
-      zero
-    )
-    return { point, velocity }
+    // Contact retains its existing one-sided analytic convention. Pose
+    // publication rejects a derivative at an actual discontinuity instead.
+    const root = { ...rootFlight(seconds), objectId: id, seconds, quaternion: rotationAt(seconds).toArray() }
+    return palmTrack(localPoint, root, angularAt(seconds <= rotationTime ? angleLimit / rotationTime : 0))
   }
   const xAxis = new T.Vector3(1, 0, 0)
   const aroundX = (angle: number) => new T.Quaternion().setFromAxisAngle(xAxis, angle)
@@ -290,22 +291,58 @@ export function prepareDiveAction(
     ).pose
   }
 
-  function apply(seconds: number) {
+  const sceneBasis = new T.Matrix4()
+  function apply(seconds: number): { point: Vec3; verify(): void; adopted?: AdoptedCharacter } {
     const t = seconds - takeoffSeconds
     const source = Math.max(0, Math.min(end, t))
+    const flight = rootFlight(source)
     const bend = crouchAt(t)
+    const position: Vec3 = [flight.position[0], flight.position[1] - bend * scale, flight.position[2]]
+    const quaternion = rotationAt(t).toArray()
+    adoptActorRoot(actor.root, { position, quaternion })
     actor.rig.adopt(poseAt(t))
-    // Keep root travel and clearance certification on the same existing owner.
-    actor.root.position.set(...rootFlight(source).position)
-    actor.root.position.y -= bend * scale
-    actor.root.rotation.set(pitch(t), yaw, 0, 'YXZ')
-    // The immutable flight track certifies the event before any scene is
-    // painted. The displayed proxy instead reads the pose that was adopted.
-    const points = actor.sides.map(({ side, palm }) => {
-      const world = actor.rig.endpoint(side < 0 ? 'palmL' : 'palmR', [0, palm.position.y - palm.scale.y, 0])
-      return (actor.root.parent ? actor.root.parent.worldToLocal(world) : world).toArray() as Vec3
-    })
-    return midpoint(points[0]!, points[1]!)
+    // The two palms are fixed on the solved shoulders/elbows. Their exact
+    // derivative is the root derivative plus the pitch cross lever arm;
+    // this is not a frame-to-frame difference of displayed points.
+    const offsets = actor.sides.map(({ side, palm }) => ({
+      name: side < 0 ? 'palmL' : 'palmR',
+      offset: [0, palm.position.y - palm.scale.y, 0] as Vec3
+    }))
+    const phase = t < 0 ? 'prelaunch' : t < end ? 'flight' : 'settled'
+    const derivativeAvailable = t !== 0 && t !== end && t !== rotationTime
+    const angular = t > 0 && t < rotationTime ? angleLimit / rotationTime : 0
+    const rootVelocity: Vec3 =
+      phase === 'flight'
+        ? flight.worldVelocity
+        : phase === 'prelaunch' && t > -preset.crouchSeconds
+          ? [
+              0,
+              ((-preset.crouchDepth * scale * Math.PI) / preset.crouchSeconds) *
+                Math.sin(2 * Math.PI * (1 + t / preset.crouchSeconds)),
+              0
+            ]
+          : [0, 0, 0]
+    const root: RootSample = { objectId: id, seconds, position, quaternion, worldVelocity: rootVelocity }
+    const parent = actor.root.parent
+    parent?.updateWorldMatrix(true, false)
+    if (!derivativeAvailable || (parent && !parent.matrixWorld.equals(sceneBasis))) {
+      const { points, verify } = actor.rig.capturePositions(seconds, offsets)
+      const local = parent ? points.map((point) => parent.worldToLocal(new T.Vector3(...point)).toArray()) : points
+      return { point: midpoint(local[0]!, local[1]!), verify }
+    }
+    const captured = actor.rig.capturePose(
+      seconds,
+      offsets.map((effector, index) => {
+        const expected = palmTrack(palms[index]!, root, angularAt(angular))
+        return { ...effector, expectedPoint: expected.point, velocity: expected.velocity }
+      })
+    )
+    const [first, second] = captured.value.endpoints
+    return {
+      point: midpoint(first!.worldPoint, second!.worldPoint),
+      verify: captured.verify,
+      adopted: { verify: captured.verify, value: { seconds, sample: captured.value, root, phase, residuals: [] } }
+    }
   }
   return {
     endpointAt: finalHand,

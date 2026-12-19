@@ -1,5 +1,17 @@
 import type { PoseSample, RootSample, Vec3, Quat } from '@framegantry/schema'
+import type { endpointResidual } from './constraint-window.ts'
 import { rigidPointVelocity } from './rigid-attachment.ts'
+// Internal C4-8 result. Cross-instance consumers continue to read only an
+// adopted point through their declared AttachPoint or ScreenProjection.
+export type AdoptedCharacterSample = {
+  seconds: number
+  sample: PoseSample
+  root: RootSample
+  phase: 'planted' | 'prelaunch' | 'flight' | 'settled'
+  residuals: readonly ReturnType<typeof endpointResidual>[]
+}
+export type AdoptedCharacter = { value: AdoptedCharacterSample; verify(): void }
+
 export interface SolvedJoint {
   id: string
   parent: string | null

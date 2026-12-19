@@ -76,6 +76,72 @@ test('两只手的真实网格末端与入水事件重合，改变跳台和起�
   assert.deepEqual(doubled.impacts[0]!.worldPoint, e.worldPoint)
 })
 
+test('the adopted dive publishes each real palm and exact flight velocity, but no invented derivative at the takeoff', () => {
+  const check = (fps: number) => {
+    const clock = (t: number) => clockAt(t * fps, fps, fps * 4)
+    const group = performers({ ...spec, clock: clock(0), dives: [{ ...dive, takeoff: fps / 2 }] })
+    const source = (t: number) => clock(t).projectSeconds - clock(0).projectSeconds
+    function point(t: number) {
+      group.setFrame(clock(t))
+      return group.adoptedPoint(dive.id, source(t))
+    }
+    function read(t: number) {
+      const marker = point(t)
+      const adopted = group.adoptedCharacter(dive.id, source(t))!
+      const palms = adopted.sample.endpoints
+      assert.deepEqual(
+        palms.map(({ pointId }) => pointId),
+        ['palmL', 'palmR']
+      )
+      assert.deepEqual(
+        marker,
+        palms[0]!.worldPoint.map((v, axis) => v / 2 + palms[1]!.worldPoint[axis]! / 2)
+      )
+      assert.equal(adopted.sample.objectId, adopted.root.objectId)
+      return adopted
+    }
+    const moving = read(0.75)
+    assert.equal(moving.phase, 'flight')
+    assert.ok(
+      new T.Vector3(...moving.root.worldVelocity).distanceTo(
+        new T.Vector3(dive.velocity[0], dive.velocity[1] - 9.81 * 0.25, dive.velocity[2])
+      ) < 1e-12
+    )
+    assert.notDeepEqual(moving.sample.endpoints[0]!.worldVelocity, moving.root.worldVelocity)
+    const dt = 0.00001
+    const before = read(0.75 - dt),
+      after = read(0.75 + dt)
+    for (const [i, palm] of moving.sample.endpoints.entries()) {
+      const a = new T.Vector3(...before.sample.endpoints[i]!.worldPoint)
+      const b = new T.Vector3(...after.sample.endpoints[i]!.worldPoint)
+      assert.ok(
+        b
+          .sub(a)
+          .multiplyScalar(1 / (2 * dt))
+          .distanceTo(new T.Vector3(...palm.worldVelocity)) < 1e-7
+      )
+    }
+    assert.equal(read(0.25).phase, 'prelaunch')
+    assert.deepEqual(read(0.75), moving)
+    const marker = point(0.5)
+    assert.equal(group.adoptedCharacter(dive.id, source(0.5)), null)
+    // The same output remains valid at a velocity kink, and is not a second
+    // read of the mutable ripple/contact marker.
+    group.contacts[0]!.object.position.x += 5
+    assert.deepEqual(group.adoptedPoint(dive.id, source(0.5)), marker)
+    const event = group.impacts[0]!
+    const entry = read(event.seconds)
+    const average = entry.sample.endpoints[0]!.worldVelocity.map(
+      (v, axis) => v / 2 + entry.sample.endpoints[1]!.worldVelocity[axis]! / 2
+    ) as Vec3
+    assert.ok(new T.Vector3(...event.relativeVelocity).distanceTo(new T.Vector3(...average)) < 1e-12)
+    group.root.scale.y = 0.8
+    assert.equal(group.adoptedCharacter(dive.id, source(event.seconds)), null)
+    return moving
+  }
+  assert.deepEqual(check(24), check(60))
+})
+
 test('character mount dive clip boundaries preserve drawn joints and palm contact under cold and reverse seeks', () => {
   const at = (fps: number) => {
     const group = performers({ ...spec, clock: clockAt(0, fps, 4 * fps), dives: [{ ...dive, takeoff: 0.6 * fps }] })
@@ -637,7 +703,7 @@ test('moving and turning carriers keep actual soles locked across replay and rej
       const id = body.name.split(':')[1]
       const sourceSeconds = clock(0.5).projectSeconds - clock(0).projectSeconds
       const physical = anchorFor(id, 0.5)
-      const adopted = group.adoptedStance(id, sourceSeconds)!
+      const adopted = group.adoptedCharacter(id, sourceSeconds)!
       const actual = adopted.sample.endpoints[0]!
       const foot = body.getObjectByName(id === 'ramp' ? 'footL' : 'footR')
       assert.equal(adopted.phase, 'planted')
@@ -667,7 +733,7 @@ test('moving and turning carriers keep actual soles locked across replay and rej
     for (const [i, { body }] of read(0.5).entries()) assert.deepEqual(body.position.toArray(), half[i]!.root)
     unavailable = false
     group.setFrame(clock(0.75))
-    assert.equal(group.adoptedStance('ramp', 0.75), null)
+    assert.equal(group.adoptedCharacter('ramp', 0.75), null)
     assert.throws(() => group.adoptedPoint('ramp', 0.75), /E_CHARACTER_SAMPLE_WINDOW/)
     assert.ok(read(0.75).every(({ body, marker }: any) => !body.visible && !marker.visible))
     group.setFrame(clock(0.5))

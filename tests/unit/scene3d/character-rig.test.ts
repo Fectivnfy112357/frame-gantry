@@ -49,7 +49,7 @@ test('palm effector is relative to the real wrist and reports missing asset or j
 })
 
 test('diver publishes the adopted palm tips in cast space after reverse and fractional seeks', () => {
-  const actor = bindHumanAppearance(T)(props)
+  const actor = bindHumanAppearance(T)({ ...props, label: 'diver' })
   const cast = new T.Group()
   const scene = new T.Group()
   scene.position.set(2, -3, 6)
@@ -66,12 +66,13 @@ test('diver publishes the adopted palm tips in cast space after reverse and frac
     level: 0,
     diveKeepouts: []
   })
-  for (const seconds of [0.25, 0.73, 1.02, 0.731, 0.25]) {
+  for (const seconds of [0.25, 0.5, 0.73, 1.02, 0.731, 0.25]) {
     const actual = action.apply(seconds)
     const [left, right] = actor.sides.map(({ hand, palm }) =>
       cast.worldToLocal(hand.localToWorld(new T.Vector3(0, palm.position.y - palm.scale.y, 0)))
     )
-    assert.deepEqual(actual, left!.multiplyScalar(0.5).addScaledVector(right!, 0.5).toArray())
+    assert.deepEqual(actual.point, left!.multiplyScalar(0.5).addScaledVector(right!, 0.5).toArray())
+    assert.equal(actual.adopted, undefined, 'render transforms do not supply physical velocity')
   }
 })
 
