@@ -3,7 +3,7 @@ import { sceneInputSignature } from '../../../packages/engine/scene3d/src/scene-
 import { prepareTerrainMesh, terrainMeshInput } from '../../../packages/engine/scene3d/src/terrain/mesh.ts'
 import { sampleWake } from '../../../packages/engine/scene3d/src/environment/wake.ts'
 import { beamPose } from '../../../packages/engine/scene3d/src/geometry/alignment.ts'
-import { routeSamples } from '../../../packages/engine/scene3d/src/geometry/route.ts'
+import { routeSamples, createCurveQuery } from '../../../packages/engine/scene3d/src/geometry/route.ts'
 import { dropletSample } from '../../../packages/engine/scene3d/src/environment/spray.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -1358,4 +1358,138 @@ test('terrain coloring reads the adopted geometric slope once across blocks; pal
   assert.notDeepEqual(recolored.color, narrow.color)
   assert.deepEqual(recolored.interior, narrow.interior)
   assert.equal(recolored.support, narrow.support)
+})
+
+test('terrain rail consumes the mounted nonflat surface and 03 arc metric without frame history', () => {
+  const rail = {
+    curve: [
+      [-8, -100, 0],
+      [0, -100, 0],
+      [0, -100, 8]
+    ],
+    ground: 'terrain',
+    metric: 'local',
+    clearance: 1.25,
+    roll: 30
+  }
+  const input = (fps: number) => ({ clock: { ...clockAt(0, fps), validFrames: fps + 1 }, models: { rock: ROCK } })
+  const make = (fps: number, overrides: Record<string, unknown> = {}) =>
+    sceneApi.build(sceneDoc({ camera: { type: 'path', ease: 'linear', rail: { ...rail, ...overrides } } }), input(fps))
+  for (const fps of [24, 60]) {
+    const built = make(fps)
+    const a = built.camera.poseAt(0.25 * fps)
+    assert.equal(a.position[0], -4)
+    const [hit] = built.terrain!.raySurface([a.position[0], 100, 0], [0, -1, 0], 200)
+    assert.ok(Math.abs(a.position[1] - hit!.worldPoint[1] - 1.25) < 1e-12)
+    assert.deepEqual(a.lookAt, [-3, a.position[1], 0])
+    assert.equal(a.roll, 30)
+    const b = built.camera.poseAt(0.75 * fps)
+    assert.notEqual(a.position[1], b.position[1])
+    assert.deepEqual(built.camera.poseAt(fps / 4), a)
+  }
+  const local = make(24)
+  const world = make(24, { metric: 'world' })
+  for (const scene of [local, world]) scene.root.scale.set(2, 1, 1)
+  assert.deepEqual(
+    local.camera.poseAt(12).position.filter((_, i) => i !== 1),
+    [0, 0]
+  )
+  assert.deepEqual(
+    world.camera.poseAt(12).position.filter((_, i) => i !== 1),
+    [-4, 0]
+  )
+  assert.throws(
+    () =>
+      make(24, {
+        curve: [
+          [50, -3, 0],
+          [52, -3, 0]
+        ]
+      }).camera.poseAt(0),
+    /E_DOMAIN_CAMERA_PATH_GROUND/
+  )
+  assert.throws(
+    () =>
+      make(24, {
+        curve: [
+          [0, 0, 0],
+          [0, 2, 0]
+        ]
+      }).camera.poseAt(0),
+    /E_DOMAIN_CAMERA_PATH_DEGENERATE/
+  )
+  assert.throws(
+    () => validateSceneDoc(sceneDoc({ terrain: null, camera: { type: 'path', rail } })),
+    /E_DOMAIN_CAMERA_PATH_GROUND/
+  )
+})
+
+test('terrain rail rebuilds a vertical heading from the nearest usable arc side without history', () => {
+  const input = { clock: { ...clockAt(0), validFrames: 25 }, models: { rock: ROCK } }
+  const build = (curve: [number, number, number][]) =>
+    sceneApi.build(
+      sceneDoc({
+        camera: {
+          type: 'path',
+          ease: 'linear',
+          rail: {
+            curve,
+            ground: 'terrain',
+            metric: 'world',
+            clearance: 1,
+            roll: 15
+          }
+        }
+      }),
+      input
+    )
+  // Equal 2m horizontal runs separated by vertical 2m. Midpoint ties; outgoing runs along +Z.
+  const fixture = build([
+    [-2, 0, 0],
+    [0, 0, 0],
+    [0, 2, 0],
+    [0, 2, 2]
+  ])
+  const cold = fixture.camera.poseAt(12)
+  assert.deepEqual(cold.lookAt, [0, cold.position[1], 1])
+  const inbound = fixture.camera.poseAt(10)
+  assert.deepEqual(inbound.lookAt, [1, inbound.position[1], 0])
+  fixture.camera.poseAt(22)
+  assert.deepEqual(fixture.camera.poseAt(12), cold)
+  assert.throws(
+    () =>
+      build([
+        [0, 0, 0],
+        [0, 2, 0]
+      ]).camera.poseAt(12),
+    /no same-rail direction/
+  )
+})
+
+test('03 world arc transforms control points only when the linear transform changes', () => {
+  let transformed = 0
+  class WitnessVector extends THREE_CORE.Vector3 {
+    applyMatrix3(matrix: InstanceType<typeof THREE_CORE.Matrix3>) {
+      transformed++
+      return super.applyMatrix3(matrix)
+    }
+  }
+  const matrix = new THREE_CORE.Matrix4()
+  const curve = createCurveQuery(
+    { ...THREE_CORE, Vector3: WitnessVector },
+    [
+      [0, 0, 0],
+      [2, 0, 0],
+      [2, 0, 2]
+    ],
+    () => matrix
+  )
+  assert.deepEqual(curve.sampleAt(0.5, 1, 'world').worldPoint, [2, 0, 0])
+  assert.equal(transformed, 3)
+  matrix.setPosition(0, 0, 5)
+  assert.deepEqual(curve.sampleAt(0.5, 2, 'world').worldPoint, [2, 0, 5])
+  assert.equal(transformed, 3)
+  matrix.makeScale(2, 1, 1).setPosition(0, 0, 5)
+  assert.deepEqual(curve.sampleAt(0.5, 3, 'world').worldPoint, [3, 0, 5])
+  assert.equal(transformed, 6)
 })

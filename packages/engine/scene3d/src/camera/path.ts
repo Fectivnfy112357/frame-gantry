@@ -1,7 +1,8 @@
 import { buildArcLength, locateArcLength } from '@framegantry/authoring/internal'
-import { progressOf } from '@framegantry/det'
-import type { Vec3 } from '@framegantry/schema'
+import { progressOf, type DomainClock } from '@framegantry/det'
+import type { Vec3, SurfaceHit } from '@framegantry/schema'
 import { pathSampler, type PathCoefficients } from './path-coefficients.ts'
+import { createCurveQuery } from '../geometry/route.ts'
 import { unitDirection } from '../geometry/unit-direction.ts'
 
 type PositionSample = { position: Vec3; lookAt: Vec3 }
@@ -53,5 +54,67 @@ export function bindSceneCameraPath(
     const forward = unitDirection(new THREE.Vector3(...lookAt).sub(new THREE.Vector3(...position)))
     if (!forward) throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: no finite direction at requested sample')
     return { position, lookAt }
+  }
+}
+
+export type CameraRail = {
+  curve: Vec3[]
+  ground: 'terrain'
+  metric: 'local' | 'world'
+  clearance: number
+  roll: number
+}
+
+export function bindTerrainCameraRail(
+  THREE: any,
+  rail: CameraRail,
+  ease: 'linear' | 'inOut' | undefined,
+  clock: DomainClock,
+  owner: { matrixWorld: unknown; updateWorldMatrix(updateParents: boolean, updateChildren: boolean): void },
+  rayTerrain: (origin: Vec3, direction: Vec3, maxDistance: number) => readonly SurfaceHit[]
+) {
+  let curve: ReturnType<typeof createCurveQuery>
+  try {
+    curve = createCurveQuery(
+      THREE,
+      rail.curve,
+      () => {
+        owner.updateWorldMatrix(true, false)
+        return owner.matrixWorld
+      },
+      ([x, , z]) => x !== 0 || z !== 0
+    )
+  } catch (err) {
+    throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: the declared rail has no positive arc length', { cause: err })
+  }
+  return (localFrame: number): PositionSample & { roll: number } => {
+    if (!Number.isFinite(localFrame)) throw new Error('E_DOMAIN_CAMERA_PATH: expected a finite local frame')
+    const phase = progressOf({ localFrame, validFrames: clock.validFrames })
+    const fraction = ease === 'linear' ? phase : phase < 0.5 ? 2 * phase * phase : 1 - (-2 * phase + 2) ** 2 / 2
+    const seconds = (clock.instanceStartFrame + localFrame) / clock.fps
+    let adopted: ReturnType<typeof curve.sampleAt>
+    try {
+      adopted = curve.sampleAt(fraction, seconds, rail.metric)
+    } catch (err) {
+      if (err instanceof Error && 'code' in err && err.code === 'E_ROUTE_DIRECTION')
+        throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: no same-rail direction outside world up', { cause: err })
+      throw err
+    }
+    const { worldPoint: position, worldTangent: tangent } = adopted
+    const ground = [
+      ...rayTerrain(position, [0, -1, 0], Number.MAX_VALUE),
+      ...rayTerrain(position, [0, 1, 0], Number.MAX_VALUE)
+    ]
+    if (!ground.length)
+      throw new Error('E_DOMAIN_CAMERA_PATH_GROUND: no adopted terrain below rail sample at ' + seconds)
+    const groundY = Math.max(...ground.map(({ worldPoint }) => worldPoint[1]))
+    const minimum = groundY + rail.clearance
+    if (!Number.isFinite(minimum) || (rail.clearance > 0 && minimum === groundY))
+      throw new Error('E_DOMAIN_CAMERA_PATH_CLEARANCE: clearance is not representable at ' + seconds)
+    position[1] = Math.max(position[1], minimum)
+    const lookAt = position.map((v, i) => v + tangent[i]!) as Vec3
+    if (!lookAt.every(Number.isFinite) || (lookAt[0] === position[0] && lookAt[2] === position[2]))
+      throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: rail direction is parallel to world up or unrepresentable')
+    return { position, lookAt, roll: rail.roll % 360 }
   }
 }

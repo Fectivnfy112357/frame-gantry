@@ -246,6 +246,55 @@ try {
   )
   assert.deepEqual(table.separate[0], table.separate[1], 'equal local surface ids may not mix even in one output')
   assert.deepEqual(table.separate[1], table.separate[2])
+  // The static source and the wetness overlap at -1, but not -2.25.
+  // A full wet overlay must equal wet-only, not the static color drawn on top.
+  const staticMask = {
+    frame: { space: 'world-xz', origin: [-5, 0, -4], axis: 'y-up', units: 'm', transformOwner: 'surface' },
+    rect: { min: [-2.5, -1], max: [-0.5, 1] },
+    activeSeconds: [0, 0.5],
+    amount: 1,
+    color: 'color.accent',
+    environment: 'wet'
+  }
+  const composed = await build('static-then-wet', [component('wet-yard', 0, 12, 0, { ...rain, staticMask }), layers[2]])
+  const layered = await open(composed.artifact.entry)
+  const staticOnly = retain('static-before-rain', await sample(layered, 5))
+  const staticAndWet = retain('static-under-rain', await sample(layered, 6))
+  const staticPoint = await layered.evaluate(() => {
+    const api = window.__rainOwnerProbe.get('wet-yard')
+    const canvas = api.renderer.domElement.getBoundingClientRect()
+    const p = new window.THREE.Vector3(-2.25, 0, 0).project(api.camera)
+    return [
+      Math.floor(canvas.left + ((p.x + 1) * canvas.width) / 2),
+      Math.floor(canvas.top + ((1 - p.y) * canvas.height) / 2)
+    ]
+  })
+  const variantPoints = { ...points[1], staticOnly: staticPoint }
+  const pixels = async (png) =>
+    layered.evaluate(
+      async ({ blob, positions }) => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(blob), (c) => c.charCodeAt(0))]))
+        const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+        ctx.drawImage(bitmap, 0, 0)
+        bitmap.close()
+        return Object.fromEntries(
+          Object.entries(positions).map(([name, [x, y]]) => [name, [...ctx.getImageData(x, y, 1, 1).data]])
+        )
+      },
+      { blob: png.toString('base64'), positions: variantPoints }
+    )
+  const [oldBefore, oldWet, nextBefore, nextWet] = await Promise.all([pre, wet, staticOnly, staticAndWet].map(pixels))
+  assert.notDeepEqual(nextBefore.wet, oldBefore.wet, 'static color appears over the dry ground')
+  assert.deepEqual(nextWet.wet, oldWet.wet, 'wet is composited over the static base, not underneath')
+  assert.notDeepEqual(nextWet.staticOnly, oldWet.staticOnly, 'static color survives outside the rain')
+  assert.deepEqual(nextWet.staticOnly, nextBefore.staticOnly)
+  for (const key of ['outside', 'separate', 'separateOutside']) {
+    assert.deepEqual(nextBefore[key], oldBefore[key], key)
+    assert.deepEqual(nextWet[key], oldWet[key], key)
+  }
+  await sample(layered, 11)
+  assert.deepEqual(await sample(layered, 5), staticOnly, 'static state is reconstructible by inverse seek')
+  await layered.close()
   // Same births and wet input; only the finite canopy changes between worlds.
   const footprint = { min: [-2, -1], max: [2, 1] }
   const precipitation = { seed: 2, emitterHeight: 2, roofHeight: 1, fallSpeed: 4, ratePerSecond: 96, lifeSeconds: 0.75 }

@@ -127,6 +127,7 @@ export default {
     const pose = cam.kind === 'chase' ? { position: cam.position, lookAt: cam.lookAt } : built.camera.poseAt(f)
     camera.position.set(pose.position[0], pose.position[1], pose.position[2])
     camera.lookAt(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])
+    if ('roll' in pose && pose.roll) camera.rotateZ((pose.roll * Math.PI) / 180)
     if (built.camera.fov !== camera.fov) {
       camera.fov = built.camera.fov
       camera.updateProjectionMatrix()

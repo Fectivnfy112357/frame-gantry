@@ -18,6 +18,23 @@ export default {
       shelterRects.length > 16
     )
       throw new Error('E_RAIN_LAYOUT: invalid active window or shelter count')
+    const staticMask = source.staticMask
+    if (
+      staticMask !== undefined &&
+      (!staticMask ||
+        typeof staticMask !== 'object' ||
+        Array.isArray(staticMask) ||
+        Object.keys(staticMask).some(
+          (key) => !['frame', 'rect', 'activeSeconds', 'amount', 'color', 'environment'].includes(key)
+        ) ||
+        !Array.isArray(staticMask.activeSeconds) ||
+        staticMask.activeSeconds.length !== 2 ||
+        !staticMask.activeSeconds.every(Number.isFinite) ||
+        staticMask.activeSeconds[0] < 0 ||
+        staticMask.activeSeconds[1] > clock.validFrames / clock.fps ||
+        staticMask.activeSeconds[0] >= staticMask.activeSeconds[1])
+    )
+      throw new Error('E_MASK_WINDOW: invalid staticMask declaration')
     const precipitation = source.precipitation
     if (precipitation !== undefined) {
       const allowed = ['seed', 'emitterHeight', 'roofHeight', 'fallSpeed', 'ratePerSecond', 'lifeSeconds']
@@ -57,7 +74,22 @@ export default {
         shelterYaw,
         subsamples: 4,
         byteLimit: 40 * 32 * 4,
-        maxSampleTests: 40 * 32 * 16 * 17
+        maxSampleTests: 40 * 32 * 16 * 17,
+        ...(staticMask === undefined
+          ? {}
+          : {
+              staticMask: {
+                frame: staticMask.frame,
+                rect: staticMask.rect,
+                amount: staticMask.amount,
+                color: staticMask.color,
+                environment: staticMask.environment,
+                validWindow: {
+                  fromSeconds: start + staticMask.activeSeconds[0],
+                  toSeconds: start + staticMask.activeSeconds[1]
+                }
+              }
+            })
       },
       { dry: 'color.muted', wet: equalTint ? 'color.muted' : 'color.surface', roughness }
     )

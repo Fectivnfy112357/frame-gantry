@@ -27,7 +27,7 @@ import { ID, SceneDocError, fail, int, isObject, onlyKeys, num, token, vec } fro
 import type { GameSpec } from './game-doc.ts'
 import { validateGameSpec } from './game-doc.ts'
 import { preparePathCoefficients } from './camera/path-coefficients.ts'
-import { bindSceneCameraPath } from './camera/path.ts'
+import { bindSceneCameraPath, bindTerrainCameraRail, type CameraRail } from './camera/path.ts'
 import { sceneInputSignature, type ScenePreparedSource } from './scene-preparation.ts'
 
 // 错误类型与校验原语只有一份（validate.ts）；这里再导出是为了既有调用方按包根导入不改。
@@ -118,6 +118,7 @@ export type CameraSpec =
       loop?: boolean
       fov?: number
     }
+  | { type: 'path'; rail: CameraRail; ease?: 'linear' | 'inOut'; fov?: number }
   | {
       type: 'follow'
       target: string
@@ -341,6 +342,35 @@ function normalizeCamera(raw: unknown, where: string): CameraSpec {
     if (raw.fov !== undefined) out.fov = num(raw.fov, where + '/fov', { min: 5, max: 120 })
     return out
   }
+  if (type === 'path' && raw.rail !== undefined) {
+    onlyKeys(raw, ['type', 'rail', 'ease', 'fov'], where)
+    const path = where + '/rail'
+    const value = raw.rail
+    if (!isObject(value)) fail('E_SCENE_CAMERA_PATH', path, 'rail must be an object')
+    onlyKeys(value, ['curve', 'metric', 'ground', 'clearance', 'roll'], path)
+    if (!Array.isArray(value.curve) || value.curve.length < 2)
+      fail('E_SCENE_CAMERA_PATH', path + '/curve', 'rail needs at least two curve points')
+    if (value.metric !== 'local' && value.metric !== 'world')
+      fail('E_SCENE_CAMERA_PATH', path + '/metric', 'rail metric must be local or world')
+    if (value.ground !== 'terrain') fail('E_SCENE_CAMERA_PATH', path + '/ground', 'rail must bind the declared terrain')
+    const out: CameraSpec = {
+      type: 'path',
+      rail: {
+        curve: value.curve.map((p, i) => vec(p, 3, path + '/curve/' + i) as Vec3),
+        metric: value.metric,
+        ground: value.ground,
+        clearance: num(value.clearance, path + '/clearance', { min: 0 }),
+        roll: num(value.roll, path + '/roll')
+      }
+    }
+    if (raw.ease !== undefined) {
+      if (raw.ease !== 'linear' && raw.ease !== 'inOut')
+        fail('E_SCENE_CAMERA_PATH', where + '/ease', 'ease must be linear or inOut')
+      out.ease = raw.ease
+    }
+    if (raw.fov !== undefined) out.fov = num(raw.fov, where + '/fov', { min: 5, max: 120 })
+    return out
+  }
   if (type === 'path') {
     onlyKeys(raw, ['type', 'points', 'lookAt', 'ease', 'loop', 'fov'], where)
     if (!Array.isArray(raw.points) || raw.points.length < 2)
@@ -447,6 +477,8 @@ export function normalizeSceneWorld(raw: Record<string, unknown>): SceneWorld {
 
 function readSceneCamera(raw: unknown, world: SceneWorld): CameraSpec {
   const camera = normalizeCamera(raw, '/camera')
+  if (camera.type === 'path' && 'rail' in camera && !world.terrain)
+    fail('E_DOMAIN_CAMERA_PATH_GROUND', '/camera/rail/ground', 'declared terrain is absent')
   if (camera.type === 'follow' && !world.entities.some(({ id }) => id === camera.target))
     fail(
       'E_SCENE_REF_MISSING',
@@ -509,7 +541,7 @@ export interface BuiltEntity {
 export interface CameraRig {
   spec: CameraSpec
   fov: number
-  poseAt(frameIndex: number): { position: Vec3; lookAt: Vec3 }
+  poseAt(frameIndex: number): { position: Vec3; lookAt: Vec3; roll?: number }
 }
 
 export interface BuiltScene {
@@ -886,10 +918,27 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function buildCameraRig(spec: CameraSpec, entities: BuiltEntity[], owner: any, durationFrames: number): CameraRig {
+  function buildCameraRig(spec: CameraSpec, world: Omit<BuiltScene, 'camera'>, source: SceneBuildInput): CameraRig {
+    const { entities, root: owner, durationFrames, terrain } = world
     const fov = spec.fov ?? tokenNumber(opts, 'camera.fov', '/camera/fov')
     if (spec.type === 'fixed') {
       return { spec, fov, poseAt: () => ({ position: [...spec.position] as Vec3, lookAt: [...spec.lookAt] as Vec3 }) }
+    }
+    if (spec.type === 'path' && 'rail' in spec) {
+      if (!source.clock) fail('E_SCENE_FPS', '/clock', 'camera rail needs the project clock')
+      if (!terrain) fail('E_DOMAIN_CAMERA_PATH_GROUND', '/camera/rail/ground', 'declared terrain is absent')
+      return {
+        spec,
+        fov,
+        poseAt: bindTerrainCameraRail(
+          THREE,
+          spec.rail,
+          spec.ease,
+          createDomainClock(source.clock),
+          owner,
+          terrain.raySurface
+        )
+      }
     }
     if (spec.type === 'path') {
       const shape = { points: spec.points, lookAt: spec.lookAt, loop: spec.loop === true }
@@ -1045,7 +1094,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const world = buildWorld(definition, input)
     return {
       ...world,
-      camera: buildCameraRig(camera, world.entities, world.root, world.durationFrames)
+      camera: buildCameraRig(camera, world, input)
     }
   }
 

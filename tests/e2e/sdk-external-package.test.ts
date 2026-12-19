@@ -439,9 +439,11 @@ describe('Installed package acceptance', () => {
     ['brush coverage and tip share source seconds in a narrow panel', 'brush-seconds-sdk.mjs'],
     ['collective formation and finite-life particles', 'collective-formation-sdk.mjs'],
     ['environment at the same source second', 'environment-clock-sdk.mjs'],
+    ['terrain rail clears committed geometry and adopts roll under seek', 'terrain-camera-rail-sdk.mjs'],
     ['wet surface ownership survives cuts without cross-scene leakage', 'rain-ownership-sdk.mjs'],
     ['bounded rotating footprint and a stationary subject', 'rotating-footprint-sdk.mjs'],
     ['character clips are independent of seek order', 'character-clips-sdk.mjs'],
+    ['a single terrain gait locks feet across seeks', 'terrain-gait-sdk.mjs'],
     ['animated children use prepared surfaces across frame rates', 'animated-parts-sdk.mjs']
   ]) {
     test('Installed domains: ' + name, { timeout: 120_000 }, async () => {

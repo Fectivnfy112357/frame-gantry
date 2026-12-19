@@ -6,6 +6,7 @@ import { projectScreenPoint } from './camera/projection.ts'
 import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
 import { waterEventLedger } from './motion/contact-replay.ts'
 import { prepareSupportedDrop, type SupportedDrop } from './motion/supported-drop.ts'
+import { gaitSupports, validateTerrainGait } from './character/terrain-gait.ts'
 import { bindPlanarGraspSet, type PlanarGrasp } from './character/planar-grasp.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
 
@@ -22,7 +23,7 @@ interface Shot {
   samples?: number
   fill?: boolean
   water?: WaterSpec
-  cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives' | 'stances'>
+  cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives' | 'stances' | 'gait'>
   drops?: SupportedDrop[]
   planarGrasps?: readonly PlanarGrasp[]
   contactSound?: { asset: string; gain?: number }
@@ -108,6 +109,7 @@ export function createDirection(
     if (pieces) scene.add(pieces.root)
     const instanceStartSeconds = initialClock.instanceStartFrame / fps
     const secondsLimit = durationFrames / fps
+    if (s.cast?.gait !== undefined) validateTerrainGait(s.cast.gait, secondsLimit)
     if (pieces?.outputs.length) {
       if (!o.domain?.publish) throw Error('E_DOMAIN_MOUNT: missing attach-point producer')
       for (const { point, checkLifetime } of pieces.outputs) {
@@ -227,7 +229,7 @@ export function createDirection(
         throw Error('E_DOMAIN_CAMERA_COMMIT: missing locked view consumer')
       const environment = k.buildScene(
         {
-          terrain: null,
+          terrain: s.cast?.gait?.terrain ?? null,
           water: s.water ?? null,
           camera: s.camera,
           sky: s.sky,
@@ -246,6 +248,10 @@ export function createDirection(
       key.shadow.normalBias = 0.018
       if (environment.root.userData.fog) scene.fog = environment.root.userData.fog
       scene.add(environment.root)
+      if (s.cast?.gait) {
+        if (!cast || !environment.terrain) throw Error('E_TERRAIN_GAIT: missing adopted terrain')
+        cast.bindGait(environment.terrain.raySurface)
+      }
       o.onBeforePaintFromView(({ position }: { position: { x: number; y: number; z: number } }) =>
         environment.sky.mesh.position.set(position.x, position.y, position.z)
       )
@@ -274,9 +280,10 @@ export function createDirection(
         spray?.atSeconds(seconds)
         environment.water?.setFrame(clock)
         wetGround?.at(seconds)
-        const { position, lookAt } = environment.camera.poseAt(frame)
+        const { position, lookAt, roll } = environment.camera.poseAt(frame)
         camera.position.set(...position)
         camera.lookAt(...lookAt)
+        if (roll) camera.rotateZ((roll * Math.PI) / 180)
       }
 
       applyFrame = setFrame
@@ -336,9 +343,10 @@ export function createDirection(
           throw Error('E_POSE_GRASP: expected a declared rig, joint chain and an exact ResultRef')
         return { ...grasp, rig: { ...grasp.rig, joints: [...grasp.rig.joints] }, support: { ...grasp.support } }
       })
-      const requested = [...(castSpec?.stances ?? []), ...(s.drops ?? []), ...declaredGrasps].map(
-        ({ support }) => support
-      )
+      const requested = [
+        ...[...(castSpec?.stances ?? []), ...(s.drops ?? []), ...declaredGrasps].map(({ support }) => support),
+        ...gaitSupports(castSpec?.gait)
+      ]
       const supportIdentity = { instancePath: o.instancePath, objectId: 'set-pieces', resultName: 'support-motion' }
       const window = {
         fromSeconds: instanceStartSeconds,

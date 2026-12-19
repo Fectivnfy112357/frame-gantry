@@ -176,7 +176,7 @@ export async function compileScenePreparations(
         value: prepareTerrainMesh(THREE, input)
       }))
     }
-    if (scene.camera.type === 'path') {
+    if (scene.camera.type === 'path' && 'points' in scene.camera) {
       const input = { points: scene.camera.points, lookAt: scene.camera.lookAt, loop: scene.camera.loop === true }
       use(asset, 'camera-path', input, [binding.scene + '#camera/{points,lookAt,loop}'], () => ({
         kind: 'camera-path',

@@ -29,10 +29,29 @@ function shapeRoute(path: readonly Vec3[], closed = false) {
   return {
     total: table.total,
     vertices: [0, ...table.ends],
-    at(distance: number) {
+    at(distance: number, usable?: (tangent: Vec3) => boolean) {
       const { index, start } = arcSegmentAt(table, distance, 'outgoing')
       const { a, b, length } = spans[index]!
       const ratio = (distance - start) / length
+      const direction = ({ a, b, length }: (typeof spans)[number]) => a.map((v, i) => (b[i]! - v) / length) as Vec3
+      let tangent = direction(spans[index]!)
+      if (usable && !usable(tangent)) {
+        // Find the nearest valid direction along this same arc, without using
+        // any previously sampled frame. At equal distance use the outgoing side.
+        let best = Infinity
+        for (let i = 0; i < spans.length; i++) {
+          const lo = i === 0 ? 0 : table.ends[i - 1]!
+          const hi = table.ends[i]!
+          const separation = Math.max(lo - distance, distance - hi, 0)
+          if (separation > best) continue
+          const candidate = direction(spans[i]!)
+          if (!usable(candidate)) continue
+          best = separation
+          tangent = candidate
+        }
+        if (best === Infinity)
+          throw new ModelDocError('E_ROUTE_DIRECTION', '/sample', 'no permitted direction on this curve')
+      }
       return {
         point:
           ratio <= 0
@@ -40,7 +59,7 @@ function shapeRoute(path: readonly Vec3[], closed = false) {
             : ratio >= 1
               ? ([...b] as Vec3)
               : (a.map((v, i) => v + (b[i]! - v) * ratio) as Vec3),
-        tangent: a.map((v, i) => (b[i]! - v) / length) as Vec3
+        tangent
       }
     }
   }
@@ -58,9 +77,15 @@ export function routeSamples(path: Vec3[], spacing: number, closed = false): Vec
   return sampled
 }
 
-export function createCurveQuery(T: any, path: readonly Vec3[], matrixAt: (seconds: number) => any) {
+export function createCurveQuery(
+  T: any,
+  path: readonly Vec3[],
+  matrixAt: (seconds: number) => any,
+  usableWorldTangent?: (tangent: Vec3) => boolean
+) {
   const local = shapeRoute(path)
   const points = path.map((p) => [...p] as Vec3)
+  let worldCache: { linear: number[]; route: ReturnType<typeof shapeRoute> } | undefined
   return {
     sampleAt(fraction: number, seconds: number, metric: 'local' | 'world') {
       if (
@@ -87,17 +112,32 @@ export function createCurveQuery(T: any, path: readonly Vec3[], matrixAt: (secon
       const toVector = (p: Vec3) => new T.Vector3(...p)
       // Translation can be much larger than a span. Measure after only the
       // linear part, otherwise nearby distinct points can round together.
-      const route =
-        metric === 'world' ? shapeRoute(points.map((p) => toVector(p).applyMatrix3(linear).toArray() as Vec3)) : local
-      const { point, tangent } = route.at(fraction * route.total)
+      let route = local
+      if (metric === 'world') {
+        const values = linear.elements as number[]
+        if (!worldCache || values.some((value, i) => value !== worldCache!.linear[i]))
+          worldCache = {
+            linear: [...values],
+            route: shapeRoute(points.map((p) => toVector(p).applyMatrix3(linear).toArray() as Vec3))
+          }
+        route = worldCache.route
+      }
+      const transformDirection = (tangent: Vec3) =>
+        unitDirection(toVector(tangent).applyMatrix3(linear))?.toArray() as Vec3 | undefined
+      const usable = usableWorldTangent
+        ? (tangent: Vec3) => {
+            const inWorld = metric === 'world' ? tangent : transformDirection(tangent)
+            return inWorld !== undefined && usableWorldTangent(inWorld)
+          }
+        : undefined
+      const { point, tangent } = route.at(fraction * route.total, usable)
       const worldPoint =
         metric === 'world'
           ? toVector(point)
               .add(new T.Vector3(e[12], e[13], e[14]))
               .toArray()
           : toVector(point).applyMatrix4(matrix).toArray()
-      const worldTangent =
-        metric === 'world' ? tangent : unitDirection(toVector(tangent).applyMatrix3(linear))?.toArray()
+      const worldTangent = metric === 'world' ? tangent : transformDirection(tangent)
       if (!worldPoint.every(Number.isFinite) || !worldTangent)
         throw new ModelDocError('E_ROUTE_TRANSFORM', '/transform', 'world sample is not representable')
       return { worldPoint: worldPoint as Vec3, worldTangent: worldTangent as Vec3 }

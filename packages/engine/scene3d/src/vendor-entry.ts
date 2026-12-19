@@ -174,7 +174,9 @@ export function install(
         if (!instancePath || !readScene) throw new Error('E_COVERAGE_SCOPE: no adopted component mount')
         return buildCoverageSurface(
           THREE,
-          input,
+          input.staticMask
+            ? { ...input, staticMask: { ...input.staticMask, color: readCoverageTint(input.staticMask.color) } }
+            : input,
           {
             dry: readCoverageTint(tint.dry),
             wet: readCoverageTint(tint.wet),

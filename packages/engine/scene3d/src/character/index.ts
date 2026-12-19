@@ -16,6 +16,7 @@ import { prepareSupportConstraint } from './support-pose.ts'
 import { carriedRootInFrame } from '../motion/carried-motion.ts'
 import type { DiveConstraint } from './dive-constraint-sources.ts'
 
+import { prepareTerrainGait, type TerrainGait } from './terrain-gait.ts'
 import { bindPoseClips } from './pose-driver.ts'
 
 export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
@@ -56,6 +57,7 @@ interface Cast {
   spectators?: CrowdRow[]
   swimmers?: Array<Athlete & { from: Vec3; to: Vec3; stroke?: 'breast' | 'crawl' }>
   dives?: Array<Athlete & { launch: Vec3; velocity: Vec3; takeoff: number }>
+  gait?: TerrainGait
   stances?: Array<
     Athlete & {
       support: ResultRef
@@ -254,6 +256,24 @@ export function createPerformers(
       rigs.add(actor.root)
       return { actor, contact }
     }
+    const gait = spec.gait
+    const gaitActor =
+      gait &&
+      (() => {
+        const actor = body(appearance(gait.id, gait))
+        root.add(actor.root)
+        return actor
+      })()
+    if (gaitActor) {
+      gaitActor.root.name = 'gait-actor:' + gait!.id
+      gaitActor.root.visible = false
+    }
+    let gaitBound = false
+    function bindGait(ray: Parameters<typeof prepareTerrainGait>[3]) {
+      if (!gait || !gaitActor || gaitBound) throw Error('E_TERRAIN_GAIT: invalid or duplicate terrain binding')
+      prepareStances.push(prepareTerrainGait(T, gaitActor, gait, ray, supportFor))
+      gaitBound = true
+    }
     for (const swim of spec.swimmers ?? []) {
       const { level, id: surface, size: waterSize } = water!
       const { actor, contact } = athlete(swim, true)
@@ -408,6 +428,7 @@ export function createPerformers(
       waveSources.push({ contacts, wakes: [], source })
       samples.push((_, seconds) => contact.position.set(...action.apply(seconds)))
     }
+    if (gait && contacts.some(({ id }) => id === gait.id)) throw Error('E_PERFORMER_ID: ' + gait.id)
     const sync = instances(T, rigs, root)
     impacts.sort(compareDomainContacts)
     function setFrame(clock: DomainClock) {
@@ -427,7 +448,7 @@ export function createPerformers(
       sync()
     }
     setFrame(initialClock)
-    return { root, setFrame, wakes, contacts, aquaticContacts, impacts, waveSources }
+    return { root, setFrame, bindGait, wakes, contacts, aquaticContacts, impacts, waveSources }
   }
   return { performers }
 }

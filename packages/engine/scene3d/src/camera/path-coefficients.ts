@@ -5,7 +5,7 @@ type Polynomial = [number, number, number, number]
 type Segment = [Polynomial, Polynomial, Polynomial]
 type Curve = { line: [Vec3, Vec3] } | { segments: Segment[] }
 
-export type ScenePathInput = Pick<Extract<CameraSpec, { type: 'path' }>, 'points' | 'lookAt' | 'loop'>
+export type ScenePathInput = Pick<Extract<CameraSpec, { type: 'path'; points: Vec3[] }>, 'points' | 'lookAt' | 'loop'>
 export type PathCoefficients = { position: Curve; lookAt: Curve | null }
 
 function prepareCurve(points: Vec3[], closed: boolean): Curve {

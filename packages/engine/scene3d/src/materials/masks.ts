@@ -3,7 +3,7 @@ import { coverageDescriptorSchema } from '@framegantry/schema/internal/results'
 import type { WetCoverage } from '../environment/wet-coverage.ts'
 
 type Point = readonly [number, number, number]
-type Frame = {
+export type MaskFrame = {
   space: 'world-xz'
   origin: [number, number, number]
   axis: 'y-up'
@@ -11,7 +11,7 @@ type Frame = {
   transformOwner: 'surface'
 }
 type Window = Readonly<{ fromSeconds: number; toSeconds: number }>
-type StaticMask = { owner: ResultRef; surfaceId: string; key: string; frame: Frame; validWindow?: Window }
+type StaticMask = { owner: ResultRef; surfaceId: string; key: string; frame: MaskFrame; validWindow?: Window }
 type Producer = 'static' | 'environment'
 type Sample = (world: Point, seconds: number) => number | null
 
@@ -69,15 +69,15 @@ function createRegistry(instancePath: string) {
       if (masks.get(id) === entry) masks.delete(id)
     }
   }
-  function registerStatic(ref: StaticMask, coverage: Sample) {
-    return register(ref, 'static', coverage)
+  function registerStatic(ref: StaticMask, coverage: Sample, requireAdopted?: () => void) {
+    return register(ref, 'static', coverage, requireAdopted)
   }
   function registerEnvironment(key: string, coverage: WetCoverage, requireAdopted?: () => void) {
     const parsed = coverageDescriptorSchema.safeParse(coverage?.descriptor)
     if (!parsed.success || typeof coverage?.coverageAt !== 'function')
       throw new Error('E_MASK_FRAME: ' + instancePath + ' ' + key)
     const descriptor = parsed.data
-    const frame: Frame = {
+    const frame: MaskFrame = {
       space: 'world-xz',
       origin: [...descriptor.rect.origin],
       axis: 'y-up',

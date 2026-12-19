@@ -17,23 +17,33 @@ export const cameraOperations = {
     bind: () =>
       function (
         o: any,
-        built: Pick<BuiltScene, 'camera' | 'durationFrames'>,
+        built: Pick<BuiltScene, 'camera' | 'durationFrames' | 'terrain'>,
         consume: (pose: ReturnType<BuiltScene['camera']['poseAt']>) => void
       ) {
         const { fps, instanceStartFrame, validFrames } = createDomainClock(o.clock)
         const window = { fromSeconds: instanceStartFrame / fps, toSeconds: (instanceStartFrame + validFrames) / fps }
         if (!supportsPath(built.camera.spec)) throw new Error('E_DOMAIN_CAMERA_PATH: expected path camera')
         const sample = built.camera.poseAt
+        const railTerrain = 'rail' in built.camera.spec ? built.terrain?.digest : undefined
         o.domain.add(
           {
             identity: { instancePath: o.instancePath, objectId: 'camera', resultName: 'path' },
-            inputVersion: JSON.stringify([built.camera.spec, built.durationFrames, fps, window]),
+            inputVersion: JSON.stringify([
+              built.camera.spec,
+              built.durationFrames,
+              fps,
+              window,
+              ...(railTerrain ? [railTerrain] : [])
+            ]),
             cache: {
               seed: null,
               units: 'm',
               stepSeconds: null,
-              assets: [{ id: 'assets/scene.json#camera', digest: JSON.stringify(built.camera.spec) }],
-              solverVersion: 'path-v1'
+              assets: [
+                { id: 'assets/scene.json#camera', digest: JSON.stringify(built.camera.spec) },
+                ...(railTerrain ? [{ id: 'assets/scene.json#terrain', digest: railTerrain }] : [])
+              ],
+              solverVersion: railTerrain ? 'terrain-rail-v1' : 'path-v1'
             },
             control: [],
             dependencies: [],

@@ -133,3 +133,64 @@ test('shared material reader cannot sample a detached, moved or released adopted
   surface.mesh.geometry.dispose()
   assert.throws(() => read(4.5), /E_MASK_MISSING.*rain/)
 })
+
+test('adopted surface uploads its static base under wetness without changing other surface pixels', () => {
+  const scene = new T.Scene()
+  const make = (instancePath: string, environment = 'rain', frameOrigin: [number, number, number] = [4, 0, 0]) =>
+    buildCoverageSurface(
+      T,
+      {
+        descriptor: {
+          ...bound,
+          owner: { ...bound.owner, instancePath },
+          rect: { origin: [...bound.rect.origin], size: [...bound.rect.size] },
+          resolution: [...bound.resolution]
+        },
+        rainRect: { min: [4, 0], max: [5, 4] },
+        shelterRects: [],
+        subsamples: 1,
+        byteLimit: 64,
+        maxSampleTests: 32,
+        ...(instancePath === 'dry'
+          ? {}
+          : {
+              staticMask: {
+                frame: { space: 'world-xz', origin: frameOrigin, axis: 'y-up', units: 'm', transformOwner: 'surface' },
+                rect: { min: [4, 0], max: [6, 4] },
+                validWindow: { fromSeconds: 0, toSeconds: 2 },
+                color: '#ff0000',
+                amount: 1,
+                environment
+              }
+            })
+      },
+      { dry: '#333333', wet: '#445566', roughness: { dry: 0.75, wet: 0.25 } },
+      { instancePath, scene }
+    )
+  assert.throws(() => make('bad-env', 'absent'), /E_MASK_MISSING.*bad-env.*expected environment absent/)
+  assert.throws(() => make('wrong-frame', 'rain', [5, 0, 0]), /E_MASK_FRAME.*wrong-frame/)
+  const layered = make('layered')
+  const dry = make('dry')
+  scene.add(layered.mesh, dry.mesh)
+  const texel = (surface: typeof layered, x: number) => {
+    const { map } = surface.mesh.material
+    return Array.from(map.image.data.slice(x * 4, x * 4 + 4))
+  }
+  layered.at(0)
+  assert.deepEqual(texel(layered, 0), [1, 0, 0, 1])
+  assert.equal(layered.sampleStatic([4.5, 0, 0.5], 0), 1)
+  assert.equal(layered.sampleStatic([6.5, 0, 0.5], 0), 0)
+  assert.equal(layered.sampleStatic([4.5, 0, 0.5], 2), null)
+  layered.at(1)
+  dry.at(1)
+  assert.deepEqual(texel(layered, 0), texel(dry, 0), 'the fully wet texel overrides the static color')
+  assert.deepEqual(texel(layered, 1), [1, 0, 0, 1], 'outside rain but within static mask')
+  assert.deepEqual(texel(layered, 2), texel(dry, 2), 'outside both sources remains bitwise dry')
+  assert.notDeepEqual(texel(layered, 1), texel(dry, 1), 'same surface name does not share a layer')
+  layered.at(2)
+  assert.deepEqual(texel(layered, 1), texel(dry, 1), 'half-open static window expires')
+  layered.at(0)
+  assert.deepEqual(texel(layered, 0), [1, 0, 0, 1], 'cold and reverse seek agree')
+  layered.mesh.geometry.dispose()
+  assert.throws(() => layered.sampleStatic([4.5, 0, 0.5], 0), /E_MASK_MISSING/)
+})

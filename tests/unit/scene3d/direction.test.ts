@@ -647,3 +647,136 @@ test('泳池接触准备与源秒波源不受反射开启或画幅影响，水�
   assert.equal(outside.impact, undefined)
   assert.deepEqual(outside.waves, [])
 })
+
+test('a single actor plants each foot on adopted terrain and swings onto a moving named support', async () => {
+  async function mount(fps: number, miss = false, low = false) {
+    const o = { ...host(), fps, frames: fps * 2 }
+    const clock = (t: number) => ({
+      fps,
+      projectSeconds: 2 + t,
+      instanceStartFrame: 2 * fps,
+      localFrame: t * fps,
+      validFrames: o.frames
+    })
+    o.clock = clock(0)
+    const domain = createDomainMount([
+      {
+        instancePath: o.instancePath,
+        declaredPath: o.instancePath,
+        pointer: '/components/0/solve',
+        solve: { level: 'L0' }
+      }
+    ])
+    try {
+      const take = sdk.bind({ ...theme, 'material.roughness': '0.6', 'material.metalness': '0' }).direct(
+        { ...o, domain: domain.forInstance(o.instancePath) },
+        {
+          camera,
+          sky,
+          pieces: {
+            materials: { wood: { kind: 'wood', color: 'color.warning' } },
+            groups: [
+              {
+                id: 'carrier',
+                from: [0, 0.05, 0.27],
+                to: [(0.08 * (o.frames - 1)) / fps, 0.05, 0.27],
+                spin: [0, 0.9, 0],
+                parts: [
+                  {
+                    kind: 'box',
+                    at: [0, 0, 0],
+                    size: [0.8, 0.1, 0.4],
+                    material: 'wood',
+                    topAnchors: { foot: [-0.085, 0] }
+                  }
+                ]
+              }
+            ]
+          },
+          cast: {
+            gait: {
+              id: 'walker',
+              height: 1.62,
+              fromSeconds: 0.25,
+              toSeconds: 1.75,
+              terrain: {
+                size: [3, 3],
+                segments: 8,
+                heightScale: 0.12,
+                seed: 19,
+                colorBand: { low: 'color.muted', mid: 'color.accent', high: 'color.surface' }
+              },
+              root: { from: [0, low ? 3 : 0.9, -0.14], to: [0, low ? 3 : 0.9, 0.32], yaw: 0 },
+              rayDistance: 3,
+              lift: 0.09,
+              feet: {
+                left: [
+                  { fromSeconds: 0.25, toSeconds: 0.5, ground: [miss ? -99 : -0.085, 2, -0.2] },
+                  {
+                    fromSeconds: 1,
+                    toSeconds: 1.75,
+                    support: { instancePath: o.instancePath, objectId: 'carrier', resultName: 'foot' }
+                  }
+                ],
+                right: [
+                  { fromSeconds: 0.25, toSeconds: 1, ground: [0.085, 2, -0.03] },
+                  { fromSeconds: 1.375, toSeconds: 1.75, ground: [0.085, 2, 0.43] }
+                ]
+              }
+            }
+          }
+        }
+      )
+      await domain.prepare()
+      const body = o.scene.getObjectByName('gait-actor:walker')!
+      const ground = o.scene.getObjectByName('terrain')!
+      const solo = (t: number, side: string) => {
+        take.setFrame(clock(t))
+        o.scene.updateMatrixWorld(true)
+        const foot = body.getObjectByName('foot' + side)!
+        const shoe = foot.children[0]!
+        return foot.localToWorld(new T.Vector3(0, shoe.position.y - shoe.scale.y, shoe.position.z))
+      }
+      function height(x: number, z: number) {
+        o.scene.updateMatrixWorld(true)
+        return new T.Raycaster(new T.Vector3(x, 2, z), new T.Vector3(0, -1, 0)).intersectObject(ground, false)[0]!.point
+          .y
+      }
+      assert.equal(body.visible, false)
+      const start = solo(0.25, 'L')
+      const pelvis = body.getObjectByName('hip')!
+      const initialPelvisY = pelvis.position.y
+      assert.equal(body.position.y, 0.9, 'the 05 root is not lowered')
+      assert.ok(initialPelvisY < 0, 'should lower the pelvis when the nominal root overextends a leg')
+      const groundY = height(-0.085, -0.2)
+      assert.ok(start.distanceTo(new T.Vector3(-0.085, groundY, -0.2)) < 1e-10)
+      assert.ok(solo(0.5, 'L').distanceTo(start) < 1e-10, 'swing starts from exactly the planted foot')
+      const atLift = pelvis.position.y
+      solo(0.5 - 1e-7, 'L')
+      assert.ok(Math.abs(pelvis.position.y - atLift) < 1e-6, 'pelvis does not snap at phase change')
+      const swing = solo(0.75, 'L')
+      assert.ok(swing.y > height(swing.x, swing.z) + 0.05)
+      const landed = solo(1, 'L')
+      const carried = (t: number) =>
+        new T.Vector3(0.08 * t - 0.085 * Math.cos(0.9 * t), 0.1, 0.27 + 0.085 * Math.sin(0.9 * t))
+      assert.ok(landed.distanceTo(carried(1)) < 1e-10)
+      const later = solo(1.5, 'L')
+      assert.ok(later.distanceTo(carried(1.5)) < 1e-10)
+      assert.ok(solo(1.375, 'R').distanceTo(new T.Vector3(0.085, height(0.085, 0.43), 0.43)) < 1e-10)
+      assert.ok(solo(0.75, 'L').distanceTo(swing) < 1e-12, 'backwards seek reads no previous pose')
+      solo(0.25, 'L')
+      assert.equal(pelvis.position.y, initialPelvisY, 'pelvis is reconstructed from rest, never last frame')
+      assert.deepEqual(take.impacts, [])
+      take.setFrame(clock(1.75))
+      assert.equal(body.visible, false)
+      return [start, swing, landed, later]
+    } finally {
+      domain.dispose()
+    }
+  }
+  const lowRate = await mount(24)
+  const highRate = await mount(60)
+  lowRate.forEach((point, i) => assert.ok(point.distanceTo(highRate[i]!) < 1e-10))
+  await assert.rejects(mount(24, true), /E_TERRAIN_GAIT_MISS.*walker.*-99/)
+  await assert.rejects(mount(24, false, true), /E_TERRAIN_GAIT_REACH.*walker.*root.*surface.*seconds/)
+})

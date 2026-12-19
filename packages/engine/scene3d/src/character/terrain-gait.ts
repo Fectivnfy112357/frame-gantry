@@ -1,0 +1,272 @@
+import type { ResultRef, SurfaceHit, Vec3 } from '@framegantry/schema'
+import type { TerrainSpec } from '../scene-doc.ts'
+import { prepareConstantAcceleration } from '../motion/trajectory.ts'
+import type { bindHumanAppearance } from './human-appearance.ts'
+import type { RigidFrame } from './rigid-attachment.ts'
+
+type Three = typeof import('three')
+type Actor = ReturnType<ReturnType<typeof bindHumanAppearance>>
+type SupportReader = (ref: ResultRef) => (seconds: number, side: 'left' | 'right') => RigidFrame
+type Plant = { fromSeconds: number; toSeconds: number } & ({ ground: Vec3 } | { support: ResultRef })
+export type TerrainGait = {
+  terrain: TerrainSpec
+  id: string
+  height?: number
+  fromSeconds: number
+  toSeconds: number
+  root: { from: Vec3; to: Vec3; yaw: number }
+  rayDistance: number
+  lift: number
+  feet: { left: Plant[]; right: Plant[] }
+}
+type Ray = (origin: Vec3, direction: Vec3, maxDistance: number) => readonly SurfaceHit[]
+const vector = (item: unknown): item is Vec3 =>
+  Array.isArray(item) && item.length === 3 && Array.from(item).every(Number.isFinite)
+
+export function validateTerrainGait(input: TerrainGait, endSeconds: number) {
+  const keys = (item: unknown, allowed: readonly string[]) =>
+    !!item &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    Object.keys(item).every((key) => allowed.includes(key))
+  const invalid = () => {
+    throw Error('E_TERRAIN_GAIT: expected an actor, finite root span and bounded planted/swing phases')
+  }
+  if (
+    !keys(input, ['terrain', 'id', 'height', 'fromSeconds', 'toSeconds', 'root', 'rayDistance', 'lift', 'feet']) ||
+    !input.terrain ||
+    typeof input.id !== 'string' ||
+    !input.id.trim() ||
+    (input.height !== undefined && (!Number.isFinite(input.height) || input.height <= 0)) ||
+    ![input.fromSeconds, input.toSeconds, input.rayDistance, input.lift].every(Number.isFinite) ||
+    input.fromSeconds < 0 ||
+    input.toSeconds <= input.fromSeconds ||
+    input.toSeconds > endSeconds ||
+    input.rayDistance <= 0 ||
+    input.lift <= 0 ||
+    !keys(input.root, ['from', 'to', 'yaw']) ||
+    !vector(input.root.from) ||
+    !vector(input.root.to) ||
+    !Number.isFinite(input.root.yaw) ||
+    !keys(input.feet, ['left', 'right'])
+  )
+    invalid()
+  for (const side of ['left', 'right'] as const) {
+    const phases = input.feet[side]
+    if (!Array.isArray(phases) || phases.length < 2 || phases.length > 256) invalid()
+    let last = -Infinity
+    for (const phase of phases) {
+      if (
+        !keys(phase, ['fromSeconds', 'toSeconds', 'ground', 'support']) ||
+        !Number.isFinite(phase.fromSeconds) ||
+        !Number.isFinite(phase.toSeconds) ||
+        phase.fromSeconds <= last ||
+        phase.fromSeconds < input.fromSeconds ||
+        phase.toSeconds <= phase.fromSeconds ||
+        phase.toSeconds > input.toSeconds ||
+        'ground' in phase === 'support' in phase
+      )
+        invalid()
+      if ('ground' in phase && !vector(phase.ground)) invalid()
+      if (
+        'support' in phase &&
+        (!keys(phase.support, ['instancePath', 'objectId', 'resultName']) ||
+          ![phase.support.instancePath, phase.support.objectId, phase.support.resultName].every(
+            (name) => typeof name === 'string' && name.trim()
+          ))
+      )
+        invalid()
+      last = phase.toSeconds
+    }
+    if (phases[0]!.fromSeconds !== input.fromSeconds || last !== input.toSeconds) invalid()
+  }
+  let supportedThrough = input.fromSeconds
+  for (const phase of [...input.feet.left, ...input.feet.right].sort((a, b) => a.fromSeconds - b.fromSeconds)) {
+    if (phase.fromSeconds > supportedThrough) invalid()
+    supportedThrough = Math.max(supportedThrough, phase.toSeconds)
+  }
+}
+
+export function gaitSupports(input?: TerrainGait): ResultRef[] {
+  if (!input) return []
+  return [...input.feet.left, ...input.feet.right].flatMap((phase) => ('support' in phase ? [phase.support] : []))
+}
+
+/** A planted foot owns its initial hit; swing is reconstructed from the two exact boundary states. */
+export function prepareTerrainGait(T: Three, actor: Actor, input: TerrainGait, ray: Ray, supportFor?: SupportReader) {
+  const { fromSeconds, toSeconds, root, rayDistance, lift } = input
+  const v = (p: Vec3) => new T.Vector3(...p)
+  const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), root.yaw)
+  const inverse = turn.clone().invert()
+  const scale = actor.root.scale.clone()
+  const restPelvis = actor.pelvis.position.clone()
+  const up = new T.Vector3(0, 1, 0)
+  const forward = new T.Vector3(0, 0, 1)
+  const down = new T.Vector3(0, -1, 0)
+  const seconds = toSeconds - fromSeconds
+  const trajectory = prepareConstantAcceleration(
+    { position: root.from, velocity: root.from.map((n, i) => (root.to[i]! - n) / seconds) as Vec3 },
+    [0, 0, 0]
+  )
+  const feet = (['left', 'right'] as const).map((side, i) => {
+    const leg = actor.sides[i]!
+    const ankleToSole = new T.Vector3(0, leg.shoe.position.y - leg.shoe.scale.y, leg.shoe.position.z)
+    const phases = input.feet[side].map((phase) => {
+      if ('support' in phase) {
+        if (!supportFor) throw Error('E_TERRAIN_GAIT_SUPPORT: missing declared binding for ' + phase.support.objectId)
+        const at = supportFor(phase.support)
+        return {
+          ...phase,
+          at(t: number, limit: 'left' | 'right') {
+            const frame = at(t, limit)
+            return {
+              point: v(frame.position),
+              velocity: v(frame.worldVelocity),
+              normal: up.clone().applyQuaternion(new T.Quaternion(...frame.quaternion)),
+              surface: phase.support
+            }
+          }
+        }
+      }
+      const hit = ray(phase.ground, [0, -1, 0], rayDistance).find((hit) => hit.worldNormal[1] > 0)
+      if (!hit)
+        throw Error(
+          'E_TERRAIN_GAIT_MISS: ' +
+            JSON.stringify({ actor: input.id, foot: side, position: phase.ground, seconds: phase.fromSeconds })
+        )
+      return {
+        ...phase,
+        at: (_t: number, _limit: 'left' | 'right') => ({
+          point: v(hit.worldPoint),
+          velocity: new T.Vector3(),
+          normal: v(hit.worldNormal),
+          surface: hit.surfaceId
+        })
+      }
+    })
+    function target(t: number) {
+      const next = phases.findIndex(({ toSeconds }) => t < toSeconds)
+      const current = phases[next]!
+      if (t >= current.fromSeconds) return current.at(t, 'right')
+      const previous = phases[next - 1]!
+      const a = previous.at(previous.toSeconds, 'left')
+      const b = current.at(current.fromSeconds, 'right')
+      const span = current.fromSeconds - previous.toSeconds
+      const u = (t - previous.toSeconds) / span
+      const smooth = u * u * (3 - 2 * u)
+      const point = a.point
+        .lerp(b.point, smooth)
+        .addScaledVector(a.velocity, span * u * (1 - u) ** 2)
+        .addScaledVector(b.velocity, -span * u * u * (1 - u))
+      point.y += lift * 16 * (u * (1 - u)) ** 2
+      return { point, normal: a.normal.lerp(b.normal, smooth).normalize(), surface: [a.surface, b.surface] }
+    }
+    return { leg, ankleToSole, target, side }
+  })
+
+  return (t: number) => {
+    if (t < fromSeconds || t >= toSeconds)
+      return () => {
+        actor.root.visible = false
+      }
+    const p = v(trajectory.at(t - fromSeconds).position)
+    const resolved = feet.map(({ leg, ankleToSole, target, side }) => {
+      const { point, normal, surface } = target(t)
+      const failReach = (detail: Record<string, unknown>): never => {
+        throw Error(
+          'E_TERRAIN_GAIT_REACH: ' +
+            JSON.stringify({
+              actor: input.id,
+              foot: side,
+              root: p.toArray(),
+              surface,
+              seconds: t,
+              target: point.toArray(),
+              ...detail
+            })
+        )
+      }
+      // Inverse normal transform for the nonuniformly scaled authored rig.
+      const localUp = normal.applyQuaternion(inverse).multiply(scale).normalize()
+      const localForward = forward.clone().addScaledVector(localUp, -forward.dot(localUp)).normalize()
+      if (!localForward.lengthSq() || !localUp.lengthSq()) failReach({ reason: 'undefined sole basis' })
+      const localRight = new T.Vector3().crossVectors(localUp, localForward)
+      const soleRotation = new T.Quaternion().setFromRotationMatrix(
+        new T.Matrix4().makeBasis(localRight, localUp, localForward)
+      )
+      const hip = leg.thigh.position.clone().add(restPelvis)
+      const ankle = point
+        .clone()
+        .sub(p)
+        .applyQuaternion(inverse)
+        .divide(scale)
+        .sub(ankleToSole.clone().applyQuaternion(soleRotation))
+      const a = -leg.knee.position.y,
+        b = -leg.foot.position.y
+      const maximum = a + b,
+        minimum = Math.abs(a - b)
+      const horizontal = Math.hypot(ankle.x - hip.x, ankle.z - hip.z)
+      const tolerance = Number.EPSILON * 32 * maximum
+      if (!(horizontal <= maximum + tolerance)) failReach({ reason: 'horizontal reach', horizontal, maximum })
+      const vertical = (length: number) =>
+        horizontal >= length ? 0 : Math.sqrt((length - horizontal) * (length + horizontal))
+      const anchor = ankle.y - hip.y
+      return {
+        leg,
+        hip,
+        ankle,
+        soleRotation,
+        a,
+        b,
+        tolerance,
+        failReach,
+        interval: [anchor + vertical(minimum), anchor + vertical(maximum)] as const
+      }
+    })
+    // Both ankle targets constrain a common, above-ankle pelvis. Project its
+    // neutral height onto the intersection of the exact reachable intervals.
+    // Clamp is continuous across continuous swing/plant endpoints. A local
+    // pose may not move the pelvis away from its authored root by more than
+    // the rig's own leg reach; an incompatible root is a real failure.
+    const correctionLimit = Math.min(...resolved.map(({ a, b }) => a + b))
+    const lower = Math.max(-correctionLimit, ...resolved.map(({ interval }) => interval[0]))
+    const upper = Math.min(correctionLimit, ...resolved.map(({ interval }) => interval[1]))
+    if (!(lower <= upper))
+      (resolved.find(({ interval }) => interval[0] > upper || interval[1] < lower) ?? resolved[0]!).failReach({
+        reason: 'no common pelvis height',
+        lower,
+        upper
+      })
+    const correction = Math.max(lower, Math.min(0, upper))
+    const rotations: Record<string, InstanceType<Three['Quaternion']>> = {}
+    for (const { leg, hip, ankle, soleRotation, a, b, tolerance, failReach } of resolved) {
+      hip.y += correction
+      const reach = ankle.clone().sub(hip)
+      const length = reach.length()
+      if (!(length > 0 && length >= Math.abs(a - b) - tolerance && length <= a + b + tolerance))
+        failReach({ reason: 'leg reach', reach: length })
+      const axis = reach.multiplyScalar(1 / length)
+      const bend = forward.clone().addScaledVector(axis, -forward.dot(axis))
+      if (!bend.lengthSq()) bend.copy(up).addScaledVector(axis, -up.dot(axis))
+      bend.normalize()
+      const along = Math.max(-a, Math.min(a, (a * a - b * b + length * length) / (2 * length)))
+      const knee = hip
+        .clone()
+        .addScaledVector(axis, along)
+        .addScaledVector(bend, Math.sqrt(Math.max(0, a * a - along * along)))
+      const hipRotation = new T.Quaternion().setFromUnitVectors(down, knee.clone().sub(hip).normalize())
+      const kneeWorld = new T.Quaternion().setFromUnitVectors(down, ankle.sub(knee).normalize())
+      rotations[leg.thigh.name] = hipRotation
+      rotations[leg.knee.name] = hipRotation.clone().invert().multiply(kneeWorld)
+      rotations[leg.foot.name] = kneeWorld.clone().invert().multiply(soleRotation)
+    }
+    const apply = actor.rig.prepareRotations(rotations)
+    return () => {
+      actor.root.position.copy(p)
+      actor.root.quaternion.copy(turn)
+      actor.pelvis.position.y = restPelvis.y + correction
+      apply()
+      actor.root.visible = true
+    }
+  }
+}

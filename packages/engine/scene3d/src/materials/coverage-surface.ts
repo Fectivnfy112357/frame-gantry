@@ -1,10 +1,19 @@
 import { copyCoverageUpload, coverageTexelBounds, createWetCoverage } from '../environment/wet-coverage.ts'
-import { coverageMasksOf } from './masks.ts'
+import { coverageMasksOf, type MaskFrame } from './masks.ts'
+
+type StaticSurfaceMask = Readonly<{
+  frame: MaskFrame
+  rect: { min: [number, number]; max: [number, number] }
+  validWindow: { fromSeconds: number; toSeconds: number }
+  amount: number
+  color: string
+  environment: string
+}>
 
 /** Bounded horizontal world-XZ surface. The material owns its single-channel coverage texture. */
 export function buildCoverageSurface(
   T: any,
-  input: Parameters<typeof createWetCoverage>[0],
+  input: Parameters<typeof createWetCoverage>[0] & { staticMask?: StaticSurfaceMask },
   tint: { dry: string; wet: string; roughness?: { dry: number; wet: number } },
   mount: Readonly<{ instancePath: string; scene: unknown }>
 ) {
@@ -20,12 +29,71 @@ export function buildCoverageSurface(
     throw new Error('E_COVERAGE_ROUGHNESS: expected two endpoints within [0,1]')
   const coverage = createWetCoverage(input)
   const d = coverage.descriptor
+  const staticMask = input.staticMask
+  const [width, height] = d.resolution
+  const [originX, , originZ] = d.rect.origin
+  const [sizeX, sizeZ] = d.rect.size
+  const staticAmount = staticMask?.amount ?? 0
+  const staticKey = 'static-base'
+  let baseCell: ((x: number, z: number) => number) | undefined
+  let activeBase: ((seconds: number) => boolean) | undefined
+  let staticGrid: readonly [number, number, number, number] = [0, 0, 0, 0]
+  if (staticMask !== undefined) {
+    if (
+      !staticMask ||
+      !Array.isArray(staticMask.frame?.origin) ||
+      !staticMask.frame.origin.every((v, i) => v === d.rect.origin[i])
+    )
+      throw new Error('E_MASK_FRAME: ' + instancePath + '/staticMask must match the surface origin')
+    const { rect, amount, validWindow } = staticMask
+    if (
+      !rect ||
+      !Array.isArray(rect.min) ||
+      !Array.isArray(rect.max) ||
+      rect.min.length !== 2 ||
+      rect.max.length !== 2 ||
+      ![...rect.min, ...rect.max].every(Number.isFinite) ||
+      rect.min[0] < originX ||
+      rect.min[1] < originZ ||
+      rect.max[0] > originX + sizeX ||
+      rect.max[1] > originZ + sizeZ ||
+      rect.min[0] >= rect.max[0] ||
+      rect.min[1] >= rect.max[1] ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > 1 ||
+      !validWindow ||
+      !Number.isFinite(validWindow.fromSeconds) ||
+      !Number.isFinite(validWindow.toSeconds) ||
+      validWindow.fromSeconds >= validWindow.toSeconds
+    )
+      throw new Error('E_MASK_BOUNDS: ' + instancePath + '/staticMask')
+    if (staticMask.environment !== d.owner.resultName)
+      throw new Error(
+        'E_MASK_MISSING: ' + instancePath + '/' + d.surfaceId + ' expected environment ' + staticMask.environment
+      )
+    const cell = (origin: number, size: number, count: number, bound: number) => {
+      const fraction = (bound - origin) / size
+      let index = 0
+      while (index < count && (index + 0.5) / count < fraction) index++
+      return index
+    }
+    const x0 = cell(originX, sizeX, width, rect.min[0])
+    const z0 = cell(originZ, sizeZ, height, rect.min[1])
+    const x1 = cell(originX, sizeX, width, rect.max[0])
+    const z1 = cell(originZ, sizeZ, height, rect.max[1])
+    staticGrid = [x0, z0, x1, z1]
+    baseCell = (x, z) => (x >= x0 && x < x1 && z >= z0 && z < z1 ? amount : 0)
+    const { fromSeconds, toSeconds } = validWindow
+    activeBase = (seconds) => seconds >= fromSeconds && seconds < toSeconds
+  }
   const registry = coverageMasksOf(scene as object, instancePath)
   let material: any, geometry: any, mesh: any
   let placed: readonly number[] = []
   // Any material reader of the shared registry must observe the same live
   // geometry binding as direct reads and draws.
   const release = registry.registerEnvironment(d.owner.resultName, coverage, requireAdopted)
+  let releaseBase: (() => void) | undefined
   const ownedTextures = new Set<any>()
   let disposed = false
   function requireAdopted() {
@@ -57,13 +125,28 @@ export function buildCoverageSurface(
         }
       }
     } finally {
+      releaseBase?.()
       release()
     }
     if (errors.length === 1) throw errors[0]
     if (errors.length) throw new AggregateError(errors, 'coverage texture disposal failed')
   }
   try {
-    const [width, height] = d.resolution
+    if (staticMask && baseCell) {
+      const sampleCell = baseCell
+      releaseBase = registry.registerStatic(
+        {
+          owner: d.owner,
+          surfaceId: d.surfaceId,
+          key: staticKey,
+          frame: staticMask.frame,
+          validWindow: staticMask.validWindow
+        },
+        ([x, , z]) =>
+          sampleCell(Math.floor(((x - originX) / sizeX) * width), Math.floor(((z - originZ) / sizeZ) * height)),
+        requireAdopted
+      )
+    }
     const footprint = coverageTexelBounds(coverage)
     const [cropX, cropZ, cropWidth, cropHeight] = footprint
     const initial = copyCoverageUpload(coverage)
@@ -79,7 +162,8 @@ export function buildCoverageSurface(
           (value) => {
             material = value
           },
-          (value) => ownedTextures.add(value)
+          (value) => ownedTextures.add(value),
+          staticMask && baseCell ? { color: staticMask.color, cell: baseCell } : undefined
         )
       : null
     // Three's partial-upload path only supports RGBA. Keep a single-channel
@@ -108,7 +192,10 @@ export function buildCoverageSurface(
           fullGrid: { value: new T.Vector2(width, height) },
           cropGrid: { value: new T.Vector4(cropX, cropZ, cropWidth, cropHeight) },
           dry: { value: new T.Color(tint.dry) },
-          wet: { value: new T.Color(tint.wet) }
+          wet: { value: new T.Color(tint.wet) },
+          staticGrid: { value: new T.Vector4(...staticGrid) },
+          staticAmount: { value: 0 },
+          staticColor: { value: new T.Color(staticMask?.color ?? tint.dry) }
         },
         vertexShader: `
       varying vec2 coverageUV;
@@ -121,15 +208,22 @@ export function buildCoverageSurface(
       uniform float present;
       uniform vec2 fullGrid;
       uniform vec4 cropGrid;
-      uniform vec3 dry, wet;
+      uniform vec3 dry, wet, staticColor;
+      uniform vec4 staticGrid;
+      uniform float staticAmount;
       varying vec2 coverageUV;
       void main() {
-        vec2 cell = clamp(floor(coverageUV * fullGrid), vec2(0.), fullGrid - vec2(1.)) - cropGrid.xy;
+        vec2 gridCell = clamp(floor(coverageUV * fullGrid), vec2(0.), fullGrid - vec2(1.));
+        vec2 cell = gridCell - cropGrid.xy;
         float amount = 0.;
         if (present > 0. && all(greaterThanEqual(cell, vec2(0.))) && all(lessThan(cell, cropGrid.zw))) {
           amount = texture2D(coverage, (cell + vec2(.5)) / cropGrid.zw).r;
         }
-        gl_FragColor = vec4(mix(dry, wet, amount), 1.);
+        vec3 base = dry;
+        if (staticAmount > 0. && all(greaterThanEqual(gridCell, staticGrid.xy)) && all(lessThan(gridCell, staticGrid.zw))) {
+          base = mix(dry, staticColor, staticAmount);
+        }
+        gl_FragColor = vec4(mix(base, wet, amount), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -167,6 +261,9 @@ export function buildCoverageSurface(
         if (disposed) requireAdopted()
         return registry.coverageAt(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 'environment')
       },
+      sampleStatic(point: readonly [number, number, number], seconds: number) {
+        return registry.coverageAt(d.owner.objectId, d.surfaceId, staticKey, point, seconds, 'static')
+      },
       shelterPosesAt(seconds: number) {
         requireAdopted()
         return coverage.shelterPosesAt(seconds)
@@ -186,8 +283,12 @@ export function buildCoverageSurface(
           }
           preparedAt = seconds
         }
-        if (lit) lit.setPresent(present)
-        else material.uniforms.present.value = present ? 1 : 0
+        const staticPresent = activeBase?.(seconds) ?? false
+        if (lit) lit.setPresent(present, staticPresent)
+        else {
+          material.uniforms.present.value = present ? 1 : 0
+          material.uniforms.staticAmount.value = staticPresent ? staticAmount : 0
+        }
       }
     }
   } catch (error) {
@@ -213,13 +314,15 @@ function litMaterial(
   tint: { dry: string; wet: string },
   roughness: { dry: number; wet: number },
   ownMaterial: (material: any) => void,
-  ownTexture: (texture: any) => void
+  ownTexture: (texture: any) => void,
+  staticMask?: { color: string; cell(x: number, z: number): number }
 ) {
   const material = new T.MeshStandardMaterial({ roughness: 1, metalness: 0 })
   ownMaterial(material)
   const dry = new T.Color(tint.dry),
     wet = new T.Color(tint.wet),
     color = new T.Color()
+  const staticColor = staticMask && new T.Color(staticMask.color)
   const [x0, z0, w, h] = footprint
   function writeSample(amount: number, offset: number, albedo: Float32Array, rough: Float32Array) {
     color.copy(dry).lerp(wet, amount)
@@ -260,9 +363,33 @@ function litMaterial(
   const absent = maps(1, 1)
   let present = false
   let samples = data
-  function setPresent(active: boolean) {
-    present = active
-    Object.assign(material, active ? covered : absent)
+  const composite = staticMask ? maps(width, height) : null
+  let compositeState: { wet: boolean; samples: Float32Array } | undefined
+  function setPresent(active: boolean, staticActive = false) {
+    present = active && !staticActive
+    if (!composite || !staticMask || !staticColor || !staticActive) {
+      Object.assign(material, active ? covered : absent)
+      return
+    }
+    Object.assign(material, composite)
+    if (compositeState?.wet === active && compositeState.samples === samples) return
+    const albedo = composite.map.image.data as Float32Array
+    const rough = composite.roughnessMap.image.data as Float32Array
+    for (let z = 0; z < height; z++)
+      for (let x = 0; x < width; x++) {
+        const offset = ((height - 1 - z) * width + x) * 4
+        const wetAmount = active && x >= x0 && x < x0 + w && z >= z0 && z < z0 + h ? samples[(z - z0) * w + x - x0]! : 0
+        writeSample(wetAmount, offset, albedo, rough)
+        const baseAmount = staticMask.cell(x, z)
+        if (baseAmount !== 0) {
+          color.copy(dry).lerp(staticColor, baseAmount).lerp(wet, wetAmount)
+          albedo[offset] = color.r
+          albedo[offset + 1] = color.g
+          albedo[offset + 2] = color.b
+        }
+      }
+    composite.map.needsUpdate = composite.roughnessMap.needsUpdate = true
+    compositeState = { wet: active, samples }
   }
   setPresent(false)
   // A sparse upload is only safe against this texture's last upload in the same

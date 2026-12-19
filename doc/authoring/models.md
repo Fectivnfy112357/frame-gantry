@@ -41,6 +41,12 @@
 
 组件的 `opts.scene3d.geom` 提供 [空间路径和定向](../../packages/engine/scene3d/src/geometry/index.ts)。`geom.route` 按源秒查询折线路程和首次到达时刻；`geom.align(from, to, [width, depth], reference)` 将中心在原点的单位盒沿局部 Y 轴伸展、定向，零长段会报错。
 
+要让场景路径相机保持地形净空，可在 `camera.type: "path"` 下改用 `rail: { curve, ground: "terrain", metric, clearance, roll }`，不同时提供原 `points/lookAt/loop`。
+
+- `curve` 是本 SceneDoc 的三维折线路径，使用 03 同一弧长查询。 `metric: "local"` 按局部距离推进，`"world"` 按实际世界变换后的距离推进；两者都返回世界位姿。镜头末帧仍按宿主局部帧进度确定。
+- `clearance` 是非负最小垂直净空（米）。只查当前场景采用的真实地形三角面；需要时在当前采样点抬高相机。没有地形或轨道点在地形范围外会明确拒绝，不用平地兜底，也不保证未请求时刻或其它物体的避碰。
+- 镜头沿所声明路径的切向看，并按 `roll` 绕镜头前向转动（度）。遇到垂直切向时，沿同一曲线取最近的非垂直切向（等距取出段方向），不读取上一帧。零长路径、整条轨道都没有可用朝向或位姿不能表示时拒绝。原路径形式不变；局部折线不是跨资产曲线引用。
+
 使用 `waterTrack(subjectId, partId, surfaceId, keys, level, fps)` 传入接触点的递增帧序列，每项为 `{frame, position:[x,y,z]}`。用 `track.at(f)` 摆放主体，按分段线性轨迹与静水面求出 `track.entries`。从上方向下穿越或到达水面产生入水事件；已知两侧均在水面外的瞬时擦边不计作入水。事件包含主体、部位、表面、局部秒、世界位置、法线、相对速度和穿越序号。浅水移动时用 `opts.scene3d.environment.sampleWake(track.surfaceTimeline, intervalSeconds, depth, contains)` 另取尾迹；`contains(worldPoint)` 读取实际采用的水域范围，域外不发射。
 
 以宿主提供的 `opts.instancePath` 创建 `source = track.contactSource(opts.instancePath)`，将每条轨迹的事件、尾迹和该来源一起传给 `buildScene(doc, {clock: ctx.clock, waveSources: [{contacts: track.entries, wakes: opts.scene3d.environment.sampleWake(track.surfaceTimeline, intervalSeconds, depth, contains), source}]})`；不同轨迹分别放一组。每帧调用 `built.water.setFrame(ctx.clock)` 按绝对时间查取四秒寿命内的解析波纹，波源活跃区间不含右端；冷跳直接定位到仍活跃的波源。镜头宿主从同一已采用事件生成水滴；尾迹不进入喷溅。水面和喷溅通过来源查询排除初始浸没的虚假冲击，缺来源或不匹配时拒绝；尾迹可持续产生。事件序列化时须同时保存来源 `version`，恢复后对相同完整轨迹调用 `track.bindContactSource(instancePath, version)`；版本不符不得复用。同一实例、同一来源版本的相同事件重复到达，只生成一份波源和喷溅；同一事件身份对应不同版本或不同数值时拒绝。居中静止水平水面使用实际网格尺寸判定落点与尾迹，域外不会新增水面扰动或喷溅；这不等同于移动水面或侧界求交。
@@ -54,6 +60,10 @@
 有界雨区覆盖的 CPU 查询在 [wet-coverage.ts](../../packages/engine/scene3d/src/environment/wet-coverage.ts)：输入世界 XZ 的矩形雨区与已投影矩形遮蔽范围、网格、有效秒窗和调用方提供的内存及采样工作量预算，输出只读覆盖描述与查询。材质侧 [masks.ts](../../packages/engine/scene3d/src/materials/masks.ts) 按实例、对象和表面登记并读取覆盖。静态地面组件 shot.rain-shelter 已实际使用此覆盖；布局资产及可选 label JSON 覆写可声明雨区、遮蔽及有效窗口。roughness 的 dry 和 wet 端点必须分别由作者给出（范围 [0,1]），只在已放置且有效的覆盖区域内插值；覆盖率本身不等于粗糙度。缺席、雨区外和棚下保持干态。未给端点时只使用色带。雨棚可用 `shelterVelocities` 为每个已投影矩形声明 X/Z 速度（米/秒），从有效窗口起点按时间平移；岸外和窗口外仍按原口径处理。雨棚轮廓和材质使用同一时刻，反向或直接跳帧不需重放。覆盖不计算蓄水。
 
 现有雨棚组件可在 `label` JSON 中显式给出 `precipitation`：`seed` 为安全整数，`emitterHeight` 和 `roofHeight` 为相对地面的米数，`fallSpeed` 为下降米/秒，`ratePerSecond` 为每秒滴数，`lifeSeconds` 为最长存活秒数。发射源须高于屋檐且寿命须足以落地；雨区和发射窗口复用现有声明。雨滴会在真实地面或静态屋檐停止，覆盖仍用现有湿润结果，不要求积水也不产生水波。静态固定屋檐角可用；降水开启时不接受移动或转动的屋檐。省略该字段保持原湿润和轮廓行为。
+
+雨棚的 `label` 还可用 `staticMask` 给同一地面加一层局部底色，再由原环境湿润覆盖它。声明 `frame`（`space: "world-xz"`、`axis: "y-up"`、`units: "m"`、`transformOwner: "surface"` 和与地面一致的 `origin`）、地面内的 X/Z 矩形 `rect: {min,max}`、组件局部半开秒窗 `activeSeconds`、`amount`（0 < amount ≤ 1）、主题色 token `color`、以及该地面的环境生产者名 `environment: "wet"`。矩形按地面现有网格的格心采样；遮罩区外保留原底色，潮湿只改变已有雨区。环境名字未登记时拒绝，不会从别的实例借用。省略 `staticMask` 时不改变原成像路径的结果。该配置不影响地面几何、落雨或反射。
+
+可在已有 `scene3d.direct` 的 `cast.gait` 为一位演员声明地形步态。此处只是组件的场景意图，不改变装配 JSON。给出演员 `id`、原有地形描述 `terrain`、实例局部秒窗 `fromSeconds/toSeconds`，以及根的世界端点和朝向 `root: { from, to, yaw }`（米、弧度）。该线性根轨由运动域按源秒计算，关节求解不会改根。人物域把中性的局部骨盆高度投影到两腿共同可达区间，且局部修正不得超过骨架自己的腿长；根与两足矛盾时拒绝。两脚分别在 `feet.left/right` 列出有序、互不重叠的支撑窗；第一段与最后一段必须覆盖演员窗的两端。每段指定向下投射的世界起点 `ground: [x,y,z]`（使用有界 `rayDistance`）或已声明的支撑锚点 `support`。地形是最终绘出的三角网格，命中后保持该点，不按当前脚位置重选。相邻支撑窗之间自动恢复同一脚的摆动，`lift` 是附加抬脚高度。缺命中或根无法够到支撑会报演员、足、位置或时刻，不返回假地面；脚底取样不会产生水波或运动接触记录。
 
 ## 场景装配
 
