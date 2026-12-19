@@ -1760,7 +1760,7 @@ test('independent authored terrain edges must match their key, adopted positions
   )
 })
 
-function terrainSeamPair() {
+function terrainSeamPair(peerTokens?: Record<string, string>) {
   const base = sceneDoc({ entities: [] })
   const terrain = {
     ...(base.terrain as object),
@@ -1772,14 +1772,34 @@ function terrainSeamPair() {
       boundaries: { east: 'seam' }
     }
   }
+  const peerApi = peerTokens
+    ? createSceneDoc({
+        THREE: THREE_CORE,
+        resolveToken: (token) => peerTokens[token] ?? resolveToken(token),
+        buildModel: modelApi.build
+      })
+    : sceneApi
   const a = sceneApi.build({ ...base, terrain }),
-    b = sceneApi.build({ ...base, terrain })
+    b = peerApi.build({ ...base, terrain })
   const scene = new THREE_CORE.Scene()
   scene.add(a.root, b.root)
   b.root.scale.x = -1
   b.root.position.x = 4
   return { a, b, scene, verify: () => a.terrain!.verifyMaterialBoundary!('east', b.terrain!, 'east') }
 }
+
+test('matching terrain geometry and palette do not hide different adopted roughness or metalness', () => {
+  const { a, b, verify } = terrainSeamPair({ 'material.roughness': '0.1', 'material.metalness': '0.8' })
+  const left = a.terrain!.mesh.material
+  const right = b.terrain!.mesh.material
+  for (const field of ['roughness', 'metalness'] as const) {
+    assert.throws(verify, new RegExp('east/east/' + field + '.*seam'))
+    left[field] = right[field]
+  }
+  assert.doesNotThrow(verify)
+  right.vertexColors = false
+  assert.throws(verify, /adopted material channels disagree/)
+})
 
 test('a hidden ancestor on either terrain disqualifies its edge', () => {
   const { a, b, scene, verify } = terrainSeamPair()

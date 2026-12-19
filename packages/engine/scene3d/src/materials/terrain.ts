@@ -48,6 +48,20 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
     const adoptedScene = visibleScene(leftMesh)
     if (!adoptedScene || adoptedScene !== visibleScene(rightMesh))
       return fail('terrain', path, 'shared boundary requires visible ancestry in the same adopted scene')
+    // Independent chunks can resolve the same theme token differently.
+    // Matching vertex colors do not prove continuity of these bound channels.
+    const materialField = (mesh: any, field: 'roughness' | 'metalness'): number | undefined => {
+      const material = mesh.material
+      if (Array.isArray(material) || !material?.isMeshStandardMaterial || !material.vertexColors) return undefined
+      const value = material[field]
+      return Number.isFinite(value) ? value : undefined
+    }
+    for (const field of ['roughness', 'metalness'] as const) {
+      const a = materialField(leftMesh, field)
+      const b = materialField(rightMesh, field)
+      if (a === undefined || b === undefined || a !== b)
+        return fail('terrain', path + '/' + field, 'adopted material channels disagree on shared key ' + left)
+    }
     function horizontal(mesh: any, x: number, z: number) {
       const m = mesh.matrixWorld.elements
       return mesh.position.clone().set(m[0] * x + m[8] * z, m[1] * x + m[9] * z, m[2] * x + m[10] * z)
