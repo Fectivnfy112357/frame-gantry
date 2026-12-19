@@ -10,7 +10,7 @@ import { prepareDiveAction } from './dive-action.ts'
 import { prepareSwimmingAction } from './swimming-action.ts'
 import { bindGroundCrowd, bindCrowdMatrices, layoutCrowdRows, type CrowdRow, type GroundActor } from './crowd.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
-import type { RigidFrame } from './rigid-attachment.ts'
+import { rigidPointVelocity, type RigidFrame } from './rigid-attachment.ts'
 import { prepareSupportConstraint } from './support-pose.ts'
 import { carriedRootInFrame } from '../motion/carried-motion.ts'
 import { adoptActorRoot, prepareLinearActorRoot } from '../motion/actor-root.ts'
@@ -382,13 +382,32 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
           adoptActorRoot(actor.root, state.root)
           rotations()
           const solved = state.pose.endpoints[0]!
+          // This support action only writes the planted leg. The two adopted
+          // palms have constant local articulation and are carried rigidly by
+          // the solved root; their offset is the actual mounted FK endpoint.
+          const palms = actor.sides.map(({ side, palm }) => {
+            const name = side < 0 ? 'palmL' : 'palmR'
+            const offset: Vec3 = [0, palm.position.y, 0]
+            const point = actor.rig.endpoint(name, offset)
+            return {
+              name,
+              offset,
+              expectedPoint: point.toArray(),
+              velocity: rigidPointVelocity(
+                state.root.worldVelocity,
+                state.root.worldAngularVelocity,
+                point.sub(new T.Vector3(...state.root.position)).toArray()
+              )
+            }
+          })
           const adopted = actor.rig.capturePose(seconds, [
             {
               name: effector,
               offset,
               expectedPoint: solved.worldPoint,
               velocity: solved.worldVelocity
-            }
+            },
+            ...palms
           ])
           const actual = adopted.value.endpoints[0]!
           contact.position.copy(root.worldToLocal(new T.Vector3(...actual.worldPoint)))

@@ -712,6 +712,20 @@ test('moving and turning carriers keep actual soles locked across replay and rej
       assert.ok(new T.Vector3(...actual.worldVelocity).distanceTo(new T.Vector3(...physical.worldVelocity)) < 1e-12)
       assert.notDeepEqual(adopted.root.worldVelocity, actual.worldVelocity)
       assert.deepEqual(actual.worldPoint, sole.toArray())
+      for (const side of ['L', 'R']) {
+        const receipt = adopted.sample.endpoints.find((sample) => sample.pointId === 'palm' + side)!
+        const hand = body.getObjectByName('hand' + side)
+        const point = hand.localToWorld(new T.Vector3(0, hand.children[0].position.y, 0))
+        assert.deepEqual(receipt.worldPoint, point.toArray())
+        // Independent carrier-anchor lever, not a copy of the root velocity.
+        const dx = point.x - physical.position[0]
+        const dz = point.z - physical.position[2]
+        const spin = physical.worldAngularVelocity[1]
+        const [vx, vy, vz] = physical.worldVelocity
+        assert.ok(
+          new T.Vector3(...receipt.worldVelocity).distanceTo(new T.Vector3(vx + spin * dz, vy, vz - spin * dx)) < 1e-12
+        )
+      }
       const joint = adopted.sample.joints.find(({ jointId }) => jointId === foot.name)!
       assert.deepEqual(joint.localPosition, foot.position.toArray())
       assert.deepEqual(joint.localRotation, foot.quaternion.toArray())
