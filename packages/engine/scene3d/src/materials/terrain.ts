@@ -4,6 +4,84 @@ import { RefuseError } from '@framegantry/schema/internal/errors'
 type Vector = readonly [number, number, number]
 export type TerrainFrame = Readonly<{ origin: Vector; axis: 'y-up'; units: 'm'; transformOwner: 'surface' }>
 
+export type TerrainEdge = 'west' | 'east' | 'north' | 'south'
+export interface TerrainMaterial {
+  surfaceId: 'terrain'
+  frame: TerrainFrame
+  /** Vertical metres spanning the three authored color bands. */
+  scale: number
+  boundaries: Partial<Record<TerrainEdge, string>>
+}
+
+type BoundarySource = {
+  segments: number
+  boundaries: TerrainMaterial['boundaries']
+  read(): any
+}
+
+const ownedBoundaries = new WeakMap<object, BoundarySource>()
+
+/** Compare actual vertex positions and adopted color attributes on independently adopted, explicitly paired edges. */
+export function bindTerrainMaterialBoundary(owner: object, source: BoundarySource) {
+  ownedBoundaries.set(owner, source)
+  return (edge: TerrainEdge, neighbor: object, neighborEdge: TerrainEdge): void => {
+    const other = ownedBoundaries.get(neighbor)
+    const left = Object.hasOwn(source.boundaries, edge) ? source.boundaries[edge] : undefined
+    const right = other && Object.hasOwn(other.boundaries, neighborEdge) ? other.boundaries[neighborEdge] : undefined
+    const path = 'boundaries/' + edge + '/' + neighborEdge
+    if (!other || owner === neighbor || !left || left !== right)
+      return fail(
+        'terrain',
+        path,
+        'independent adopted edges must declare a shared key (got ' + left + ' and ' + right + ')'
+      )
+    if (source.segments !== other.segments)
+      return fail('terrain', path, 'matching edge sampling is required for ' + left)
+    const leftMesh = source.read()
+    const rightMesh = other.read()
+    function scene(mesh: any) {
+      for (let node = mesh.parent; node; node = node.parent) if (node.isScene) return node
+      return null
+    }
+    const adoptedScene = scene(leftMesh)
+    if (!adoptedScene || adoptedScene !== scene(rightMesh) || !leftMesh.visible || !rightMesh.visible)
+      return fail('terrain', path, 'shared boundary requires both original terrain meshes in the same adopted scene')
+    function inward(mesh: any, side: TerrainEdge) {
+      const x = side === 'west' ? 1 : side === 'east' ? -1 : 0
+      const z = side === 'north' ? 1 : side === 'south' ? -1 : 0
+      return mesh.position.clone().set(x, 0, z).transformDirection(mesh.matrixWorld)
+    }
+    if (!(inward(leftMesh, edge).dot(inward(rightMesh, neighborEdge)) < 0))
+      return fail('terrain', path, 'shared edge must have interiors on opposite sides for ' + left)
+    const n = source.segments
+    function readSamples(mesh: any, side: TerrainEdge) {
+      const position = mesh.geometry.getAttribute('position')
+      const color = mesh.geometry.getAttribute('color')
+      return Array.from({ length: n + 1 }, (_, i) => {
+        const j =
+          side === 'west' ? i * (n + 1) : side === 'east' ? i * (n + 1) + n : side === 'north' ? i : n * (n + 1) + i
+        const point = mesh.position.clone().fromBufferAttribute(position, j).applyMatrix4(mesh.matrixWorld)
+        return [point.x, point.y, point.z, color.getX(j), color.getY(j), color.getZ(j)]
+      })
+    }
+    const a = readSamples(leftMesh, edge)
+    const b = readSamples(rightMesh, neighborEdge)
+    // Allow only arithmetic roundoff from matrix application, not a visual tolerance.
+    const close = (x: number, y: number) =>
+      Number.isFinite(x) &&
+      Number.isFinite(y) &&
+      Math.abs(x - y) <= Number.EPSILON * 32 * Math.max(1, Math.abs(x), Math.abs(y))
+    const matches = (reverse: boolean) =>
+      a.every((sample, i) =>
+        sample.every((value, j) =>
+          j < 3 ? close(value, b[reverse ? n - i : i]![j]!) : value === b[reverse ? n - i : i]![j]
+        )
+      )
+    if (!matches(false) && !matches(true))
+      return fail('terrain', path, 'positions or blended colors disagree on shared key ' + left)
+  }
+}
+
 type Band = Readonly<{ id: string; fromHeight: number; toHeight: number; maxSlope?: number }>
 type Cell = Readonly<{ id: string; chunkKey: string }>
 type Coverage = Readonly<{ band: string; at: (world: Vector) => number | null }>
@@ -147,13 +225,16 @@ export function terrainVertexColors(
   slopes: Float64Array,
   heightScale: number,
   palette: readonly [any, any, any],
-  color: any
+  color: any,
+  material?: TerrainMaterial
 ): Float32Array {
   const [low, mid, high] = palette
   const colors = new Float32Array(heights.length * 3)
   const representedHeight = Math.fround(heightScale)
   for (let i = 0; i < heights.length; i++) {
-    const level = heights[i]! / (representedHeight || 1)
+    const level = material
+      ? Math.min(1, Math.max(0, (heights[i]! - material.frame.origin[1]) / material.scale))
+      : heights[i]! / (representedHeight || 1)
     if (level < 0.5) color.copy(low).lerp(mid, level / 0.5)
     else color.copy(mid).lerp(high, (level - 0.5) / 0.5)
     color.lerp(low, slopes[i]! * 0.45)

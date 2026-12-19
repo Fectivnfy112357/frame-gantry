@@ -1,5 +1,10 @@
 import { hash2 } from './noise-hash.ts'
-import { terrainVertexColors } from './materials/terrain.ts'
+import {
+  bindTerrainMaterialBoundary,
+  terrainVertexColors,
+  type TerrainMaterial,
+  type TerrainEdge
+} from './materials/terrain.ts'
 import { bindTerrainQueries } from './terrain/query.ts'
 import { heightFieldOf, type HeightField } from './terrain/field.ts'
 import { prepareTerrainMesh, terrainMeshInput, terrainVertexSlopes } from './terrain/mesh.ts'
@@ -64,6 +69,7 @@ export interface TerrainSpec {
   seed: number
   /** 色带：只允许 token 名，按高度与坡度混合（换主题地形配色跟着变） */
   colorBand: { low: string; mid: string; high: string }
+  material?: TerrainMaterial
 }
 
 export type WaterSpec = WaterBodySpec & WaterChannelDemands
@@ -170,10 +176,49 @@ export interface NormalizedScene extends SceneWorld {
   curves?: NamedCurve[]
 }
 
-const TERRAIN_KEYS = ['size', 'segments', 'heightScale', 'seed', 'colorBand']
+const TERRAIN_KEYS = ['size', 'segments', 'heightScale', 'seed', 'colorBand', 'material']
 const SKY_KEYS = ['kind', 'zenith', 'horizon', 'sun', 'fog']
 const LIGHT_KEYS = ['id', 'type', 'direction', 'position', 'shadow', 'distance']
 const ENTITY_KEYS = ['id', 'model', 'transform', 'physics', 'group', 'tags']
+
+function normalizeTerrainMaterial(raw: unknown, path: string): TerrainMaterial {
+  if (!isObject(raw)) fail('E_SCENE_TERRAIN_MATERIAL', path, 'expected a material declaration')
+  onlyKeys(raw, ['surfaceId', 'frame', 'scale', 'boundaries'], path)
+  if (raw.surfaceId !== 'terrain')
+    fail('E_SCENE_TERRAIN_MATERIAL', path + '/surfaceId', 'expected owned terrain surface, got ' + raw.surfaceId)
+  const frame = raw.frame
+  if (!isObject(frame)) fail('E_SCENE_TERRAIN_MATERIAL', path + '/frame', 'declare the surface coordinate frame')
+  onlyKeys(frame, ['origin', 'axis', 'units', 'transformOwner'], path + '/frame')
+  if (frame.axis !== 'y-up' || frame.units !== 'm' || frame.transformOwner !== 'surface')
+    fail('E_SCENE_TERRAIN_MATERIAL', path + '/frame', 'expected Y-up metres owned by the surface')
+  const boundaries: TerrainMaterial['boundaries'] = {}
+  if (raw.boundaries !== undefined) {
+    const value = raw.boundaries
+    if (!isObject(value)) fail('E_SCENE_TERRAIN_MATERIAL', path + '/boundaries', 'expected named terrain edges')
+    const edges = ['west', 'east', 'north', 'south'] as const
+    onlyKeys(value, [...edges], path + '/boundaries')
+    const used = new Set<string>()
+    for (const edge of edges) {
+      if (!(edge in value)) continue
+      const key = value[edge]
+      if (typeof key !== 'string' || !ID.test(key) || used.has(key))
+        fail('E_SCENE_TERRAIN_MATERIAL', path + '/boundaries/' + edge, 'expected a unique boundary key')
+      used.add(key)
+      boundaries[edge] = key
+    }
+  }
+  return {
+    surfaceId: 'terrain',
+    frame: {
+      origin: vec(frame.origin, 3, path + '/frame/origin') as Vec3,
+      axis: 'y-up',
+      units: 'm',
+      transformOwner: 'surface'
+    },
+    scale: num(raw.scale, path + '/scale', { positive: true }),
+    boundaries
+  }
+}
 
 function normalizeTerrain(raw: unknown, where: string): TerrainSpec {
   if (!isObject(raw)) fail('E_SCENE_SHAPE', where, 'terrain must be an object')
@@ -192,6 +237,7 @@ function normalizeTerrain(raw: unknown, where: string): TerrainSpec {
     segments,
     heightScale,
     seed,
+    ...(raw.material === undefined ? {} : { material: normalizeTerrainMaterial(raw.material, where + '/material') }),
     colorBand: {
       low: token(bandRaw.low, where + '/colorBand/low'),
       mid: token(bandRaw.mid, where + '/colorBand/mid'),
@@ -614,6 +660,11 @@ export interface BuiltScene {
     | (HeightField &
         ReturnType<typeof bindTerrainQueries> & {
           mesh: any
+          verifyMaterialBoundary?: (
+            edge: TerrainEdge,
+            neighbor: NonNullable<BuiltScene['terrain']>,
+            neighborEdge: TerrainEdge
+          ) => void
           splitForDisplay: (blockCells: number) => ReturnType<typeof createTerrainBlocks>
         })
     | null
@@ -699,7 +750,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const mid = tokenColor(opts, t.colorBand.mid, '/terrain/colorBand/mid')
     const high = tokenColor(opts, t.colorBand.high, '/terrain/colorBand/high')
     const slopes = terrainVertexSlopes(geo)
-    const colors = terrainVertexColors(heights, slopes, t.heightScale, [low, mid, high], new THREE.Color())
+    const colors = terrainVertexColors(heights, slopes, t.heightScale, [low, mid, high], new THREE.Color(), t.material)
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -712,7 +763,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     owner.add(mesh)
     const readSurface = bindSceneObjectLifetime(mesh, owner, 'terrain')
     let split = false
-    return {
+    const terrain: NonNullable<BuiltScene['terrain']> = {
       ...field,
       mesh,
       ...bindTerrainQueries(THREE, mesh, readSurface),
@@ -747,6 +798,17 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         }
       }
     }
+    if (t.material)
+      terrain.verifyMaterialBoundary = bindTerrainMaterialBoundary(terrain, {
+        segments: n,
+        boundaries: t.material.boundaries,
+        read() {
+          const adopted = readSurface()
+          adopted.updateWorldMatrix(true, false)
+          return adopted
+        }
+      })
+    return terrain
   }
 
   function buildWater(

@@ -1,6 +1,7 @@
 import { stableById, validatePoint, type Located, type Point } from './distribution.ts'
 import { assignTargets } from './assignment.ts'
 import { hermite } from './sampling.ts'
+import { pathBounds, reportClearance } from './clearance.ts'
 
 export type IndividualState = Readonly<Located & { velocity: Point }>
 
@@ -12,8 +13,12 @@ export function prepareFormation(input: {
   arrivalSeconds: ReadonlyMap<string, number>
   mode: 'ordered' | 'nearest'
   occupancy: 'unique' | 'shared'
+  minSeparation?: number
 }) {
   if (!Number.isFinite(input.startSeconds)) throw Error('E_COLLECTIVE_TIME: invalid formation start')
+  const minimum = input.minSeparation
+  if (minimum !== undefined && !(Number.isFinite(minimum) && minimum > 0))
+    throw Error('E_COLLECTIVE_CLEARANCE: expected positive finite minimum separation')
   const initial = new Map(stableById(input.initial).map((item) => [item.id, item]))
   const targets = new Map(stableById(input.targets).map((item) => [item.id, item]))
   const assignments = Object.freeze(assignTargets(input.initial, input.targets, input.mode, input.occupancy))
@@ -25,11 +30,24 @@ export function prepareFormation(input: {
       throw Error('E_COLLECTIVE_TIME: target arrival was not declared; target ' + JSON.stringify(targetId))
     validatePoint(person.velocity)
     const at = hermite(person.position, person.velocity, target.position, input.startSeconds, arrival)
-    return { id: individualId, targetId, arrival, at }
+    return { id: individualId, targetId, arrival, at, person, target: target.position }
   })
   const start = input.startSeconds
   return {
     assignments,
+    ...(minimum === undefined
+      ? {}
+      : {
+          clearance: reportClearance(
+            paths.map(({ person, target, ...path }) => ({
+              ...path,
+              target,
+              bounds: pathBounds(person.position, person.velocity, target, start, path.arrival)
+            })),
+            start,
+            minimum
+          )
+        }),
     at(seconds: number): readonly IndividualState[] {
       if (!Number.isFinite(seconds) || seconds < start) throw Error('E_COLLECTIVE_TIME: outside formation')
       return paths.map(({ id, targetId, arrival, at }) => {

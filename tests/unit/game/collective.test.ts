@@ -400,3 +400,96 @@ test('arrival failures identify the retained assignment without rewriting the pa
     /E_COLLECTIVE_POINT.*"id":"worker".*"target":/
   )
 })
+
+test('formation verifies continuous separation without changing the emitted paths or deadlines', () => {
+  const input = {
+    initial: [
+      { id: 'a', position: [-1, 0, 0] as Point, velocity: zero },
+      { id: 'b', position: [1, 0, 0] as Point, velocity: zero }
+    ],
+    targets: [
+      { id: 'left', position: [1, 0, 0] as Point },
+      { id: 'right', position: [-1, 0, 0] as Point }
+    ],
+    startSeconds: 3,
+    arrivalSeconds: new Map([
+      ['left', 4],
+      ['right', 5]
+    ]),
+    mode: 'ordered',
+    occupancy: 'unique'
+  } as const
+  const baseline = prepareFormation(input)
+  assert.equal(Object.hasOwn(baseline, 'clearance'), false)
+  const tested = prepareFormation({ ...input, minSeparation: 0.75 })
+  // The two zero-velocity Hermites meet at 3 + 2/3, not the row/window midpoint.
+  for (const t of [5, 3, 3.25, 3 + 2 / 3, 4, 3]) assert.deepEqual(tested.at(t), baseline.at(t))
+  const report = tested.clearance!
+  assert.deepEqual(report.window, [3, 5])
+  assert.deepEqual(
+    report.deadlines.map(({ seconds, residual }) => [seconds, residual]),
+    [
+      [4, 0],
+      [5, 0]
+    ]
+  )
+  assert.equal(report.issues.length, 1)
+  assert.deepEqual(report.issues[0]!.pair, ['a', 'b'])
+  assert.equal(report.issues[0]!.status, 'violated')
+  assert.ok(report.issues[0]!.deficit[0] > 0.74999)
+  assert.equal(report.issues[0]!.deficit[1], 0.75)
+  assert.deepEqual(
+    prepareFormation({
+      ...input,
+      initial: [...input.initial].reverse(),
+      targets: [...input.targets].reverse(),
+      minSeparation: 0.75
+    }).clearance,
+    report
+  )
+  const separate = {
+    ...input,
+    initial: [input.initial[0], { ...input.initial[1], position: [1, 2, 0] as Point }],
+    targets: [input.targets[0], { ...input.targets[1], position: [-1, 2, 0] as Point }]
+  }
+  assert.deepEqual(prepareFormation({ ...separate, minSeparation: 1.5 }).clearance!.issues, [])
+  const atThreshold = prepareFormation({ ...separate, minSeparation: 2 }).clearance!
+  assert.equal(atThreshold.issues[0]?.status, 'uncertain')
+  assert.equal(atThreshold.issues[0]?.deficit[0], 0)
+  assert.throws(() => prepareFormation({ ...input, minSeparation: 0 }), /E_COLLECTIVE_CLEARANCE/)
+})
+
+test('dense formations fail closed on total refinement work or report capacity', () => {
+  const size = 66
+  function dense(close: boolean) {
+    const ids = Array.from({ length: size }, (_, i) => String(i).padStart(3, '0'))
+    return {
+      initial: ids.map((id, i) => ({ id, position: [0, close ? 0 : i * 2, 0] as Point, velocity: zero })),
+      targets: ids.map((id, i) => ({ id, position: [0, close ? 0 : 1e8 + i * 2, 0] as Point })),
+      arrivalSeconds: new Map(ids.map((id) => [id, 1])),
+      startSeconds: 0,
+      mode: 'ordered',
+      occupancy: 'unique'
+    } as const
+  }
+  const near = dense(false)
+  const baseline = prepareFormation(near)
+  const audited = prepareFormation({ ...near, minSeparation: 2 }).clearance!
+  assert.equal(audited.coverage, 'budget-exhausted')
+  assert.equal(audited.deadlines.length, size)
+  assert.ok(audited.deadlines.every((item) => item.residual === 0))
+  assert.ok(audited.issues.length < 1024, 'the near-threshold case spends total refinement work before the issue cap')
+  const reverse = prepareFormation({
+    ...near,
+    initial: [...near.initial].reverse(),
+    targets: [...near.targets].reverse(),
+    minSeparation: 2
+  })
+  assert.deepEqual(reverse.clearance, audited)
+  assert.equal(Object.hasOwn(baseline, 'clearance'), false)
+  for (const t of [1, 0, 0.3, 0.625, 1]) assert.deepEqual(reverse.at(t), baseline.at(t))
+  const overlaps = prepareFormation({ ...dense(true), minSeparation: 2 }).clearance!
+  assert.equal(overlaps.coverage, 'budget-exhausted')
+  assert.equal(overlaps.issues.length, 1024)
+  assert.ok(overlaps.issues.every((issue) => issue.status === 'violated' && issue.deficit[0] === 2))
+})

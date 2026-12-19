@@ -16,7 +16,7 @@ const manifest = {
   version: '1.0.0',
   granularity: 'shot',
   modality: 'dom',
-  inputs: [{ name: 'reverse', type: 'enum', enum: ['yes', 'no'], required: false }],
+  inputs: [{ name: 'reverse', type: 'enum', enum: ['yes', 'no', 'cross'], required: false }],
   children: null,
   themeTokens: { consumes: ['color.surface', 'color.text', 'color.accent', 'color.warning'], optional: [] },
   assets: [],
@@ -45,13 +45,18 @@ export default {
       { id: 'right-point', position: [42, 40, 0] }
     ]
     const reverse = ctx.slots.reverse === 'yes'
+    if (ctx.slots.reverse === 'cross') {
+      targets[0].position[1] = 40
+      targets[1].position[1] = 16
+    }
     const formation = p.prepareFormation({
       initial: reverse ? initial.reverse() : initial,
       targets: reverse ? targets.reverse() : targets,
       startSeconds: 0,
       arrivalSeconds: new Map([['left-point', 1], ['right-point', 1]]),
       mode: 'ordered',
-      occupancy: 'unique'
+      occupancy: 'unique',
+      minSeparation: 8
     })
     const tokens = ['color.text', 'color.accent']
     ctx.dom.tree({ children: [
@@ -88,7 +93,7 @@ export default {
     const step = Math.floor(p.localSecondsOf(ctx.clock) / .5)
     const [field] = ctx.el.steering.at(Math.min(step,2)).individuals
     ctx.dom.get(field.id).set({ x: field.position[0], y: field.position[1] })
-    window.formationProof = { field, assignments: formation.assignments, positions: rows.map(({id,position}) => ({id,position})) }
+    window.formationProof = { field, clearance: formation.clearance, assignments: formation.assignments, positions: rows.map(({id,position}) => ({id,position})) }
   }
 }`
 )
@@ -100,7 +105,7 @@ const browser = await puppeteer.launch({
 })
 const proof = {}
 try {
-  for (const variant of ['no', 'yes']) {
+  for (const variant of ['no', 'yes', 'cross']) {
     const doc = {
       assemblyVersion: 'qpa/1.1.0',
       composition: { id: 'collective-proof', fps: 24, width: 64, height: 64, durationFrames: 48, seed: 7 },
@@ -133,10 +138,22 @@ try {
           { individualId: 'left-member', targetId: 'left-point' },
           { individualId: 'right-member', targetId: 'right-point' }
         ])
+        const ys = variant === 'cross' && frame !== 0 ? (frame === 12 ? [28, 28] : [40, 16]) : [16, 40]
         assert.deepEqual(values.positions, [
-          { id: 'left-member', position: [x, 16, 0] },
-          { id: 'right-member', position: [x, 40, 0] }
+          { id: 'left-member', position: [x, ys[0], 0] },
+          { id: 'right-member', position: [x, ys[1], 0] }
         ])
+        assert.deepEqual(values.clearance, {
+          required: 8,
+          coverage: 'complete',
+          window: [0, 1],
+          deadlines: [
+            { id: 'left-member', targetId: 'left-point', seconds: 1, residual: 0 },
+            { id: 'right-member', targetId: 'right-point', seconds: 1, residual: 0 }
+          ],
+          issues:
+            variant === 'cross' ? [{ pair: ['left-member', 'right-member'], status: 'violated', deficit: [8, 8] }] : []
+        })
         const png = await page.screenshot()
         const rgba = spawnSync(
           'ffmpeg',
@@ -170,8 +187,11 @@ try {
         })
         assert.notDeepEqual(pixel(fieldX + 2, 7), background)
         if (frame > 0) assert.deepEqual(pixel(12, 7), background)
-        assert.notDeepEqual(pixel(x + 3, 19), background)
-        assert.notDeepEqual(pixel(x + 3, 43), background)
+        for (const y of ys) assert.notDeepEqual(pixel(x + 3, y + 3), background)
+        if (variant === 'cross' && frame === 12) {
+          assert.deepEqual(pixel(x + 3, 19), background)
+          assert.deepEqual(pixel(x + 3, 43), background)
+        }
         assert.equal(!pixel(54, 54).equals(background), expectedParticle)
         const sha = createHash('sha256').update(png).digest('hex')
         writeFileSync(join(outDir, frame + '.png'), png)

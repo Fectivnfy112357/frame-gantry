@@ -1672,3 +1672,90 @@ test('an invalid named rail allocates no reflection before the same mount retrie
   assert.equal(shaders, 1)
   assert.ok(valid.camera.poseAt(0).position.every(Number.isFinite))
 })
+
+test('terrain material binds each adopted surface without moving its physical samples', () => {
+  const declaration = {
+    surfaceId: 'terrain',
+    frame: { origin: [0, -1, 0], axis: 'y-up', units: 'm', transformOwner: 'surface' },
+    scale: 4
+  }
+  const base = sceneDoc({ entities: [] })
+  const geometry = base.terrain as Record<string, unknown>
+  const build = (scale: number) =>
+    sceneApi.build({ ...base, terrain: { ...geometry, material: { ...declaration, scale } } }).terrain!
+  const a = build(0.5),
+    b = build(2)
+  const old = sceneApi.build(base).terrain!
+  const get = (t: typeof a, name: string) => Array.from(t.mesh.geometry.getAttribute(name).array)
+  // The corner belongs to one triangle. Derive its slope from three
+  // positions, and compute the expected high-bin color independently.
+  const xyz = a.mesh.geometry.getAttribute('position')
+  const point = (i: number) => new THREE_CORE.Vector3().fromBufferAttribute(xyz, i)
+  const p0 = point(0)
+  const side = point(1).sub(p0)
+  const raised = point(17).sub(p0)
+  const normal = raised.cross(side).normalize()
+  const t = 0.45 * Math.hypot(normal.x, normal.z)
+  const c0: number[] = new THREE_CORE.Color(TOKENS['color.surface']).toArray()
+  const c1: number[] = new THREE_CORE.Color(TOKENS['color.text']).toArray()
+  const expected = c1.map((v, i) => Math.fround((1 - t) * v + t * c0[i]!))
+  assert.deepEqual(get(a, 'color').slice(0, 3), expected)
+  assert.notDeepEqual(get(a, 'color'), get(b, 'color'))
+  assert.deepEqual(get(a, 'position'), get(b, 'position'))
+  assert.deepEqual(get(a, 'position'), get(old, 'position'))
+  assert.deepEqual(a.raySurface([0, 10, 0], [0, -1, 0], 20), b.raySurface([0, 10, 0], [0, -1, 0], 20))
+  b.mesh.parent.position.y = 6
+  const upper = b.raySurface([0, 20, 0], [0, -1, 0], 25)[0]!
+  const lower = a.raySurface([0, 20, 0], [0, -1, 0], 25)[0]!
+  assert.equal(upper.surfaceId, 'terrain')
+  assert.equal(lower.surfaceId, 'terrain')
+  assert.ok(Math.abs(upper.worldPoint[1] - lower.worldPoint[1] - 6) < 1e-12)
+  assert.throws(
+    () => sceneApi.build({ ...base, terrain: { ...geometry, material: { ...declaration, surfaceId: 'upper' } } }),
+    /material\/surfaceId/
+  )
+  assert.throws(
+    () => sceneApi.build({ ...base, terrain: { ...geometry, material: { ...declaration, frame: undefined } } }),
+    /material\/frame/
+  )
+})
+
+test('independent authored terrain edges must match their key, adopted positions and blended colors', () => {
+  const base = sceneDoc({ entities: [] })
+  const geometry = base.terrain as Record<string, unknown>
+  const build = (key: string, scale = 4) =>
+    sceneApi.build({
+      ...base,
+      terrain: {
+        ...geometry,
+        material: {
+          surfaceId: 'terrain',
+          frame: { origin: [0, -1, 0], axis: 'y-up', units: 'm', transformOwner: 'surface' },
+          scale,
+          boundaries: { east: key }
+        }
+      }
+    })
+  const scene = new THREE_CORE.Scene()
+  const a = build('joint'),
+    b = build('joint'),
+    wrong = build('other'),
+    wrongColor = build('joint', 25)
+  scene.add(a.root)
+  for (const item of [b, wrong, wrongColor]) {
+    item.root.scale.x = -1
+    item.root.position.x = 20
+    scene.add(item.root)
+  }
+  a.terrain!.verifyMaterialBoundary!('east', b.terrain!, 'east')
+  assert.throws(() => a.terrain!.verifyMaterialBoundary!('east', wrong.terrain!, 'east'), /joint and other/)
+  assert.throws(
+    () => a.terrain!.verifyMaterialBoundary!('east', wrongColor.terrain!, 'east'),
+    /blended colors disagree/
+  )
+  b.root.position.x += 0.125
+  assert.throws(
+    () => a.terrain!.verifyMaterialBoundary!('east', b.terrain!, 'east'),
+    /positions or blended colors disagree/
+  )
+})

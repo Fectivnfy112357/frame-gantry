@@ -11,6 +11,12 @@
 - 底层调用可用 `renderArtifact`、`buildHyperframesArgv`、`loadTheme`。`inspectFilm`、`describe`、`checkDoc` 用于诊断和查询。错误类型包括 `SdkError`、`RefuseError`、`InternalError` 和 `QualityError`。
 - 退出码 0 表示帮助或体检完成，10 表示阻断，11 表示拒绝装配，12 表示不可标合格，13 表示成片不可解码，20 表示用法错误。
 
+## 核对队形路径的间距
+
+组件挂载时可给 `ctx.primitives.prepareFormation` 传可选的 `minSeparation`，单位与队形位置的坐标单位相同。它必须是正有限数，否则拒绝（`E_COLLECTIVE_CLEARANCE`）。省略时不检查间距，不返回 `clearance`。
+
+指定后，`clearance.window` 是从队形开始到最后一个目标期限的闭区间；已先抵达的个体在剩余时段保持原地。检查覆盖原样输出的连续队形路径，不更换分配、不推迟期限、不增加避让运动。`clearance.deadlines` 按个体记录目标、期限与到点距离误差；`clearance.issues` 单列无法满足或不能证明满足最小间距的个体对，每条给出缺口上下界 `deficit`。有已证实的正缺口时为 `violated`；在误差或计算预算内仍无法证明时为 `uncertain`，不能当作通过。整次核对达到工作量或报告大小上限时，`clearance.coverage` 为 `budget-exhausted`，未列出的个体对不能视为已通过。只有 `coverage` 为 `complete` 且没有问题时才证明整组满足间距。期限为零误差不意味着路径符合间距。
+
 ## 硬件与分段捕获
 
 WebGL 任务默认使用浏览器硬件渲染。宿主回落到软件、渲染器冲突或无法确认所需设备时抛出 `E_CAPTURE_GRAPHICS`。查看产物目录内的宿主日志、`__renderSdk:graphics` 和实际启动行。纯 DOM 不要求创建 WebGL 上下文。
@@ -412,6 +418,10 @@ console.log(compiled.localPreviewEntry)
 组件作者可用 `describe('geom.sweep').componentDomains` 查找挂载期的 `ctx.scene3d.geom.sweep`。它接收实例局部米制的路径、截面和步数，返回几何、弧长和采样框架；退化截面明确拒绝。需要启用 Three 的组件，不属于可直接放入装配 JSON 的 `domains` 运算。
 
 对已登记的 SceneDoc，在同一编译输出目录重新编译时，世界布局、地形样本和网格、ModelDoc 的纯基元缓冲、路径机位的连续曲线按各自实际输入复用。改镜头不会重算这些不相关的世界结果；改模型不重算独立镜头路径。新的浏览器仍会建立自己的 GPU 资源，并按实际机位重新计算依赖视图的反射、裁切与画面。这里不是同一页面内热换资源，也不承诺不同输出目录共享计算缓存。
+
+`SceneDoc.terrain.material` 可为原有低／中／高主题色带声明专用坐标：`{ surfaceId: "terrain", frame: { origin: [0, 0, 0], axis: "y-up", units: "m", transformOwner: "surface" }, scale: 4 }`。色带沿地表局部 Y 轴从原点到 `scale` 米过渡，范围外固定到两端；仍使用真实三角面的坡度。没有该声明时保留按地形高度尺度配色。地形几何、射线和支撑高度不受材质影响。
+
+独立构建并加入同一 Three 场景的地块可各自声明 `material.boundaries` 中的 `west`（−X）、`east`（+X）、`north`（−Z）、`south`（+Z）键。在完成实际摆放后调用 `terrain.verifyMaterialBoundary(edge, peerTerrain, peerEdge)`。它校验双方声明的同一键、边界采样、世界顶点和实际混合颜色；不移动、不缝合地面，也不校验已经换成分块 LOD 的展示网格。不支持跨实例或跨场景自动接边，也不加载纹理资产。
 
 场景资产的路径机位可选择 `camera: { type: "path", rail: { curve, ground: "terrain", metric, clearance, roll } }`；它仍是组件机位，由宿主采用，不覆盖装配机位。
 
