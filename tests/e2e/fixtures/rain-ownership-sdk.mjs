@@ -246,6 +246,92 @@ try {
   )
   assert.deepEqual(table.separate[0], table.separate[1], 'equal local surface ids may not mix even in one output')
   assert.deepEqual(table.separate[1], table.separate[2])
+  // Same births and wet input; only the finite canopy changes between worlds.
+  const footprint = { min: [-2, -1], max: [2, 1] }
+  const precipitation = { seed: 2, emitterHeight: 2, roofHeight: 1, fallSpeed: 4, ratePerSecond: 96, lifeSeconds: 0.75 }
+  const rainLayer = (canopy, enabled = true) => ({
+    ...component('yard', 0, 24, 0, {
+      rainRect: footprint,
+      activeSeconds: [0, 0.375],
+      shelterRects: canopy ? [canopy] : [],
+      ...(enabled ? { precipitation } : {})
+    }),
+    rect: { x: 0, y: 0, w: width, h: height }
+  })
+  const inspectDrops = (page) =>
+    page.evaluate(() => {
+      const scene = window.__rainOwnerProbe.get('yard').scene
+      const drops = scene.getObjectByName('precipitation-drops')
+      if (!drops) return null
+      const matrix = new window.THREE.Matrix4()
+      return Array.from({ length: drops.count }, (_, i) => {
+        drops.getMatrixAt(i, matrix)
+        return matrix.elements.slice(12, 15)
+      })
+    })
+  const rainfall = async (name, canopy, enabled = true) => {
+    const variant = await build(name, [rainLayer(canopy, enabled)])
+    const page = await open(variant.artifact.entry)
+    const image = retain(name, await sample(page, 10))
+    const drops = await inspectDrops(page)
+    const coverage = await page.evaluate(() => {
+      const scene = window.__rainOwnerProbe.get('yard').scene
+      const visible = []
+      scene.traverseVisible((object) => {
+        if (object.isMesh) visible.push(object)
+      })
+      const ground = visible.find((mesh) => mesh.material.uniforms?.coverage)
+      const uniforms = ground.material.uniforms
+      const [cropX, cropZ, stride] = uniforms.cropGrid.value.toArray()
+      const [cellsX, cellsZ] = uniforms.fullGrid.value.toArray()
+      return {
+        meshes: visible.length,
+        values: [-1, 1].map((x) => {
+          const column = Math.floor(((x + 5) / 10) * cellsX) - cropX
+          const row = Math.floor(cellsZ / 2) - cropZ
+          return uniforms.coverage.value.image.data[row * stride + column]
+        })
+      }
+    })
+    if (enabled) {
+      await sample(page, 12)
+      await sample(page, 9)
+      assert.deepEqual(await sample(page, 10), image, 'drop pixels do not depend on seek order')
+      assert.deepEqual(await inspectDrops(page), drops)
+      await sample(page, 23)
+      assert.deepEqual(await inspectDrops(page), [], 'drops expire on their bound surfaces')
+    }
+    await page.close()
+    return { image, drops, coverage }
+  }
+  const unroofed = await rainfall('rain-on-dry-ground', null)
+  const noEmitter = await rainfall('wet-material-only', null, false)
+  const leftShelter = { min: [-2, -1], max: [0, 1] }
+  const rightShelter = { min: [0, -1], max: [2, 1] }
+  const leftRoof = await rainfall('rain-with-left-roof', leftShelter)
+  const rightRoof = await rainfall('rain-with-right-roof', rightShelter)
+  assert.deepEqual(noEmitter.coverage, { meshes: 1, values: [1, 1] })
+  assert.deepEqual(unroofed.coverage, { meshes: 2, values: [1, 1] }, 'only dry ground and drops; no water mesh')
+  assert.deepEqual(leftRoof.coverage, { meshes: 2, values: [0, 1] })
+  assert.deepEqual(rightRoof.coverage, { meshes: 2, values: [1, 0] })
+  assert.equal(noEmitter.drops, null)
+  assert.notDeepEqual(unroofed.image, noEmitter.image, 'visible rain changes the actual installed render')
+  assert.ok(unroofed.drops.some(([x, y]) => x < 0 && y < 1 && y > 0))
+  assert.ok(unroofed.drops.some(([x, y]) => x > 0 && y < 1 && y > 0))
+  for (const [variant, isCovered] of [
+    [leftRoof, (x) => x < 0],
+    [rightRoof, (x) => x >= 0]
+  ]) {
+    assert.deepEqual(
+      variant.drops,
+      unroofed.drops.filter(([x, y]) => !isCovered(x) || y > 1)
+    )
+    assert.ok(
+      variant.drops.some(([x, y]) => isCovered(x) && y > 1),
+      'roof does not suppress launches'
+    )
+  }
+  assert.deepEqual(errors, [])
 } finally {
   await browser.close()
 }

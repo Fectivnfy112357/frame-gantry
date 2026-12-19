@@ -1,3 +1,5 @@
+import { createPrecipitationEmitter } from './environment/precipitation.ts'
+import { bindSurfaceQueries } from './geometry/surface-selection.ts'
 import { environmentOperations } from './environment/index.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
@@ -126,6 +128,44 @@ export function install(
       environment: environmentOperations,
       surface,
       ...createPlanarSurface(THREE, graphics),
+      precipitation: (
+        input: Omit<Parameters<typeof createPrecipitationEmitter>[0], 'id' | 'ray' | 'shelters' | 'receivers' | 'wind'>,
+        ground: any,
+        roofs: readonly any[]
+      ) => {
+        const scene = readScene?.()
+        if (!instancePath || !scene) throw new Error('E_PRECIPITATION_SCOPE: no adopted component mount')
+        const groundId = instancePath + '/yard-top'
+        const shelters = roofs.map((_, index) => instancePath + '/roof/' + index)
+        const targets = [ground, ...roofs]
+        function requireAdopted() {
+          for (const mesh of targets) {
+            let root = mesh
+            while (root?.parent) root = root.parent
+            if (!mesh?.isMesh || root !== scene)
+              throw new Error('E_PRECIPITATION_SCOPE: surface outside the bound scene')
+          }
+        }
+        requireAdopted()
+        const surfaces = bindSurfaceQueries(THREE, [
+          { surfaceId: groundId, mesh: ground },
+          ...roofs.map((mesh, i) => ({ surfaceId: shelters[i]!, mesh }))
+        ])
+        const emitter = createPrecipitationEmitter({
+          ...input,
+          id: instancePath,
+          shelters,
+          receivers: [groundId],
+          ray: surfaces.ray
+        })
+        return {
+          sampleAt(seconds: number) {
+            requireAdopted()
+            for (const mesh of targets) mesh.updateWorldMatrix(true, false)
+            return emitter.sampleAt(seconds)
+          }
+        }
+      },
       coverageSurface: (
         input: Parameters<typeof buildCoverageSurface>[1],
         tint: Parameters<typeof buildCoverageSurface>[2]

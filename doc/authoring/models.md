@@ -51,7 +51,9 @@
 
 引擎内部可用 [trajectory.ts](../../packages/engine/scene3d/src/motion/trajectory.ts) 的 `rootSampleAt` 从同秒轨迹取得根位置、朝向与速度，并由 [pose.ts](../../packages/engine/scene3d/src/character/pose.ts) 的 `solveLocalPose` 组合局部关节及世界末端。相机空间投影在 [projection.ts](../../packages/engine/scene3d/src/camera/projection.ts)，空间锚点与静态网格射线查询分别在 [attachments.ts](../../packages/engine/scene3d/src/geometry/attachments.ts) 和 [intersections.ts](../../packages/engine/scene3d/src/geometry/intersections.ts)。这些接口尚未接入宿主的最终视图提交和跨实例绑定。
 
-有界雨区覆盖的 CPU 查询在 [wet-coverage.ts](../../packages/engine/scene3d/src/environment/wet-coverage.ts)：输入世界 XZ 的矩形雨区与已投影矩形遮蔽范围、网格、有效秒窗和调用方提供的内存及采样工作量预算，输出只读覆盖描述与查询。材质侧 [masks.ts](../../packages/engine/scene3d/src/materials/masks.ts) 按实例、对象和表面登记并读取覆盖。静态地面组件 shot.rain-shelter 已实际使用此覆盖；布局资产及可选 label JSON 覆写可声明雨区、遮蔽及有效窗口。roughness 的 dry 和 wet 端点必须分别由作者给出（范围 [0,1]），只在已放置且有效的覆盖区域内插值；覆盖率本身不等于粗糙度。缺席、雨区外和棚下保持干态。未给端点时只使用色带。雨棚可用 `shelterVelocities` 为每个已投影矩形声明 X/Z 速度（米/秒），从有效窗口起点按时间平移；岸外和窗口外仍按原口径处理。雨棚轮廓和材质使用同一时刻，反向或直接跳帧不需重放。此接口不计算动态雨量、蓄水、雨棚旋转或三维遮蔽投影。
+有界雨区覆盖的 CPU 查询在 [wet-coverage.ts](../../packages/engine/scene3d/src/environment/wet-coverage.ts)：输入世界 XZ 的矩形雨区与已投影矩形遮蔽范围、网格、有效秒窗和调用方提供的内存及采样工作量预算，输出只读覆盖描述与查询。材质侧 [masks.ts](../../packages/engine/scene3d/src/materials/masks.ts) 按实例、对象和表面登记并读取覆盖。静态地面组件 shot.rain-shelter 已实际使用此覆盖；布局资产及可选 label JSON 覆写可声明雨区、遮蔽及有效窗口。roughness 的 dry 和 wet 端点必须分别由作者给出（范围 [0,1]），只在已放置且有效的覆盖区域内插值；覆盖率本身不等于粗糙度。缺席、雨区外和棚下保持干态。未给端点时只使用色带。雨棚可用 `shelterVelocities` 为每个已投影矩形声明 X/Z 速度（米/秒），从有效窗口起点按时间平移；岸外和窗口外仍按原口径处理。雨棚轮廓和材质使用同一时刻，反向或直接跳帧不需重放。覆盖不计算蓄水。
+
+现有雨棚组件可在 `label` JSON 中显式给出 `precipitation`：`seed` 为安全整数，`emitterHeight` 和 `roofHeight` 为相对地面的米数，`fallSpeed` 为下降米/秒，`ratePerSecond` 为每秒滴数，`lifeSeconds` 为最长存活秒数。发射源须高于屋檐且寿命须足以落地；雨区和发射窗口复用现有声明。雨滴会在真实地面或静态屋檐停止，覆盖仍用现有湿润结果，不要求积水也不产生水波。静态固定屋檐角可用；降水开启时不接受移动或转动的屋檐。省略该字段保持原湿润和轮廓行为。
 
 ## 场景装配
 
