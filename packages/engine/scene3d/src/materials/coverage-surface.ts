@@ -96,6 +96,47 @@ export function buildCoverageSurface(
   let releaseBase: (() => void) | undefined
   const ownedTextures = new Set<any>()
   let disposed = false
+  let boundToScene = false
+  let placementNodes: any[] = []
+  function stopWatchingPlacement() {
+    for (const node of placementNodes) {
+      node.removeEventListener('added', watchPlacement)
+      node.removeEventListener('removed', placementRemoved)
+    }
+    placementNodes = []
+  }
+  function watchPlacement() {
+    if (disposed) return
+    stopWatchingPlacement()
+    let candidate = mesh
+    // Observe only the physical adoption chain. Watching the Scene itself
+    // would mistake its use as a render root for a component relocation.
+    while (candidate && candidate !== scene) {
+      placementNodes.push(candidate)
+      candidate.addEventListener('added', watchPlacement)
+      candidate.addEventListener('removed', placementRemoved)
+      candidate = candidate.parent
+    }
+    boundToScene ||= candidate === scene
+  }
+  function placementRemoved() {
+    if (!boundToScene) {
+      watchPlacement()
+      return
+    }
+    // Detached surfaces no longer appear in the host's Scene traversal at
+    // shutdown. Retire their registry and release their render resources now.
+    const errors: unknown[] = []
+    for (const cleanup of [dispose, () => geometry.dispose(), () => material.dispose()]) {
+      try {
+        cleanup()
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    if (errors.length === 1) throw errors[0]
+    if (errors.length) throw new AggregateError(errors, 'detached coverage disposal failed')
+  }
   function requireAdopted() {
     if (disposed) throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' released')
     let owner = mesh?.parent
@@ -114,6 +155,7 @@ export function buildCoverageSurface(
     const errors: unknown[] = []
     try {
       for (const cleanup of [
+        stopWatchingPlacement,
         () => material?.removeEventListener('dispose', dispose),
         () => geometry?.removeEventListener('dispose', dispose),
         ...textures.map((t) => () => t.dispose())
@@ -240,6 +282,7 @@ export function buildCoverageSurface(
     // be attached under a moving/scaled transform while using a static grid.
     material.addEventListener('dispose', dispose)
     geometry.addEventListener('dispose', dispose)
+    watchPlacement()
     // Guard the actual material resource, not just the original mesh hook.
     // A second mesh may not borrow a wetness texture by reusing this material.
     material.onBeforeRender = (
@@ -262,6 +305,8 @@ export function buildCoverageSurface(
         return registry.coverageAt(d.owner.objectId, d.surfaceId, d.owner.resultName, point, seconds, 'environment')
       },
       sampleStatic(point: readonly [number, number, number], seconds: number) {
+        if (disposed)
+          throw new Error('E_MASK_MISSING: ' + instancePath + '/' + d.surfaceId + '/' + staticKey + ' released')
         return registry.coverageAt(d.owner.objectId, d.surfaceId, staticKey, point, seconds, 'static')
       },
       shelterPosesAt(seconds: number) {
