@@ -278,7 +278,7 @@ test('UT-PIXI-06 render(frameIndex) 每帧一次 renderer.render，CRT time 直�
 
 // 受控纹理源（pixi.texture-source）——引擎持画布/纹理/精灵，组件只 commit 像素；
 // 尺寸与缓冲长度不符必须显式失败（静默裁切会把「图错了」变成「图糊了」）。
-test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状不符抛错', () => {
+test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状不符抛错', async () => {
   const rt = fakeRuntime()
   const puts: Array<{ w: number; h: number; len: number; leading: number[] }> = []
   const released: string[] = []
@@ -360,6 +360,11 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   }
   ;(api.app as { renderer: { gl?: typeof gl } }).renderer.gl = gl
   const surfaceCount = canvases.length
+  await assert.rejects(
+    api.vectorLayer({ width: 9, height: 4, atoms: [] }),
+    /E_VECTOR_SURFACE_SIZE.*\/seg\/atom\/halftone.*9x4/
+  )
+
   assert.throws(() => api.texture({ width: 9, height: 4 }), /E_PIXI_TEXTURE_SIZE.*9x4/)
   assert.throws(() => api.texture({ width: 1, height: 2 ** 32 }), /E_PIXI_TEXTURE_SIZE/)
   assert.equal(canvases.length, surfaceCount, 'impossible uploads must fail before allocating a canvas')

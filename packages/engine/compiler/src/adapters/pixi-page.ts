@@ -382,10 +382,12 @@ export function installPixiRuntime(win: PixiHostWindow): {
         assertMounted()
         const [x, y] = spec.position ?? [0, 0, 0]
         const scale = spec.scale ?? 1
+        const gl = app.renderer.gl
+        const maxSize = gl?.getParameter(gl.MAX_TEXTURE_SIZE)
         const layer = await pixiVectorLayer(
           PIXI,
           prepareVector(spec, (token) => api.color(token), clock),
-          assertMounted
+          { owner: cfg.instancePath, maxSize: typeof maxSize === 'number' ? maxSize : undefined, assertMounted }
         )
         const dispose = ownLayer([
           () => {
