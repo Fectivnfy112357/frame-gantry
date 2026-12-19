@@ -916,7 +916,12 @@ function prepareGame(
       contactPrefix = next
     }
   })
-  for (let f = restart?.nextFrame ?? 0; f < to; f++) {
+  // A cold prefix is committed by source steps regardless of delivery FPS.
+  // Visit its delivery samples only when they contribute to a saved trace or
+  // to validation of an adopted chase view. advanceTo below still commits every source step
+  // through the shared journal, including boundary contacts owned by this window.
+  const firstSampleFrame = traceRows || chaseCamera ? traceFrom : from
+  for (let f = firstSampleFrame; f < to; f++) {
     const { step: target, offset } = sourceTime.atFrame(f)
     sourceSteps.advanceTo(target)
     if (f >= from && storedFrames[storePtr] !== f) {

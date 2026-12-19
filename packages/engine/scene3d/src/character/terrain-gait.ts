@@ -1,6 +1,6 @@
 import type { ResultRef, SurfaceHit, Vec3 } from '@framegantry/schema'
 import type { TerrainSpec } from '../scene-doc.ts'
-import { prepareConstantAcceleration } from '../motion/trajectory.ts'
+import { adoptActorRoot, type ActorRootReader } from '../motion/actor-root.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
 import type { RigidFrame } from './rigid-attachment.ts'
 
@@ -93,21 +93,21 @@ export function gaitSupports(input?: TerrainGait): ResultRef[] {
 }
 
 /** A planted foot owns its initial hit; swing is reconstructed from the two exact boundary states. */
-export function prepareTerrainGait(T: Three, actor: Actor, input: TerrainGait, ray: Ray, supportFor?: SupportReader) {
-  const { fromSeconds, toSeconds, root, rayDistance, lift } = input
+export function prepareTerrainGait(
+  T: Three,
+  actor: Actor,
+  input: TerrainGait,
+  rootAt: ActorRootReader,
+  ray: Ray,
+  supportFor?: SupportReader
+) {
+  const { fromSeconds, toSeconds, rayDistance, lift } = input
   const v = (p: Vec3) => new T.Vector3(...p)
-  const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), root.yaw)
-  const inverse = turn.clone().invert()
   const scale = actor.root.scale.clone()
   const restPelvis = actor.pelvis.position.clone()
   const up = new T.Vector3(0, 1, 0)
   const forward = new T.Vector3(0, 0, 1)
   const down = new T.Vector3(0, -1, 0)
-  const seconds = toSeconds - fromSeconds
-  const trajectory = prepareConstantAcceleration(
-    { position: root.from, velocity: root.from.map((n, i) => (root.to[i]! - n) / seconds) as Vec3 },
-    [0, 0, 0]
-  )
   const feet = (['left', 'right'] as const).map((side, i) => {
     const leg = actor.sides[i]!
     const ankleToSole = new T.Vector3(0, leg.shoe.position.y - leg.shoe.scale.y, leg.shoe.position.z)
@@ -169,7 +169,9 @@ export function prepareTerrainGait(T: Three, actor: Actor, input: TerrainGait, r
       return () => {
         actor.root.visible = false
       }
-    const p = v(trajectory.at(t - fromSeconds).position)
+    const root = rootAt(t)
+    const p = v(root.position)
+    const inverse = new T.Quaternion(...root.quaternion).invert()
     const resolved = feet.map(({ leg, ankleToSole, target, side }) => {
       const { point, normal, surface } = target(t)
       const failReach = (detail: Record<string, unknown>): never => {
@@ -262,8 +264,7 @@ export function prepareTerrainGait(T: Three, actor: Actor, input: TerrainGait, r
     }
     const apply = actor.rig.prepareRotations(rotations)
     return () => {
-      actor.root.position.copy(p)
-      actor.root.quaternion.copy(turn)
+      adoptActorRoot(actor.root, root)
       actor.pelvis.position.y = restPelvis.y + correction
       apply()
       actor.root.visible = true

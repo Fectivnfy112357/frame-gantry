@@ -130,3 +130,54 @@ test('带标识的走路演员使用真实骨骼，插入未命名观众后仍�
   assert.notDeepEqual(walking(many, 1, 0.75).kneeMatrix, first.kneeMatrix)
   assert.deepEqual(walking(many, 1, 0.25), first)
 })
+
+test('a mounted pathless actor advances its local action without resetting external root placement', () => {
+  const { root, setTime } = kit.crowd([
+    {
+      position: [0, 0, 0],
+      pose: 'stand',
+      height: 1.8,
+      facing: 0.5,
+      seed: 73,
+      outfit: kit.surface({ ...paint, kind: 'cloth' }),
+      skin: new T.MeshStandardMaterial()
+    }
+  ])
+  const actor = root.children[0]!
+  const chest = actor.getObjectByName('chest')!
+  const initialChest = chest.quaternion.toArray()
+  actor.position.set(2, 1, 4)
+  actor.rotation.set(0.1, -0.2, 0.3)
+  const placement = actor.quaternion.toArray()
+  setTime(1.25)
+  assert.deepEqual(actor.position.toArray(), [2, 1, 4])
+  assert.deepEqual(actor.quaternion.toArray(), placement)
+  assert.notDeepEqual(chest.quaternion.toArray(), initialChest)
+  setTime(0)
+  assert.deepEqual(chest.quaternion.toArray(), initialChest)
+})
+
+test('crowd can mount and seek finite positions even when a path derivative overflows', () => {
+  const { root, setTime } = kit.crowd([
+    {
+      position: [0, 0, 0],
+      pose: 'walk',
+      height: 1.8,
+      speed: Number.MAX_VALUE,
+      path: [
+        [0, 0, 0],
+        [0, 0, 0.01],
+        [0, 0, 2]
+      ],
+      seed: 73,
+      outfit: kit.surface({ ...paint, kind: 'cloth' }),
+      skin: new T.MeshStandardMaterial()
+    }
+  ])
+  const actor = root.children[0]!
+  assert.deepEqual(actor.position.toArray(), [0, 0, 0])
+  setTime(1)
+  assert.ok(Math.abs(actor.position.z - 2) < 1e-14)
+  setTime(0)
+  assert.deepEqual(actor.position.toArray(), [0, 0, 0])
+})

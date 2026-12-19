@@ -177,8 +177,12 @@ function installSightlineFixture() {
           unrelated.frustumCulled=true;
         }
       }
-      o.domain.publish({ref:{instancePath:o.instancePath,objectId:'inserted',resultName:'visible'},kind:'screenProjection',space:'screen',instanceStartSeconds:o.clock.instanceStartFrame/o.fps,window:{fromSeconds:0,toSeconds:o.frames/o.fps},dependencies:[],sample(seconds){
-        const observed=o.scene3d.projectOpaqueAnchor(el.target.position.toArray(),{width:o.composition.width,height:o.composition.height},{objectId:'inserted',resultName:'visible',viewId:o.instancePath,seconds});
+      if(o.slots.label==='crossing') {
+        el.leftRight.visible=el.axis.visible=false;
+        el.crossing=panel('crossing',0.8,0.8);
+      }
+      for(const object of [el.target,el.crossing].filter(Boolean)) o.domain.publish({ref:{instancePath:o.instancePath,objectId:object.name,resultName:'visible'},kind:'screenProjection',space:'screen',instanceStartSeconds:o.clock.instanceStartFrame/o.fps,window:{fromSeconds:0,toSeconds:o.frames/o.fps},dependencies:[],sample(seconds){
+        const observed=o.scene3d.projectOpaqueAnchor(object.position.toArray(),{width:o.composition.width,height:o.composition.height},{objectId:object.name,resultName:'visible',viewId:o.instancePath,seconds});
         return o.slots.label==='unattested'?{...observed,visibility:{kind:'visible'}}:observed;
       }});
     },
@@ -188,10 +192,15 @@ function installSightlineFixture() {
       if(slots.label==='empty')el.target.visible=el.leftRight.visible=el.axis.visible=false;
       if(slots.label==='empty-draw')el.target.geometry.setDrawRange(0,0);
       if(slots.label==='unknown'){el.axis.material.transparent=true;el.axis.material.opacity=0.6;}
+      if(slots.label==='crossing'){
+        el.crossing.material.color.set(theme['color.surface']);
+        el.crossing.position.set(0,0,frameIndex<4?1:frameIndex<8?-1:0);
+        el.target.visible=frameIndex!==10;
+      }
       if(slots.label==='blocked-custom-up'){el.axis.scale.x=14;el.axis.scale.y=14;}
     }
   }`,
-    { outputs: { visible: { kind: 'screenProjection', objectIds: ['inserted'] } } }
+    { outputs: { visible: { kind: 'screenProjection', objectIds: ['inserted', 'crossing'] } } }
   )
   fixture(
     'effects/assembly-meter',
@@ -222,10 +231,12 @@ async function inspectDirector() {
             path: 'meter',
             stage: 'dom',
             component: { id: 'effect.assembly-meter', version: '1.0.0' },
-            resultRefs: { anchor: { instancePath: 'shot', objectId: 'inserted', resultName: 'visible' } }
+            resultRefs: {
+              anchor: { instancePath: 'shot', objectId: native?.anchorId ?? 'inserted', resultName: 'visible' }
+            }
           }
         ],
-        operations: (native?.withoutOperations ? [] : [2, 8]).map((frame) => ({
+        operations: (native?.withoutOperations ? [] : (native?.frames ?? [2, 8])).map((frame) => ({
           id: 'seat-' + frame,
           trigger: { frame },
           source: { path: 'shot', frame },
@@ -277,10 +288,16 @@ async function inspectDirector() {
                       span: [0, 12],
                       rig: 'dolly',
                       path: {
-                        points: [
-                          [1.55, 0.515, 3.32],
-                          [1.55, 0.515, 3.5]
-                        ]
+                        points:
+                          label === 'crossing'
+                            ? [
+                                [0, 0, 5],
+                                [0, 0, 6]
+                              ]
+                            : [
+                                [1.55, 0.515, 3.32],
+                                [1.55, 0.515, 3.5]
+                              ]
                       },
                       lookAt: { kind: 'point', at: [0, 0, 0] },
                       from: 0,
@@ -425,6 +442,35 @@ async function inspectDirector() {
     const records = readdirSync(dir).filter((n) => n.startsWith('views-'))
     assert.equal(records.length, 1)
     return JSON.parse(readFileSync(join(dir, records[0], 'camera-selection.json'), 'utf8'))
+  }
+  // A geometrically coherent owner may change between samples while the
+  // installed SDK keeps each published identity and exact camera locked.
+  for (const [anchorId, blockedBy, expected] of [
+    ['inserted', 'crossing', ['occluded', 'visible', 'unknown', 'unknown']],
+    ['crossing', 'inserted', ['visible', 'occluded', 'unknown', 'visible']]
+  ]) {
+    const name = 'director-crossing-' + anchorId
+    const compiled = await build(name, 'crossing', 'absolute', false, false, undefined, {
+      anchorId,
+      frames: [2, 6, 8, 10]
+    })
+    await assert.rejects(runAssembly(compiled), /author-locked views/)
+    const receipt = await traceOf(name)
+    const records = receipt.measured.flatMap(({ observations }) => observations)
+    assert.deepEqual(
+      records.map(({ sourceSeconds }) => sourceSeconds),
+      [2, 6, 8, 10].map((frame) => frame / 24)
+    )
+    assert.ok(records.every(({ view, viewId }) => view && viewId === 'shot'))
+    assert.deepEqual(
+      records.map(({ visibility }) => visibility),
+      expected
+    )
+    for (const { visibility, occlusion } of records)
+      assert.deepEqual(
+        occlusion,
+        visibility === 'occluded' ? { kind: 'occluded', by: [blockedBy], evidence: 'ray' } : null
+      )
   }
   const exposedView = async (name, label, locked) => {
     const { artifact, plan, outDir } = await build(name, label, locked, false, true)

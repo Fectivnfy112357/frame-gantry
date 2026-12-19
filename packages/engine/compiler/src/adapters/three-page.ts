@@ -556,14 +556,23 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const grade = cfg.grade
     if (grade && (!cfg.post.enabled || !THREE.DataTexture))
       throw new Error('E_GRADE_SCENE_PASS: no scene composite texture write at ' + cfg.instancePath)
-    const sceneGradePoint = {
-      id: cfg.instancePath + '/scene-lut',
+    // Exposure and an optional display-domain LUT are ordered inside one
+    // shader submission, not separate owners of the scene's color output.
+    // Preserve the existing LUT receipt id when a LUT owns this pass.
+    const sceneColorPoint = {
+      id: cfg.instancePath + (grade ? '/scene-lut' : '/scene-exposure'),
       scope: 'scene',
       stage: 'composite-pass',
       colorSpaceAfter: 'srgb'
     } as const
-    const colorWrites = grade ? createColorWrites() : undefined
-    colorWrites?.register(sceneGradePoint)
+    let colorWrites: ReturnType<typeof createColorWrites> | undefined
+    function declaredSceneWriter() {
+      if (colorWrites) return colorWrites
+      const writer = createColorWrites()
+      writer.register(sceneColorPoint)
+      return (colorWrites = writer)
+    }
+    if (grade) declaredSceneWriter()
     let gradeReceipt: ReturnType<ThreeAdapterApi['colorWrite']>
     const canvas = win.document.createElement('canvas')
     canvas.width = cfg.width
@@ -1381,7 +1390,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           throw new Error(
             'E_SHOT_EXPOSURE_TIME: exposure does not belong to frame ' + absolute + ' at ' + cfg.instancePath
           )
-        const colorSample = colorWrites?.beginSample()
+        const colorSample = post && (grade || sceneExposure) ? declaredSceneWriter().beginSample() : undefined
         try {
           // A repeated or fractional seek still starts a fresh attachment proof.
           channels.beginFrame(renderAttempt++)
@@ -1426,7 +1435,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             }
             // 合成到屏幕：屏幕永远是最后一次目标。
             const composite = () => renderer.render(compositeScene, quadCamera)
-            if (colorSample) colorSample.apply(sceneGradePoint.id, sceneGradePoint.stage, composite)
+            if (colorSample) colorSample.apply(sceneColorPoint.id, sceneColorPoint.stage, composite)
             else composite()
           } else {
             renderer.setRenderTarget(null)
@@ -1435,9 +1444,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           finalView.read()
           // WebGL may lose the context during a pass without throwing. Do not record that draw.
           ensureLive()
-          if (sceneExposure && post) sceneExposureReceipt = Object.freeze({ ...sceneExposure, frame: absolute })
           const receipt = colorSample?.report()[0]
-          if (receipt?.applied) gradeReceipt = Object.freeze(receipt)
+          if (receipt?.applied) {
+            if (grade) gradeReceipt = Object.freeze(receipt)
+            if (sceneExposure) sceneExposureReceipt = Object.freeze({ ...sceneExposure, frame: absolute })
+          }
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
         } finally {
           emission?.endFrame()

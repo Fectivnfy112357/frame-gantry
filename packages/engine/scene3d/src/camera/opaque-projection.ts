@@ -149,29 +149,32 @@ export function projectOpaqueAnchor(
   let by: string | undefined
   let nearestMesh: object | undefined
   let targetHit = false
-  let tied = false
-  function admit(mesh: any, candidate: any) {
+  let nextDistance = Infinity
+  let meshDistance = Infinity
+  function admit(candidate: any) {
     const distance = candidate.distanceTo(ray.origin)
     if (!Number.isFinite(distance)) return false
     if (!paint && !(distance < nearest)) return true
     const z = candidate.project(camera).z
     if (!Number.isFinite(z)) return false
     if (z < -1 || z > 1) return true
-    if (paint && mesh === paint.target) targetHit = true
-    if (paint && nearestMesh && mesh !== nearestMesh && Math.abs(distance - nearest) <= 1e-6 * Math.max(1, nearest)) {
-      // Near-equal depth cannot show which object survived the depth test.
-      tied = true
-      return true
-    }
-    if (distance < nearest) {
-      by = mesh.name
-      nearestMesh = mesh
-      nearest = distance
-      tied = false
-    }
+    if (distance < meshDistance) meshDistance = distance
     return true
   }
+  function acceptMesh(mesh: any) {
+    if (meshDistance === Infinity) return
+    if (paint && mesh === paint.target) targetHit = true
+    if (meshDistance < nearest) {
+      nextDistance = nearest
+      nearest = meshDistance
+      nearestMesh = mesh
+      by = mesh.name
+    } else if (meshDistance < nextDistance) {
+      nextDistance = meshDistance
+    }
+  }
   for (const { mesh, count } of meshes) {
+    meshDistance = Infinity
     const matrix = mesh.matrixWorld
     const determinant = matrix.determinant()
     const e = matrix.elements
@@ -192,8 +195,9 @@ export function projectOpaqueAnchor(
       // the raster front-face convention for a reflected object as well.
       const localRay = ray.clone().applyMatrix4(matrix.clone().invert())
       for (const candidate of tree.raycast(localRay, mesh.material.side)) {
-        if (!admit(mesh, candidate.point.applyMatrix4(matrix))) return projection
+        if (!admit(candidate.point.applyMatrix4(matrix))) return projection
       }
+      acceptMesh(mesh)
       continue
     }
     const { index, attributes } = mesh.geometry
@@ -209,9 +213,13 @@ export function projectOpaqueAnchor(
       const flip = (mesh.material.side === THREE.BackSide) !== determinant < 0
       const [a, b, c] = vertices
       if (!ray.intersectTriangle(a, flip ? c : b, flip ? b : c, mesh.material.side !== THREE.DoubleSide, hit)) continue
-      if (!admit(mesh, hit.clone())) return projection
+      if (!admit(hit)) return projection
     }
+    acceptMesh(mesh)
   }
+  // Compare distinct objects against the actual global minimum. Near equality
+  // is not transitive; skipping a hit while streaming can lose the runner-up.
+  const tied = nextDistance - nearest <= 1e-6 * Math.max(1, nearest)
   if (paint && (!targetHit || tied || !nearestMesh)) return projection
   if (paint && nearestMesh === paint.target) return { ...projection, visibility: { kind: 'visible' } }
   return { ...projection, visibility: by ? { kind: 'occluded', by: [by], evidence: 'ray' } : { kind: 'visible' } }

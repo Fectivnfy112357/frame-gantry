@@ -41,6 +41,8 @@
 
 组件的 `opts.scene3d.geom` 提供 [空间路径和定向](../../packages/engine/scene3d/src/geometry/index.ts)。`geom.route` 按源秒查询折线路程和首次到达时刻；`geom.align(from, to, [width, depth], reference)` 将中心在原点的单位盒沿局部 Y 轴伸展、定向，零长段会报错。
 
+同一父级下的滑轨和活动部件可用 `geom.slideAssembly({ track, part, limit })` 对齐。两者各声明局部枢轴 `pivot` 和方向 `axis`，`limit` 是沿轨道的最小、最大行程（米）。`at(distance)` 返回限位后的局部矩阵 `local`、已达行程 `distance`、枢轴 `pivot` 和是否触发限位 `limited`。将矩阵一次写入活动件的父节点，装饰缩放留给子节点。内置的[产品台环灯](../../components/shots/product-stage/src/index.ts)走这条路径，无需人物、相机或新的装配字段。
+
 要让场景路径相机保持地形净空，可在 `camera.type: "path"` 下改用 `rail: { curve, ground: "terrain", metric, clearance, roll }`，不同时提供原 `points/lookAt/loop`。
 
 - `curve` 是本 SceneDoc 的三维折线路径，使用 03 同一弧长查询。 `metric: "local"` 按局部距离推进，`"world"` 按实际世界变换后的距离推进；两者都返回世界位姿。镜头末帧仍按宿主局部帧进度确定。
@@ -78,3 +80,5 @@
 `ctx.boxEffects` 读取显式的体积、遮挡和线网盒。体积由密度切片构成，前方遮挡盒截短介质路径，后方遮挡不能改变前景。对照[线网遮挡测试](../../tests/contract/wire-occlusion.test.ts) 区分深度遮挡与颜色变化。
 
 [返回文档目录](../README.md)
+
+SceneDoc 已声明的线性或指数雾会影响直接看到的水面。平面反射由镜像相机绘制时已计算反射路径的雾，因此水面装配时不会再对反射图施加一次雾；没有雾声明时沿用原着色。

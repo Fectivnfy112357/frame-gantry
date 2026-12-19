@@ -443,6 +443,7 @@ describe('Installed package acceptance', () => {
     ['brush coverage and tip share source seconds in a narrow panel', 'brush-seconds-sdk.mjs'],
     ['collective formation and finite-life particles', 'collective-formation-sdk.mjs'],
     ['environment at the same source second', 'environment-clock-sdk.mjs'],
+    ['water adopts atmosphere without fogging the reflection twice', 'water-atmosphere-sdk.mjs'],
     ['terrain rail clears committed geometry and adopts roll under seek', 'terrain-camera-rail-sdk.mjs'],
     ['wet surface ownership survives cuts without cross-scene leakage', 'rain-ownership-sdk.mjs'],
     ['bounded rotating footprint and a stationary subject', 'rotating-footprint-sdk.mjs'],

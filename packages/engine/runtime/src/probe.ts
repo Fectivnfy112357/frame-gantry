@@ -118,7 +118,10 @@ async function launchProbe(opts: Pick<ProbeOptions, 'browserPath' | 'disableWebg
 
 export type CameraWitnessRequest = { consumer: string; name: string; ref: ResultRef }
 type CameraObservation = Pick<ScreenProjection, 'viewId' | 'clip' | 'point' | 'viewport'> & {
+  /** Producer-local sample actually used by the adopted paint witness. */
+  sourceSeconds: number
   visibility: ScreenProjection['visibility']['kind']
+  occlusion: Extract<ScreenProjection['visibility'], { kind: 'occluded' }> | null
   subjectBounds: { min: [number, number, number]; max: [number, number, number] } | null
   view: {
     viewProjection: number[]

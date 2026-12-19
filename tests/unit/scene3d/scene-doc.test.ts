@@ -1493,3 +1493,45 @@ test('03 world arc transforms control points only when the linear transform chan
   assert.deepEqual(curve.sampleAt(0.5, 3, 'world').worldPoint, [3, 0, 5])
   assert.equal(transformed, 6)
 })
+
+test('plain and reflected SceneDoc water adopt only the scene-declared atmosphere', () => {
+  const api = createSceneDoc({
+    THREE: THREE_CORE,
+    resolveToken,
+    buildModel: modelApi.build,
+    graphics: {
+      planarReflection() {},
+      shader(spec) {
+        const { vertex, fragment } = spec as { vertex: string; fragment: string }
+        return new THREE_CORE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment })
+      }
+    }
+  })
+  for (const reflection of [undefined, { kind: 'planar', id: 'water-mirror' }]) {
+    for (const fog of [
+      undefined,
+      { kind: 'linear', color: 'color.muted', near: 1, far: 7 },
+      { kind: 'exp', color: 'color.muted', density: 0.5 }
+    ]) {
+      const base = sceneDoc()
+      const built = api.build(
+        sceneDoc({
+          terrain: null,
+          entities: [],
+          sky: { ...(base.sky as object), ...(fog ? { fog } : {}) },
+          water: { level: 0, size: [40, 40], color: 'color.accent', ...(reflection ? { reflection } : {}) }
+        }),
+        { clock: clockAt(0) }
+      )
+      const material = built.water!.mesh.material
+      assert.equal(material.fog, !!fog)
+      if (fog) {
+        assert.equal(material.uniforms.uDirectFogColor.value, built.root.userData.fog.color)
+        for (const field of ['fogColor', 'fogNear', 'fogFar', 'fogDensity']) assert.ok(material.uniforms[field])
+        assert.match(material.fragmentShader, /uDirectFogColor\*\(1.0-reflectedWeight\)/)
+      } else {
+        assert.equal(material.uniforms.uDirectFogColor, undefined)
+      }
+    }
+  }
+})

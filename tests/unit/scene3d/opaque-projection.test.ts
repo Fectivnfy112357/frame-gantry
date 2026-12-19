@@ -279,3 +279,47 @@ test('named painted targets do not change ownership when crossing, hiding or cha
   assert.deepEqual(project(both), { kind: 'visible' })
   assert.deepEqual(camera.matrixWorld.toArray(), pose)
 })
+
+test('paint ownership ties are measured against the global nearest hit in every traversal order', () => {
+  const { camera, panel: subject, scene } = fixture()
+  const near = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial())
+  const far = near.clone()
+  subject.name = 'subject'
+  near.name = 'near'
+  far.name = 'far'
+  near.frustumCulled = far.frustumCulled = false
+  near.position.z = 1 + 0.000004
+  far.position.z = 1 - 0.000004
+  const index = createOpaqueGeometryIndex(THREE, () => true)
+  const meshed = [subject, near, far]
+  for (const mesh of meshed) {
+    index.observe(mesh)
+    mesh.geometry.attributes.position!.onUploadCallback()
+    mesh.geometry.index!.onUploadCallback()
+  }
+  function project(order: typeof meshed) {
+    scene.clear()
+    scene.add(...order)
+    return projectOpaqueAnchor(
+      THREE,
+      camera,
+      scene,
+      [0, 0, 1],
+      { width: 480, height: 480 },
+      { objectId: 'subject', resultName: 'screen', viewId: 'shot', seconds: 1 },
+      index,
+      { target: subject, size: () => 3, contains: (mesh) => meshed.some((value) => value === mesh) }
+    ).visibility
+  }
+  const orders = [
+    [far, subject, near],
+    [far, near, subject],
+    [subject, far, near],
+    [subject, near, far],
+    [near, subject, far],
+    [near, far, subject]
+  ]
+  for (const order of orders) assert.deepEqual(project(order), { kind: 'unknown', reason: 'no-occluder-set' })
+  subject.position.z = 1 - 0.00002
+  for (const order of orders) assert.deepEqual(project(order), { kind: 'occluded', by: ['near'], evidence: 'ray' })
+})

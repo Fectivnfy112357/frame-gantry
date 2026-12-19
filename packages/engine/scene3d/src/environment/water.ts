@@ -17,6 +17,7 @@ uniform float uWaveLength;
 varying vec3 vWorld;
 varying vec3 vNormalW;
 varying float vAeration;
+#include <fog_pars_vertex>
 void main(){
   vec3 p = position;
   vAeration = 0.0;
@@ -68,6 +69,10 @@ void main(){
   vec4 wp = modelMatrix * vec4(p, 1.0);
   vWorld = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
+#ifdef USE_FOG
+  vec4 mvPosition = viewMatrix * wp;
+#endif
+  #include <fog_vertex>
 }
 `
 
@@ -85,6 +90,10 @@ uniform mat4 uMirrorVP;
 varying vec3 vWorld;
 varying vec3 vNormalW;
 varying float vAeration;
+#include <fog_pars_fragment>
+#ifdef USE_FOG
+uniform vec3 uDirectFogColor;
+#endif
 
 float cell(vec2 p) {
   vec3 r=fract(p.xyx*vec3(0.1031,0.11369,0.13787));
@@ -119,6 +128,10 @@ void main(){
   float solar=clamp(dot(outgoing,uSun),0.,1.);
   float glint=pow(solar,96.)*.38+pow(solar,560.)*1.25;
   float light=clamp(dot(n,uSun),0.,1.);
+  #if defined(USE_FOG) && defined(FG_PLANAR)
+  vec3 reflectedColor=vec3(0.0);
+  float mirrorWeight=0.0;
+  #endif
   vec3 col=uColor*(.48+.32*light+.22*(swell.x-.5)*smoothstep(0.,.06,slope));
 #ifdef FG_PLANAR
   vec4 clip=uMirrorVP*vec4(vWorld,1.);
@@ -133,15 +146,39 @@ void main(){
     float coverage=smoothstep(0.,.022,min(edge.x,edge.y));
     vec3 mirror=texture2D(uMirror,clamp(uv,0.,1.)).rgb;
     float reflectance=.23+.73*sqrt(fresnel);
+#ifdef USE_FOG
+    reflectedColor=mirror;
+    mirrorWeight=coverage*reflectance;
+#else
     col=mix(col,mirror,coverage*reflectance);
+#endif
   }
 #endif
+  #if defined(USE_FOG) && defined(FG_PLANAR)
+  col*=1.0-mirrorWeight;
+  #endif
   col+=uSunColor*glint*smoothstep(0.,.14,light);
   float grain=ripples(p*52.+uPhase*1.6).x;
   float bubbles=chop.x*.23+capillary.x*.35+grain*.42;
   float foam=clamp(vAeration*(.13+1.65*smoothstep(.34,.69,bubbles)),0.,.96);
   vec3 froth=mix(uColor,vec3(1.),.88)*(.53+.6*light*uSunColor);
-  gl_FragColor=vec4(mix(col,froth,foam),1.);
+  vec3 outgoingLight=mix(col,froth,foam);
+#ifdef USE_FOG
+  // Same view-depth transfer as the host's Fog or FogExp2; scale just the
+  // direct contribution. The virtual camera already fogged the mirror path.
+  #ifdef FOG_EXP2
+  float fogFactor=1.0-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
+  #else
+  float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);
+  #endif
+  #ifdef FG_PLANAR
+  float reflectedWeight=(1.0-foam)*mirrorWeight;
+  outgoingLight=mix(outgoingLight,uDirectFogColor*(1.0-reflectedWeight),fogFactor)+reflectedColor*reflectedWeight;
+  #else
+  outgoingLight=mix(outgoingLight,uDirectFogColor,fogFactor);
+  #endif
+#endif
+  gl_FragColor=vec4(outgoingLight,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

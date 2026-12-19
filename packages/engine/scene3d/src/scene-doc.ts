@@ -691,7 +691,8 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     terrain: BuiltScene['terrain'],
     owner: any,
     sunDirection: Vec3,
-    primarySun?: { color: any; intensity: number }
+    primarySun?: { color: any; intensity: number },
+    fog?: { color: any }
   ): BuiltScene['water'] {
     if (!clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
     const fps = createDomainClock(clock).fps
@@ -748,6 +749,14 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         }
       })
     } else mat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
+    if (fog) {
+      mat.fog = true
+      Object.assign(mat.uniforms, THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
+        // Native fog color is encoded for its output target. Water composes
+        // the direct and mirror contributions in working linear space.
+        uDirectFogColor: { value: fog.color }
+      })
+    }
     const waves = Array.from({ length: effects.peak }, () => new THREE.Vector4(0, 0, -1, 0))
     if (waves.length) {
       mat.defines.FG_IMPACTS = waves.length
@@ -1034,7 +1043,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     let water: BuiltScene['water'] = null
     if (doc.water) {
       const { reflection, ...body } = doc.water
-      water = buildWater(body, { reflection }, input, terrain, root, sunVector, sun?.light)
+      water = buildWater(body, { reflection }, input, terrain, root, sunVector, sun?.light, root.userData.fog)
     }
 
     const models = input.models ?? {}

@@ -395,6 +395,55 @@ test('UT-THREE-05 post 开关决定是否走多趟链，且屏幕始终是最后
   assert.deepEqual(off.post('pipeline'), { passes: 1, dof: 0, enabled: 0 })
 })
 
+test('shot gain and scene LUT share a single applied write on the existing scene composite', () => {
+  for (const withLut of [false, true]) {
+    const { win, THREE } = fakeWindow()
+    Object.assign(THREE, {
+      DataTexture: T.DataTexture,
+      RGBAFormat: T.RGBAFormat,
+      NearestFilter: T.NearestFilter
+    })
+    const api = installThreeRuntime(win as never).create(
+      { appendChild() {} },
+      {
+        ...cfg(),
+        ...(withLut ? { grade: { dim: 2, entries: new Uint8Array(24) } } : {})
+      }
+    )
+    const installedGains: number[] = []
+    const renderer = api.renderer as NonNullable<typeof THREE.WebGLRenderer.last>
+    const actualRender = renderer.render.bind(renderer)
+    let failSubmission = false
+    renderer.render = (scene: any, view: unknown) => {
+      const uniform = scene.children[0]?.mat?.params?.uniforms?.uSceneExposureGain
+      if (uniform) {
+        installedGains.push(uniform.value)
+        if (failSubmission) throw new Error('screen draw failed')
+      }
+      actualRender(scene, view)
+    }
+    const exposure = { from: 4, end: 6, gain: 3 }
+    api.lockView(undefined, false, exposure)
+    assert.equal(api.sceneExposureWrite(), undefined)
+    api.render(0.5, 4.5, 24)
+    assert.deepEqual(installedGains, [3], 'exposure is consumed on the sole final draw, not a preliminary target')
+    assert.deepEqual(api.sceneExposureWrite(), { ...exposure, frame: 4.5 })
+    assert.equal(api.colorWrite()?.applied ?? false, withLut)
+    if (withLut) assert.equal(api.colorWrite()!.id, cfg().instancePath + '/scene-lut')
+    failSubmission = true
+    assert.throws(() => api.render(1, 5, 24), /screen draw failed/)
+    assert.equal(api.sceneExposureWrite(), undefined)
+    assert.equal(api.colorWrite(), undefined)
+    failSubmission = false
+    api.lockView(undefined, false)
+    api.render(2, 6, 24)
+    assert.deepEqual(installedGains, [3, 3, 1])
+    assert.equal(api.sceneExposureWrite(), undefined)
+    assert.equal(api.colorWrite()?.applied ?? false, withLut)
+    api.dispose()
+  }
+})
+
 // 标准材质档的可选参数（清漆/透射/IOR/自发光/贴图槽）
 test('UT-THREE-10 标准材质档：未登记可选 token 保持标准材质，登记后升级物理材质并接受受控贴图与自发光', async () => {
   const plain = fakeWindow()

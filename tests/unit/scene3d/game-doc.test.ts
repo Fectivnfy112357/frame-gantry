@@ -2075,3 +2075,109 @@ test('scene-rig vehicle replay has no chase pose table or switch-array allocatio
   assert.deepEqual(drawn, ['scene'])
   await mount.dispose()
 })
+
+test('late vehicle capture commits unpublished history while preserving sealed contact and camera results', () => {
+  const from = 9001
+  const to = from + 19
+  const clock = { fps: 120, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: to }
+  const sourceClock = { authoredFps: 120, physicsFps: 12, maxStepsPerOutputFrame: 1 }
+  const kart: BakeEntityInput = { ...ENTITIES[0]!, collider: { shape: 'sphere', radius: 0.5 } }
+  const obstacle: BakeEntityInput = {
+    ...ENTITIES[1]!,
+    position: [0, 0.45, 2],
+    collider: { shape: 'sphere', radius: 0.5 }
+  }
+
+  for (const damping of [null, 0, 0.7]) {
+    const spec = specOf(
+      gameDoc({
+        vehicle: vehicle({ engineForce: 960 }),
+        inputs: [
+          { frame: 0, action: 'throttle', value: 1 },
+          { frame: 0, action: 'camera', value: 1 },
+          { frame: 120, action: 'throttle', value: 0 }
+        ],
+        ...(damping === null ? {} : { camera: { mode: 'chase', damping, distance: 7, height: 3, lookAhead: 5 } })
+      })
+    )
+    const opts = { spec, entities: [kart, obstacle], sourceClock, clock }
+    const full = bakeGameWindow(opts, { from: 0, to })
+    const prefix = bakeGameWindow(opts, { from: 0, to: from })
+    const cold = bakeGameWindow(opts, { from, to, recoverPrefix: true })
+    const resumed = bakeGameWindow(opts, { from, to, checkpoints: [prefix.checkpoint] })
+
+    assert.ok(prefix.checkpoint.contactPrefix.count > 0, 'earlier collisions are not replaced by an empty history')
+    assert.equal(cold.checkpoint.viewTrace, null, 'oversize ancestry cannot be created by the shortcut')
+    assert.equal(resumed.checkpoint.viewTrace?.from, from, 'short continuation still seals a new ancestry delta')
+    assert.equal(cold.steps, full.steps)
+    assert.ok(resumed.steps < cold.steps)
+    for (const capture of [cold, resumed]) {
+      assert.deepEqual(capture.checkpoint.motion, full.checkpoint.motion)
+      assert.deepEqual(capture.checkpoint.chase, full.checkpoint.chase)
+      assert.deepEqual(capture.checkpoint.contactPrefix, full.checkpoint.contactPrefix)
+      assert.deepEqual(
+        capture.contacts,
+        full.contacts.filter(({ step }) => step >= 900)
+      )
+      for (const frame of [to - 1, from, from + 3, from]) {
+        assert.deepEqual(capture.table.poseAt(frame), full.table.poseAt(frame))
+        assert.deepEqual(capture.table.worldVelocityAt(frame), full.table.worldVelocityAt(frame))
+        assert.deepEqual(capture.table.cameraAt(frame), full.table.cameraAt(frame))
+      }
+    }
+  }
+})
+
+test('cold late windows preserve the boundary step contact and validate neutral chase history', () => {
+  const from = 9001
+  const to = 9020
+  const clock = { fps: 120, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: to }
+  const sourceClock = { authoredFps: 120, physicsFps: 12, maxStepsPerOutputFrame: 1 }
+  const kart: BakeEntityInput = { ...ENTITIES[0]!, collider: { shape: 'sphere', radius: 0.5 } }
+  const obstacle: BakeEntityInput = {
+    ...ENTITIES[1]!,
+    position: [0, 0.45, 1.005],
+    collider: { shape: 'sphere', radius: 0.5 }
+  }
+  const boundarySpec = validateGameSpec(
+    gameDoc({
+      vehicle: vehicle({ engineForce: 960 }),
+      inputs: [{ frame: from - 1, action: 'throttle', value: 1 }]
+    }),
+    { ...CTX, durationFrames: to }
+  )
+  const opts = { spec: boundarySpec, entities: [kart, obstacle], sourceClock, clock }
+  const full = bakeGameWindow(opts, { from: 0, to })
+  const prefix = bakeGameWindow(opts, { from: 0, to: from })
+  const cold = bakeGameWindow(opts, { from, to, recoverPrefix: true })
+  const resumed = bakeGameWindow(opts, { from, to, checkpoints: [prefix.checkpoint] })
+  assert.deepEqual(prefix.contacts, [])
+  assert.equal(prefix.checkpoint.contactPrefix.count, 0)
+  assert.ok(full.contacts.some(({ step, contact }) => step === 900 && contact.kind === 'enter'))
+  for (const capture of [cold, resumed]) {
+    assert.deepEqual(capture.contacts, full.contacts)
+    assert.deepEqual(capture.checkpoint.contactPrefix, full.checkpoint.contactPrefix)
+    assert.deepEqual(capture.checkpoint.motion, full.checkpoint.motion)
+  }
+
+  const chaseSpec = specOf(
+    gameDoc({
+      vehicle: vehicle({ engineForce: 960 }),
+      inputs: [{ frame: 0, action: 'throttle', value: 1 }],
+      camera: { mode: 'chase', damping: 0, distance: 7, height: 3, lookAhead: 5 }
+    })
+  )
+  assert.throws(
+    () =>
+      bakeGameWindow(
+        {
+          ...opts,
+          spec: chaseSpec,
+          entities: [kart],
+          heightAt: (_x, z) => (Math.abs(z - 1.2027777777777777) < 1e-12 ? NaN : 0)
+        },
+        { from, to, recoverPrefix: true, terrainVersion: 'invalid-interior-ground' }
+      ),
+    { code: 'E_GAME_SOURCE_CLOCK' }
+  )
+})

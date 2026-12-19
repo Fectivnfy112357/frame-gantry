@@ -14,6 +14,7 @@ import type { DomainContact, ResultRef } from '@framegantry/schema'
 import type { RigidFrame } from './rigid-attachment.ts'
 import { prepareSupportConstraint } from './support-pose.ts'
 import { carriedRootInFrame } from '../motion/carried-motion.ts'
+import { adoptActorRoot, prepareCrowdRoot, prepareLinearActorRoot } from '../motion/actor-root.ts'
 import type { DiveConstraint } from './dive-constraint-sources.ts'
 
 import { prepareTerrainGait, type TerrainGait } from './terrain-gait.ts'
@@ -71,7 +72,6 @@ interface Cast {
 
 const tau = 2 * Math.PI
 const validPoint = (p: Vec3) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
-const clamp = (v: number) => Math.min(1, Math.max(0, v))
 /** 尾迹采样间隔（秒）；由项目时钟换算成帧，不按固定帧数推进 */
 const WAKE_INTERVAL_SECONDS = 0.5
 
@@ -90,26 +90,23 @@ export function groundCast(T: any, actors: GroundActor[], identities?: readonly 
     )
       throw new Error('E_ACTOR_INPUT')
     if (path && (pose !== 'walk' || path.length < 2 || !path.every(validPoint))) throw new Error('E_ACTOR_PATH')
-    const curve = path && new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
-    const length = curve?.getLength()
-    if (curve && !(length > 0 && Number.isFinite(length))) throw new Error('E_ACTOR_PATH')
     const label = a.label ?? JSON.stringify(['crowd', index])
     const actor = body({ ...a, label })
-    if (identities) actor.root.name = identities[index]!
+    const identity = identities?.[index] ?? label
+    if (identities) actor.root.name = identity
+    const sampleMotion = prepareCrowdRoot(T, identity, position, facing, speed, path)
     root.add(actor.root)
-    const origin = new T.Vector3(...position)
-    actor.root.position.copy(origin)
-    actor.root.rotation.y = facing
     const samplePose = prepareGroundAction(T, actor, pose, speed, a.seed)
+    if (!path) {
+      // A pathless actor has placement, not a running trajectory. Do not
+      // overwrite placement changed by the mounted scene between samples.
+      adoptActorRoot(actor.root, sampleMotion.placementAt(0).placement)
+      return samplePose
+    }
     return (seconds: number) => {
-      const time = curve ? Math.max(0, Math.min(seconds, length / speed)) : seconds
-      if (curve) {
-        const u = clamp((time * speed) / length)
-        actor.root.position.copy(curve.getPointAt(u)).add(origin)
-        const tangent = curve.getTangentAt(u)
-        actor.root.rotation.y = Math.atan2(tangent.x, tangent.z)
-      }
-      samplePose(time)
+      const { placement, poseSeconds } = sampleMotion.placementAt(seconds)
+      adoptActorRoot(actor.root, placement)
+      samplePose(poseSeconds)
     }
   })
   function setTime(seconds: number) {
@@ -269,9 +266,11 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       gaitActor.root.visible = false
     }
     let gaitBound = false
-    function bindGait(ray: Parameters<typeof prepareTerrainGait>[3]) {
+    function bindGait(ray: Parameters<typeof prepareTerrainGait>[4]) {
       if (!gait || !gaitActor || gaitBound) throw Error('E_TERRAIN_GAIT: invalid or duplicate terrain binding')
-      prepareStances.push(prepareTerrainGait(T, gaitActor, gait, ray, supportFor))
+      const { from, to, yaw } = gait.root
+      const rootAt = prepareLinearActorRoot(T, gait.id, from, to, yaw, gait.fromSeconds, gait.toSeconds)
+      prepareStances.push(prepareTerrainGait(T, gaitActor, gait, rootAt, ray, supportFor))
       gaitBound = true
     }
     for (const swim of spec.swimmers ?? []) {
@@ -372,8 +371,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
           )
         )
         return () => {
-          actor.root.position.set(...state.root.position)
-          actor.root.quaternion.set(...state.root.quaternion)
+          adoptActorRoot(actor.root, state.root)
           rotations()
           contact.position.copy(
             root.worldToLocal(
