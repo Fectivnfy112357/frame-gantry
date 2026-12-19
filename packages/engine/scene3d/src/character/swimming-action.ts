@@ -11,7 +11,8 @@ export function prepareSwimmingAction(
   speed: number
 ) {
   const breast = stroke === 'breast'
-  const cycleAt = (seconds: number) => actor.phase + seconds * 2 * Math.PI * (0.43 + 0.29 * speed)
+  const rate = 2 * Math.PI * (0.43 + 0.29 * speed)
+  const cycleAt = (seconds: number) => actor.phase + seconds * rate
   const joints = [
     'head',
     ...actor.sides.flatMap(({ arm, elbow, thigh, knee, foot }) =>
@@ -61,6 +62,7 @@ export function prepareSwimmingAction(
     actor.rig.adopt(clipAt(actor.rig.id, rest, clip, seconds).joints)
     return {
       lift: breast ? 0.09 * Math.sin(phase) : 0.023 * Math.cos(phase * 2),
+      liftVelocity: breast ? 0.09 * rate * Math.cos(phase) : -0.046 * rate * Math.sin(phase * 2),
       roll: breast ? 0 : 0.28 * Math.sin(phase)
     }
   }

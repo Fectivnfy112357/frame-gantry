@@ -177,6 +177,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
     const readSkeletalBinding = new Map<string, () => void>()
     const declaredStances = new Set<string>()
     const adoptedStances = new Map<string, AdoptedCharacter>()
+    const adoptedSwims = new Map<string, AdoptedCharacter>()
     const adoptedDives = new Map<string, ReturnType<ReturnType<typeof prepareDiveAction>['apply']>>()
     const worldBasis = new T.Matrix4()
     const contacts: { id: string; object: any }[] = []
@@ -244,6 +245,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
     for (const swim of spec.swimmers ?? []) {
       const { level, id: surface, size: waterSize } = water!
       const { actor, contact } = athlete(swim, true)
+      const readActor = bindSceneObjectLifetime(actor.root, rigs, swim.id)
       const { from, to, stroke = 'crawl' } = swim
       if (!validPoint(from) || !validPoint(to) || !['crawl', 'breast'].includes(stroke)) throw new Error('E_SWIM_PATH')
       const yaw = Math.atan2(to[0] - from[0], to[2] - from[2])
@@ -273,12 +275,33 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const speed = Math.hypot(to[0] - from[0], to[2] - from[2]) / secondsOf(durationFrames - 1)
       const samplePose = prepareSwimmingAction(T, actor, stroke, speed)
       samples.push((f, seconds) => {
-        const { lift, roll } = samplePose(seconds)
+        readActor()
+        const { lift, liftVelocity, roll } = samplePose(seconds)
         const [x, y, z] = path.at(f)
-        adoptActorRoot(actor.root, {
-          position: [x, y + (lift - 0.095) * actor.scale, z],
-          quaternion: new T.Quaternion().setFromEuler(new T.Euler(Math.PI / 2 - 0.2, yaw, roll, 'YXZ')).toArray()
-        })
+        const position: Vec3 = [x, y + (lift - 0.095) * actor.scale, z]
+        const quaternion = new T.Quaternion().setFromEuler(new T.Euler(Math.PI / 2 - 0.2, yaw, roll, 'YXZ')).toArray()
+        adoptActorRoot(actor.root, { position, quaternion })
+        const parent = actor.root.parent
+        parent?.updateWorldMatrix(true, false)
+        // The center path clamps at its endpoints; at the clamp itself the
+        // two-sided root derivative is not defined. Limb velocities are not
+        // part of this receipt until the stroke supplies joint derivatives.
+        const end = secondsOf(durationFrames - 1)
+        if (seconds > 0 && seconds !== end && (!parent || parent.matrixWorld.equals(worldBasis))) {
+          const velocity: Vec3 = seconds < end ? path.trajectoryAt(seconds).velocity : [0, 0, 0]
+          velocity[1] += liftVelocity * actor.scale
+          const captured = actor.rig.capturePose(seconds, [])
+          adoptedSwims.set(swim.id, {
+            verify: captured.verify,
+            value: {
+              seconds,
+              sample: captured.value,
+              root: { objectId: swim.id, seconds, position, quaternion, worldVelocity: velocity },
+              phase: 'swimming',
+              residuals: []
+            }
+          })
+        }
         // Publish the distinct water-body center; it is an output, not an input to the painted root.
         contact.position.set(x, y, z)
       })
@@ -459,6 +482,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       adoptedSourceSeconds = undefined
       adoptedStances.clear()
       adoptedDives.clear()
+      adoptedSwims.clear()
       // A failed live support must not leave one actor in the new frame and another in the old one.
       const adoptStances = prepareStances.map((prepare) => prepare(seconds))
       for (const sample of samples) sample(f, seconds)
@@ -476,6 +500,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       readSkeletalBinding.get(id)?.()
       adoptedStances.get(id)?.verify()
       adoptedDives.get(id)?.verify()
+      adoptedSwims.get(id)?.verify()
       if (sourceSeconds !== undefined && sourceSeconds !== adoptedSourceSeconds)
         throw Error('E_CHARACTER_SAMPLE_TIME: ' + spec.instancePath + '/' + id + ' / ' + sourceSeconds)
       return endpoint
@@ -484,9 +509,9 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       adoptedEndpoint(id, sourceSeconds)
       const stance = adoptedStances.get(id)
       if (stance) return structuredClone(stance.value)
-      const flight = adoptedDives.get(id)?.adopted
+      const flight = adoptedDives.get(id)?.adopted ?? adoptedSwims.get(id)
       if (!flight) return null
-      // The ballistic solution is expressed in the adopted scene basis.
+      // The aquatic solution is expressed in the adopted scene basis.
       // A render-only outer transform supplies no physical time derivative.
       // Projection follows that transform, but the motion receipt cannot.
       root.updateWorldMatrix(true, false)

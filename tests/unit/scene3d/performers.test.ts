@@ -750,3 +750,30 @@ test('moving and turning carriers keep actual soles locked across replay and rej
   })
   assert.deepEqual(casts[0], casts[1])
 })
+
+test('swim reports the adopted painted root and its source-time derivative, not the water center', () => {
+  const swimmers = [{ id: 'swim', from: [0, 0.4, 2] as Vec3, to: [2, 0.4, 4] as Vec3 }]
+  for (const stroke of ['crawl', 'breast'] as const) {
+    const mount = (fps: number) => {
+      const group = performers({ ...spec, clock: clockAt(0, fps, 4 * fps + 1), swimmers: [{ ...swimmers[0]!, stroke }] })
+      const read = (seconds: number) => {
+        const clock = clockAt(seconds * fps, fps, 4 * fps + 1)
+        group.setFrame(clock)
+        return group.adoptedCharacter('swim', clock.projectSeconds - 60 / fps)
+      }
+      return { group, read }
+    }
+    const { group, read } = mount(24)
+    const adopted = read(1)!
+    assert.ok(adopted)
+    assert.equal(adopted.phase, 'swimming')
+    assert.deepEqual(adopted.sample.endpoints, [])
+    assert.notEqual(adopted.root.position[1], group.contacts[0]!.object.position.y)
+    const left = read(1 - 1e-5)!.root.position
+    const right = read(1 + 1e-5)!.root.position
+    adopted.root.worldVelocity.forEach((v, i) => assert.ok(Math.abs(v - (right[i]! - left[i]!) / 2e-5) < 1e-7))
+    assert.deepEqual(read(1)!.root, mount(60).read(1)!.root)
+    assert.equal(read(0), null)
+    assert.equal(read(4), null)
+  }
+})
