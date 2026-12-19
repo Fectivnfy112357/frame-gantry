@@ -7,7 +7,7 @@ export type AdoptedCharacterSample = {
   seconds: number
   sample: PoseSample
   root: RootSample
-  phase: 'planted' | 'prelaunch' | 'flight' | 'settled' | 'swimming'
+  phase: 'planted' | 'prelaunch' | 'flight' | 'settled' | 'swimming' | 'gait'
   residuals: readonly ReturnType<typeof endpointResidual>[]
 }
 export type AdoptedCharacter = { value: AdoptedCharacterSample; verify(): void }

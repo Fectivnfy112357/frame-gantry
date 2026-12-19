@@ -786,3 +786,74 @@ test('swim reports the adopted painted root and its source-time derivative, not 
     assert.equal(read(4), null)
   }
 })
+
+test('bound gait publishes real sole velocities for planted and swinging feet on the source clock', () => {
+  const mount = (fps: number) => {
+    const clock = (s: number) => clockAt(s * fps, fps, 2 * fps + 1)
+    const group = performers({
+      ...spec,
+      clock: clock(0),
+      gait: {
+        id: 'walker',
+        terrain: {
+          size: [3, 3],
+          segments: 8,
+          heightScale: 0,
+          seed: 19,
+          colorBand: { low: '#000000', mid: '#888888', high: '#ffffff' }
+        },
+        fromSeconds: 0.25,
+        toSeconds: 1.75,
+        root: { from: [0, 0.85, 0], to: [0, 0.85, 0.3], yaw: 0 },
+        rayDistance: 3,
+        lift: 0.09,
+        feet: {
+          left: [
+            { fromSeconds: 0.25, toSeconds: 0.5, ground: [-0.1, 2, -0.1] },
+            { fromSeconds: 1, toSeconds: 1.75, ground: [-0.1, 2, 0.25] }
+          ],
+          right: [{ fromSeconds: 0.25, toSeconds: 1.75, ground: [0.1, 2, 0.13] }]
+        }
+      }
+    })
+    group.bindGait(([x, , z]) => [
+      {
+        hit: {
+          surfaceId: 'ground',
+          faceId: 0,
+          worldPoint: [x, 0, z],
+          worldNormal: [0, 1, 0],
+          worldNormalSmooth: [0, 1, 0],
+          distance: 2
+        }
+      }
+    ])
+    return (s: number) => {
+      const now = clock(s)
+      group.setFrame(now)
+      return group.adoptedCharacter('walker', now.projectSeconds - 60 / fps)
+    }
+  }
+  const read = mount(24)
+  const current = read(0.625)!
+  const left = read(0.625 - 1e-5)!
+  const right = read(0.625 + 1e-5)!
+  assert.equal(current.phase, 'gait')
+  assert.deepEqual(
+    current.sample.endpoints.map((e) => e.pointId),
+    ['toeL', 'toeR']
+  )
+  assert.deepEqual(current.sample.endpoints[1]!.worldVelocity, [0, 0, 0])
+  current.sample.endpoints[0]!.worldVelocity.forEach((v, i) =>
+    assert.ok(
+      Math.abs(v - (right.sample.endpoints[0]!.worldPoint[i]! - left.sample.endpoints[0]!.worldPoint[i]!) / 2e-5) < 1e-7
+    )
+  )
+  assert.deepEqual(read(0.625), current)
+  assert.deepEqual(mount(60)(0.625), current)
+  assert.deepEqual(
+    read(0.5)!.sample.endpoints.map((e) => e.pointId),
+    ['toeR']
+  )
+  assert.equal(read(1.75), null)
+})

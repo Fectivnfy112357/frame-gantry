@@ -4,6 +4,7 @@ import { adoptActorRoot, type ActorRootReader } from '../motion/actor-root.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
 import { rigidPointVelocity, type RigidFrame } from './rigid-attachment.ts'
 import type { LandingRay } from './landing-surface.ts'
+import type { AdoptedCharacter } from './pose.ts'
 import { endpointResidual } from './constraint-window.ts'
 
 type Three = typeof import('three')
@@ -116,7 +117,8 @@ export function prepareTerrainGait(
   input: TerrainGait,
   rootAt: ActorRootReader,
   ray: LandingRay,
-  supportFor?: SupportReader
+  supportFor?: SupportReader,
+  publish?: (adopted: AdoptedCharacter) => void
 ) {
   const { fromSeconds, toSeconds, rayDistance, lift } = input
   const v = (p: Vec3) => new T.Vector3(...p)
@@ -125,6 +127,7 @@ export function prepareTerrainGait(
   const up = new T.Vector3(0, 1, 0)
   const forward = new T.Vector3(0, 0, 1)
   const down = new T.Vector3(0, -1, 0)
+  const worldBasis = new T.Matrix4()
   const feet = (['left', 'right'] as const).map((side, i) => {
     const leg = actor.sides[i]!
     const ankleToSole = new T.Vector3(0, leg.shoe.position.y - leg.shoe.scale.y, leg.shoe.position.z)
@@ -188,19 +191,34 @@ export function prepareTerrainGait(
     function target(t: number) {
       const next = phases.findIndex(({ toSeconds }) => t < toSeconds)
       const current = phases[next]!
-      if (t >= current.fromSeconds) return current.at(t, 'right')
+      if (t >= current.fromSeconds) {
+        const planted = current.at(t, 'right')
+        return { ...planted, velocity: t === current.fromSeconds ? undefined : planted.velocity }
+      }
       const previous = phases[next - 1]!
       const a = previous.at(previous.toSeconds, 'left')
       const b = current.at(current.fromSeconds, 'right')
       const span = current.fromSeconds - previous.toSeconds
       const u = (t - previous.toSeconds) / span
       const smooth = u * u * (3 - 2 * u)
+      const velocity = b.point
+        .clone()
+        .sub(a.point)
+        .multiplyScalar((6 * u * (1 - u)) / span)
+        .addScaledVector(a.velocity, (1 - u) * (1 - 3 * u))
+        .addScaledVector(b.velocity, u * (3 * u - 2))
+      velocity.y += (32 * lift * u * (1 - u) * (1 - 2 * u)) / span
       const point = a.point
         .lerp(b.point, smooth)
         .addScaledVector(a.velocity, span * u * (1 - u) ** 2)
         .addScaledVector(b.velocity, -span * u * u * (1 - u))
       point.y += lift * 16 * (u * (1 - u)) ** 2
-      return { point, normal: a.normal.lerp(b.normal, smooth).normalize(), surface: [a.surface, b.surface] }
+      return {
+        point,
+        velocity: t === previous.toSeconds ? undefined : velocity,
+        normal: a.normal.lerp(b.normal, smooth).normalize(),
+        surface: [a.surface, b.surface]
+      }
     }
     return { leg, ankleToSole, target, side }
   })
@@ -215,7 +233,7 @@ export function prepareTerrainGait(
     const orientation = new T.Quaternion(...root.quaternion)
     const inverse = orientation.clone().invert()
     const resolved = feet.map(({ leg, ankleToSole, target, side }) => {
-      const { point, normal, surface } = target(t)
+      const { point, normal, surface, velocity } = target(t)
       const refusal = (detail: Record<string, unknown>): never => {
         throw Error(
           'E_TERRAIN_GAIT_REACH: ' +
@@ -280,6 +298,12 @@ export function prepareTerrainGait(
         horizontal >= length ? 0 : Math.sqrt((length - horizontal) * (length + horizontal))
       const anchor = ankle.y - hip.y
       return {
+        endpoint: velocity && {
+          name: side === 'left' ? 'toeL' : 'toeR',
+          offset: ankleToSole.toArray(),
+          expectedPoint: point.toArray(),
+          velocity: velocity.toArray()
+        },
         leg,
         hip,
         ankle,
@@ -348,6 +372,16 @@ export function prepareTerrainGait(
       actor.pelvis.position.y = restPelvis.y + correction
       apply()
       actor.root.visible = true
+      const parent = actor.root.parent
+      parent?.updateWorldMatrix(true, false)
+      if (publish && t !== fromSeconds && (!parent || parent.matrixWorld.equals(worldBasis))) {
+        const targets = resolved.flatMap(({ endpoint }) => (endpoint ? [endpoint] : []))
+        const captured = actor.rig.capturePose(t, targets)
+        publish({
+          verify: captured.verify,
+          value: { seconds: t, sample: captured.value, root, phase: 'gait', residuals: [] }
+        })
+      }
     }
   }
 }

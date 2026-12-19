@@ -235,11 +235,16 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       gaitActor.root.visible = false
     }
     let gaitBound = false
+    let adoptedGait: AdoptedCharacter | undefined
     function bindGait(ray: Parameters<typeof prepareTerrainGait>[4]) {
       if (!gait || !gaitActor || gaitBound) throw Error('E_TERRAIN_GAIT: invalid or duplicate terrain binding')
       const { from, to, yaw } = gait.root
       const rootAt = prepareLinearActorRoot(T, gait.id, from, to, yaw, gait.fromSeconds, gait.toSeconds)
-      prepareStances.push(prepareTerrainGait(T, gaitActor, gait, rootAt, ray, supportFor))
+      prepareStances.push(
+        prepareTerrainGait(T, gaitActor, gait, rootAt, ray, supportFor, (adopted) => {
+          adoptedGait = adopted
+        })
+      )
       gaitBound = true
     }
     for (const swim of spec.swimmers ?? []) {
@@ -481,6 +486,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const seconds = localSecondsOf(clock)
       adoptedSourceSeconds = undefined
       adoptedStances.clear()
+      adoptedGait = undefined
       adoptedDives.clear()
       adoptedSwims.clear()
       // A failed live support must not leave one actor in the new frame and another in the old one.
@@ -506,6 +512,12 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       return endpoint
     }
     function adoptedCharacter(id: string, sourceSeconds: number) {
+      if (id === gait?.id) {
+        if (sourceSeconds !== adoptedSourceSeconds)
+          throw Error('E_CHARACTER_SAMPLE_TIME: ' + spec.instancePath + '/' + id + ' / ' + sourceSeconds)
+        adoptedGait?.verify()
+        return adoptedGait ? structuredClone(adoptedGait.value) : null
+      }
       adoptedEndpoint(id, sourceSeconds)
       const stance = adoptedStances.get(id)
       if (stance) return structuredClone(stance.value)
