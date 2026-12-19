@@ -49,6 +49,13 @@ export function prepareFloorRebound(
     linearVelocity: velocity,
     angularVelocity: [...incoming.worldAngularVelocity]
   }
+  // Ordered half-open phases need distinct boundaries on the actual source
+  // clock, not only in the impact-relative arithmetic used for motion.
+  function requireSourceBoundary(elapsed: number, after: number) {
+    const source = event.seconds + elapsed
+    if (!(source > event.seconds + after && source < visibleUntil))
+      throw Error('E_PROP_RESTITUTION: contact phase loses source-time precision: ' + event.subjectId)
+  }
   const rebound = at(state, gravity)
   const returnElapsed = 2 * (velocity[1] / downward)
   if (!Number.isFinite(returnElapsed) || returnElapsed < 0 || (velocity[1] > 0 && returnElapsed === 0)) fail()
@@ -56,6 +63,7 @@ export function prepareFloorRebound(
   const grounded = landedFrame && floor.contains(landedFrame.position[0], landedFrame.position[2])
   if (!grounded) return (seconds) => rebound(seconds - event.seconds)
 
+  if (returnElapsed > 0) requireSourceBoundary(returnElapsed, 0)
   const y = event.worldPoint[1]
   const touchdown: ReleaseState = {
     ...state,
@@ -75,6 +83,7 @@ export function prepareFloorRebound(
   if (Number.isNaN(slideDuration) || slideDuration < 0) fail()
   const exit = returnElapsed + slideDuration
   if (slideDuration > 0 && exit === returnElapsed) fail()
+  if (slideDuration > 0 && exit < elapsedUntil) requireSourceBoundary(exit, returnElapsed)
   const leaving = exit < elapsedUntil ? slideAt(exit) : null
   const leaveFloor = leaving
     ? at({ ...touchdown, seconds: exit, position: leaving.position, quaternion: leaving.quaternion }, gravity)

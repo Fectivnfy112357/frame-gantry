@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { prepareSupportedDrop } from '../../../packages/engine/scene3d/src/motion/supported-drop.ts'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import { readFileSync } from 'node:fs'
@@ -1391,4 +1392,58 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
   } finally {
     await Promise.all(scenes.map(({ domain }) => domain.dispose()))
   }
+})
+
+test('supported drop rejects a floor phase that collapses on the source clock before publishing motion', () => {
+  const world = new T.Group()
+  const object = new T.Group()
+  world.add(object)
+  object.visible = false
+  const make = (release: number, restitution: number, startX: number) =>
+    prepareSupportedDrop(
+      T,
+      {
+        id: 'test-prop',
+        model: null,
+        support: { instancePath: 'shot/test', objectId: 'carrier', resultName: 'landing' },
+        offset: [0, 0, 0],
+        fromSeconds: release - 1,
+        releaseSeconds: release,
+        toSeconds: release + 1,
+        restitution
+      },
+      object,
+      world,
+      () => ({
+        position: [startX, 0.25 * (1 + (0.25 / 2) * 9.81), 0],
+        quaternion: [0, 0, 0, 1],
+        worldVelocity: [1, -1, 0],
+        worldAngularVelocity: [0, 1, 0]
+      }),
+      { scope: 'shot/test', surfaceId: 'floor', level: 0, size: [2, 2] }
+    )
+  // A genuine rebound followed by a landing, and a genuine supported slide
+  // followed by edge exit, are both distinguishable at a normal origin.
+  const bounce = make(4, 0.01, 0)
+  assert.equal(bounce.waveSource.contacts[0]?.seconds, 4.25)
+  bounce.setSeconds(4.25390625)
+  assert.ok(object.position.y > 0)
+  bounce.setSeconds(4.28125)
+  assert.equal(object.position.y, 0)
+  const slide = make(4, 0, 0.74)
+  slide.setSeconds(4.25390625)
+  assert.equal(object.position.y, 0)
+  slide.setSeconds(4.28125)
+  assert.ok(object.position.y < 0)
+  object.visible = false
+  const position = object.position.toArray()
+  for (const [restitution, x] of [
+    [0.01, 0],
+    [0, 0.74]
+  ] as const)
+    assert.throws(() => make(2 ** 48, restitution, x), /E_PROP_RESTITUTION: contact phase loses source-time precision/)
+  assert.equal(object.visible, false)
+  assert.deepEqual(object.position.toArray(), position)
+  // True zero-duration support at the edge retains its existing semantics.
+  assert.equal(make(2 ** 48, 0, 0.75).waveSource.contacts.length, 1)
 })
