@@ -56,6 +56,10 @@ test('malformed vectors are named trajectory input errors rather than property-a
   )
 })
 
+function adoptProp(motion: ReturnType<typeof preparePropPlayback>, seconds: number) {
+  motion.prepareFrame(motion.sample(seconds))()
+}
+
 test('the production release consumer draws a representable finite result after a nonzero handoff', () => {
   const root = new T.Group()
   const object = new T.Object3D()
@@ -83,11 +87,88 @@ test('the production release consumer draws a representable finite result after 
     }
   })
   for (const time of [5, 3, 5]) {
-    motion.drawAt(time)
+    adoptProp(motion, time)
     assert.deepEqual(object.position.toArray(), [time === 3 ? -m : m, 0, 0])
     assert.deepEqual(object.quaternion.toArray(), [0, 0, 0, 1])
   }
   assert.equal(supportReads, 1)
+})
+
+test('prop playback reserves the actual transform and retires on same-root reattachment', () => {
+  const root = new T.Group()
+  const object = new T.Object3D()
+  root.add(object)
+  let ownerReads = 0
+  let ownerAvailable = true
+  const tilt = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 4)
+  const anchor = (seconds: number, side: 'left' | 'right') => {
+    if (!ownerAvailable) throw Error('support retired')
+    ownerReads++
+    assert.ok(seconds !== 1 || side === 'left')
+    const rotation = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), seconds)
+    const lever = new T.Vector3(1, 0, 0).applyQuaternion(rotation)
+    return {
+      position: new T.Vector3(seconds, 2, 0).add(lever).toArray(),
+      quaternion: rotation.multiply(tilt).toArray(),
+      worldVelocity: new T.Vector3(1, 0, 0).add(new T.Vector3(0, 1, 0).cross(lever)).toArray(),
+      worldAngularVelocity: [0, 1, 0] as [number, number, number]
+    }
+  }
+  const input = {
+    objectId: 'held-item',
+    object,
+    worldRoot: root,
+    from: 0,
+    release: 1,
+    to: 2,
+    acceleration: [0, -8, 0] as [number, number, number],
+    attachedAt: anchor
+  }
+  const first = preparePropPlayback(T, input)
+  assert.throws(() => preparePropPlayback(T, { ...input, objectId: 'competing-owner' }), /E_CHARACTER_POSE_OWNERSHIP/)
+  const atLaunch = anchor(1, 'left')
+  const expect = (time: number) => {
+    const elapsed = time - 1
+    const position = new T.Vector3(...atLaunch.position)
+      .addScaledVector(new T.Vector3(...atLaunch.worldVelocity), elapsed)
+      .add(new T.Vector3(0, -4 * elapsed ** 2, 0))
+    assert.ok(object.position.distanceTo(position) < 1e-14)
+    const rotation = new T.Quaternion()
+      .setFromAxisAngle(new T.Vector3(0, 1, 0), elapsed)
+      .multiply(new T.Quaternion(...atLaunch.quaternion))
+    // Follow the asymmetric asset's declared forward, not an unobservable axis.
+    assert.ok(
+      new T.Vector3(0, 0, 1)
+        .applyQuaternion(rotation)
+        .distanceTo(new T.Vector3(0, 0, 1).applyQuaternion(object.quaternion)) < 1e-14
+    )
+  }
+  adoptProp(first, 1 - 1e-8)
+  assert.ok(object.position.distanceTo(new T.Vector3(...atLaunch.position)) < 5e-8)
+  const readsAtRelease = ownerReads
+  ownerAvailable = false
+  for (const time of [1.25, 1, 1.25]) {
+    adoptProp(first, time)
+    expect(time)
+  }
+  assert.equal(ownerReads, readsAtRelease, 'released state never rereads its outgoing support')
+  assert.throws(() => adoptProp(first, 0.5), /support retired/)
+  expect(1.25)
+  const queued = first.prepareFrame(first.sample(1.1))
+  root.remove(object)
+  root.add(object)
+  assert.throws(queued, /retired binding/)
+  assert.throws(() => adoptProp(first, 1.3), /retired binding/)
+  ownerAvailable = true
+  const next = preparePropPlayback(T, input)
+  object.visible = true
+  first.retire()
+  assert.equal(object.visible, true, 'the previous generation cannot hide the replacement')
+  adoptProp(next, 1.4)
+  expect(1.4)
+  next.retire()
+  assert.equal(object.visible, false)
+  assert.throws(() => adoptProp(next, 1.4), /retired binding/)
 })
 
 test('an actual bounded floor prop preserves a tiny representable first rebound', () => {
@@ -129,7 +210,7 @@ test('an actual bounded floor prop preserves a tiny representable first rebound'
     const peak = exactHit + outgoing / g
     const height = (outgoing * outgoing) / (2 * g)
     for (const seconds of [peak, exactHit + (3 * outgoing) / g, peak]) {
-      drop.setSeconds(seconds)
+      drop.prepareSeconds(seconds)()
       if (seconds === peak) {
         assert.ok(mesh.position.y > 0)
         assert.ok(Math.abs(mesh.position.y - height) <= 1e-28, `${mesh.position.y} != ${height}`)

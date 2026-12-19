@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
+import type { createDirection } from '../../../packages/engine/scene3d/src/direction.ts'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import { readFileSync } from 'node:fs'
 import { domainContactSchema, type DomainContact } from '@framegantry/schema'
@@ -388,7 +389,7 @@ test('真实镜头的命名演员运动随机流不随装配地址或外观流�
 
 test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最后采用的有界接触编排声音', async () => {
   const component = (await import(new URL('components/shots/support-study/src/index.ts', root).href)).default
-  async function build(impact: 'hit' | 'miss' | 'floor' | 'floor-miss', restitution?: number) {
+  async function build(impact: 'hit' | 'miss' | 'floor' | 'floor-miss', restitution?: number, secondProp = false) {
     const domain = createDomainMount([
       { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
     ])
@@ -437,17 +438,34 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
         for (const entity of group.entities) groups.set(entity.id, entity.object)
       },
       scene3d:
-        restitution === undefined
+        restitution === undefined && !secondProp
           ? runtime
           : {
               ...runtime,
-              direct(o: Parameters<typeof runtime.direct>[0], intent: Parameters<typeof runtime.direct>[1]) {
-                assert.ok(intent && typeof intent === 'object' && 'drops' in intent && Array.isArray(intent.drops))
-                const drops = intent.drops.map((drop: unknown) => {
-                  assert.ok(drop && typeof drop === 'object')
-                  return { ...drop, restitution }
+              direct(
+                o: Parameters<typeof runtime.direct>[0],
+                intent: Parameters<ReturnType<typeof createDirection>['direct']>[1]
+              ) {
+                assert.ok(intent.drops)
+                const drops =
+                  restitution === undefined ? intent.drops : intent.drops.map((drop) => ({ ...drop, restitution }))
+                if (!secondProp) return runtime.direct(o, { ...intent, drops })
+                const first = drops[0]!
+                assert.ok(intent.pieces?.groups[0])
+                return runtime.direct(o, {
+                  ...intent,
+                  pieces: {
+                    ...intent.pieces,
+                    groups: [
+                      ...intent.pieces.groups,
+                      { ...intent.pieces.groups[0], id: 'second-carrier', from: [12, 1.1, 0], to: [13.5, 1.1, 0] }
+                    ]
+                  },
+                  drops: [
+                    ...drops,
+                    { ...first, id: 'second-prop', support: { ...first.support, objectId: 'second-carrier' } }
+                  ]
                 })
-                return runtime.direct(o, { ...intent, drops })
               }
             }
     }
@@ -469,7 +487,35 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
   const floor = await build('floor')
   const dry = await build('floor-miss')
   const bounce = await build('floor', 0.5)
+  const paired = await build('hit', undefined, true)
   try {
+    paired.take.setFrame(clockAt(5, 42))
+    const first = paired.scene.getObjectByName('supported-drop:sample')!
+    const second = paired.scene.getObjectByName('supported-drop:second-prop')!
+    let carrier: InstanceType<typeof T.Object3D> | undefined
+    paired.scene.traverse((node: InstanceType<typeof T.Object3D>) => {
+      if (node.type === 'Group' && Math.abs(node.position.x - (12 + (1.5 * 5) / 41)) < 1e-12) carrier = node
+    })
+    assert.ok(carrier, 'the separately authored translating support is mounted')
+    const held = [first, second].map((object) => [
+      object.position.toArray(),
+      object.quaternion.toArray(),
+      object.visible
+    ])
+    const parent = carrier.parent!
+    parent.remove(carrier)
+    parent.add(carrier)
+    assert.throws(() => paired.take.setFrame(clockAt(8, 42)), /E_SCENE_BINDING_STALE/)
+    assert.deepEqual(
+      [first, second].map((object) => [object.position.toArray(), object.quaternion.toArray(), object.visible]),
+      held,
+      'An invalid still-holding support cannot partly adopt another prop'
+    )
+    paired.take.setFrame(clockAt(15, 42))
+    assert.notDeepEqual(second.position.toArray(), held[1]![0], 'released prop does not reread the retired carrier')
+    await paired.domain.dispose()
+    assert.equal(first.visible || second.visible, false)
+    assert.throws(() => paired.take.setFrame(clockAt(15, 42)), /E_DOMAIN_NOT_READY/)
     for (const { groups } of [hit, miss, floor, dry])
       assert.equal(groups.size, 0, 'a platform stance contributes no water shader proxy')
     for (const f of [12, 6, 15, 12]) {
@@ -531,6 +577,7 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
     await floor.domain.dispose()
     await dry.domain.dispose()
     await bounce.domain.dispose()
+    await paired.domain.dispose()
   }
 })
 

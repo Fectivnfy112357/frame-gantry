@@ -274,7 +274,7 @@ test('显式装配的道具沿真实构件运动，释放后可冷跳且不再�
   })
   const step = (seconds: number) => {
     setFrame(fromSource(seconds))
-    playback.drawAt(seconds)
+    playback.prepareFrame(playback.sample(seconds))()
   }
   step(0.2)
   assert.ok(prop.position.distanceTo(support.localToWorld(new T.Vector3(...offset))) < 1e-12)
@@ -294,10 +294,10 @@ test('显式装配的道具沿真实构件运动，释放后可冷跳且不再�
   step(boundary + 0.25)
   assert.deepEqual(prop.position.toArray(), late.toArray())
   assert.equal(reads, countBeforeFlight + 1)
-  assert.throws(() => playback.drawAt(1), /E_PROP_WINDOW/)
+  assert.throws(() => playback.prepareFrame(playback.sample(1))(), /E_PROP_WINDOW/)
   const other = new T.Group()
   other.add(prop)
-  assert.throws(() => playback.drawAt(0.5), /E_PROP_OWNER/)
+  assert.throws(() => playback.prepareFrame(playback.sample(0.5))(), /E_PROP_OWNER/)
   assert.deepEqual(prop.position.toArray(), late.toArray())
 })
 

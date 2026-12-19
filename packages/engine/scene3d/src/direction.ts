@@ -180,6 +180,7 @@ export function createDirection(
     let cast: ReturnType<typeof mountCharacters> | undefined
     let sampleGrasps: ReturnType<ReturnType<typeof bindPlanarGraspSet>['prepare']> | undefined
     let drops: ReturnType<typeof prepareSupportedDrop>[] = []
+    const propOwners = new WeakMap<DomainContact[], typeof drops>()
     const sources = () => [...(cast?.waveSources ?? []), ...drops.map((item) => item.waveSource)]
     let applyFrame: ((clock: DomainClock) => void) | null = null
     const result: { setFrame(clock: DomainClock): void; impacts: readonly DomainContact[] } = {
@@ -307,12 +308,13 @@ export function createDirection(
         )
           throw Error('E_SHOT_FRAME')
         diveConstraints?.verify()
+        const seconds = localSecondsOf(clock)
+        const adoptDrops = drops.map((item) => item.prepareSeconds(seconds))
         const adoptGrasps = sampleGrasps?.(clock)
         pieces?.setFrame(clock)
         cast?.setFrame(clock)
         adoptGrasps?.()
-        const seconds = localSecondsOf(clock)
-        for (const item of drops) item.setSeconds(seconds)
+        for (const adoptDrop of adoptDrops) adoptDrop()
         spray?.atSeconds(seconds)
         environment.water?.setFrame(clock)
         wetGround?.at(seconds)
@@ -516,32 +518,50 @@ export function createDirection(
                   diveConstraints?.members
                 )
               const ids = new Set(cast?.contacts.map(({ id }) => id))
-              drops = declaredDrops.map((drop) => {
-                if (
-                  typeof drop.id !== 'string' ||
-                  !drop.id ||
-                  ids.has(drop.id) ||
-                  !Number.isFinite(drop.fromSeconds) ||
-                  drop.fromSeconds < 0 ||
-                  drop.toSeconds > secondsLimit
-                )
-                  throw Error('E_PROP_DECLARATION: duplicate prop or unsupported source interval')
-                ids.add(drop.id)
-                const support = readSupport!(drop.support)
-                const object = k.build(drop.model).root
-                object.name = 'supported-drop:' + drop.id
-                // Keep staged resources in the host's teardown path. A
-                // prepared value is still not visible until the whole mount.
-                object.visible = false
-                scene.add(object)
-                return prepareSupportedDrop(T, drop, object, scene, support, {
-                  scope: o.instancePath,
-                  surfaceId: surface,
-                  level: plane!.level,
-                  size: plane!.size
-                })
-              })
-              return sources().flatMap((group) => group.contacts)
+              const preparedDrops: typeof drops = []
+              try {
+                for (const drop of declaredDrops) {
+                  if (
+                    typeof drop.id !== 'string' ||
+                    !drop.id ||
+                    ids.has(drop.id) ||
+                    !Number.isFinite(drop.fromSeconds) ||
+                    drop.fromSeconds < 0 ||
+                    drop.toSeconds > secondsLimit
+                  )
+                    throw Error('E_PROP_DECLARATION: duplicate prop or unsupported source interval')
+                  ids.add(drop.id)
+                  const support = readSupport!(drop.support)
+                  const object = k.build(drop.model).root
+                  object.name = 'supported-drop:' + drop.id
+                  // Keep staged resources in the host's teardown path. A
+                  // prepared value is still not visible until the whole mount.
+                  object.visible = false
+                  scene.add(object)
+                  preparedDrops.push(
+                    prepareSupportedDrop(T, drop, object, scene, support, {
+                      scope: o.instancePath,
+                      surfaceId: surface,
+                      level: plane!.level,
+                      size: plane!.size
+                    })
+                  )
+                }
+              } catch (error) {
+                for (const drop of preparedDrops) drop.retire()
+                throw error
+              }
+              drops = preparedDrops
+              const contacts = sources().flatMap((group) => group.contacts)
+              propOwners.set(contacts, preparedDrops)
+              return contacts
+            },
+            release(prepared: DomainContact[]) {
+              const props = propOwners.get(prepared)
+              if (!props) return
+              propOwners.delete(prepared)
+              for (const drop of props) drop.retire()
+              if (drops === props) applyFrame = null
             }
           }
         },

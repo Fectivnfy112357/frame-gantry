@@ -50,58 +50,76 @@ export function prepareSupportedDrop(
         angularVelocity: zero
       })
   })
-  const { position, linearVelocity } = motion.release
-  if (position[1] < source.level) throw Error('E_PROP_CONTACT: release origin already below the declared surface')
-  const footprint = centeredWaterFootprint(source.size)
-  const translation = prepareConstantAcceleration({ position, velocity: linearVelocity }, gravity)
-  const from = translation.turningSeconds(1) ?? 0
-  const to = toSeconds - releaseSeconds
-  const gap = (local: number) => translation.at(local).position[1] - source.level
-  const impact =
-    to > from
-      ? firstSurfaceEntry({
-          identity: { subjectId: id, partId: 'origin', surfaceId: source.surfaceId, crossingIndex: 0 },
-          span: { from, to, gap },
-          sourceOrigin: releaseSeconds,
-          visibility: { from: releaseSeconds, to: toSeconds },
-          endpointAt(elapsed) {
-            const frame = motion.flightAtElapsed(elapsed)
-            return { point: frame.position, velocity: frame.worldVelocity }
-          },
-          surfaceAt(_, [x, , z]) {
-            return footprint.contains(x, z) ? { point: [x, source.level, z], normal: [0, 1, 0], velocity: zero } : null
+  try {
+    const { position, linearVelocity } = motion.release
+    if (position[1] < source.level) throw Error('E_PROP_CONTACT: release origin already below the declared surface')
+    const footprint = centeredWaterFootprint(source.size)
+    const translation = prepareConstantAcceleration({ position, velocity: linearVelocity }, gravity)
+    const from = translation.turningSeconds(1) ?? 0
+    const to = toSeconds - releaseSeconds
+    const gap = (local: number) => translation.at(local).position[1] - source.level
+    const impact =
+      to > from
+        ? firstSurfaceEntry({
+            identity: { subjectId: id, partId: 'origin', surfaceId: source.surfaceId, crossingIndex: 0 },
+            span: { from, to, gap },
+            sourceOrigin: releaseSeconds,
+            visibility: { from: releaseSeconds, to: toSeconds },
+            endpointAt(elapsed) {
+              const frame = motion.flightAtElapsed(elapsed)
+              return { point: frame.position, velocity: frame.worldVelocity }
+            },
+            surfaceAt(_, [x, , z]) {
+              return footprint.contains(x, z)
+                ? { point: [x, source.level, z], normal: [0, 1, 0], velocity: zero }
+                : null
+            }
+          })
+        : null
+    const event = impact?.event
+    const rebound =
+      event && drop.restitution !== undefined
+        ? {
+            seconds: event.seconds,
+            read: prepareFloorRebound(
+              T,
+              event,
+              motion.flightAtElapsed(impact.elapsed),
+              gravity,
+              drop.restitution,
+              toSeconds,
+              footprint
+            )
           }
-        })
-      : null
-  const event = impact?.event
-  const rebound =
-    event && drop.restitution !== undefined
-      ? {
-          seconds: event.seconds,
-          read: prepareFloorRebound(
-            T,
-            event,
-            motion.flightAtElapsed(impact.elapsed),
-            gravity,
-            drop.restitution,
-            toSeconds,
-            footprint
-          )
+        : null
+    const contacts: DomainContact[] = event ? [event] : []
+    const ownership = waterContactProvenance(
+      JSON.stringify(['supported-origin-v1', motion.release, source.surfaceId, source.level, source.size, toSeconds]),
+      contacts
+    ).contactSource(source.scope)
+    return {
+      object,
+      waveSource: { contacts, wakes: [], source: ownership },
+      prepareSeconds(seconds: number) {
+        motion.verify()
+        if (!Number.isFinite(seconds)) throw Error('E_PROP_WINDOW: expected finite source time')
+        const visible = seconds >= fromSeconds && seconds < toSeconds
+        if (!visible)
+          return () => {
+            motion.verify()
+            object.visible = false
+          }
+        const frame = rebound && seconds >= rebound.seconds ? rebound.read(seconds) : motion.sample(seconds)
+        const adopt = motion.prepareFrame(frame)
+        return () => {
+          adopt()
+          object.visible = true
         }
-      : null
-  const contacts: DomainContact[] = event ? [event] : []
-  const ownership = waterContactProvenance(
-    JSON.stringify(['supported-origin-v1', motion.release, source.surfaceId, source.level, source.size, toSeconds]),
-    contacts
-  ).contactSource(source.scope)
-  return {
-    object,
-    waveSource: { contacts, wakes: [], source: ownership },
-    setSeconds(seconds: number) {
-      object.visible = seconds >= fromSeconds && seconds < toSeconds
-      if (!object.visible) return
-      if (rebound && seconds >= rebound.seconds) motion.adoptFrame(rebound.read(seconds))
-      else motion.drawAt(seconds)
+      },
+      retire: motion.retire
     }
+  } catch (error) {
+    motion.retire()
+    throw error
   }
 }
