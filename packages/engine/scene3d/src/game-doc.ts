@@ -762,26 +762,31 @@ export function prepareGame(opts: BakeOptions, window?: VehicleWindow): Prepared
   const limit = opts.maxTableFloats ?? spec.budget.maxTableFloats
   let mode: BakedTable['mode'] = 'per-frame'
   let stride = 1
-  let storedFrames: number[] = []
+  let framesStored = to - from
   if (limit !== undefined && rawFloats > limit) {
-    if (window) fail('E_GAME_BAKE_BUDGET', '/game/budget', 'window cannot degrade to keyframes')
-    mode = 'keyframe'
-    stride = Math.max(1, Math.ceil(rawFloats / limit))
-    storedFrames = []
-    for (let f = 0; f < durationFrames; f += stride) storedFrames.push(f)
-    if ((storedFrames[storedFrames.length - 1] as number) !== durationFrames - 1) storedFrames.push(durationFrames - 1)
-    if (storedFrames.length * perFrameFloats > limit)
+    if (window)
       fail(
         'E_GAME_BAKE_BUDGET',
         '/game/budget',
-        storedFrames.length * perFrameFloats +
+        `window [${from},${to}) requires ${rawFloats} floats, exceeds ${limit}, and cannot degrade to keyframes`
+      )
+    mode = 'keyframe'
+    stride = Math.max(1, Math.ceil(rawFloats / limit))
+    framesStored = Math.ceil((durationFrames - 1) / stride) + 1
+    if (framesStored * perFrameFloats > limit)
+      fail(
+        'E_GAME_BAKE_BUDGET',
+        '/game/budget',
+        framesStored * perFrameFloats +
           ' floats still exceed the limit ' +
           limit +
           '; shorten the clip, drop entities, or raise maxTableFloats'
       )
-  } else {
-    for (let f = from; f < to; f++) storedFrames.push(f)
   }
+  // Dense and thinned tables are both arithmetic grids. A clipped terminal
+  // row is the only exception; no growing frame-index array is needed during
+  // preparation or retained by the table's read closure.
+  const frameAtSlot = (slot: number) => Math.min(from + slot * stride, to - 1)
 
   const inputTimeline = prepareVehicleInput(sourceTime.inputs, durationFrames, sourceTime.sourceSteps)
   const { overrides } = inputTimeline
@@ -796,14 +801,14 @@ export function prepareGame(opts: BakeOptions, window?: VehicleWindow): Prepared
   const traceFrom = restart?.nextFrame ?? 0
   let traceRows: ChaseRootRow[] | null = window && to - traceFrom <= VIEW_TRACE_FRAMES ? [] : null
 
-  const poses = new Float32Array(storedFrames.length * entityCount * 6)
-  const velocities = new Float32Array(storedFrames.length * 3)
-  const cam = chaseCamera ? new Float32Array(storedFrames.length * 6) : null
-  const speeds = new Float32Array(storedFrames.length)
-  const spins = new Float32Array(storedFrames.length)
-  const nitros = new Float32Array(storedFrames.length)
-  const progress = new Float32Array(storedFrames.length)
-  const steers = new Float32Array(storedFrames.length)
+  const poses = new Float32Array(framesStored * entityCount * 6)
+  const velocities = new Float32Array(framesStored * 3)
+  const cam = chaseCamera ? new Float32Array(framesStored * 6) : null
+  const speeds = new Float32Array(framesStored)
+  const spins = new Float32Array(framesStored)
+  const nitros = new Float32Array(framesStored)
+  const progress = new Float32Array(framesStored)
+  const steers = new Float32Array(framesStored)
 
   function aiControl(state: Readonly<VehicleMotionState>): {
     throttle: number
@@ -938,7 +943,7 @@ export function prepareGame(opts: BakeOptions, window?: VehicleWindow): Prepared
   for (let f = firstSampleFrame; f < to; f++) {
     const { step: target, offset } = sourceTime.atFrame(f)
     sourceSteps.advanceTo(target)
-    if (f >= from && storedFrames[storePtr] !== f) {
+    if (f >= from && frameAtSlot(storePtr) !== f) {
       traceRows = null
       // Keyframes thin only the published table. A filtered chase view
       // must consume the same adopted samples as a dense table.
@@ -968,25 +973,19 @@ export function prepareGame(opts: BakeOptions, window?: VehicleWindow): Prepared
   function locate(f: number): Slots {
     if (mode === 'per-frame') {
       const row = f - from
-      const last = storedFrames.length - 1
+      const last = framesStored - 1
       if (row === last) return { a: last, b: last, t: 0 }
       // Adjacent dense rows are exactly one frame apart. Preserve the
       // interpolation numerator, which can be -0 when querying frame -0.
-      return { a: row, b: row + 1, t: f - storedFrames[row]! }
+      return { a: row, b: row + 1, t: f - frameAtSlot(row) }
     }
-    const n = storedFrames.length
-    if (n === 1) return { a: 0, b: 0, t: 0 }
-    if (f >= (storedFrames[n - 1] as number)) return { a: n - 1, b: n - 1, t: 0 }
-    let lo = 0
-    let hi = n - 1
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1
-      if ((storedFrames[mid] as number) <= f) lo = mid
-      else hi = mid
-    }
-    const f0 = storedFrames[lo] as number
-    const f1 = storedFrames[hi] as number
-    return { a: lo, b: hi, t: f1 > f0 ? (f - f0) / (f1 - f0) : 0 }
+    const n = framesStored
+    if (n === 1 || f >= frameAtSlot(n - 1)) return { a: n - 1, b: n - 1, t: 0 }
+    const lo = Math.floor((f - from) / stride)
+    const hi = lo + 1
+    const f0 = frameAtSlot(lo)
+    const f1 = frameAtSlot(hi)
+    return { a: lo, b: hi, t: (f - f0) / (f1 - f0) }
   }
 
   function lerp(a: number, b: number, t: number): number {
@@ -1088,7 +1087,7 @@ export function prepareGame(opts: BakeOptions, window?: VehicleWindow): Prepared
     stride,
     durationFrames,
     entityIds: [...entityIds],
-    framesStored: storedFrames.length,
+    framesStored: framesStored,
     floatsStored,
     bytesStored: floatsStored * 4 + (cameraTrack?.byteLength ?? 0),
     worldVelocityAt: (frame) => readVelocity(locate(integerFrame(frame))),

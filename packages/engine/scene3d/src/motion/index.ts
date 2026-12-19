@@ -1,4 +1,5 @@
 import { createDomainClock, timeOf, type DomainClock } from '@framegantry/det'
+import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import { VEHICLE_SOLVER_VERSION } from './vehicle-step.ts'
 import type { VehicleSourceClock } from './vehicle-clock.ts'
 import type { RootSample } from '@framegantry/schema'
@@ -224,7 +225,9 @@ export function bindVehicleMotion(
     const from = capture?.from ?? 0
     const to = capture?.to ?? validFrames
     if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to <= from || to > validFrames)
-      throw new Error('E_DOMAIN_MOTION_WINDOW: invalid vehicle capture range')
+      throw new Error(
+        `E_DOMAIN_MOTION_WINDOW: ${owner.instancePath}/${objectId}/vehicle requested [${from},${to}) within [0,${validFrames})`
+      )
     const window = {
       fromSeconds: (instanceStartFrame + from) / fps,
       toSeconds: (instanceStartFrame + to) / fps
@@ -267,7 +270,14 @@ export function bindVehicleMotion(
           bake() {
             // 显式整帧表不允许关键帧降采样。限制以浮点数计，切镜字节另计入实际存储。
             if (limit !== undefined && layout.floats > limit)
-              throw new Error('E_DOMAIN_L2_CAPACITY: ' + o.instancePath + '/' + objectId + '/vehicle at prepare')
+              throw new Error(
+                `E_DOMAIN_L2_CAPACITY: ${owner.instancePath}/${objectId}/vehicle at prepare [${from},${to}): ${layout.floats} floats exceed ${limit}`
+              )
+            const checkpointStarted = capture ? performance.now() : 0
+            const checkpointStates = capture?.checkpoints?.map(({ state }) => state)
+            const checkpointBytes = checkpointStates?.length
+              ? new TextEncoder().encode(encodeCheckpointJson(checkpointStates)).byteLength
+              : 0
             const opts = {
               clock,
               spec,
@@ -283,15 +293,19 @@ export function bindVehicleMotion(
                   recoverPrefix: true,
                   ...(worldSourceKey ? { worldSourceKey } : {}),
                   ...(terrainVersion ? { terrainVersion } : {}),
-                  ...(capture.checkpoints ? { checkpoints: capture.checkpoints.map(({ state }) => state) } : {})
+                  ...(checkpointStates ? { checkpoints: checkpointStates } : {})
                 })
               : prepareGame(opts)
             const { table } = prepared
+            const checkpoint = capture
+              ? { checkpointBytes, replaySteps: prepared.steps, elapsedMs: performance.now() - checkpointStarted }
+              : undefined
             if (capture && prepared.checkpoint)
               capture.stage({ owner, state: prepared.checkpoint }, prepared.steps, prepared.contacts, prepared.adopted)
             return {
               frames: table.framesStored,
               bytes: table.bytesStored,
+              ...(checkpoint ? { checkpoint } : {}),
               read(index: number): VehicleFrame {
                 const frame = index + from
                 const { pose, velocity, camera, spin, hud } = prepared.readVehicleFrame(frame)

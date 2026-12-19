@@ -1232,8 +1232,11 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
   const initial = make({ from: 0, to: 7 })
   const candidates = [baseline, initial]
   try {
-    await baseline.mount.prepare()
-    await initial.mount.prepare()
+    const baselinePreparation = await baseline.mount.prepare()
+    const initialPreparation = await initial.mount.prepare()
+    assert.equal(baselinePreparation.records[0]!.checkpoint, undefined)
+    assert.equal(initialPreparation.records[0]!.checkpoint?.checkpointBytes, 0)
+    assert.equal(initialPreparation.records[0]!.checkpoint?.replaySteps, 7)
     const [receipt] = initial.receipts
     assert.equal(receipt!.steps, 7)
     const checkpoint = JSON.parse(encodeCheckpointJson(receipt!.checkpoint))
@@ -1243,7 +1246,17 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     )
     const continued = make({ from: 7, to: 17, checkpoints: [checkpoint] })
     candidates.push(continued)
-    await continued.mount.prepare()
+    const continuedPreparation = await continued.mount.prepare()
+    const continuedRecord = continuedPreparation.records[0]!
+    assert.equal(
+      continuedRecord.checkpoint?.checkpointBytes,
+      Buffer.byteLength(encodeCheckpointJson([checkpoint.state]))
+    )
+    assert.equal(continuedRecord.checkpoint?.replaySteps, 11)
+    assert.ok(
+      continuedRecord.checkpoint!.elapsedMs >= 0 && continuedRecord.checkpoint!.elapsedMs <= continuedRecord.elapsedMs
+    )
+    assert.equal(continuedRecord.tableBytes, estimateTable(10, ENTITIES.length, true).bytes)
     assert.equal(continued.receipts[0]!.steps, 11)
     assert.equal(continued.draw(6), null)
     const publicChannels = ({ root, camera, hud, spin }: Sample) => ({ root, camera, hud, spin })
@@ -1269,7 +1282,10 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     const reassigned = make({ from: 11, to: 17, checkpoints: [checkpoint] }, 'race', 'other-author-vehicle')
     candidates.push(replayed, stale, cold, reassigned)
     for (const candidate of [replayed, stale, cold, reassigned]) {
-      await candidate.mount.prepare()
+      const { checkpoint: replay, tableBytes } = (await candidate.mount.prepare()).records[0]!
+      assert.equal(replay?.replaySteps, candidate === replayed ? 11 : 17)
+      assert.equal(replay?.checkpointBytes === 0, candidate === cold)
+      assert.equal(tableBytes, estimateTable(6, ENTITIES.length, true).bytes)
       assert.equal(candidate.draw(10), null)
       assert.equal(candidate.draw(17), null)
       for (const frame of [16, 11, 15, 11]) {
@@ -2283,4 +2299,58 @@ test('cold late windows preserve the boundary step contact and validate neutral 
       ),
     { code: 'E_GAME_SOURCE_CLOCK' }
   )
+})
+
+test('mounted cold recovery admits exactly the widest table that fits and rejects the extra row before staging', async () => {
+  const total = 9006
+  const from = 9000
+  const count = 5
+  const fps = 120
+  const sourceClock = { authoredFps: 120, physicsFps: 12, maxStepsPerOutputFrame: 1 }
+  const layout = estimateTable(count, ENTITIES.length)
+  const baseSpec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const spec = { ...baseSpec, budget: { maxTableFloats: layout.floats } }
+  const clock = { fps, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: total }
+  const baseline = bakeGameWindow({ spec: baseSpec, clock, sourceClock, entities: ENTITIES }, { from: 0, to: total })
+  type Sample = Parameters<Parameters<ReturnType<typeof bindVehicleMotion>>[2]>[0]
+  function capture(to: number) {
+    const mount = createDomainMount([])
+    const samples: Sample[] = []
+    const staged: number[] = []
+    bindVehicleMotion(THREE, () => ({
+      from,
+      to,
+      sourceClock,
+      stage: (_checkpoint, steps) => staged.push(steps)
+    }))({ instancePath: 'far-race', clock, domain: mount.forInstance('far-race') }, mountedFixture(spec), (sample) =>
+      samples.push(sample)
+    )
+    return { mount, staged, samples }
+  }
+  const allowed = capture(from + count)
+  const refused = capture(from + count + 1)
+  try {
+    const receipt = (await allowed.mount.prepare()).records[0]!
+    assert.equal(receipt.tableBytes, layout.bytes)
+    assert.deepEqual(allowed.staged, [901])
+    assert.equal(receipt.checkpoint?.replaySteps, 901)
+    assert.equal(receipt.checkpoint?.checkpointBytes, 0)
+    for (const frame of [9004, 9000, 9003, 9000]) {
+      allowed.mount.sample(frame / fps)
+      assert.deepEqual(
+        allowed.samples.at(-1)!.root.position,
+        baseline.table.poseAt(frame).find((pose) => pose.id === 'kart')!.position
+      )
+      assert.deepEqual(allowed.samples.at(-1)!.root.worldVelocity, baseline.table.worldVelocityAt(frame))
+    }
+    const previous = allowed.samples.length
+    allowed.mount.sample((from - 1) / fps)
+    allowed.mount.sample((from + count) / fps)
+    assert.equal(allowed.samples.length, previous)
+    await assert.rejects(refused.mount.prepare(), { code: 'E_DOMAIN_L2_CAPACITY' })
+    assert.deepEqual(refused.staged, [])
+  } finally {
+    await allowed.mount.dispose()
+    await refused.mount.dispose()
+  }
 })
