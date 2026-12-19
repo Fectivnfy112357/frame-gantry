@@ -331,6 +331,25 @@ try {
       'roof does not suppress launches'
     )
   }
+  // Same represented age boundary as 3 drops/s at 4/3s, scaled into this
+  // composition. An uncovered footprint makes expiry, not collision, decisive.
+  const boundaryLayer = rainLayer(null)
+  boundaryLayer.slots.label = JSON.stringify({
+    rainRect: { min: [6, -1], max: [7, 1] },
+    shelterRects: [],
+    activeSeconds: [0, 0.875],
+    precipitation: { seed: 2, emitterHeight: 0.5, roofHeight: 0.2, fallSpeed: 6, ratePerSecond: 6, lifeSeconds: 1 / 6 }
+  })
+  const boundary = await build('represented-rain-lifetime-boundary', [boundaryLayer])
+  const boundaryPage = await open(boundary.artifact.entry)
+  await sample(boundaryPage, 16)
+  const atBoundary = await inspectDrops(boundaryPage)
+  assert.equal(atBoundary.length, 2)
+  assert.ok(atBoundary.flat().every(Number.isFinite), 'both visible drops have valid uploaded matrices')
+  await sample(boundaryPage, 18)
+  await sample(boundaryPage, 16)
+  assert.deepEqual(await inspectDrops(boundaryPage), atBoundary)
+  await boundaryPage.close()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

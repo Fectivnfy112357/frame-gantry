@@ -143,7 +143,7 @@ export default {
       const drops = new T.InstancedMesh(
         new T.SphereGeometry(0.045, 6, 4),
         new T.MeshBasicMaterial({ color: tint.color }),
-        Math.ceil(precipitation.ratePerSecond * precipitation.lifeSeconds)
+        emitter.capacity
       )
       tint.dispose()
       drops.name = 'precipitation-drops'

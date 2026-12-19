@@ -46,13 +46,17 @@ export function createParticleWindow(input: {
   // prepared interval, not just at one endpoint.
   if (count > 1 && period <= Number.EPSILON * Math.max(Math.abs(startSeconds), Math.abs(stopSeconds), duration))
     throw new Error('E_ENVIRONMENT_EMISSION: adjacent births lose source-time precision')
+  // Represented birth times can put an extra index inside the half-open age
+  // window. The total births and the enforced shared budget are hard bounds.
+  const capacity = Math.min(count, PARTICLE_BUDGET)
   return {
+    capacity,
     forEachAt(seconds: number, visit: (index: number, age: number, bornSeconds: number) => void) {
       if (!Number.isFinite(seconds)) throw new Error('E_ENVIRONMENT_EMISSION: invalid sample time')
       if (seconds < startSeconds) return
       const end = firstThat((index) => bornAt(index) > seconds || bornAt(index) >= stopSeconds, count)
       const start = firstThat((index) => ageWithinLifetime(seconds - bornAt(index), lifeSeconds), end)
-      if (end - start > PARTICLE_BUDGET) throw new Error('E_GAME_PARTICLE_BUDGET: particle count exceeds shared budget')
+      if (end - start > capacity) throw new Error('E_GAME_PARTICLE_BUDGET: particle count exceeds shared budget')
       for (let index = start; index < end; index++) {
         const birth = bornAt(index)
         visit(index, seconds - birth, birth)

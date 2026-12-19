@@ -504,14 +504,21 @@ test('静止水域按实际尺寸接纳跳水事件，不夹取域外落点', ()
   assert.deepEqual(atEdge.impacts, inside.impacts)
 })
 
-test('distinct tilted carriers keep their actual soles locked across replay and reject incomplete stance frames', () => {
+test('moving and turning carriers keep actual soles locked across replay and reject incomplete stance frames', () => {
   const anchorFor = (objectId: string, seconds: number) => {
     const first = objectId === 'ramp'
+    const spin = first ? Math.PI : -Math.PI
+    const yaw = spin * seconds
+    const offset = first ? 0.7 : -0.45
+    const x = Math.cos(yaw) * offset
+    const z = -Math.sin(yaw) * offset
+    const yawRotation = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), yaw)
+    const tiltRotation = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), first ? -0.25 : 0.32)
     return {
-      position: [first ? 2 + seconds : -3 - seconds, (first ? 0.3 : 1.1) + seconds * 0.2, 0] as Vec3,
-      quaternion: new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), first ? -0.25 : 0.32).toArray(),
-      worldVelocity: [first ? 1 : -1, 0.2, 0] as Vec3,
-      worldAngularVelocity: [0, 0, 0] as Vec3
+      position: [(first ? 2 + seconds : -3 - seconds) + x, (first ? 0.3 : 1.1) + seconds * 0.2, z] as Vec3,
+      quaternion: yawRotation.multiply(tiltRotation).toArray(),
+      worldVelocity: [(first ? 1 : -1) + spin * z, 0.2, -spin * x] as Vec3,
+      worldAngularVelocity: [0, spin, 0] as Vec3
     }
   }
   let unavailable = false
@@ -554,6 +561,8 @@ test('distinct tilted carriers keep their actual soles locked across replay and 
       assert.ok(body.visible && marker.visible)
       assert.ok(sole.distanceTo(bound) < 1e-12)
       assert.ok(marker.position.distanceTo(sole) < 1e-12)
+      const expected = body.name.endsWith(':ramp') ? [2.5, 0.4, -0.7] : [-3.5, 1.2, -0.45]
+      assert.ok(sole.distanceTo(new T.Vector3(...expected)) < 1e-12)
       return { root: body.position.toArray(), sole: sole.toArray() }
     })
     unavailable = true

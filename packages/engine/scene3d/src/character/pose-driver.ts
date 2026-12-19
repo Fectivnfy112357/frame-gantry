@@ -4,13 +4,19 @@ type Three = typeof import('three')
 type Joint = InstanceType<Three['Object3D']>
 
 /** One atomic rotation writer for solved rigs and authored clip bindings. */
-export function adoptJointRotations(actor: string, joint: (name: string) => Joint, rotations: JointPose) {
+export function prepareJointRotations(actor: string, joint: (name: string) => Joint, rotations: JointPose) {
   const writes = Object.entries(rotations).map(([name, q]) => {
     if (!q?.isQuaternion || !Number.isFinite(q.lengthSq()) || q.lengthSq() === 0)
       throw new Error('E_CHARACTER_JOINT: ' + actor + ' / invalid rotation for ' + name)
     return [joint(name), q.clone().normalize()] as const
   })
-  for (const [node, q] of writes) node.quaternion.copy(q)
+  return () => {
+    for (const [node, q] of writes) node.quaternion.copy(q)
+  }
+}
+
+export function adoptJointRotations(actor: string, joint: (name: string) => Joint, rotations: JointPose) {
+  prepareJointRotations(actor, joint, rotations)()
 }
 
 /**

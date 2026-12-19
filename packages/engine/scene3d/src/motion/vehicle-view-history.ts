@@ -19,17 +19,20 @@ export function encodeViewTrace(from: number, rows: readonly ChaseRootRow[]): Vi
   for (let i = 0; i < buffer.length; i += 4096) binary += String.fromCharCode(...buffer.subarray(i, i + 4096))
   return { from, data: btoa(binary) }
 }
-export function readViewTrace(trace: ViewTrace | null | undefined, nextFrame: number): ChaseRootRow[] | null {
-  if (
-    !trace ||
-    !Number.isSafeInteger(trace.from) ||
-    trace.from < 0 ||
-    trace.from >= nextFrame ||
-    nextFrame - trace.from > VIEW_TRACE_FRAMES ||
-    typeof trace.data !== 'string' ||
-    trace.data.length !== 4 * Math.ceil(((nextFrame - trace.from) * ROW_BYTES) / 3)
+export function hasViewTraceShape(trace: ViewTrace | null | undefined, nextFrame: number): trace is ViewTrace {
+  return (
+    !!trace &&
+    Number.isSafeInteger(nextFrame) &&
+    Number.isSafeInteger(trace.from) &&
+    trace.from >= 0 &&
+    trace.from < nextFrame &&
+    nextFrame - trace.from <= VIEW_TRACE_FRAMES &&
+    typeof trace.data === 'string' &&
+    trace.data.length === 4 * Math.ceil(((nextFrame - trace.from) * ROW_BYTES) / 3)
   )
-    return null
+}
+export function readViewTrace(trace: ViewTrace | null | undefined, nextFrame: number): ChaseRootRow[] | null {
+  if (!hasViewTraceShape(trace, nextFrame)) return null
   try {
     const binary = atob(trace.data)
     if (binary.length !== (nextFrame - trace.from) * ROW_BYTES) return null

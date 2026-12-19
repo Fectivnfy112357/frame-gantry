@@ -220,3 +220,31 @@ test('rain reads real bound shelter and dry-ground triangles without emitting su
   assert.ok(blown.landing!.point[0] > yard.point[0])
   assert.equal(blown.landing!.surfaceId, 'dry-yard')
 })
+
+test('represented lifetime boundary keeps both drops inside the emitter buffer bound on cold and reverse seek', () => {
+  const emitter = createPrecipitationEmitter({
+    id: 'uncovered-yard-edge',
+    seed: 2,
+    origin: [0, 1, 0],
+    size: [2, 2],
+    yaw: 0,
+    fallSpeed: 9,
+    startSeconds: 0,
+    stopSeconds: 2,
+    ratePerSecond: 3,
+    lifeSeconds: 1 / 3,
+    shelters: [],
+    receivers: ['yard'],
+    ray: () => []
+  })
+  const boundary = 4 / 3
+  const cold = emitter.sampleAt(boundary)
+  assert.deepEqual(
+    cold.map(({ index }) => index),
+    [3, 4]
+  )
+  assert.ok(cold.length <= emitter.capacity)
+  emitter.sampleAt(1.5)
+  assert.deepEqual(emitter.sampleAt(boundary), cold)
+  assert.ok(emitter.capacity <= 6, 'never reserve more than the total births')
+})

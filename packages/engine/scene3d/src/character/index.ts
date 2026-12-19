@@ -343,11 +343,18 @@ export function createPerformers(
             contact.visible = false
           }
         const state = sample(seconds)
+        const rotations = actor.rig.prepareRotations(
+          Object.fromEntries(
+            [leg.thigh, leg.knee, leg.foot].map((node, i) => [
+              node.name,
+              new T.Quaternion().fromArray(state.pose.joints[i]!.localRotation)
+            ])
+          )
+        )
         return () => {
           actor.root.position.set(...state.root.position)
           actor.root.quaternion.set(...state.root.quaternion)
-          for (const [i, node] of [leg.thigh, leg.knee, leg.foot].entries())
-            node.quaternion.set(...state.pose.joints[i]!.localRotation)
+          rotations()
           contact.position.set(...state.pose.endpoints[0]!.worldPoint)
           actor.root.visible = true
           contact.visible = true

@@ -196,6 +196,36 @@ function byArea(rings: readonly Ring[], rule: Contours['fillRule'], boundary: Ri
 
 const idOrder = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1)
 
+/** Index the already accepted points, preserving the exact distance rule and selection order. */
+function spacingRejector(spacing: number, accepted: readonly PointTargetSet['points'][number][]) {
+  const cells = new Map<string, Point[]>()
+  const preciseScan: Point[] = []
+  const key = (x: number, y: number) => x + ':' + y
+  return (x: number, y: number): boolean => {
+    const near = (a: number, b: number) => Math.hypot(x - a, y - b) < spacing
+    const col = Math.floor(x / spacing / 2)
+    const row = Math.floor(y / spacing / 2)
+    // At extreme coordinate/spacing ratios, division can lose entire cell
+    // indices. Keep these points on an exact scan rather than bucketing them.
+    if (Math.abs(col) >= 2 ** 40 || Math.abs(row) >= 2 ** 40) {
+      if (accepted.some((point) => near(point.x, point.y))) return true
+      preciseScan.push([x, y])
+      return false
+    }
+    if (preciseScan.some(([a, b]) => near(a, b))) return true
+    // Cells are twice the spacing, leaving room for division rounding.
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (cells.get(key(col + dx, row + dy))?.some(([a, b]) => near(a, b))) return true
+      }
+    const bucket = key(col, row)
+    const group = cells.get(bucket)
+    if (group) group.push([x, y])
+    else cells.set(bucket, [[x, y]])
+    return false
+  }
+}
+
 export function sampleTargets(input: {
   regions: readonly Region[]
   count?: number
@@ -228,6 +258,7 @@ export function sampleTargets(input: {
       return { id: region.id, prepared, share: 0, remainder: 0 }
     })
   const total = plan.reduce((n, r) => n + r.prepared.measure, 0)
+  if (!Number.isFinite(total)) bad('combined region measure is not finite')
   const requested = input.count ?? Math.round(total * input.density!)
   if (!Number.isSafeInteger(requested) || requested < 0) bad('sample count must be a nonnegative safe integer')
   if (total) {
@@ -243,11 +274,13 @@ export function sampleTargets(input: {
     for (const p of ranked.slice(0, remainder)) p.share++
   }
   const output: PointTargetSet['points'][number][] = []
+  const rejectsSpacing = minSpacing ? spacingRejector(minSpacing, output) : undefined
   for (const p of plan) {
     for (let i = 0; i < p.share; i++) {
       const [x, y] = p.prepared.read((i + 0.5) / p.share, ((i + 1) * 0.6180339887498949) % 1)
       // A deterministic placement gets one candidate per share, never unbounded retries.
-      if (minSpacing && output.some((q) => Math.hypot(x - q.x, y - q.y) < minSpacing)) continue
+      if (!Number.isFinite(x) || !Number.isFinite(y)) bad('sample position is not finite')
+      if (rejectsSpacing?.(x, y)) continue
       output.push({ x, y, regionId: p.id, pointId: JSON.stringify([p.id, i]) })
     }
   }

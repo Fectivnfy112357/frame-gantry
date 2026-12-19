@@ -234,7 +234,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
     const ink = hexToRgb(cfg.tokens['raster.palette.ink'] ?? '#000000')
     const paper = hexToRgb(cfg.tokens['raster.palette.paper'] ?? '#ffffff')
 
-    const filters: Record<string, any> = {}
+    const filters = new Map<string, any>()
     function buildFilter(name: string): any {
       if (name === 'halftone') {
         const f = new (needFilterClass('DotFilter'))()
@@ -404,8 +404,12 @@ export function installPixiRuntime(win: PixiHostWindow): {
       },
       filter(name: string) {
         if (typeof name !== 'string' || name.length === 0) throw new Error('E_PIXI_FILTER_UNKNOWN: <empty>')
-        if (!filters[name]) filters[name] = buildFilter(name)
-        return filters[name]
+        assertMounted()
+        if (filters.has(name)) return filters.get(name)
+        const filter = buildFilter(name)
+        filters.set(name, filter)
+        ownLayer([() => filters.delete(name), () => filter.destroy?.()])
+        return filter
       },
       color(token: string) {
         if (typeof token !== 'string' || token.length === 0) return null
@@ -414,7 +418,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
       render(frameIndex?: number) {
         assertGraphicsContext(app.renderer.gl, disposed, cfg.instancePath)
         for (const update of updates) update(frameIndex ?? 0)
-        const f = filters['crt']
+        const f = filters.get('crt')
         // CRT 的扫描相位只由帧号给：不累加、不读墙钟
         if (f && typeof frameIndex === 'number') f.uniforms.time = frameIndex
         app.renderer.render(app.stage)

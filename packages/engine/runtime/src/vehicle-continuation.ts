@@ -18,6 +18,7 @@ import {
 import { join } from 'node:path'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import {
+  hasViewTraceShape,
   readViewTrace,
   vehicleChaseView,
   VEHICLE_VIEW_VERSION,
@@ -160,7 +161,7 @@ function capsuleReader(name: string, scope: Scope, ownerId: string): Reader<Caps
 }
 
 type TraceRecord = { kind: typeof TRACE_KIND; name: string; parent: string | null; trace: ViewTrace }
-function traceReader(name: string): Reader<TraceRecord> {
+function traceReader(name: string, validateRows = true): Reader<TraceRecord> {
   const nextFrame = Number(name.slice(0, 12))
   return (path) =>
     hashedSnapshot(path, TRACE_BYTES, (raw) => {
@@ -168,13 +169,13 @@ function traceReader(name: string): Reader<TraceRecord> {
       if (
         row?.kind === TRACE_KIND &&
         row.name === name &&
-        row.trace &&
+        hasViewTraceShape(row.trace, nextFrame) &&
         (row.trace.from === 0
           ? row.parent === null
           : typeof row.parent === 'string' &&
             CAPSULE_NAME.test(row.parent) &&
             Number(row.parent.slice(0, 12)) === row.trace.from) &&
-        readViewTrace(row.trace, nextFrame)
+        (!validateRows || readViewTrace(row.trace, nextFrame))
       )
         return row
     })
@@ -219,9 +220,11 @@ function rebuildView(
   let total = 0
   // Walk decreasing frame ranges. Each link must belong to an independently
   // integrity-checked physical prefix of this same installed world's producer.
+  // During the backward walk we only need chain metadata and the descriptor
+  // fingerprint. Decode each unchanged payload once, in forward order.
   for (; previous && !memo.get(previous);) {
     const proof = capsuleReader(previous, scope, ownerId)(join(dir, previous))?.entry
-    const snapshot: Snapshot<TraceRecord> | undefined = traceReader(previous)(join(dir, traceFile(previous)))
+    const snapshot: Snapshot<TraceRecord> | undefined = traceReader(previous, false)(join(dir, traceFile(previous)))
     const row: TraceRecord | undefined = snapshot?.entry
     if (
       !proof ||
@@ -239,7 +242,7 @@ function rebuildView(
     previous ? memo.get(previous) : null
   )
   for (const { id, fingerprint } of chain.reverse()) {
-    const snapshot = traceReader(id)(join(dir, traceFile(id)))
+    const snapshot = traceReader(id, false)(join(dir, traceFile(id)))
     const row = snapshot?.entry
     if (!row || snapshot.fingerprint !== fingerprint) return undefined
     const actual = readViewTrace(row.trace, Number(id.slice(0, 12)))

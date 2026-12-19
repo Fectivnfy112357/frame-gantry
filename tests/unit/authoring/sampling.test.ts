@@ -168,3 +168,44 @@ test('同一采样器复用图形轮廓、剪纸孔洞和字体形状，未声�
     /arc length and area/
   )
 })
+
+test('空间索引与逐点最小间距判定一致，含负坐标及极大坐标', () => {
+  const offset = 2 ** 45
+  const regions = [
+    { id: 'a', kind: 'area', boundary: rect(-7, -7, 12, 12) },
+    { id: 'b', kind: 'area', boundary: rect(-2, -2, 8, 8) },
+    { id: 'c', kind: 'area', boundary: rect(offset, 0, 6, 8) },
+    { id: 'd', kind: 'area', boundary: rect(offset + 3, 2, 7, 6) }
+  ] as const
+  const input = { ...common, regions, count: 800 }
+  const unfiltered = sampleTargets(input)
+  for (const minSpacing of [0.25, 0.5, 1, 1.25, 3]) {
+    const expected: Array<(typeof unfiltered.points)[number]> = []
+    for (const point of unfiltered.points) {
+      if (!expected.some((q) => Math.hypot(q.x - point.x, q.y - point.y) < minSpacing)) expected.push(point)
+    }
+    const actual = sampleTargets({ ...input, minSpacing, regions: [...regions].reverse() })
+    assert.deepEqual(actual.points, expected)
+    assert.deepEqual(actual.regions, unfiltered.regions)
+    assert.deepEqual(actual.unplaced, { requested: input.count, placed: expected.length, reason: 'min-spacing' })
+  }
+})
+
+test('有限的单区域合计溢出时拒绝，不生成空的虚假份额', () => {
+  assert.throws(
+    () =>
+      sampleTargets({
+        ...common,
+        count: 5,
+        regions: ['a', 'b'].map((id) => ({
+          id,
+          kind: 'boundary',
+          path: [
+            [0, 0],
+            [1e308, 0]
+          ]
+        }))
+      }),
+    /combined region measure is not finite/
+  )
+})

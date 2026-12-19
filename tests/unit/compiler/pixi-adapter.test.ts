@@ -33,7 +33,7 @@ function cfg(overrides: Record<string, string> = {}) {
 }
 
 function fakeRuntime() {
-  const calls = { render: 0, tickerStop: 0 }
+  const calls = { render: 0, tickerStop: 0, crtDestroy: 0 }
 
   class Point {
     x: number
@@ -115,6 +115,9 @@ function fakeRuntime() {
     vignetting = 0
     // 真实 pixi-filters 的 CRT 把 time 放在 uniforms 上（setter 在 apply 时同步）
     uniforms = { time: -1 }
+    destroy() {
+      calls.crtDestroy++
+    }
   }
   const PIXI = { Application, Filter, Point, Graphics, Container }
   const PIXI_FILTERS = { DotFilter, PixelateFilter, RGBSplitFilter, CRTFilter }
@@ -212,6 +215,29 @@ test('UT-PIXI-04 滤镜参数取自 token，未知名/缺 vendor 不静默', () 
   delete noFilters.PIXI_FILTERS
   const api2 = installPixiRuntime(noFilters as never).create({ appendChild() {} } as never, cfg())
   assert.throws(() => api2.filter('halftone'), /E_PIXI_FILTER_MISSING/)
+})
+
+test('mounted filters reject prototype keys and only their owning mount releases them', () => {
+  const rt = fakeRuntime()
+  const { win } = fakeWindow(rt)
+  const runtime = installPixiRuntime(win as never)
+  const first = runtime.create({ appendChild() {} } as never, cfg())
+  const second = runtime.create({ appendChild() {} } as never, cfg())
+  for (const name of ['constructor', '__proto__', 'toString']) {
+    assert.throws(() => first.filter(name), /E_PIXI_FILTER_UNKNOWN/)
+  }
+  const a = first.filter('crt')
+  const b = second.filter('crt')
+  assert.strictEqual(first.filter('crt'), a)
+  assert.notStrictEqual(a, b)
+  first.dispose()
+  first.dispose()
+  assert.equal(rt.calls.crtDestroy, 1)
+  assert.throws(() => first.filter('crt'), /E_GRAPHICS_CONTEXT_LOST/)
+  second.render(7)
+  assert.equal(b.uniforms.time, 7)
+  second.dispose()
+  assert.equal(rt.calls.crtDestroy, 2)
 })
 
 // 有序抖动把 token 固化成 GLSL 常量（不依赖 pixi 自定义 uniform 那条未验证路径）

@@ -1,7 +1,7 @@
 import type { Quat, Vec3 } from '@framegantry/schema'
 import type * as Three from 'three'
 import type { JointPose } from './blend.ts'
-import { adoptJointRotations } from './pose-driver.ts'
+import { prepareJointRotations } from './pose-driver.ts'
 
 type Group = InstanceType<typeof Three.Group>
 
@@ -53,8 +53,11 @@ export function bindRig(
     if (pick.length !== 3 || !pick.every(Number.isFinite)) throw new Error('E_CHARACTER_EFFECTOR: ' + id + ' / ' + name)
     return joint(e.joint).localToWorld(new T.Vector3(...pick))
   }
+  function prepareRotations(rotations: JointPose) {
+    return prepareJointRotations(id, joint, rotations)
+  }
   function adopt(rotations: JointPose) {
-    adoptJointRotations(id, joint, rotations)
+    prepareRotations(rotations)()
   }
   const joints = [...owned].map(([name, bone]) => ({
     id: name,
@@ -63,5 +66,5 @@ export function bindRig(
     length: Math.hypot(...bone.bind),
     rotation: bone.node.quaternion.toArray() as Quat
   }))
-  return { id, root, joints, joint, endpoint, adopt, rest }
+  return { id, root, joints, joint, endpoint, adopt, prepareRotations, rest }
 }

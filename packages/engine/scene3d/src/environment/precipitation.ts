@@ -188,6 +188,7 @@ export function createPrecipitationEmitter(input: {
   }
   const across = rngStream(input.seed, JSON.stringify(['precipitation-across', input.id]))
   return {
+    capacity: window.capacity,
     sampleAt(seconds: number) {
       const drops: { index: number; point: Vec3; landing: Landing | null }[] = []
       window.forEachAt(seconds, (index, age, bornSeconds) => {

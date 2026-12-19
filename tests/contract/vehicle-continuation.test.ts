@@ -209,3 +209,88 @@ test('blocked view and track writes are independent from the healthy physical ca
     rmSync(out, { recursive: true, force: true })
   }
 })
+
+test('cold chase recovery decodes each unchanged segment once and falls back past invalid rows', () => {
+  const out = mkdtempSync(join(tmpdir(), 'fg-vehicle-chase-chain-'))
+  try {
+    const diskPath = join(out, 'scene.json')
+    const makeStore = (damping: number) => {
+      const data = JSON.stringify({ game: { vehicle: { entity: 'kart' }, camera: { damping } } })
+      const sha256 = sha256Hex(data)
+      writeFileSync(diskPath, data)
+      return vehicleContinuation(
+        out,
+        {
+          fps: 24,
+          compositionId: 'race',
+          assets: [{ componentId: 'shot.game-race', logicalPath: 'assets/scene.json', sha256 }]
+        } as RenderPlan,
+        { assetFiles: [{ diskPath, sha256 }] } as BuildArtifact,
+        'a'.repeat(64)
+      )
+    }
+    const owner = { instancePath: 'car', startFrame: 0, endFrame: 8 }
+    const store = makeStore(0.3)
+    const state = (from: number, rows: Parameters<typeof encodeViewTrace>[1]) => ({
+      source: 'world',
+      nextFrame: from + rows.length,
+      sourceStep: from + rows.length - 1,
+      inputPrefix: 'inputs',
+      contactPrefix: EMPTY_SOURCE_EVENTS,
+      chase: null,
+      viewTrace: encodeViewTrace(from, rows)
+    })
+    const left = state(0, [
+      [0, 2, 0, 0],
+      [1, 2, 0, 0]
+    ])
+    const right = state(2, [
+      [3, 2, 0, 0],
+      [6, 2, 0, 0]
+    ])
+    const target = { instancePath: 'car', objectId: 'kart' }
+    store.seal(owner, { owner: target, state: left }, 'first')
+    store.seal(owner, { owner: target, state: right }, 'second', left)
+    const cold = makeStore(0.8)
+    const decode = globalThis.atob
+    let calls = 0
+    globalThis.atob = (data) => {
+      calls++
+      return decode(data)
+    }
+    try {
+      const restored = cold.before(owner, 4)
+      assert.deepEqual(
+        restored.map((entry) => entry.state.nextFrame),
+        [4, 2]
+      )
+      const weight = 1 - 0.8 * 0.95
+      const expectedX = [1, 3, 6].reduce((prior, x) => prior + (x - prior) * weight, 0)
+      assert.deepEqual(restored[0]?.state.chase?.position, [expectedX, 2, 0])
+      assert.equal(calls, 2)
+    } finally {
+      globalThis.atob = decode
+    }
+    const dir = join(out, '.vehicle-continuation')
+    const file = readdirSync(dir, { recursive: true, encoding: 'utf8' }).find(
+      (entry) => entry.split('/').at(-1)?.startsWith('000000000004-') && entry.endsWith('.trace')
+    )!
+    const path = join(dir, file)
+    const valid = JSON.parse(JSON.parse(readFileSync(path, 'utf8')).body)
+    const loop = JSON.stringify({ ...valid, parent: valid.name, trace: { from: 4, data: '' } })
+    writeFileSync(path, JSON.stringify({ body: loop, digest: sha256Hex(loop) }))
+    assert.deepEqual(
+      cold.before(owner, 4).map((entry) => entry.state.nextFrame),
+      [2]
+    )
+    // Correct envelope and declared length, invalid row bytes.
+    const body = JSON.stringify({ ...valid, trace: { ...valid.trace, data: '?'.repeat(valid.trace.data.length) } })
+    writeFileSync(path, JSON.stringify({ body, digest: sha256Hex(body) }))
+    assert.deepEqual(
+      cold.before(owner, 4).map((entry) => entry.state.nextFrame),
+      [2]
+    )
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+})

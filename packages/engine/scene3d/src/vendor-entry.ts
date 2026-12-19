@@ -159,6 +159,7 @@ export function install(
           ray: surfaces.ray
         })
         return {
+          capacity: emitter.capacity,
           sampleAt(seconds: number) {
             requireAdopted()
             for (const mesh of targets) mesh.updateWorldMatrix(true, false)

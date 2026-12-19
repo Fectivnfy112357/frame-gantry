@@ -10,6 +10,7 @@ export {
   vehicleChaseView,
   VEHICLE_VIEW_VERSION,
   VIEW_TRACE_MAX_BASE64,
+  hasViewTraceShape,
   type ViewBasis,
   type ViewTrace
 } from './motion/vehicle-view-history.ts'
