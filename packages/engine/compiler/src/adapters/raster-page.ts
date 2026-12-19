@@ -156,6 +156,9 @@ export function bindRasterPage(owner: string) {
   }
   return {
     api: Object.freeze(api),
+    owns(image: unknown) {
+      return active && isRasterImage(image) && images.has(image)
+    },
     dispose() {
       active = false
       images = new WeakMap()

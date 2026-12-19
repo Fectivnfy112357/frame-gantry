@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { installPixiRuntime } from '../../../packages/engine/compiler/src/adapters/pixi-page.ts'
 import { pixiConfigFor } from '../../../packages/engine/compiler/src/adapters/pixi.ts'
-import { api as raster } from '../../../packages/engine/compiler/src/adapters/raster-page.ts'
-import { createImage, imageBytes } from '@framegantry/raster'
+import { bindRasterPage } from '../../../packages/engine/compiler/src/adapters/raster-page.ts'
+import { imageBytes } from '@framegantry/raster'
 
 /**
  * pixi 通道的接缝是「组件拿到的受控入口 + 每帧一次 render」。这里用假的 PIXI 命名空间驱动
@@ -347,10 +347,9 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   ;(rt.PIXI as Record<string, unknown>).Texture = Texture
   ;(rt.PIXI as Record<string, unknown>).Sprite = FakeSprite
   ;(rt.PIXI as Record<string, unknown>).SCALE_MODES = { NEAREST: 1 }
-  // 受控纹理源只认引擎签发的图：这里把页面上那张表按真实实现接上
-  ;(win as Record<string, unknown>).__renderSdkRaster = { api: raster }
-
-  const api = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg())
+  const scope = bindRasterPage('first')
+  const raster = scope.api
+  const api = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg(), scope)
   const gl = {
     MAX_TEXTURE_SIZE: 0x0d33,
     isContextLost: () => false,
@@ -393,7 +392,7 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   const forged = { width: 8, height: 4, data: new Uint8ClampedArray(8 * 4 * 4) }
   assert.throws(() => tex.commit(forged as never), /E_PIXI_TEXTURE_NOT_ENGINE_IMAGE/)
   // 引擎签发但尺寸不符：形状检查仍然显式失败
-  assert.throws(() => tex.commit(createImage(4, 8) as never), /E_PIXI_TEXTURE_SHAPE/)
+  assert.throws(() => tex.commit(raster.create(4, 8) as never), /E_PIXI_TEXTURE_SHAPE/)
   // 拿到图对象也改不到字节：data 是快照，写它不影响上传
   const snap = img.data
   snap[0] = 0
@@ -402,13 +401,11 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   assert.equal(imageBytes(img)[0], 10, '快照写入不能回写引擎缓冲')
   assert.throws(() => api.texture({ width: 0, height: 4 }), /E_PIXI_TEXTURE_SIZE/)
 
-  const second = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg())
+  const secondScope = bindRasterPage('second')
+  const second = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg(), secondScope)
   const active = second.texture({ width: 8, height: 4 })
   assert.throws(() => {
-    const invalid = installPixiRuntime({ ...win, __renderSdkRaster: undefined } as never).create(
-      { appendChild() {} } as never,
-      cfg()
-    )
+    const invalid = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg())
     const count = canvases.length
     try {
       invalid.texture({ width: 8, height: 4 })
@@ -439,15 +436,21 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   assert.deepEqual(released, ['sprite', 'texture', 'sprite', 'texture', 'sprite', 'texture'])
   assert.equal(stage.children.length, 0)
   assert.throws(() => hosted.commit(img as never), /E_GRAPHICS_CONTEXT_LOST/)
-  active.commit(img as never)
+  const countBeforeForeignUpload = puts.length
+  assert.throws(() => active.commit(img as never), /E_PIXI_TEXTURE_SOURCE_OWNER/)
+  assert.equal(puts.length, countBeforeForeignUpload)
+  const replacement = secondScope.api.create(8, 4)
+  active.commit(replacement as never)
   assert.equal(second.stage.children.length, 1)
 
   // 没有 ImageData 的宿主必须显式失败，不能悄悄不更新纹理（这里给的是合法引擎图）
   delete (win as Record<string, unknown>).ImageData
   assert.throws(
-    () => second.texture({ width: 2, height: 2 }).commit(createImage(2, 2) as never),
+    () => second.texture({ width: 2, height: 2 }).commit(secondScope.api.create(2, 2) as never),
     /E_PIXI_TEXTURE_IMAGEDATA/
   )
+  secondScope.dispose()
+  assert.throws(() => active.commit(replacement as never), /E_PIXI_TEXTURE_SOURCE_OWNER/)
   second.dispose()
   assert.ok(canvases.length >= 2, '纹理源自建面必须由适配器持有，而不是组件')
 })

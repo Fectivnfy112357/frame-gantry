@@ -818,7 +818,7 @@ function bootstrap(
     '    if (inst.t) { if(SCENE3D_FAILURE) throw SCENE3D_FAILURE; if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null' +
       (wantsFocus ? ', focusFor(o2)' : '') +
       '); }',
-    '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x); }',
+    '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x, o2.rasterScope); }',
     '    var producer=Object.hasOwn(SCENE_PREPARED,inst.cid)?SCENE_PREPARED[inst.cid]:undefined; var mod=window[inst.g]; var producerExport=' +
       JSON.stringify(SCENE_PRODUCER_EXPORT) +
       '; if((producer || Object.hasOwn(mod,producerExport)) && (!producer || !o2.threeApi || typeof o2.c.mount !== "function")) throw new Error("E_SCENE_PREPARATION: invalid mounted producer " + inst.p);',
