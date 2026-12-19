@@ -401,12 +401,26 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
       ref: { instancePath: 'shot/test', objectId: 'carrier', resultName: 'landing' },
       window: { fromSeconds: 2.5, toSeconds: 4.25 }
     })
+    domain.bind({
+      instancePath: 'camera-reader',
+      name: 'sole',
+      kind: 'screenProjection',
+      space: 'screen',
+      required: true,
+      ref: { instancePath: 'shot/test', objectId: 'actor', resultName: 'screen' },
+      window: { fromSeconds: 2.54, toSeconds: 3.85 }
+    })
+    const view = new T.PerspectiveCamera(52, 320 / 180)
+    view.position.set(0, 3, 5)
+    view.lookAt(0, 0.9, 0)
+    view.updateMatrixWorld(true)
     const staged: Array<{ asset: string; gain: number; contacts: readonly unknown[] }> = []
     const groups = new Map<string, any>()
     const mountedHost = host()
     const runtime = sdk.bind(theme, {
       instancePath: mountedHost.instancePath,
       readScene: () => mountedHost.scene,
+      readView: () => view,
       stageContactSound(asset: string, gain: number, contacts: readonly unknown[]) {
         staged.push({ asset, gain, contacts })
       }
@@ -414,6 +428,7 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
     const opts = {
       ...mountedHost,
       frames: 42,
+      composition: { width: 320, height: 180 },
       clock: clockAt(0, 42),
       slots: { impact },
       asset: (logical: string) => logical,
@@ -447,7 +462,7 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
       localNormal: [0, 1, 0],
       localForward: [0, 0, 1]
     })
-    return { take: el.take, groups, staged, domain, scene: opts.scene }
+    return { take: el.take, groups, staged, domain, scene: opts.scene, view }
   }
   const hit = await build('hit')
   const miss = await build('miss')
@@ -463,6 +478,13 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
       const expected = new T.Vector3(-0.65 + 1.5 * (f / 41) + 0.25 * Math.cos(1.2 * t), 1.18, -0.25 * Math.sin(1.2 * t))
       const endpoint = hit.scene.getObjectByName('support-endpoint:actor')!
       assert.ok(endpoint.position.distanceTo(expected) < 1e-12)
+      // The mutable marker is a rendering convenience, not a second output owner.
+      endpoint.position.x += 2
+      const adopted = hit.domain.read('camera-reader', 'sole', clockAt(f, 42).projectSeconds)
+      assert.ok(adopted && 'seconds' in adopted && adopted.point)
+      const projected = expected.project(hit.view)
+      assert.ok(Math.abs(adopted.point[0] - (projected.x + 1) * 160) < 1e-11)
+      assert.ok(Math.abs(adopted.point[1] - (1 - projected.y) * 90) < 1e-11)
     }
     const events = hit.take.impacts.map((event: unknown) => domainContactSchema.parse(event))
     assert.equal(events.length, 1)

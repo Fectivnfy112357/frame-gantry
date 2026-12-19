@@ -1,4 +1,4 @@
-import type { Quat, Vec3 } from '@framegantry/schema'
+import type { PoseSample, Quat, Vec3 } from '@framegantry/schema'
 import type * as Three from 'three'
 import type { JointPose } from './blend.ts'
 import { prepareJointRotations } from './pose-driver.ts'
@@ -48,6 +48,12 @@ export function bindRig(
     [...owned].map(([name, { node }]) => ({ node, access: 'write', name })),
     [...seen]
   )
+  function verify() {
+    ownership.verify()
+    for (const [name, { node, parent }] of owned)
+      if (node.parent !== (parent === null ? root : owned.get(parent)?.node))
+        throw Error('E_CHARACTER_JOINT: ' + id + ' / retired chain ' + name)
+  }
   const rest: JointPose = Object.fromEntries([...owned].map(([joint, { node }]) => [joint, node.quaternion.clone()]))
   function joint(name: string) {
     const bone = owned.get(name)
@@ -55,11 +61,85 @@ export function bindRig(
     return bone.node
   }
   function endpoint(name: string, offset?: Vec3) {
+    verify()
     const e = ownedEffectors.get(name)
     if (!e) throw new Error('E_CHARACTER_EFFECTOR: ' + id + ' / ' + name)
     const pick = offset ?? e.offset
     if (pick.length !== 3 || !pick.every(Number.isFinite)) throw new Error('E_CHARACTER_EFFECTOR: ' + id + ' / ' + name)
-    return joint(e.joint).localToWorld(new T.Vector3(...pick))
+    const node = joint(e.joint)
+    node.updateWorldMatrix(true, false)
+    const matrix = node.matrixWorld
+    const linearDeterminant = matrix.determinant()
+    if (!Number.isFinite(linearDeterminant) || linearDeterminant === 0)
+      throw Error('E_CHARACTER_EFFECTOR: ' + id + ' / degenerate adopted chain ' + name)
+    const world = new T.Vector3(...pick).applyMatrix4(matrix)
+    if (!world.toArray().every(Number.isFinite))
+      throw Error('E_CHARACTER_EFFECTOR: ' + id + ' / non-finite adopted point ' + name)
+    return world
+  }
+  /** Sample only effectors with a same-second velocity supplied by the physical owner. */
+  function capturePose(
+    seconds: number,
+    targets: readonly { name: string; offset: Vec3; expectedPoint: Vec3; velocity: Vec3 }[]
+  ) {
+    verify()
+    if (!Number.isFinite(seconds)) throw Error('E_CHARACTER_SAMPLE_TIME: ' + id)
+    const actual = [...owned].map(([jointId, { node }]) => {
+      const localPosition: Vec3 = node.position.toArray()
+      const localRotation: Quat = node.quaternion.toArray()
+      if (![...localPosition, ...localRotation].every(Number.isFinite) || node.quaternion.lengthSq() === 0)
+        throw Error('E_CHARACTER_JOINT: ' + id + ' / invalid adopted joint ' + jointId)
+      return {
+        value: { jointId, localPosition, localRotation },
+        node,
+        scale: node.scale.toArray(),
+        matrixAutoUpdate: node.matrixAutoUpdate,
+        matrix: node.matrixAutoUpdate ? undefined : node.matrix.clone()
+      }
+    })
+    const endpoints = targets.map(({ name, offset, expectedPoint, velocity }) => {
+      const worldPoint: Vec3 = endpoint(name, offset).toArray()
+      const tolerance = Number.EPSILON * 32 * Math.max(1, ...worldPoint.map(Math.abs), ...expectedPoint.map(Math.abs))
+      if (
+        expectedPoint.length !== 3 ||
+        velocity.length !== 3 ||
+        ![...expectedPoint, ...velocity].every(Number.isFinite) ||
+        worldPoint.some((value, i) => Math.abs(value - expectedPoint[i]!) > tolerance)
+      )
+        throw Error('E_CHARACTER_EFFECTOR: ' + id + ' / adopted point disagrees with solved motion ' + name)
+      return { pointId: name, worldPoint, worldVelocity: [...velocity] as Vec3 }
+    })
+    const value: PoseSample = { objectId: id, seconds, joints: actual.map(({ value }) => value), endpoints }
+    // Capture only the adopted rig and its root matrix. The reader must not
+    // repeat FK or traverse neighboring objects to prove freshness.
+    root.updateWorldMatrix(true, false)
+    const mounted = root.matrixWorld.clone()
+    return {
+      value,
+      verify() {
+        verify()
+        root.updateWorldMatrix(true, false)
+        if (
+          !mounted.equals(root.matrixWorld) ||
+          actual.some(
+            ({ node, value, scale, matrixAutoUpdate, matrix }) =>
+              node.matrixAutoUpdate !== matrixAutoUpdate ||
+              (matrix && !matrix.equals(node.matrix)) ||
+              node.position.x !== value.localPosition[0] ||
+              node.position.y !== value.localPosition[1] ||
+              node.position.z !== value.localPosition[2] ||
+              node.quaternion.x !== value.localRotation[0] ||
+              node.quaternion.y !== value.localRotation[1] ||
+              node.quaternion.z !== value.localRotation[2] ||
+              node.quaternion.w !== value.localRotation[3] ||
+              node.scale.x !== scale[0] ||
+              node.scale.y !== scale[1] ||
+              node.scale.z !== scale[2]
+          )
+        )
+          throw Error('E_CHARACTER_SAMPLE_STALE: ' + id + ' / ' + seconds)
+      }
+    }
   }
   function prepareRotations(rotations: JointPose) {
     ownership.verify()
@@ -79,5 +159,5 @@ export function bindRig(
     length: Math.hypot(...bone.bind),
     rotation: bone.node.quaternion.toArray() as Quat
   }))
-  return { id, root, joints, joint, endpoint, adopt, prepareRotations, rest }
+  return { id, root, joints, joint, endpoint, capturePose, verify, adopt, prepareRotations, rest }
 }

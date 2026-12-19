@@ -634,6 +634,27 @@ test('moving and turning carriers keep actual soles locked across replay and rej
     assert.ok(read(0).every(({ body, marker }: any) => !body.visible && !marker.visible))
     group.setFrame(clock(0.5))
     const half = read(0.5).map(({ body, marker, sole, bound }: any) => {
+      const id = body.name.split(':')[1]
+      const sourceSeconds = clock(0.5).projectSeconds - clock(0).projectSeconds
+      const physical = anchorFor(id, 0.5)
+      const adopted = group.adoptedStance(id, sourceSeconds)!
+      const actual = adopted.sample.endpoints[0]!
+      const foot = body.getObjectByName(id === 'ramp' ? 'footL' : 'footR')
+      assert.equal(adopted.phase, 'planted')
+      assert.equal(adopted.sample.objectId, id)
+      assert.equal(adopted.sample.seconds, 0.5)
+      assert.ok(new T.Vector3(...actual.worldVelocity).distanceTo(new T.Vector3(...physical.worldVelocity)) < 1e-12)
+      assert.notDeepEqual(adopted.root.worldVelocity, actual.worldVelocity)
+      assert.deepEqual(actual.worldPoint, sole.toArray())
+      const joint = adopted.sample.joints.find(({ jointId }) => jointId === foot.name)!
+      assert.deepEqual(joint.localPosition, foot.position.toArray())
+      assert.deepEqual(joint.localRotation, foot.quaternion.toArray())
+      assert.throws(() => group.adoptedPoint(id, 0.51), /E_CHARACTER_SAMPLE_TIME/)
+      assert.deepEqual(group.adoptedPoint(id, sourceSeconds), actual.worldPoint)
+      const original = foot.quaternion.clone()
+      foot.rotateX(0.15)
+      assert.throws(() => group.adoptedPoint(id, sourceSeconds), /E_CHARACTER_SAMPLE_STALE/)
+      foot.quaternion.copy(original)
       assert.ok(body.visible && marker.visible)
       assert.ok(sole.distanceTo(bound) < 1e-12)
       assert.ok(marker.position.distanceTo(sole) < 1e-12)
@@ -646,12 +667,19 @@ test('moving and turning carriers keep actual soles locked across replay and rej
     for (const [i, { body }] of read(0.5).entries()) assert.deepEqual(body.position.toArray(), half[i]!.root)
     unavailable = false
     group.setFrame(clock(0.75))
+    assert.equal(group.adoptedStance('ramp', 0.75), null)
+    assert.throws(() => group.adoptedPoint('ramp', 0.75), /E_CHARACTER_SAMPLE_WINDOW/)
     assert.ok(read(0.75).every(({ body, marker }: any) => !body.visible && !marker.visible))
     group.setFrame(clock(0.5))
     assert.deepEqual(
       read(0.5).map(({ sole }: any) => sole.toArray()),
       half.map(({ sole }: { sole: number[] }) => sole)
     )
+    const movingFoot = group.root.getObjectByName('support-actor:ramp')!.getObjectByName('footL')!
+    const parent = movingFoot.parent!
+    parent.remove(movingFoot)
+    parent.add(movingFoot)
+    assert.throws(() => group.adoptedPoint('ramp', 0.5), /E_CHARACTER_POSE_OWNERSHIP/)
     return half
   })
   assert.deepEqual(casts[0], casts[1])

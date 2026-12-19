@@ -332,9 +332,9 @@ export function createDirection(
     if (s.cast || declaredDrops.length || s.planarGrasps?.length) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
       const castSpec = s.cast
-      const adopted = (id: string, seconds?: number) => {
+      const characters = () => {
         if (!cast) throw Error('E_SCENE_BINDING_NOT_READY: ' + o.instancePath)
-        return cast.adoptedEndpoint(id, seconds)
+        return cast
       }
       for (const subject of characterSubjects(castSpec)) {
         const ref = { instancePath: o.instancePath, objectId: subject.id, resultName: 'screen' }
@@ -352,13 +352,12 @@ export function createDirection(
           },
           dependencies: [],
           checkLifetime: () => {
-            adopted(subject.id)
+            characters().adoptedEndpoint(subject.id)
           },
           sample: (seconds: number) => {
-            const target = adopted(subject.id, seconds)
+            const point = characters().adoptedPoint(subject.id, seconds)
             const view = readView?.()
             if (!view) throw new Error('E_DOMAIN_VIEW: missing host view for ' + o.instancePath)
-            const point = target.getWorldPosition(new T.Vector3()).toArray()
             return projectScreenPoint(
               T,
               view,

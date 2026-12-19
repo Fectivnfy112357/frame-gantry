@@ -9,7 +9,7 @@ import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
 import { prepareDiveAction } from './dive-action.ts'
 import { prepareSwimmingAction } from './swimming-action.ts'
 import { bindGroundCrowd, bindCrowdMatrices, layoutCrowdRows, type CrowdRow, type GroundActor } from './crowd.ts'
-import type { DomainContact, ResultRef } from '@framegantry/schema'
+import type { DomainContact, PoseSample, ResultRef, RootSample } from '@framegantry/schema'
 import type { RigidFrame } from './rigid-attachment.ts'
 import { prepareSupportConstraint } from './support-pose.ts'
 import { carriedRootInFrame } from '../motion/carried-motion.ts'
@@ -19,6 +19,7 @@ import type { DiveConstraint } from './dive-constraint-sources.ts'
 import { prepareTerrainGait, type TerrainGait } from './terrain-gait.ts'
 import { bindPoseClips } from './pose-driver.ts'
 import { bindSceneObjectLifetime } from '../bindings.ts'
+import { endpointResidual } from './constraint-window.ts'
 
 export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
   return {
@@ -59,6 +60,15 @@ interface Cast {
       pelvis: [height: number, forward: number]
     }
   >
+}
+
+// Only phases that own both motion and adopted FK publish this internal sample.
+type AdoptedCharacterSample = {
+  seconds: number
+  sample: PoseSample
+  root: RootSample
+  phase: 'planted'
+  residuals: readonly ReturnType<typeof endpointResidual>[]
 }
 
 export type CharacterIntent = Pick<Cast, 'spectators' | 'swimmers' | 'dives' | 'stances' | 'gait'>
@@ -172,6 +182,9 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       }
     }
     const contactReaders = new Map<string, () => InstanceType<typeof T.Object3D>>()
+    const readSkeletalBinding = new Map<string, () => void>()
+    const declaredStances = new Set<string>()
+    const adoptedStances = new Map<string, { value: AdoptedCharacterSample; verify(): void }>()
     const contacts: { id: string; object: any }[] = []
     const aquaticContacts: typeof contacts = []
     const impacts: DomainContact[] = [],
@@ -295,19 +308,27 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         throw Error('E_SUPPORT_PHASE: invalid local support phase')
       const at = supportFor(support)
       const { actor, contact } = athlete(stance)
+      declaredStances.add(stance.id)
       contact.name = 'support-endpoint:' + stance.id
       actor.root.name = 'support-actor:' + stance.id
       // The named actor owns a separate draw group so the admitted source
       // interval, not a dummy pose, controls its presence.
       root.add(actor.root)
+      const readActor = bindSceneObjectLifetime(actor.root, root, stance.id)
+      readSkeletalBinding.set(stance.id, () => {
+        readActor()
+        actor.rig.verify()
+      })
       const leg = actor.sides[foot === 'left' ? 0 : 1]!
       const sole = leg.shoe
+      const effector = 'toe' + (foot === 'left' ? 'L' : 'R')
+      const offset: Vec3 = [0, sole.position.y - sole.scale.y, sole.position.z]
       const scale = actor.scale
       const constraint = prepareSupportConstraint(T, stance.id, {
         proximal: leg.thigh.position.clone().multiply(actor.root.scale).toArray(),
         first: -leg.knee.position.y * scale,
         second: -leg.foot.position.y * scale,
-        terminal: [0, (sole.position.y - sole.scale.y) * scale, sole.position.z * scale],
+        terminal: offset.map((value) => value * scale) as Vec3,
         rootHeight: pelvis[0],
         rootForward: pelvis[1]
       })
@@ -316,7 +337,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const sample = (seconds: number) => {
         const support = at(seconds, 'right')
         const root = carriedRootInFrame(T, support, constraint.rootOffset)
-        return { root, pose: constraint.sample(seconds, root, support) }
+        return { root, support, pose: constraint.sample(seconds, root, support) }
       }
       sample(fromSeconds)
       prepareStances.push((seconds) => {
@@ -325,6 +346,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
             actor.root.visible = false
             contact.visible = false
           }
+        readActor()
         const state = sample(seconds)
         const rotations = actor.rig.prepareRotations(
           Object.fromEntries(
@@ -337,15 +359,33 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         return () => {
           adoptActorRoot(actor.root, state.root)
           rotations()
-          contact.position.copy(
-            root.worldToLocal(
-              actor.rig.endpoint('toe' + (foot === 'left' ? 'L' : 'R'), [
-                0,
-                sole.position.y - sole.scale.y,
-                sole.position.z
-              ])
-            )
-          )
+          const solved = state.pose.endpoints[0]!
+          const adopted = actor.rig.capturePose(seconds, [
+            {
+              name: effector,
+              offset,
+              expectedPoint: solved.worldPoint,
+              velocity: solved.worldVelocity
+            }
+          ])
+          const actual = adopted.value.endpoints[0]!
+          contact.position.copy(root.worldToLocal(new T.Vector3(...actual.worldPoint)))
+          adoptedStances.set(stance.id, {
+            verify: adopted.verify,
+            value: {
+              seconds,
+              phase: 'planted',
+              root: {
+                objectId: stance.id,
+                seconds,
+                position: [...state.root.position],
+                quaternion: [...state.root.quaternion],
+                worldVelocity: [...state.root.worldVelocity]
+              },
+              sample: adopted.value,
+              residuals: [endpointResidual(state.support.position, actual.worldPoint)]
+            }
+          })
           actor.root.visible = true
           contact.visible = true
         }
@@ -364,6 +404,11 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         throw new Error('E_DIVE_LAUNCH')
       const { actor, contact } = athlete(dive, true)
       contact.name = 'dive-endpoint:' + id
+      const readActor = bindSceneObjectLifetime(actor.root, rigs, id)
+      readSkeletalBinding.set(id, () => {
+        readActor()
+        actor.rig.verify()
+      })
       const takeoffSeconds = secondsOf(takeoff)
       const action = prepareDiveAction(T, actor, { id, launch, velocity, takeoffSeconds, fps, level, diveKeepouts })
       const identity = { subjectId: id, partId: 'hands', surfaceId: surface, crossingIndex: 0 }
@@ -413,6 +458,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const f = clock.localFrame
       const seconds = localSecondsOf(clock)
       adoptedSourceSeconds = undefined
+      adoptedStances.clear()
       // A failed live support must not leave one actor in the new frame and another in the old one.
       const adoptStances = prepareStances.map((prepare) => prepare(seconds))
       for (const sample of samples) sample(f, seconds)
@@ -427,10 +473,37 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const read = contactReaders.get(id)
       if (!read) throw Error('E_SCENE_BINDING_MISSING: ' + spec.instancePath + '/' + id)
       const endpoint = read()
+      readSkeletalBinding.get(id)?.()
+      adoptedStances.get(id)?.verify()
       if (sourceSeconds !== undefined && sourceSeconds !== adoptedSourceSeconds)
         throw Error('E_CHARACTER_SAMPLE_TIME: ' + spec.instancePath + '/' + id + ' / ' + sourceSeconds)
       return endpoint
     }
-    return { root, setFrame, bindGait, adoptedEndpoint, wakes, contacts, aquaticContacts, impacts, waveSources }
+    function adoptedStance(id: string, sourceSeconds: number) {
+      adoptedEndpoint(id, sourceSeconds)
+      const adopted = adoptedStances.get(id)
+      // Do not publish velocities for generic swimmers, divers, or a phase that is no longer active.
+      return adopted ? structuredClone(adopted.value) : null
+    }
+    function adoptedPoint(id: string, sourceSeconds: number): Vec3 {
+      const marker = adoptedEndpoint(id, sourceSeconds)
+      const stance = adoptedStances.get(id)
+      if (stance) return [...stance.value.sample.endpoints[0]!.worldPoint]
+      if (declaredStances.has(id)) throw Error('E_CHARACTER_SAMPLE_WINDOW: ' + spec.instancePath + '/' + id)
+      return marker.getWorldPosition(new T.Vector3()).toArray()
+    }
+    return {
+      root,
+      setFrame,
+      bindGait,
+      adoptedEndpoint,
+      adoptedPoint,
+      adoptedStance,
+      wakes,
+      contacts,
+      aquaticContacts,
+      impacts,
+      waveSources
+    }
   }
 }
