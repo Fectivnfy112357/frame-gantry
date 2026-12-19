@@ -222,7 +222,10 @@ try {
   const solidSplit = await capture('fog-between-neutral-view-depths', splitFog, true, true)
   for (const result of [solidClear, solidSplit]) {
     const { direct, reflected } = result.geometry
-    assert.ok(direct && reflected, 'both real views must intersect the neutral mesh: ' + JSON.stringify(result.geometry))
+    assert.ok(
+      direct && reflected,
+      'both real views must intersect the neutral mesh: ' + JSON.stringify(result.geometry)
+    )
     assert.ok(direct.hitDepth < splitFog.near && reflected.hitDepth > splitFog.far, JSON.stringify(result.geometry))
     assert.ok(Math.abs(reflected.ndc[0]) < 0.01 && Math.abs(reflected.ndc[1]) < 0.01)
   }
