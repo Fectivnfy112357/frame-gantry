@@ -719,6 +719,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     // 组件写候选机位；主视图、镜像与投影使用宿主提交的机位。
     const camera = makeCamera()
     const componentCamera = makeCamera()
+    const trackCameraDefaults = makeCamera()
     const finalView = adoptedView(camera, cfg.instancePath)
 
     // 多趟后处理：场景 target + 半分辨率泛光两级缓冲 + 合成趟；关闭时直渲屏幕
@@ -1324,7 +1325,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (exposure && (exposure.instance || exposure.gain !== 1) && !post)
           throw new Error('E_SHOT_EXPOSURE_PASS: non-neutral gain requires the scene composite at ' + cfg.instancePath)
         if (track && fractional) for (const check of sampledVolumeChecks) check(track)
-        camera.copy(componentCamera, false)
+        // A supplied track, not the component draft, owns projection as
+        // well as pose. Start from host lens/viewport defaults so an old
+        // draft (or prior draft-only seek) cannot leak crop, zoom or up.
+        camera.copy(track ? trackCameraDefaults : componentCamera, false)
         if (track) {
           camera.position.set(track.position[0]!, track.position[1]!, track.position[2]!)
           camera.lookAt(track.target[0]!, track.target[1]!, track.target[2]!)

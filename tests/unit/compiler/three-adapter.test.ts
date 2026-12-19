@@ -818,3 +818,35 @@ test('后处理目标按实际帧惰性分配，尺寸独立，重复定位复�
   assert.equal(new Set(dropped).size, 6)
   assert.equal(dropped.length, 6)
 })
+
+test('a host track does not inherit crop, lens or layers from a component draft or an earlier draft-only seek', () => {
+  const { win } = fakeWindow()
+  const config = cfg()
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, config)
+  const draft = api.componentCamera as InstanceType<typeof T.PerspectiveCamera>
+  const track = {
+    position: [0, 0, 6] as [number, number, number],
+    target: [0, 0, 0] as [number, number, number],
+    fov: 51
+  }
+  api.lockView(track)
+  const baseline = (api.camera as InstanceType<typeof T.PerspectiveCamera>).projectionMatrix.toArray()
+  const baselineView = (api.camera as InstanceType<typeof T.PerspectiveCamera>).matrixWorld.toArray()
+  draft.zoom = 2
+  draft.near = config.camera.near * 2
+  draft.layers.set(7)
+  draft.up.set(1, 0, 0)
+  draft.setViewOffset(640, 480, 80, 40, 480, 360)
+  api.lockView()
+  assert.equal(
+    (api.camera as InstanceType<typeof T.PerspectiveCamera>).zoom,
+    2,
+    'untracked custom lens remains the live draft'
+  )
+  api.lockView(track)
+  const final = api.camera as InstanceType<typeof T.PerspectiveCamera>
+  assert.deepEqual(final.projectionMatrix.toArray(), baseline)
+  assert.deepEqual(final.matrixWorld.toArray(), baselineView)
+  assert.equal(final.layers.mask, 1)
+  api.dispose()
+})
