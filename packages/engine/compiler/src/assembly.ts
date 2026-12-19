@@ -1,3 +1,4 @@
+import { prepareSubjectFocus } from './subject-focus.ts'
 import { shotExposureIntents } from './shot-exposure.ts'
 import { exposureResponseSource } from './exposure-page.ts'
 import type { LocalMediaLayer } from './local-media.ts'
@@ -903,7 +904,10 @@ export async function compileAssembly(
   const cameraPlan: SolvableCameraPlan | null = doc.camera?.plan
     ? ({
         id: doc.camera.plan.id,
-        shots: doc.camera.plan.shots,
+        shots: doc.camera.plan.shots.map((shot) => {
+          const { dof, ...view } = shot
+          return dof && 'focus' in dof ? { ...view, dof } : view
+        }),
         ...(doc.camera.plan.matches ? { matches: doc.camera.plan.matches } : {})
       } as SolvableCameraPlan)
     : null
@@ -934,7 +938,8 @@ export async function compileAssembly(
         cutFrames
       })
     : undefined
-  const requestedFocus = cameraPlan?.shots.filter((shot) => shot.dof !== undefined) ?? []
+  const requestedFocus = doc.camera?.plan?.shots.filter((shot) => shot.dof !== undefined) ?? []
+  const subjectFocus = prepareSubjectFocus(doc.camera?.plan, resolved.plan.components, declarations.outputsByInstance)
   if (shotTrack && requestedFocus.length)
     throw new Error(
       'E_DOMAIN_CAMERA_TWO_SOURCES: authored focus from ' + cameraPlan!.id + ' competes with the scale/view shot track'
@@ -959,7 +964,7 @@ export async function compileAssembly(
       )
   }
   const submittedPath = !shotTrack && hostCameraTrack ? cameraPlan : null
-  const shotExposure = shotExposureIntents(doc.camera?.shots ?? [])
+  const shotExposure = shotExposureIntents(doc.camera?.shots ?? [], resolved.plan)
   for (const { span } of requestedFocus) {
     const hasView = resolved.plan.components.some(
       (component) =>
@@ -1021,6 +1026,7 @@ export async function compileAssembly(
         atoms: interpreted.interpretation.atoms
       },
       ...(hostCameraTrack ? { cameraTrack: hostCameraTrack } : {}),
+      ...(subjectFocus.length ? { subjectFocus } : {}),
       ...(shotExposure.length ? { shotExposure } : {}),
       ...(submittedPath ? { cameraPath: submittedPath } : {}),
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),

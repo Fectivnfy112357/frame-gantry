@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { prepareSupportedDrop } from '../../../packages/engine/scene3d/src/motion/supported-drop.ts'
 import { test } from 'node:test'
 import * as T from 'three'
 import { preparePropPlayback } from '../../../packages/engine/scene3d/src/character/prop-playback.ts'
@@ -87,4 +88,55 @@ test('the production release consumer draws a representable finite result after 
     assert.deepEqual(object.quaternion.toArray(), [0, 0, 0, 1])
   }
   assert.equal(supportReads, 1)
+})
+
+test('an actual bounded floor prop preserves a tiny representable first rebound', () => {
+  const scene = new T.Scene()
+  const mesh = new T.Mesh(new T.BoxGeometry(), new T.MeshBasicMaterial())
+  scene.add(mesh)
+  try {
+    const e = 2 ** -54
+    const drop = prepareSupportedDrop(
+      T,
+      {
+        id: 'subtle-rebound',
+        model: {},
+        support: { instancePath: 'shot/probe', objectId: 'carrier', resultName: 'hold' },
+        offset: [0, 0, 0],
+        restitution: e,
+        fromSeconds: 0.25,
+        releaseSeconds: 0.5,
+        toSeconds: 2
+      },
+      mesh,
+      scene,
+      (seconds) => ({
+        position: [0, 1e10 * (1 - seconds), 0],
+        quaternion: [0, 0, 0, 1],
+        worldVelocity: [0, -1e10, 0],
+        worldAngularVelocity: [0, 0, 0]
+      }),
+      { scope: 'shot/probe', surfaceId: 'floor', level: 0, size: [4, 4] }
+    )
+    const [impact] = drop.waveSource.contacts
+    assert.ok(impact)
+    const g = 9.81
+    const approach = Math.sqrt(1e20 + 2 * g * 5e9)
+    const exactHit = 0.5 + (2 * 5e9) / (1e10 + approach)
+    const outgoing = e * approach
+    assert.ok(Math.abs(impact.seconds - exactHit) < 2e-16)
+    assert.equal(impact.relativeVelocity[1], -approach)
+    const peak = exactHit + outgoing / g
+    const height = (outgoing * outgoing) / (2 * g)
+    for (const seconds of [peak, exactHit + (3 * outgoing) / g, peak]) {
+      drop.setSeconds(seconds)
+      if (seconds === peak) {
+        assert.ok(mesh.position.y > 0)
+        assert.ok(Math.abs(mesh.position.y - height) <= 1e-28, `${mesh.position.y} != ${height}`)
+      } else assert.equal(mesh.position.y, 0)
+    }
+  } finally {
+    mesh.geometry.dispose()
+    mesh.material.dispose()
+  }
 })

@@ -191,7 +191,9 @@ export function hostPathTrack(
     if (!Number.isFinite(length) || length === 0 || !Number.isFinite(fov))
       return unavailable('camera view is invalid at frame ' + frame)
   }
-  const depth = intents.shots.map((shot) => (shot.dof ? authoring['camera.dof'](shot.dof) : undefined))
+  const depth = intents.shots.map((shot) =>
+    shot.dof && 'focus' in shot.dof ? authoring['camera.dof'](shot.dof) : undefined
+  )
   return value.frames.map(({ frame, shot, position, target, fov }) => ({
     frame,
     position,

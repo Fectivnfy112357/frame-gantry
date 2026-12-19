@@ -1,3 +1,4 @@
+import { cameraDof } from './motion/camera.ts'
 /**
  * authoring 的页面侧入口：宿主以 `<script src="./vendor/authoring.min.js">` 注入，
  * 再由 bootstrap 调 `install(window)`。**两条通道分得很清楚**：
@@ -36,6 +37,7 @@ export function install(win: any): any {
     version: AUTHORING_SOLVER_VERSION,
     levels: AUTHORING_BUDGETS,
     bindCameraPlan,
+    cameraDof,
     /** L0 静态预计算 + L2 有界烘焙（mount 期一次） */
     solve: {
       shape: shapeSolve,

@@ -29,7 +29,7 @@ export function firstSurfaceEntry({
   visibility: Window
   endpointAt(elapsed: number): PointSample
   surfaceAt(elapsed: number, endpoint: Vec3): SurfaceSample | null
-}): { event: DomainContact | null; residual: number; iterations: number } | null {
+}): { event: DomainContact | null; elapsed: number; residual: number; iterations: number } | null {
   const { subjectId, partId, surfaceId, crossingIndex } = identity
   if (
     !subjectId ||
@@ -51,7 +51,7 @@ export function firstSurfaceEntry({
     (local !== span.to && seconds === sourceOrigin + span.to)
   )
     throw new Error('E_CONTACT_TIME: crossing loses source precision')
-  const empty = { event: null, residual, iterations }
+  const empty = { event: null, elapsed: local, residual, iterations }
   if (seconds < visibility.from || seconds >= visibility.to) return empty
   const endpoint = endpointAt(local)
   if (!finite(endpoint.point) || !finite(endpoint.velocity)) throw new Error('E_CONTACT_INPUT: invalid endpoint sample')
@@ -73,6 +73,7 @@ export function firstSurfaceEntry({
   Object.freeze(relativeVelocity)
   return {
     event: Object.freeze({ ...identity, kind: 'enter', seconds, worldPoint, worldNormal, relativeVelocity }),
+    elapsed: local,
     residual,
     iterations
   }

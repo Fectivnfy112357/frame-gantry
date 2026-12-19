@@ -181,6 +181,7 @@ export interface CompileOptions {
   /** 装配线的逐帧机位（尺度参照解出）。只走宿主注入，不进 RenderPlan（冻结契约不动）。 */
   cameraTrack?: Array<{ frame: number; position: number[]; target: number[]; fov: number; roll?: number }>
   cameraPath?: HostTemplateInput['cameraPath']
+  subjectFocus?: HostTemplateInput['subjectFocus']
   shotExposure?: HostTemplateInput['shotExposure']
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
@@ -651,6 +652,7 @@ export async function compilePlan(
     ...(opts.cameraTrack ? { cameraTrack: opts.cameraTrack } : {}),
     ...(opts.shotExposure ? { shotExposure: opts.shotExposure } : {}),
     ...(opts.cameraPath ? { cameraPath: opts.cameraPath } : {}),
+    ...(opts.subjectFocus?.length ? { subjectFocus: opts.subjectFocus } : {}),
     ...(responseTrack ? { responseTrack } : {}),
     ...(opts.solveRequirements?.length ? { solveRequirements: opts.solveRequirements } : {}),
     ...(opts.worldOwners?.length ? { worldOwners: opts.worldOwners } : {}),
@@ -750,6 +752,7 @@ export async function compilePlan(
         .filter(({ componentId }) => usedIds.has(componentId))
         .map(({ componentId, logicalPath, sha256 }) => [componentId, logicalPath, sha256])
         .sort(([a, b], [x, y]) => a!.localeCompare(x!) || b!.localeCompare(y!)),
+      subjectFocus: opts.subjectFocus?.filter(({ owner }) => scope.has(owner)),
       owners: opts.worldOwners?.filter(({ instancePath }) => scope.has(instancePath)),
       solutions: opts.solveRequirements?.filter(({ instancePath }) => scope.has(instancePath))
     })

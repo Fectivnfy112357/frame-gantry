@@ -423,10 +423,16 @@ console.log(compiled.localPreviewEntry)
 
 `scale.maxCrop` 可显式给出允许裁掉的最大比例，范围 `[0,1)`。仓外出片用实际采用镜头，比较主体完整投影宽、高各自在画幅外的比例，取两者中较大值。省略时不放宽原有检查，显式 `0` 要求核对且不许裁掉。裁剪许可不允许必看锚点出画、不允许前后裁面切主体，也不豁免遮挡或作者给定的构图比例。需有唯一的真实 `screenProjection` 绑定，按必看片段和该镜中帧取证；超出许可时出片拒绝并留下导演收据。只锁一项时会主动观察主体以求解另一项；两项都锁且作者显式给定 `scale.framing` 时也会主动取证核对。两种情况均不要求有必看操作。
 
-`camera.shots[].exposureGain` 可为该镜头指定一个线性曝光增益，例如 `2`。它是正的有限 GPU 浮点值（转为 float32 后必须是有限正常值），省略或 `1` 不改变画面。它跟随现有镜头的整数闭区间；子帧取其所在帧，镜头空档恢复为原亮度。只在每个活动 Three 场景的最终合成中，于色调映射前应用一次；反射先进入场景，字幕、页面 HUD 和其它非 Three 图层不经过此增益。该值不改变光源、物理、机位或快门采样，首批不支持按任意图层或区域指定曝光。
+`camera.shots[].exposureGain` 可为该镜头指定一个线性曝光增益，例如 `2`。它是正的有限 GPU 浮点值（转为 float32 后必须是有限正常值），省略或 `1` 不改变画面。它跟随现有镜头的整数闭区间；子帧取其所在帧，镜头空档恢复为原亮度。只在每个活动 Three 场景的最终合成中，于色调映射前应用一次；反射先进入场景，字幕、页面 HUD 和其它非 Three 图层不经过此增益。该值不改变光源、物理、机位或快门采样。
+
+要只作用到一个 Three 图层，可改用 `camera.shots[].layerExposure: { instance: "scene/main", gain: 2 }`。`instance` 是已装配的实例路径，且其 Three 画布必须覆盖整个镜头时窗。可添 `region: { x: 32, y: 24, w: 80, h: 60 }`，只处理该画布内从左上起算的逻辑像素矩形。逻辑画布尺寸等于装配的 `composition.width/height`，不等于缩放或裁切后的页面矩形；右边和下边不包含，坐标和宽高必须是整数且处于画布内。合成按画布采样位置判断后再缩放/导出，区域不会随产物分辨率漂移。它仍在同一次线性合成、色调映射前应用，区域外、其他实例、HUD/字幕和透明覆盖不变。同一镜头不能同时声明 `exposureGain` 和 `layerExposure`（即使增益为 1）；非 Three、未绑定、窗口不匹配和超界不静默退化。
 
 
-已采用的 `camera.plan.shots[].dof` 为本镜指定固定对焦距离 `focus`、光圈 `aperture` 和景深范围 `range`，三者须为正数，换算结果须能被渲染使用。固定机位和路径机位都可声明。整帧、分数帧和冷定位均从当前镜头取值，不沿用上一镜的景深；未声明时恢复该场景原有的主题景深，没有主题景深则关闭。景深计划存在覆盖缺口、片外切点、匹配约束或非固定点注视时拒绝采用；与尺度/视角绑定轨竞争或没有活动 Three 画面可消费时同样拒绝，不会悄悄丢弃景深。这里不提供动态主体对焦。
+已采用的 `camera.plan.shots[].dof` 为本镜指定固定对焦距离 `focus`、光圈 `aperture` 和景深范围 `range`，三者须为正数，换算结果须能被渲染使用。固定机位和路径机位都可声明。整帧、分数帧和冷定位均从当前镜头取值，不沿用上一镜的景深；未声明时恢复该场景原有的主题景深，没有主题景深则关闭。景深计划存在覆盖缺口、片外切点、匹配约束或非固定点注视时拒绝采用；与尺度/视角绑定轨竞争或没有活动 Three 画面可消费时同样拒绝，不会悄悄丢弃景深。
+
+镜内跟焦也可用 `dof: { subjects: [ResultRef, ...], aperture, range }`，不得再声明固定 `focus`。按列表顺序选择首个在**同一个** Three 场景中经当前主绘制确认可见的主体；引用必须指向该场景已声明和挂载的 `screenProjection`，不跨画布。跟焦从同一次主绘制中已注册的主体网格及其已注册网格后代取得真实三角范围，按当前视图裁剪，最多查九个像素中心。锚点中心出画不代表主体消失；找到无遮挡、真正命中主体表面的像素才取沿采用相机视轴的正距离。查不到可信样本是未知，不等于主体全被遮挡。普通导演仍按自己声明的单点事实判定。对象缺席、被遮住或无法证实时继续检查下一项；均不可用时恢复主题景深，不沿用上一次焦点。未知、重复、跨场景引用和无可用景深合成通道会具名拒绝。
+
+`__renderSdk:camera-focus` 收据记录实际主体、同秒世界包围范围、已证像素、轴向距离、当前镜头归属键和硬切首帧标识。相邻已完成样本的归属键不同表示焦点所有者或镜头变更；单独随机读到一个键不冒充已经观察到切换。跟焦不反写摄影机，不改变曝光，也不提供 GPU 深度贴图读取或时域抗锯齿。
 
 不要求景深时，不能采用的独立计划仍可参与既有结构计算。已用尺度参照生成的绑定轨继续驱动画面；两条解冲突仍记录冲突，不把结构记录当成实拍证明。
 
@@ -508,6 +514,7 @@ The packaged example `examples/scenery/support-study.json` calls `ctx.scene3d.di
 - `drops` binds a ModelDoc's origin and authored `offset` (plus optional quaternion `orientation`) to the same anchor. Its `releaseSeconds` lies strictly inside the local source interval. Release reads the exact left-hand rigid velocity, including angular offset. This mode solves origin contact against one explicit finite horizontal plane, not arbitrary mesh collision or rolling contact.
 - For a dive, mount the existing `buildScene` result in the same component scene before calling `direct`. Only its explicitly declared `entities[].physics` can constrain the flying palms. Set-piece render geometry (with or without top anchors) is not an obstacle. The bounded pose solver can certify clearance for fixed, axis-aligned boxes: it checks both palm paths and the contact midpoint across the flight, not just the predicted water crossing. A supported shape that leaves no certified pose, a nearby unsupported shape, or a moving member with no finite motion bounds produces `E_DIVE_CONSTRAINT` instead of publishing a predicted contact. This is not whole-body collision avoidance.
 - Use the shot's existing `water` to consume that event as waves/spray, or choose `contactFloor:{id,level,size,wetness:{radius,lifetimeSeconds,resolution,dry,wet}}` to feed the same event into a bounded, independently sampled floor material. `dry` and `wet` are theme color tokens. The footprint never wets a different floor; outside the authored footprint or effect lifetime it returns dry.
+- For one drop on an explicit `contactFloor`, optionally set `restitution` to a number in `[0,1]`. Omit it to preserve the falling (permeable) path and its original wetness and sound. With it, the same first finite inward impact starts a frictionless rebound: the tangential velocity is unchanged and the normal speed is multiplied by the coefficient and reversed. `0` slides directly; the next landing of a rebound on the same footprint also slides, without a second rebound, wet pulse, or sound. The point leaves the finite floor at its edge and then falls freely. This only constrains the authored prop origin, not its model extents or spin. Water, a second enabled drop, and invalid coefficients are refused.
 - `contactSound:{asset,gain?}` names a declared audio asset. The SDK places one cue for each adopted entry at its project sample time; the image frame rate does not quantize it. Repeated render segments and agreeing views of an explicitly shared world owner do not replay the cue. Conflicting declarations refuse rather than choosing by camera order. This local-source feature does not add cross-shot playback or time-remapping contracts.
 
 The example's `impact` slot selects `hit`, `miss`, `floor`, or `floor-miss`. Miss variants leave the support and release method unchanged and move the released origin clear of the finite plane, so they produce no wetness, waves or sound.

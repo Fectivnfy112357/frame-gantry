@@ -14,3 +14,5 @@ export {
   type ViewBasis,
   type ViewTrace
 } from './motion/vehicle-view-history.ts'
+
+export { snapshotDrawnBounds } from './geometry/bounds.ts'

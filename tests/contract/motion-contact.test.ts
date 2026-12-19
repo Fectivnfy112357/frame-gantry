@@ -97,6 +97,11 @@ test('reflection preserves the world translation of a moving surface and the rel
     assert.deepEqual(reflectContactVelocity([1, -2, 0], [0, 1, 0], [3, 4, 5], restitution), [4, 4 + 2 * restitution, 5])
   }
   assert.deepEqual(reflectContactVelocity([1, 0, 0], [0, 1, 0], [3, 4, 5], 1), [4, 4, 5])
+  const tiny = 2 ** -54
+  assert.deepEqual(reflectContactVelocity([2, -3, 1e10], [0, 0, -7], [5, 6, 0], tiny), [7, 3, -1e10 * tiny])
+  const oblique = reflectContactVelocity([-2, -2, 3], [1, 1, 0], [5, -5, 0], 0.5)
+  for (const [axis, expected] of [6, -4, 3].entries()) assert.ok(Math.abs(oblique[axis]! - expected) < 2e-15)
+
   assert.throws(() => reflectContactVelocity([1, -2, 0], zero, zero, 1), /E_CONTACT_RESPONSE/)
 })
 

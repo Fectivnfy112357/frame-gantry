@@ -105,7 +105,18 @@ export function createDirection(
     const finish = (kind: string, name: string, wear = 0) => k.surface({ kind, color: 'color.' + name, seed, wear })
     if (s.spray) requireWaterSurface(water ?? undefined, o.instancePath, '/spray')
     const plane = water ?? floor
-    if (s.drops?.length && !plane)
+    const declaredDrops = (s.drops ?? []).map((drop) => ({ ...drop }))
+    const rebounds = declaredDrops.filter(({ restitution }) => restitution !== undefined)
+    if (
+      rebounds.length > 1 ||
+      (rebounds.length === 1 &&
+        (!floor ||
+          !Number.isFinite(rebounds[0]!.restitution) ||
+          rebounds[0]!.restitution! < 0 ||
+          rebounds[0]!.restitution! > 1))
+    )
+      throw Error('E_PROP_RESTITUTION: a single drop on contactFloor may declare a finite coefficient in [0,1]')
+    if (declaredDrops.length && !plane)
       throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
     if (
       floor &&
@@ -318,7 +329,7 @@ export function createDirection(
     }
     if (s.planarGrasps !== undefined && !Array.isArray(s.planarGrasps))
       throw Error('E_POSE_GRASP: expected a list of declared phases')
-    if (s.cast || s.drops?.length || s.planarGrasps?.length) {
+    if (s.cast || declaredDrops.length || s.planarGrasps?.length) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
       const castSpec = s.cast
       const targets = createSceneBindings<() => any>(o.instancePath)
@@ -369,7 +380,7 @@ export function createDirection(
         return { ...grasp, rig: { ...grasp.rig, joints: [...grasp.rig.joints] }, support: { ...grasp.support } }
       })
       const requested = [
-        ...[...(castSpec?.stances ?? []), ...(s.drops ?? []), ...declaredGrasps].map(({ support }) => support),
+        ...[...(castSpec?.stances ?? []), ...declaredDrops, ...declaredGrasps].map(({ support }) => support),
         ...gaitSupports(castSpec?.gait)
       ]
       const supportIdentity = { instancePath: o.instancePath, objectId: 'set-pieces', resultName: 'support-motion' }
@@ -465,7 +476,7 @@ export function createDirection(
           identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
           inputVersion: JSON.stringify({
             castSpec,
-            drops: s.drops,
+            drops: s.drops === undefined ? undefined : declaredDrops,
             surface,
             seed,
             performanceSeed:
@@ -510,7 +521,7 @@ export function createDirection(
                   diveConstraints?.members
                 )
               const ids = new Set(cast?.contacts.map(({ id }) => id))
-              drops = (s.drops ?? []).map((drop) => {
+              drops = declaredDrops.map((drop) => {
                 if (
                   typeof drop.id !== 'string' ||
                   !drop.id ||

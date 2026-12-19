@@ -48,6 +48,10 @@ export function createColorWrites() {
     writers.set(point.id, Object.freeze({ ...point }))
     scopes.set(point.scope, point.id)
   }
+  function writer(scope: ExposureScope) {
+    const id = scopes.get(scope)
+    return id === undefined ? undefined : writers.get(id)
+  }
   function beginSample() {
     const declared = new Map(writers)
     const applied = new Set<string>()
@@ -68,5 +72,5 @@ export function createColorWrites() {
       report: () => [...declared.values()].map((point) => ({ ...point, applied: applied.has(point.id) }))
     }
   }
-  return { register, beginSample }
+  return { register, writer, beginSample }
 }

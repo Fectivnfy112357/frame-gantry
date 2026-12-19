@@ -41,26 +41,29 @@ export function preparePropPlayback(
     if (!Number.isFinite(seconds) || seconds < from || seconds >= to) throw Error('E_PROP_WINDOW')
     return read(seconds, 'right').frame
   }
+  function adoptFrame(frame: RigidFrame) {
+    // Output is a world value. Do not write it as a local pose beneath an arbitrary transform.
+    worldRoot.updateWorldMatrix(true, false)
+    if (object.parent !== worldRoot || !worldRoot.matrixWorld.equals(identity))
+      throw Error('E_PROP_OWNER: prop requires its declared identity world root')
+    if (
+      frame.position.length !== 3 ||
+      frame.quaternion.length !== 4 ||
+      ![...frame.position, ...frame.quaternion].every(Number.isFinite) ||
+      frame.quaternion.every((v) => v === 0)
+    )
+      throw Error('E_PROP_FRAME: invalid pose')
+    object.position.set(...frame.position)
+    object.quaternion.set(...frame.quaternion)
+    object.updateMatrix()
+  }
   return {
     release: state,
     flightAtElapsed,
     sample,
+    adoptFrame,
     drawAt(seconds: number) {
-      // Output is a world value. Do not write it as a local pose beneath an arbitrary transform.
-      worldRoot.updateWorldMatrix(true, false)
-      if (object.parent !== worldRoot || !worldRoot.matrixWorld.equals(identity))
-        throw Error('E_PROP_OWNER: prop requires its declared identity world root')
-      const frame = sample(seconds)
-      if (
-        frame.position.length !== 3 ||
-        frame.quaternion.length !== 4 ||
-        ![...frame.position, ...frame.quaternion].every(Number.isFinite) ||
-        frame.quaternion.every((v) => v === 0)
-      )
-        throw Error('E_PROP_FRAME: invalid pose')
-      object.position.set(...frame.position)
-      object.quaternion.set(...frame.quaternion)
-      object.updateMatrix()
+      adoptFrame(sample(seconds))
     }
   }
 }

@@ -447,6 +447,7 @@ describe('Installed package acceptance', () => {
     ['terrain rail clears committed geometry and adopts roll under seek', 'terrain-camera-rail-sdk.mjs'],
     ['wet surface ownership survives cuts without cross-scene leakage', 'rain-ownership-sdk.mjs'],
     ['bounded rotating footprint and a stationary subject', 'rotating-footprint-sdk.mjs'],
+    ['a finite floor adopts one authored restitution independently of view and seeking', 'floor-rebound-sdk.mjs'],
     ['character clips are independent of seek order', 'character-clips-sdk.mjs'],
     ['a single terrain gait locks feet across seeks', 'terrain-gait-sdk.mjs'],
     [
@@ -479,6 +480,14 @@ describe('Installed package acceptance', () => {
   )
 
   test(
+    'Installed domains: named Three layer and region exposure preserve their neighbors',
+    { timeout: 120_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'layer-exposure-sdk.mjs', 105_000)
+    }
+  )
+
+  test(
     'Installed domains: seated-to-standing-to-walking clips keep separate root motion',
     { timeout: 120_000 },
     async () => {
@@ -489,6 +498,13 @@ describe('Installed package acceptance', () => {
   test('Installed domains: declared shot focus changes actual near and far pixels', { timeout: 120_000 }, async () => {
     await verifyInstalledScene(projectRoot, 'camera-focus-sdk.mjs', 105_000)
   })
+  test(
+    'Installed domains: adopted scene subjects select actual depth and reset across cuts',
+    { timeout: 120_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'subject-focus-sdk.mjs', 105_000)
+    }
+  )
 
   test(
     'Installed domains: fractional shot response reaches the actual trail and material',

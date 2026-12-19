@@ -1,3 +1,5 @@
+import type { WorldBounds } from '@framegantry/schema'
+import { projectScreenPoint } from './camera/projection.ts'
 import { createPrecipitationEmitter } from './environment/precipitation.ts'
 import { bindSurfaceQueries } from './geometry/surface-selection.ts'
 import { environmentOperations } from './environment/index.ts'
@@ -83,13 +85,16 @@ export function install(
     certifyProjection?: (
       result: ReturnType<typeof projectOpaqueAnchor>,
       paintVisibility: ReturnType<typeof projectOpaqueAnchor>['visibility'],
-      mesh?: object
+      mesh?: object,
+      axisDistance?: number,
+      tracked?: { bounds: WorldBounds; pixel: [number, number] }
     ) => void,
     readPaint?: (mesh: object) => boolean,
     paintSize?: () => number,
     prepared?: ScenePreparedSource,
     instancePath?: string,
-    paintDepthBits?: () => number | null
+    paintDepthBits?: () => number | null,
+    readTrackingDraws?: () => readonly object[] | null | undefined
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -217,17 +222,44 @@ export function install(
       ) => {
         const view = readView?.()
         const scene = readScene?.()
-        const result = projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex)
-        if (certifyProjection && readPaint && paintSize) {
+        const trackingDraws = readTrackingDraws?.()
+        const result =
+          trackingDraws !== undefined
+            ? projectScreenPoint(THREE, view, point, viewport, identity)
+            : projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex)
+        if (certifyProjection && readPaint && paintSize && trackingDraws !== null) {
           const enrolled = opaqueObjects.get(identity.objectId)?.deref()
           const mesh = enrolled?.name === identity.objectId ? enrolled : undefined
+          let axisDistance: number | undefined
+          let tracked: { bounds: WorldBounds; pixel: [number, number] } | undefined
           const verified = projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex, {
             target: mesh,
             size: paintSize,
             contains: readPaint,
-            depthBits: paintDepthBits?.() ?? null
+            depthBits: paintDepthBits?.() ?? null,
+            onVisibleDepth(value) {
+              axisDistance = value
+            },
+            ...(trackingDraws
+              ? {
+                  tracking: {
+                    draws: trackingDraws,
+                    member(candidate: object) {
+                      if (!mesh) return false
+                      let node = candidate as { name?: string; parent?: object }
+                      if (!node.name || opaqueObjects.get(node.name)?.deref() !== node) return false
+                      while (node !== mesh && node.parent) node = node.parent
+                      return node === mesh
+                    },
+                    witness(bounds: WorldBounds, pixel: [number, number], value: number) {
+                      axisDistance = value
+                      tracked = { bounds, pixel }
+                    }
+                  }
+                }
+              : {})
           })
-          certifyProjection(result, verified.visibility, mesh)
+          certifyProjection(result, verified.visibility, mesh, axisDistance, tracked)
         }
         return result
       },
@@ -292,6 +324,7 @@ export function install(
       readPaint?: (mesh: object) => boolean
       paintSize?: () => number
       paintDepthBits?: () => number | null
+      readTrackingDraws?: () => readonly object[] | null | undefined
       prepared?: ScenePreparedSource
     } & Partial<ReflectionHooks>
   ) => {
@@ -310,7 +343,8 @@ export function install(
       hooks?.paintSize,
       hooks?.prepared,
       hooks?.instancePath,
-      hooks?.paintDepthBits
+      hooks?.paintDepthBits,
+      hooks?.readTrackingDraws
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

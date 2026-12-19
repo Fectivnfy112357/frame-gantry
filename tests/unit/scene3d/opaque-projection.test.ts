@@ -363,3 +363,107 @@ test('far overlapping ray hits are not distinguished when the adopted raster dep
     assert.deepEqual(read(24), { kind: 'occluded', by: ['front-panel'], evidence: 'ray' })
   }
 })
+
+test('adopted focus depth is measured on the subject draw, not borrowed from the projection anchor', () => {
+  const { camera, panel, scene } = fixture()
+  const index = createOpaqueGeometryIndex(THREE, () => true)
+  index.observe(panel)
+  panel.geometry.attributes.position!.onUploadCallback()
+  panel.geometry.index!.onUploadCallback()
+  let measured
+  const result = projectOpaqueAnchor(
+    THREE,
+    camera,
+    scene,
+    [0, 0, -1],
+    { width: 480, height: 480 },
+    { objectId: panel.name, resultName: 'screen', viewId: 'subject', seconds: 1 },
+    index,
+    {
+      target: panel,
+      size: () => 1,
+      contains: (mesh) => mesh === panel,
+      depthBits: 24,
+      onVisibleDepth(value) {
+        measured = value
+      }
+    }
+  )
+  assert.equal(result.visibility.kind, 'visible')
+  assert.equal(result.depth, 7)
+  assert.ok(Math.abs((measured ?? 0) - 5) < 1e-12)
+})
+
+test('tracked mesh bounds find the cropped, still-painted child without reusing a detached or hidden subject', () => {
+  const { camera, panel: root, scene } = fixture()
+  root.name = 'tracked-root'
+  root.position.set(4, 0, 0)
+  const detail = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshBasicMaterial())
+  detail.name = 'tracked-detail'
+  detail.frustumCulled = false
+  detail.position.set(-2.5, 0, 0.1)
+  root.add(detail)
+  const blocker = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial())
+  blocker.name = 'front-screen'
+  blocker.frustumCulled = false
+  blocker.position.z = 2
+  scene.add(blocker)
+  const index = createOpaqueGeometryIndex(THREE, () => true)
+  for (const mesh of [root, detail, blocker]) {
+    index.observe(mesh)
+    mesh.geometry.attributes.position!.onUploadCallback()
+    mesh.geometry.index!.onUploadCallback()
+  }
+  let drawn = [root, detail]
+  let marks: Array<{ bounds: import('@framegantry/schema').WorldBounds; pixel: [number, number]; depth: number }> = []
+  const read = (seconds: number, tracking = true) =>
+    projectOpaqueAnchor(
+      THREE,
+      camera,
+      scene,
+      root.position.toArray(),
+      { width: 480, height: 480 },
+      { objectId: root.name, resultName: 'screen', viewId: 'cast', seconds },
+      index,
+      {
+        target: root,
+        size: () => drawn.length,
+        contains: (mesh) => drawn.some((item) => item === mesh),
+        depthBits: 24,
+        ...(tracking
+          ? {
+              tracking: {
+                draws: drawn,
+                member: (mesh) => mesh === root || mesh === detail,
+                witness(bounds, pixel, depth) {
+                  marks.push({ bounds, pixel, depth })
+                }
+              }
+            }
+          : {})
+      }
+    )
+  assert.equal(read(0, false).clip, 'lateral', 'the ordinary director anchor remains out of frame')
+  scene.traverseVisible = () => {
+    throw Error('focus must use the adopted draw inventory')
+  }
+  assert.equal(read(1).visibility.kind, 'visible')
+  assert.equal(marks[0]!.bounds.objectId, root.name)
+  assert.equal(marks[0]!.bounds.seconds, 1)
+  assert.ok(marks[0]!.bounds.min[0] < 2 && marks[0]!.bounds.max[0] > 4)
+  assert.ok(Math.abs(marks[0]!.depth - 5.9) < 1e-12)
+  root.remove(detail)
+  drawn = [root]
+  marks = []
+  assert.equal(read(2).visibility.kind, 'unknown')
+  assert.equal(marks.length, 0)
+  root.add(detail)
+  drawn = [root, detail, blocker]
+  assert.equal(read(3).visibility.kind, 'unknown', 'failing the bounded pixels does not prove whole-subject occlusion')
+  blocker.material.transparent = true
+  assert.equal(read(4).visibility.kind, 'unknown')
+  blocker.material.transparent = false
+  drawn = [detail, root]
+  assert.equal(read(1).visibility.kind, 'visible')
+  assert.equal(marks[0]!.bounds.seconds, 1)
+})

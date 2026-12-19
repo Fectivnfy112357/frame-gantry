@@ -18,11 +18,13 @@ export type ResultInputs = Record<string, { kind: z.infer<typeof kind>; required
 export function checkResultDeclarations({ instances, componentDirs }: ResolvedComposition): {
   faults: AssemblyFault[]
   byInstance: Record<string, ResultInputs>
+  outputsByInstance: Record<string, NonNullable<Declarations['outputs']>>
 } {
   const byPath = new Map(instances.map((instance) => [instance.instancePath, instance]))
   const parsed = new Map<string, Declarations>()
   const faults: AssemblyFault[] = []
   const byInstance: Record<string, ResultInputs> = Object.create(null)
+  const outputsByInstance: Record<string, NonNullable<Declarations['outputs']>> = Object.create(null)
   function reject(code: string, what: string, why: string, alternative: string) {
     faults.push({ code, stage: 'bind', pointer: '/components', what, why, alternatives: [alternative] })
   }
@@ -51,6 +53,7 @@ export function checkResultDeclarations({ instances, componentDirs }: ResolvedCo
     const consumerDecl = load(consumer.id, consumer.instancePath)
     const refs = consumer.resultRefs ?? {}
     if (consumerDecl.inputs) byInstance[consumer.instancePath] = consumerDecl.inputs
+    if (consumerDecl.outputs) outputsByInstance[consumer.instancePath] = consumerDecl.outputs
     for (const [name, input] of Object.entries(consumerDecl.inputs ?? {})) {
       if (input.required && !Object.hasOwn(refs, name))
         reject(
@@ -97,5 +100,5 @@ export function checkResultDeclarations({ instances, componentDirs }: ResolvedCo
       }
     }
   }
-  return { faults, byInstance }
+  return { faults, byInstance, outputsByInstance }
 }

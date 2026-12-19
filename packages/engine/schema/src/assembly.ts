@@ -278,6 +278,8 @@ export interface AssemblyCameraShot {
   }
   /** Positive linear scene exposure gain before tone mapping. Omitted and 1 are neutral. */
   exposureGain?: number
+  /** One named Three instance, optionally limited to a local top-left pixel rectangle. */
+  layerExposure?: { instance: string; gain: number; region?: { x: number; y: number; w: number; h: number } }
 }
 
 /**
@@ -294,7 +296,7 @@ export interface AssemblyCameraPlanShot {
   to?: number
   ease?: string
   lookAt?: { kind: 'point' | 'entity' | 'layer'; at: [number, number, number] }
-  dof?: { focus: number; aperture: number; range: number }
+  dof?: { focus: number; aperture: number; range: number } | { subjects: ResultRef[]; aperture: number; range: number }
 }
 
 export interface AssemblyCameraPlan {
@@ -325,7 +327,16 @@ const cameraPlanSchema = z.strictObject({
         to: z.number().finite().optional(),
         ease: z.string().min(1).max(40).optional(),
         lookAt: z.strictObject({ kind: z.enum(['point', 'entity', 'layer']), at: vec3Schema }).optional(),
-        dof: z.strictObject({ focus: z.number(), aperture: z.number(), range: z.number() }).optional()
+        dof: z
+          .union([
+            z.strictObject({ focus: z.number(), aperture: z.number(), range: z.number() }),
+            z.strictObject({
+              subjects: z.array(resultRefSchema).min(1).max(ASSEMBLY_LIMITS.maxEntities),
+              aperture: z.number().positive(),
+              range: z.number().positive()
+            })
+          ])
+          .optional()
       })
     )
     .min(1)
@@ -340,69 +351,111 @@ const cameraPlanSchema = z.strictObject({
     .optional()
 })
 
-const cameraShotSchema = z.strictObject({
-  exposureGain: z
-    .number()
-    .finite()
-    .positive()
-    .refine(
-      (gain) => Number.isFinite(Math.fround(gain)) && Math.fround(gain) >= 2 ** -126,
-      'exposureGain must be representable as a normal finite GPU float'
-    )
-    .optional(),
-  from: z.number().int().nonnegative(),
-  to: z.number().int().nonnegative(),
-  subject: pathSchema,
-  reference: z.strictObject({
-    instance: pathSchema.optional(),
-    stage: stageSchema.optional()
-  }),
-  response: z
+function shotExposureConflict(
+  shot: { from: number; to: number },
+  local: NonNullable<AssemblyCameraShot['layerExposure']>
+) {
+  const prefix = 'shot[' + shot.from + ',' + shot.to + ']'
+  return (
+    'E_SHOT_EXPOSURE_OVERLAP: conflicting scene-linear writers ' +
+    prefix +
+    '.exposureGain (scope:scene, all active Three instances) and ' +
+    prefix +
+    '.layerExposure (scope:' +
+    (local.region ? 'region' : 'layer') +
+    ', instance:' +
+    local.instance +
+    ')'
+  )
+}
+
+const exposureGainSchema = z
+  .number()
+  .finite()
+  .positive()
+  .refine(
+    (gain) => Number.isFinite(Math.fround(gain)) && Math.fround(gain) >= 2 ** -126,
+    'exposure gain must be representable as a normal finite GPU float'
+  )
+
+const layerExposureSchema = z.strictObject({
+  instance: pathSchema,
+  gain: exposureGainSchema,
+  region: z
     .strictObject({
-      stage: stageSchema,
-      from: z.number().int().nonnegative(),
-      to: z.number().int().nonnegative(),
-      curve: z
-        .strictObject({
-          kind: z.enum(['linear', 'ease', 'expo']),
-          gain: z.number().positive(),
-          cap: z.number().positive()
-        })
-        .optional(),
-      binds: z.enum(['speed', 'height']).optional(),
-      source: z.string().min(1).max(60).optional()
-    })
-    .optional(),
-  scale: z
-    .strictObject({
-      subjectHeight: z.number().positive(),
-      referenceHeight: z.number().positive(),
-      unit: z.enum(['meter', 'scene-unit']),
-      framing: z.number().gt(0).lte(1).optional(),
-      maxCrop: z.number().gte(0).lt(1).optional()
-    })
-    .optional(),
-  view: z
-    .strictObject({
-      azimuth: z.number().finite().optional(),
-      elevation: z.number().finite().optional(),
-      fov: z.number().gt(0).lt(180).optional(),
-      roll: z.number().finite().optional(),
-      lock: z
-        .strictObject({
-          position: vec3Schema.optional(),
-          direction: vec3Schema
-            .refine(
-              (v) => Number.isFinite(Math.hypot(...v)) && Math.hypot(...v) > 0,
-              'direction must have a finite positive length'
-            )
-            .optional()
-        })
-        .refine((v) => v.position !== undefined || v.direction !== undefined, 'expected a position or direction lock')
-        .optional()
+      x: z.number().int().nonnegative(),
+      y: z.number().int().nonnegative(),
+      w: z.number().int().positive(),
+      h: z.number().int().positive()
     })
     .optional()
 })
+
+const cameraShotSchema = z
+  .strictObject({
+    exposureGain: exposureGainSchema.optional(),
+    layerExposure: layerExposureSchema.optional(),
+    from: z.number().int().nonnegative(),
+    to: z.number().int().nonnegative(),
+    subject: pathSchema,
+    reference: z.strictObject({
+      instance: pathSchema.optional(),
+      stage: stageSchema.optional()
+    }),
+    response: z
+      .strictObject({
+        stage: stageSchema,
+        from: z.number().int().nonnegative(),
+        to: z.number().int().nonnegative(),
+        curve: z
+          .strictObject({
+            kind: z.enum(['linear', 'ease', 'expo']),
+            gain: z.number().positive(),
+            cap: z.number().positive()
+          })
+          .optional(),
+        binds: z.enum(['speed', 'height']).optional(),
+        source: z.string().min(1).max(60).optional()
+      })
+      .optional(),
+    scale: z
+      .strictObject({
+        subjectHeight: z.number().positive(),
+        referenceHeight: z.number().positive(),
+        unit: z.enum(['meter', 'scene-unit']),
+        framing: z.number().gt(0).lte(1).optional(),
+        maxCrop: z.number().gte(0).lt(1).optional()
+      })
+      .optional(),
+    view: z
+      .strictObject({
+        azimuth: z.number().finite().optional(),
+        elevation: z.number().finite().optional(),
+        fov: z.number().gt(0).lt(180).optional(),
+        roll: z.number().finite().optional(),
+        lock: z
+          .strictObject({
+            position: vec3Schema.optional(),
+            direction: vec3Schema
+              .refine(
+                (v) => Number.isFinite(Math.hypot(...v)) && Math.hypot(...v) > 0,
+                'direction must have a finite positive length'
+              )
+              .optional()
+          })
+          .refine((v) => v.position !== undefined || v.direction !== undefined, 'expected a position or direction lock')
+          .optional()
+      })
+      .optional()
+  })
+  .superRefine((shot, ctx) => {
+    if (shot.exposureGain === undefined || shot.layerExposure === undefined) return
+    ctx.addIssue({
+      code: 'custom',
+      path: ['layerExposure'],
+      message: shotExposureConflict(shot, shot.layerExposure)
+    })
+  })
 
 export interface AssemblyDoc {
   assemblyVersion: typeof ASSEMBLY_VERSION

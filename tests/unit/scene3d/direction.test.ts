@@ -4,7 +4,7 @@ import * as T from 'three'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import { readFileSync } from 'node:fs'
-import { domainContactSchema } from '@framegantry/schema'
+import { domainContactSchema, type DomainContact } from '@framegantry/schema'
 
 const sdk = install({ THREE: T })
 const root = new URL('../../../packages/sdk/api/examples/scenery/', import.meta.url)
@@ -384,7 +384,7 @@ test('真实镜头的命名演员运动随机流不随装配地址或外观流�
 
 test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最后采用的有界接触编排声音', async () => {
   const component = (await import(new URL('components/shots/support-study/src/index.ts', root).href)).default
-  async function build(impact: 'hit' | 'miss' | 'floor' | 'floor-miss') {
+  async function build(impact: 'hit' | 'miss' | 'floor' | 'floor-miss', restitution?: number) {
     const domain = createDomainMount([
       { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
     ])
@@ -400,6 +400,13 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
     const staged: Array<{ asset: string; gain: number; contacts: readonly unknown[] }> = []
     const groups = new Map<string, any>()
     const mountedHost = host()
+    const runtime = sdk.bind(theme, {
+      instancePath: mountedHost.instancePath,
+      readScene: () => mountedHost.scene,
+      stageContactSound(asset: string, gain: number, contacts: readonly unknown[]) {
+        staged.push({ asset, gain, contacts })
+      }
+    })
     const opts = {
       ...mountedHost,
       frames: 42,
@@ -410,13 +417,20 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
       entityGroup(group: { entities: any[] }) {
         for (const entity of group.entities) groups.set(entity.id, entity.object)
       },
-      scene3d: sdk.bind(theme, {
-        instancePath: mountedHost.instancePath,
-        readScene: () => mountedHost.scene,
-        stageContactSound(asset: string, gain: number, contacts: readonly unknown[]) {
-          staged.push({ asset, gain, contacts })
-        }
-      })
+      scene3d:
+        restitution === undefined
+          ? runtime
+          : {
+              ...runtime,
+              direct(o: Parameters<typeof runtime.direct>[0], intent: Parameters<typeof runtime.direct>[1]) {
+                assert.ok(intent && typeof intent === 'object' && 'drops' in intent && Array.isArray(intent.drops))
+                const drops = intent.drops.map((drop: unknown) => {
+                  assert.ok(drop && typeof drop === 'object')
+                  return { ...drop, restitution }
+                })
+                return runtime.direct(o, { ...intent, drops })
+              }
+            }
     }
     const el: Record<string, any> = {}
     component.mount(el, opts)
@@ -435,6 +449,7 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
   const miss = await build('miss')
   const floor = await build('floor')
   const dry = await build('floor-miss')
+  const bounce = await build('floor', 0.5)
   try {
     for (const { groups } of [hit, miss, floor, dry])
       assert.equal(groups.size, 0, 'a platform stance contributes no water shader proxy')
@@ -476,11 +491,20 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
     assert.deepEqual(floor.staged, [{ asset: 'assets/contact.wav', gain: 0.7, contacts: floor.take.impacts }])
     assert.equal(floor.take.impacts[0].seconds, event.seconds)
     assert.deepEqual(dry.staged, [{ asset: 'assets/contact.wav', gain: 0.7, contacts: [] }])
+    assert.deepEqual(bounce.take.impacts, floor.take.impacts)
+    assert.deepEqual(bounce.staged, floor.staged)
+    const hitFrame = bounce.take.impacts[0].seconds * 24
+    const justAfter = clockAt(hitFrame + 3, 42)
+    bounce.take.setFrame(justAfter)
+    floor.take.setFrame(justAfter)
+    assert.ok(bounce.scene.getObjectByName('supported-drop:sample')!.position.y > 0)
+    assert.ok(floor.scene.getObjectByName('supported-drop:sample')!.position.y < 0)
   } finally {
     await hit.domain.dispose()
     await miss.domain.dispose()
     await floor.domain.dispose()
     await dry.domain.dispose()
+    await bounce.domain.dispose()
   }
 })
 
@@ -1177,4 +1201,194 @@ test('an adopted two-level landing ray locks the precise bridge triangle in the 
     }
   ]
   for (const edit of edits) await run(24, ['bridge'], [0.25], false, edit)
+})
+
+test('the mounted finite floor rebounds a declared drop once, supports its slide, and releases it at the edge', async () => {
+  const g = 9.81
+  const strikeTime = 1
+  const impactSpeed = g * 0.5
+  const releaseY = g / 8
+  const normal = [0, 1, 0]
+  const support = { instancePath: 'shot/test', objectId: 'carrier', resultName: 'landing' }
+  type Mounted = {
+    domain: ReturnType<typeof createDomainMount>
+    take: { impacts: readonly DomainContact[] }
+    received: DomainContact[][]
+    at(seconds: number): { position: [number, number, number]; quaternion: number[]; visible: boolean }
+  }
+  const scenes: Mounted[] = []
+  async function mount(
+    restitution?: number,
+    xOffset = -0.75,
+    fps = 24,
+    invalid?: 'water' | 'duplicate',
+    spin = 0
+  ): Promise<Mounted> {
+    const o = host()
+    const frames = fps * 5
+    const at = (seconds: number) => ({
+      fps,
+      projectSeconds: 2.5 + seconds,
+      instanceStartFrame: 2.5 * fps,
+      localFrame: seconds * fps,
+      validFrames: frames
+    })
+    const domain = createDomainMount([
+      {
+        instancePath: o.instancePath,
+        declaredPath: o.instancePath,
+        pointer: '/components/0/solve',
+        solve: { level: 'L0' }
+      }
+    ])
+    const received: DomainContact[][] = []
+    const runtime = sdk.bind(theme, {
+      instancePath: o.instancePath,
+      readScene: () => o.scene,
+      stageContactSound(_asset: string, _gain: number, contacts: readonly DomainContact[]) {
+        received.push(contacts.map((event) => domainContactSchema.parse(event)))
+      }
+    })
+    const drop = {
+      id: 'sample',
+      support,
+      model: {
+        materials: { shell: { base: 'color.success' } },
+        nodes: [{ id: 'body', type: 'box', size: [0.16, 0.18, 0.16], material: 'shell' }]
+      },
+      offset: [xOffset, 0, 0] as [number, number, number],
+      fromSeconds: 0.1,
+      releaseSeconds: 0.5,
+      toSeconds: 4.5,
+      ...(restitution === undefined ? {} : { restitution })
+    }
+    try {
+      const take = runtime.direct(
+        { ...o, fps, frames, clock: at(0), domain: domain.forInstance(o.instancePath) },
+        {
+          camera,
+          sky,
+          pieces: {
+            materials: { wood: { kind: 'wood', color: 'color.warning' } },
+            groups: [
+              {
+                id: 'carrier',
+                from: [0, releaseY, 0],
+                to: [(frames - 1) / fps, releaseY, 0],
+                spin: [0, spin, 0],
+                parts: [
+                  {
+                    kind: 'box',
+                    at: [0, -0.125, 0],
+                    size: [1, 0.25, 1],
+                    material: 'wood',
+                    topAnchors: { landing: [0, 0] }
+                  }
+                ]
+              }
+            ]
+          },
+          drops: invalid === 'duplicate' ? [drop, { ...drop, id: 'duplicate' }] : [drop],
+          ...(invalid === 'water'
+            ? { water: { angularSpeed: 1.44, size: [6, 4], level: 0, color: 'color.accent' } }
+            : {
+                contactFloor: {
+                  id: 'finite-floor',
+                  level: 0,
+                  size: [6, 4],
+                  wetness: {
+                    radius: 0.31,
+                    lifetimeSeconds: 0.42,
+                    resolution: [28, 20],
+                    dry: 'color.warning',
+                    wet: 'color.accent'
+                  }
+                }
+              }),
+          contactSound: { asset: 'assets/contact.wav', gain: 0.7 }
+        }
+      )
+      assert.deepEqual(received, [])
+      await domain.prepare()
+      const prop = o.scene.getObjectByName('supported-drop:sample')!
+      const result = {
+        domain,
+        take,
+        received,
+        at(seconds: number) {
+          take.setFrame(at(seconds))
+          return { position: prop.position.toArray(), quaternion: prop.quaternion.toArray(), visible: prop.visible }
+        }
+      }
+      scenes.push(result)
+      return result
+    } catch (error) {
+      await domain.dispose()
+      throw error
+    }
+  }
+  const near = (actual: number, expected: number) =>
+    assert.ok(Math.abs(actual - expected) < 2e-12, `${actual} ≠ ${expected}`)
+  const expectPoint = (scene: Mounted, seconds: number, y: number, xOffset = -0.75) => {
+    const row = scene.at(seconds)
+    assert.equal(row.visible, true)
+    near(row.position[0], xOffset + seconds)
+    near(row.position[1], y)
+    near(row.position[2], 0)
+  }
+  try {
+    const legacy = await mount()
+    expectPoint(legacy, 1.25, releaseY - 0.5 * g * 0.75 ** 2)
+    const sequences = [2.5, 1.0625, 3.75, 0.75, 1, 1.125, 1.25, 2.125, 3.875]
+    for (const e of [0, 0.5, 1]) {
+      const scene = await mount(e)
+      const cold = await mount(e, -0.75, 60)
+      const events = scene.take.impacts.map((event: unknown) => domainContactSchema.parse(event))
+      const [impact] = events
+      assert.equal(events.length, 1)
+      assert.deepEqual(events, legacy.take.impacts)
+      near(impact!.seconds, strikeTime)
+      assert.deepEqual(impact!.worldNormal, normal)
+      near(impact!.relativeVelocity[0], 1)
+      near(impact!.relativeVelocity[1], -impactSpeed)
+      const out = cold.at(1.125)
+      const phase = (t: number) =>
+        t < 1
+          ? releaseY - 0.5 * g * (t - 0.5) ** 2
+          : t > 3.75
+            ? -0.5 * g * (t - 3.75) ** 2
+            : t < 1 + e
+              ? e * impactSpeed * (t - 1) - 0.5 * g * (t - 1) ** 2
+              : 0
+      near(out.position[1], phase(1.125))
+      for (const now of sequences) {
+        expectPoint(scene, now, phase(now))
+        expectPoint(cold, now, phase(now))
+      }
+      for (const now of [...sequences].reverse()) expectPoint(scene, now, phase(now))
+      assert.deepEqual(scene.received, [events])
+      assert.equal(scene.at(4.5).visible, false)
+    }
+    const edge = await mount(0, 2)
+    assert.equal(edge.take.impacts.length, 1)
+    expectPoint(edge, 1, 0, 2)
+    expectPoint(edge, 1.125, -0.5 * g * 0.125 ** 2, 2)
+    const miss = await mount(1, 2.001)
+    assert.deepEqual(miss.take.impacts, [])
+    expectPoint(miss, 1.125, releaseY - 0.5 * g * 0.625 ** 2, 2.001)
+    const farSecond = await mount(1, 1.75)
+    assert.equal(farSecond.take.impacts.length, 1)
+    expectPoint(farSecond, 2.125, impactSpeed * 1.125 - 0.5 * g * 1.125 ** 2, 1.75)
+    const spinning = await mount(0.5, 0, 24, undefined, 1)
+    for (const seconds of [2.25, 1.25, 1, 1.5, 3.25]) {
+      const actual = spinning.at(seconds).quaternion
+      const expected = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), seconds).toArray()
+      actual.forEach((value, i) => near(value, expected[i]!))
+    }
+    for (const invalid of [-1, 1.01, NaN]) await assert.rejects(mount(invalid), /E_PROP_RESTITUTION/)
+    await assert.rejects(mount(0.5, 0, 24, 'water'), /E_PROP_RESTITUTION/)
+    await assert.rejects(mount(1, 0, 24, 'duplicate'), /E_PROP_RESTITUTION/)
+  } finally {
+    await Promise.all(scenes.map(({ domain }) => domain.dispose()))
+  }
 })

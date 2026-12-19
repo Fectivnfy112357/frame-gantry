@@ -3,6 +3,7 @@ import { preparePropPlayback } from '../character/prop-playback.ts'
 import { attachedRigidFrame, type RigidFrame } from '../character/rigid-attachment.ts'
 import { centeredWaterFootprint } from '../environment/water-footprint.ts'
 import { waterContactProvenance } from './contact-replay.ts'
+import { prepareFloorRebound } from './floor-rebound.ts'
 import { firstSurfaceEntry } from './surface-contact.ts'
 import { prepareConstantAcceleration } from './trajectory.ts'
 
@@ -13,6 +14,8 @@ export interface SupportedDrop {
   /** Metres from the declared anchor to the asset origin in the anchor's frame. */
   offset: Vec3
   orientation?: Quat
+  /** Explicit response at the first hit on the shot's finite contactFloor. */
+  restitution?: number
   fromSeconds: number
   releaseSeconds: number
   toSeconds: number
@@ -54,7 +57,7 @@ export function prepareSupportedDrop(
   const from = translation.turningSeconds(1) ?? 0
   const to = toSeconds - releaseSeconds
   const gap = (local: number) => translation.at(local).position[1] - source.level
-  const event =
+  const impact =
     to > from
       ? firstSurfaceEntry({
           identity: { subjectId: id, partId: 'origin', surfaceId: source.surfaceId, crossingIndex: 0 },
@@ -68,7 +71,23 @@ export function prepareSupportedDrop(
           surfaceAt(_, [x, , z]) {
             return footprint.contains(x, z) ? { point: [x, source.level, z], normal: [0, 1, 0], velocity: zero } : null
           }
-        })?.event
+        })
+      : null
+  const event = impact?.event
+  const rebound =
+    event && drop.restitution !== undefined
+      ? {
+          seconds: event.seconds,
+          read: prepareFloorRebound(
+            T,
+            event,
+            motion.flightAtElapsed(impact.elapsed),
+            gravity,
+            drop.restitution,
+            toSeconds,
+            footprint
+          )
+        }
       : null
   const contacts: DomainContact[] = event ? [event] : []
   const ownership = waterContactProvenance(
@@ -80,7 +99,9 @@ export function prepareSupportedDrop(
     waveSource: { contacts, wakes: [], source: ownership },
     setSeconds(seconds: number) {
       object.visible = seconds >= fromSeconds && seconds < toSeconds
-      if (object.visible) motion.drawAt(seconds)
+      if (!object.visible) return
+      if (rebound && seconds >= rebound.seconds) motion.adoptFrame(rebound.read(seconds))
+      else motion.drawAt(seconds)
     }
   }
 }

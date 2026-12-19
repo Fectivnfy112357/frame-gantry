@@ -1,3 +1,4 @@
+import type { SubjectFocusIntent } from './subject-focus.ts'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import type { CompiledScenePreparations } from './scene-preparations.ts'
 import { SCENE_PRODUCER_EXPORT } from './scene-input-binding.ts'
@@ -98,6 +99,7 @@ export interface HostTemplateInput {
     depthOfField?: { near: number; far: number; cocScale: number }
   }>
   cameraPath?: import('@framegantry/authoring').CameraPlan
+  subjectFocus?: readonly SubjectFocusIntent[]
   shotExposure?: readonly ShotExposureIntent[]
   /** 装配镜声明的响应曲线解出的逐帧响应值（实例规范路径 → 绝对帧 → 值）；缺省无。 */
   responseTrack?: Record<string, Record<number, ResponseFrameValue>>
@@ -440,7 +442,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.videoLayer,
       input.scenePreparations,
       subframe && !preview && input.sealResponse === true,
-      input.shotExposure
+      input.shotExposure,
+      input.subjectFocus
     ),
     '</script>',
     '</body></html>',
@@ -470,8 +473,12 @@ function bootstrap(
   videoLayer?: PreparedLocalMediaLayer,
   scenePreparations?: CompiledScenePreparations,
   sealResponse = false,
-  shotExposure?: readonly ShotExposureIntent[]
+  shotExposure?: readonly ShotExposureIntent[],
+  subjectFocus?: readonly SubjectFocusIntent[]
 ): string {
+  const scopedFocus = subjectFocus?.filter(({ owner }) => instances.some(({ instancePath }) => instancePath === owner))
+  const wantsFocus = !!scopedFocus?.length
+  const needsViewProof = cameraWitness || wantsFocus
   const data = instances.map((i) => ({
     p: i.instancePath,
     cid: i.componentId,
@@ -499,7 +506,7 @@ function bootstrap(
     ...(shotExposure?.length
       ? [
           '  var SHOT_EXPOSURE=' +
-            JSON.stringify(shotExposure) +
+            JSON.stringify(shotExposure).replace(/</g, '\\u003c') +
             ', SHOT_EXPOSURE_AT=(' +
             shotExposureAt.toString() +
             ');'
@@ -569,7 +576,27 @@ function bootstrap(
     '  var BACKDROP = document.getElementById("__backdrop");',
     '  var components = {}, CONTACT_AUDIO_SEALED = false; function stageContactSound(inst,asset,gain,events){if(CONTACT_AUDIO_SEALED)throw new Error("E_DOMAIN_CONTACT_AUDIO: sound cannot be introduced after preparation "+inst.p); if(CONTACT_AUDIO.has(inst.p)||typeof asset!=="string"||!asset||!Number.isFinite(gain)||gain<0||!Array.isArray(events)) throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid track " + inst.p); resolveAsset(inst.cid,asset,inst.p,true); var rows=events.map(function(event){if(!event||event.kind!=="enter"||!Number.isFinite(event.seconds)||event.seconds<0||event.seconds>=(inst.e-inst.s)/FPS)throw new Error("E_DOMAIN_CONTACT_AUDIO: invalid adopted contact " + inst.p); return { time:inst.s/FPS+event.seconds, subject:event.subjectId, part:event.partId, surface:event.surfaceId, crossing:event.crossingIndex };}); CONTACT_AUDIO.set(inst.p,{asset:asset,gain:gain,worldOwner:WORLD_AUDIO_OWNERS.get(inst.p)||null,rows:rows}); }',
     '  var DOMAIN_MOUNT = window.__renderSdkDomainMount.createDomainMount(SOLVE_REQUIREMENTS,inputAssets);' +
-      (cameraWitness ? ' var CAMERA_PROJECTIONS = new WeakMap(), CAMERA_WITNESS_FRAME = null;' : ''),
+      (needsViewProof
+        ? ' var CAMERA_PROJECTIONS = new WeakMap(), CAMERA_WITNESS_FRAME = null, CAMERA_TRACKING_OWNER = null;'
+        : ''),
+    ...(wantsFocus
+      ? [
+          [
+            '  var SUBJECT_FOCUS=' +
+              JSON.stringify(scopedFocus).replace(/</g, '\\u003c') +
+              ', FOCUS_CUTS=' +
+              JSON.stringify(plan.cuts.filter(({ kind }) => kind === 'hard').map(({ frame }) => frame)) +
+              ';',
+            '  function focusFor(o){ var entries=SUBJECT_FOCUS.filter(function(e){return e.owner===o.inst.p;}); if(!entries.length)return; var at=function(f){return entries.find(function(e){return f>=e.from&&f<e.to;});}; return {active:function(f){return !!at(f);},read:function(f){return readSubjectFocus(o,at(f),f);}}; }',
+            '  function readSubjectFocus(o,intent,f){ var previous=CAMERA_WITNESS_FRAME, previousOwner=CAMERA_TRACKING_OWNER; CAMERA_WITNESS_FRAME=f; CAMERA_TRACKING_OWNER=o.inst.p; try { CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var subject=null,distance=null,dof,tracked; var adopted=o.threeApi.cameraPaintView(f);',
+            '    if(adopted) for(var entry of intent.ordered){ var observedDistance,witness; var found=DOMAIN_MOUNT.readCertifiedView(o.inst.p,entry.name,f/FPS,function(raw){var r=raw&&CAMERA_PROJECTIONS.get(raw);if(!r||r.owner!==o.inst.p||r.view!==adopted||r.shape!==JSON.stringify(raw)||r.visibility.kind!=="visible"||!r.tracked)return false; observedDistance=r.axisDistance; witness=r.tracked; return true;}); if(!found)continue;',
+            '      if(found.viewId!==o.inst.p||witness.bounds.objectId!==entry.ref.objectId||witness.bounds.seconds!==f/FPS-o.inst.s/FPS||found.viewport.width!==o.threeApi.renderer.domElement.width||found.viewport.height!==o.threeApi.renderer.domElement.height||!Number.isFinite(observedDistance)||observedDistance<=0)throw new Error("E_DOMAIN_CAMERA_FOCUS_SOURCE: invalid adopted focus at "+o.inst.p+"/"+entry.name);',
+            '      subject=entry.ref; distance=observedDistance; tracked=witness; dof=AUTHORING_API.cameraDof({focus:distance,range:intent.range,aperture:intent.aperture}); break; }',
+            '    var cut=FOCUS_CUTS.reduce(function(last,frame){return frame>=intent.from&&frame<=f?Math.max(last,frame):last;},-1); return {dof:dof,mark:{key:JSON.stringify([intent.from,intent.to,cut,subject]),cut:cut===f,subject:subject,distance:distance,sourceSeconds:f/FPS-o.inst.s/FPS,bounds:tracked&&tracked.bounds,pixel:tracked&&tracked.pixel}};',
+            '  }finally{CAMERA_WITNESS_FRAME=previous;CAMERA_TRACKING_OWNER=previousOwner;} }'
+          ].join(' ')
+        ]
+      : []),
     '  var DRAW_ORDER = [];',
     // 宿主不把实例记录（含宿主元素）挂到页全局：组件只能拿状态袋与 ctx.dom
     '  window.__renderSdk = { instances: INSTANCES, frame: -1, themeViolations: [], authoringDegraded: (window.__renderSdk && window.__renderSdk.authoringDegraded) || [], renderCounts: (window.__renderSdk && window.__renderSdk.renderCounts) || {}, drawCounts: {} };',
@@ -631,8 +658,8 @@ function bootstrap(
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
     '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { instancePath:o.inst.p, readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, prepared: SCENE_PREPARED[o.inst.cid] && function(kind,input){var entries=SCENE_PREPARED[o.inst.cid].values;var found=entries.find(function(row){return row.result.kind===kind&&row.input===input});if(!found)return undefined;console.info("__renderSdk:scene-prepared "+JSON.stringify({instance:o.inst.p,kind:kind}));return structuredClone(found.result);}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
-      (cameraWitness
-        ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, paintDepthBits:function(){return CAMERA_WITNESS_FRAME===null?null:o.threeApi.cameraPaintDepthBits(CAMERA_WITNESS_FRAME);}, certifyProjection:function(result,visibility,mesh){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility,depthBits:o.threeApi.cameraPaintDepthBits(CAMERA_WITNESS_FRAME),view:o.threeApi.cameraPaintView(CAMERA_WITNESS_FRAME),subjectBounds:o.threeApi.cameraSubjectBounds(mesh)});}'
+      (needsViewProof
+        ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME,CAMERA_TRACKING_OWNER===o.inst.p);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, paintDepthBits:function(){return CAMERA_WITNESS_FRAME===null?null:o.threeApi.cameraPaintDepthBits(CAMERA_WITNESS_FRAME);}, readTrackingDraws:function(){return CAMERA_TRACKING_OWNER===o.inst.p&&CAMERA_WITNESS_FRAME!==null?o.threeApi.cameraPaintMeshes(CAMERA_WITNESS_FRAME):undefined;}, certifyProjection:function(result,visibility,mesh,axisDistance,tracked){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility,axisDistance:axisDistance,tracked:tracked,depthBits:o.threeApi.cameraPaintDepthBits(CAMERA_WITNESS_FRAME),view:o.threeApi.cameraPaintView(CAMERA_WITNESS_FRAME),subjectBounds:tracked?tracked.bounds:o.threeApi.cameraSubjectBounds(mesh)});}'
         : '') +
       ' }) : SCENE3D',
     '    }',
@@ -719,12 +746,17 @@ function bootstrap(
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
     '      if (FATAL) throw FATAL;',
     // 生产者先交位姿；依赖者才能按同一帧读取锁定机位。全部求值成功后才交给渲染适配器。
+    ...(shotExposure?.length
+      ? [
+          '        var instanceExposure = sceneExposure && (!sceneExposure.instance || sceneExposure.instance === o.inst.p) ? sceneExposure : undefined;'
+        ]
+      : []),
     cameraPath
       ? '        if (o.threeApi) o.threeApi.lockView(sharedView, fractionalView' +
-        (shotExposure?.length ? ', sceneExposure' : '') +
+        (shotExposure?.length ? ', instanceExposure' : '') +
         '); paints.push(o);'
       : '        if (o.threeApi) o.threeApi.lockView(CAMERA_TRACK ? CAMERA_TRACK[fk] : undefined' +
-        (shotExposure?.length ? ', false, sceneExposure' : '') +
+        (shotExposure?.length ? ', false, instanceExposure' : '') +
         '); paints.push(o);',
     '      } catch (err) { drawFailure(o,f,err); } }',
     ...(subframe
@@ -783,7 +815,9 @@ function bootstrap(
     '  function runMount(o2) {',
     '    return Promise.resolve().then(function () {',
     '    var inst = o2.inst;',
-    '    if (inst.t) { if(SCENE3D_FAILURE) throw SCENE3D_FAILURE; if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null); }',
+    '    if (inst.t) { if(SCENE3D_FAILURE) throw SCENE3D_FAILURE; if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null' +
+      (wantsFocus ? ', focusFor(o2)' : '') +
+      '); }',
     '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x); }',
     '    var producer=Object.hasOwn(SCENE_PREPARED,inst.cid)?SCENE_PREPARED[inst.cid]:undefined; var mod=window[inst.g]; var producerExport=' +
       JSON.stringify(SCENE_PRODUCER_EXPORT) +
@@ -945,6 +979,10 @@ function bootstrap(
   )
   lines.push('      throw new Error("__ready failed: " + r.failures.join(" | "));')
   lines.push('    }')
+  if (wantsFocus)
+    lines.push(
+      '    SUBJECT_FOCUS.forEach(function(intent){intent.ordered.forEach(function(entry){DOMAIN_MOUNT.bind({instancePath:intent.owner,name:entry.name,ref:entry.ref,kind:"screenProjection",space:"screen",required:false,window:{fromSeconds:intent.from/FPS,toSeconds:intent.to/FPS}});});});'
+    )
   lines.push(
     '    var prepared = await DOMAIN_MOUNT.prepare(); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); });'
   )

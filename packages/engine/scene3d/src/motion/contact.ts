@@ -171,12 +171,15 @@ export function reflectContactVelocity(relative: Vec3, normal: Vec3, surfaceVelo
     throw Error('E_CONTACT_RESPONSE: invalid normal, motion or restitution')
   const n: Vec3 = [normal[0] / length, normal[1] / length, normal[2] / length]
   const projection = n[0] * relative[0] + n[1] * relative[1] + n[2] * relative[2]
-  const impulse = projection < 0 ? (1 + restitution) * projection : 0
-  const result: Vec3 = [
-    surfaceVelocity[0] + relative[0] - impulse * n[0],
-    surfaceVelocity[1] + relative[1] - impulse * n[1],
-    surfaceVelocity[2] + relative[2] - impulse * n[2]
-  ]
+  const axis = normal.findIndex((value, index) => value !== 0 && normal.every((other, i) => i === index || other === 0))
+  const impulse = projection < 0 && axis < 0 ? (1 + restitution) * projection : 0
+  // The tangent of an axis-aligned contact is already in independent
+  // channels. Computing its normal as v - (1 + e) * v would round a
+  // small, representable rebound out when 1 + e rounds back to 1.
+  const result = surfaceVelocity.map(
+    (surface, i) =>
+      surface + (projection < 0 && i === axis ? -relative[i]! * restitution : relative[i]!) - impulse * n[i]!
+  ) as Vec3
   if (!finite(result)) throw Error('E_CONTACT_RESPONSE: unrepresentable velocity')
   return result
 }
