@@ -37,8 +37,15 @@ window.sampleComponent = async () => {
     full:px(full,58,41), half:px(masked,58,41), clipped:px(masked,74,27),
     presentControl:px(full,74,27), exterior:px(masked,102,42),
     repeated:null, shifted:null, earlier:null, released:null, readAfterRelease:null,
-    mountedEqualsSeek:null, repeatDoesNotUpload:null, clippedDynamic:null, pixiEquivalent:null
+    mountedEqualsSeek:null, repeatDoesNotUpload:null, clippedDynamic:null, pixiEquivalent:null, staticOutside:null
   }
+  const outside=await pixiVectorLayer(PIXI,prepareVector({
+    width:32,height:16,clip:[32,0,2,16],
+    atoms:[{kind:'arc',center:[10,8],radius:5,sweep:360,fill:{kind:'solid',token:'color.accent'}}],
+    mask:[{kind:'arc',center:[10,8],radius:5,sweep:360,fill:{kind:'solid',token:'half'}}]
+  },k=>tokens[k]??null))
+  result.staticOutside=px(outside.object.texture.baseTexture.resource.source,10,8)
+  outside.dispose()
   const marker={kind:'marker',points:[[8,8],[24,8]],radius:5,fill:{kind:'solid',token:'color.accent'}}
   const savedDecode=HTMLImageElement.prototype.decode
   let dynamic, pixiDynamic
@@ -137,7 +144,8 @@ window.refusal = () => {
       mountedEqualsSeek: true,
       repeatDoesNotUpload: true,
       clippedDynamic: [0, 0, 0, 0],
-      pixiEquivalent: true
+      pixiEquivalent: true,
+      staticOutside: [0, 0, 0, 0]
     })
     const errors = await page.evaluate(() => window.refusal())
     for (const [code] of errors) assert.equal(code, 'E_DOMAIN_LAYER_EFFECT')

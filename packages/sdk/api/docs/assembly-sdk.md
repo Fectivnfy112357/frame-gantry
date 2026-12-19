@@ -197,7 +197,7 @@ opts.dom.vectorLayer({
 })
 ```
 
-Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vectorLayer(spec)`。DOM 按容器等比居中，Pixi 的位置是左上角，three 的位置是平面中心。三种入口都支持多轮廓 path、arc、命名面板间的 route、沿弧长的 marker 和 particles。可用 `clip: [x,y,w,h]` 裁剪，或用 `mask` 声明另一组原子，以其合成 alpha 作用于本层。遮罩和内容共享粒子预算。时钟由宿主根据实例起点和帧率提供，跳帧时重新计算。三维体积与遮挡仅支持显式世界盒。
+Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vectorLayer(spec)`。DOM 按容器等比居中，Pixi 的位置是左上角，three 的位置是平面中心。三种入口都支持多轮廓 path、arc、命名面板间的 route、沿弧长的 marker 和 particles。可用 `clip: [x,y,w,h]` 裁剪，或用 `mask` 声明另一组原子，以其合成 alpha 作用于本层。裁剪按各自矢量层的局部坐标与输出范围相交；没有交集时本层透明，不影响相邻层。遮罩和内容共享粒子预算。时钟由宿主根据实例起点和帧率提供，跳帧时重新计算。三维体积与遮挡仅支持显式世界盒。
 
 ## 曝光后叠字幕和界面
 

@@ -1,5 +1,5 @@
 import { buildVectorLayer, type ResolveToken, type VectorLayerSpec } from './vector-layer.ts'
-import { createCanvasMaskScope, planLayerEffects, type LayerEffect, type ReadableOutput } from './layer-effects.ts'
+import { createCanvasMaskScope, prepareVectorEffects, type ReadableOutput } from './layer-effects.ts'
 import { drawVectorAtoms, renderVectorAtoms, type Rect, type VectorAtom } from './vector-atom.ts'
 
 type LayerInput = Readonly<{
@@ -44,19 +44,6 @@ function outputOf(id: string, input: LayerInput): ReadableOutput {
   }
 }
 
-function planVector(input: LayerInput, output: ReadableOutput) {
-  const effects: LayerEffect[] = []
-  if (input.clip) {
-    const [x, y, width, height] = input.clip
-    effects.push({ kind: 'crop', order: 0, clip: { x, y, width, height } })
-  }
-  if (input.mask) effects.push({ kind: 'mask', order: 1 })
-  const result = planLayerEffects(output, effects, new Set(input.mask ? ['mask'] : []), () => false)
-  if (!input.clip) return undefined
-  const { x, y, width, height } = result.outputBounds
-  return [x, y, width, height] as Rect
-}
-
 function newSurface(width: number, height: number): CanvasRenderingContext2D {
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -94,10 +81,10 @@ async function prepareTextureSurface(input: LayerInput, assertMounted?: () => vo
   checkDimensions(input)
   const { width, height } = input
   const output = outputOf('vector color', input)
-  const clip = planVector(input, output)
+  const clip = prepareVectorEffects(output, input.clip, Boolean(input.mask))
   const ctx = newSurface(width, height)
   let mask: CanvasRenderingContext2D | undefined
-  const effects = input.mask ? createCanvasMaskScope(output.owner) : undefined
+  const effects = input.mask && (input.at || clip !== null) ? createCanvasMaskScope(output.owner) : undefined
   const dispose = () => {
     if (effects && mask) {
       effects.release(ctx.canvas)
@@ -111,10 +98,11 @@ async function prepareTextureSurface(input: LayerInput, assertMounted?: () => vo
   let paintedFrame = 0
   let closed = false
 
-  function repaint(layer: LayerInput, frameClip: Rect | undefined) {
+  function repaint(layer: LayerInput, frameClip: Rect | null | undefined) {
     // Timed layers have a single synchronous paint path, including mount's
     // initial sample. Decode-vs-draw differences must not change a cold seek.
     ctx.clearRect(0, 0, width, height)
+    if (frameClip === null) return
     ctx.save()
     try {
       if (frameClip) {
@@ -142,7 +130,7 @@ async function prepareTextureSurface(input: LayerInput, assertMounted?: () => vo
     if (at) {
       assertMounted?.()
       repaint(input, clip)
-    } else {
+    } else if (clip !== null) {
       await rasterize(ctx, width, height, input.atoms, clip, assertMounted)
       if (mask && effects && input.mask) {
         await rasterize(mask, width, height, input.mask, undefined, assertMounted)
@@ -163,7 +151,7 @@ async function prepareTextureSurface(input: LayerInput, assertMounted?: () => vo
           const layer = at(frame)
           if (layer.width !== width || layer.height !== height || Boolean(layer.mask) !== Boolean(mask))
             throw new Error('E_VECTOR_SURFACE_SIZE: authoring cannot change the mounted surface or coverage layout')
-          const frameClip = planVector(layer, output)
+          const frameClip = prepareVectorEffects(output, layer.clip, Boolean(layer.mask))
           // If drawing throws after clearing a backing store, no frame has a
           // usable result until it is rebuilt, including the last good frame.
           paintedFrame = Number.NaN

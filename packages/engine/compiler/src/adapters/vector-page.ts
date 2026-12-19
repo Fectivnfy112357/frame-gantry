@@ -1,5 +1,6 @@
 import { containPanel } from '@framegantry/authoring/internal'
 import { buildVectorLayer, type VectorLayerSpec, type ResolveToken } from './vector-layer.ts'
+import { prepareVectorEffects, type ReadableOutput } from './layer-effects.ts'
 import { renderVectorAtoms } from './vector-atom.ts'
 
 let serial = 0
@@ -23,13 +24,30 @@ export function mountVector(
   fps: number,
   frames: number,
   width: number,
-  height: number
+  height: number,
+  owner: string
 ) {
   const {
-    bounds: [left, top, w, h]
+    bounds: [left, top, w, h],
+    scale
   } = containPanel([width, height], [spec.width, spec.height], 0)
   const clock = { fps, frames, holdSeconds: spec.holdSeconds ?? 0 }
   const prefix = 'fg-v' + ++serial + '-'
+  const pixelRatio = window.devicePixelRatio
+  const output: ReadableOutput = {
+    id: owner + '/' + prefix,
+    kind: 'vector',
+    size: {
+      width: Math.ceil((left + w) * pixelRatio) - Math.floor(left * pixelRatio),
+      height: Math.ceil((top + h) * pixelRatio) - Math.floor(top * pixelRatio),
+      pixelRatio
+    },
+    localToOutput: [scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, 1, 0, left, top, 0, 1],
+    colorSpace: 'srgb',
+    alpha: 'straight',
+    bounds: { x: 0, y: 0, width: spec.width, height: spec.height },
+    owner
+  }
   const dynamic = [...spec.atoms, ...(spec.mask ?? [])].some((a) => a.kind === 'marker' || a.kind === 'particles')
   const holder = document.createElement('div')
   holder.style.position = 'absolute'
@@ -46,13 +64,15 @@ export function mountVector(
   }
   function draw(frame: number) {
     const layer = buildVectorLayer(spec, resolve, { clock, frame })
+    // Keep native SVG painting. No DOM capture or materialized texture is needed.
+    const clip = prepareVectorEffects(output, layer.clip, Boolean(layer.mask))
     const source = renderVectorAtoms(
       spec.width,
       spec.height,
-      layer.atoms,
-      layer.clip,
+      clip === null ? [] : layer.atoms,
+      clip ?? undefined,
       { width: w, height: h },
-      layer.mask,
+      clip === null ? undefined : layer.mask,
       prefix
     )
     const svg = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement

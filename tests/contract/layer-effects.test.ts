@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   planLayerEffects,
+  prepareVectorEffects,
   type ReadableOutput,
   type LayerEffect
 } from '../../packages/engine/compiler/src/adapters/layer-effects.ts'
@@ -59,4 +60,13 @@ test('no effect needs no budget or texture; missing producer, DOM effects, footp
     /footprint 4 does not fit 28x18/
   )
   assert.throws(() => planLayerEffects(input, [blur, blur], new Set(), fits), /duplicate order/)
+})
+
+test('owned vector geometry distinguishes a fully clipped layer from an unbounded one', () => {
+  const vector = { ...input, kind: 'vector' } as const
+  assert.equal(prepareVectorEffects(vector, undefined, true), undefined)
+  assert.deepEqual(prepareVectorEffects(vector, [4, 3, 4, 4], true), [5, 5, 3, 2])
+  assert.equal(prepareVectorEffects(vector, [15, 6, 3, 3], false), null)
+  assert.equal(prepareVectorEffects(vector, [6, 7, 0, 3], true), null)
+  assert.throws(() => prepareVectorEffects(vector, [6, 7, 4, -1], true), /view\/smoke: invalid crop rectangle/)
 })

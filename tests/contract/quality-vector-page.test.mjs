@@ -37,7 +37,8 @@ test('CT-VECTOR-PAGE-01 宿主页分数尺寸、整层遮罩与独立调色', as
     `
 window.Target={mount(_,o){
 const fill={kind:'solid',token:'ink'}
-o.dom.vectorLayer({width:320,height:180,atoms:[{kind:'arc',center:[160,90],radius:75,sweep:360,fill},{kind:'marker',points:[[90,90],[100,90],[200,90]],radius:3,fill}],mask:[{kind:'arc',center:[160,90],radius:45,sweep:360,fill}]})
+o.dom.vectorLayer({width:320,height:180,clip:[-40,-10,360,190],atoms:[{kind:'arc',center:[160,90],radius:75,sweep:360,fill},{kind:'marker',points:[[90,90],[100,90],[200,90]],radius:3,fill}],mask:[{kind:'arc',center:[160,90],radius:45,sweep:360,fill}]})
+o.dom.vectorLayer({width:320,height:180,clip:[320,0,80,180],atoms:[{kind:'arc',center:[160,90],radius:80,sweep:360,fill}]})
 },drawAt(){}}
 window.Reference={mount(_,o){o.dom.box({x:0,y:0,w:40,h:40,background:'reference'})
 ${arabic ? "o.dom.text({text:'سلام',font:'face',direction:'rtl',lang:'ar',x:60,y:30})" : ''}
@@ -86,6 +87,24 @@ ${arabic ? "o.dom.text({text:'سلام',font:'face',direction:'rtl',lang:'ar',x:
           return [r.width, r.height, r.top]
         })
         assert.deepEqual(dims, [360, 202.5, 218.75])
+        const vectorStructure = await page.evaluate(() => {
+          const [visible, cropped] = Array.from(document.querySelectorAll('svg')).filter(
+            (el) => el.getAttribute('viewBox') === '0 0 320 180'
+          )
+          const clip = visible.querySelector('clipPath rect')
+          return {
+            crop: ['x', 'y', 'width', 'height'].map((key) => clip.getAttribute(key)),
+            mask: visible.querySelector('mask').getAttribute('mask-type'),
+            empty: cropped.children.length,
+            allocatedCanvases: cropped.parentElement.querySelectorAll('canvas').length
+          }
+        })
+        assert.deepEqual(vectorStructure, {
+          crop: ['0', '0', '320', '180'],
+          mask: 'alpha',
+          empty: 0,
+          allocatedCanvases: 0
+        })
         const pathAt = (frame) =>
           page.evaluate((f) => {
             window.__timelines.sample.time(f / 24)

@@ -134,6 +134,24 @@ export function planLayerEffects(
   return { id, owner: input.owner, outputBounds: bounds, passes }
 }
 
+/** undefined keeps the full vector source; null represents an empty visible intersection. */
+export function prepareVectorEffects(
+  output: ReadableOutput,
+  clip: readonly [number, number, number, number] | undefined,
+  hasMask: boolean
+): readonly [number, number, number, number] | null | undefined {
+  const effects: LayerEffect[] = []
+  if (clip) {
+    const [x, y, width, height] = clip
+    effects.push({ kind: 'crop', order: 0, clip: { x, y, width, height } })
+  }
+  if (hasMask) effects.push({ kind: 'mask', order: 1 })
+  const result = planLayerEffects(output, effects, new Set(hasMask ? ['mask'] : []), () => false)
+  if (!clip) return undefined
+  const { x, y, width, height } = result.outputBounds
+  return width && height ? [x, y, width, height] : null
+}
+
 /** Only the mount that declares both canvases may combine them. No canvas is sampled implicitly. */
 export function createCanvasMaskScope(owner: string) {
   const scopes = new WeakMap<HTMLCanvasElement, ReadableOutput>()
