@@ -184,7 +184,7 @@ void main(){
 }
 `
 
-const WATER_KEYS = ['reflection', 'level', 'size', 'color', 'amplitude', 'wavelength', 'speed', 'segments']
+const WATER_KEYS = ['reflection', 'level', 'size', 'color', 'amplitude', 'wavelength', 'angularSpeed', 'segments']
 
 export interface WaterBodySpec {
   /** 水面世界高度（米） */
@@ -196,7 +196,7 @@ export interface WaterBodySpec {
   amplitude?: number
   wavelength?: number
   /** 角速度（弧度/秒）；相位 = 局部秒 × 它，不按视频帧数放大，不做跨帧累加 */
-  speed?: number
+  angularSpeed: number
   segments?: number
 }
 export interface WaterChannelDemands {
@@ -214,7 +214,8 @@ export function parseWaterAsset(
   const body: WaterBodySpec = {
     level: num(raw.level, where + '/level'),
     size,
-    color: token(raw.color, where + '/color')
+    color: token(raw.color, where + '/color'),
+    angularSpeed: num(raw.angularSpeed, where + '/angularSpeed', { positive: true })
   }
   const channelDemands: WaterChannelDemands = {}
   if (raw.reflection !== undefined) {
@@ -229,7 +230,6 @@ export function parseWaterAsset(
   }
   if (raw.amplitude !== undefined) body.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
   if (raw.wavelength !== undefined) body.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
-  if (raw.speed !== undefined) body.speed = num(raw.speed, where + '/speed', { min: 0 })
   if (raw.segments !== undefined) body.segments = int(raw.segments, where + '/segments', 8, 256)
   return { body, channelDemands }
 }

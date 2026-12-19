@@ -63,7 +63,7 @@ test('the actual scene uses one primary sun for the sky, directional light and w
       seed: 1,
       colorBand: { low: 'color.low', mid: 'color.mid', high: 'color.high' }
     },
-    water: { level: 2, size: [14, 14], color: 'color.water' },
+    water: { level: 2, angularSpeed: 1.44, size: [14, 14], color: 'color.water' },
     sky: { kind: 'gradient', zenith: 'color.sky', horizon: 'color.horizon', sun: { elevation: 35, azimuth: 76 } },
     lights: [
       { id: 'key', type: 'sun', direction: [0, 3, -4] },

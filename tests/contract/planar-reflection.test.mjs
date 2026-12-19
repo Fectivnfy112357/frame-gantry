@@ -68,7 +68,7 @@ test('真实水面倒影跟随场景移动、隐藏、入水与倒序定位，�
   const contact=new T.Object3D()
   api.scene.add(contact)
   api.entityGroup({id:'contacts',entities:[{id:'orb',object:contact}]})
-  const built=model.build({terrain:null,water:{level:0,size:[18,18],segments:128,amplitude:0,color:'color.accent',reflection:{kind:'planar',id:'water'}},camera:{type:'fixed',position:[0,3,7],lookAt:[0,0,0],fov:50},sky:{kind:'gradient',zenith:'color.surface',horizon:'color.muted',sun:{elevation:30,azimuth:20}},entities:[],lights:[],timeline:{durationFrames:5}},{interactionGroup:'contacts',clock:{fps:24,projectSeconds:0,instanceStartFrame:0,localFrame:0,validFrames:5}})
+  const built=model.build({terrain:null,water:{angularSpeed:1.44,level:0,size:[18,18],segments:128,amplitude:0,color:'color.accent',reflection:{kind:'planar',id:'water'}},camera:{type:'fixed',position:[0,3,7],lookAt:[0,0,0],fov:50},sky:{kind:'gradient',zenith:'color.surface',horizon:'color.muted',sun:{elevation:30,azimuth:20}},entities:[],lights:[],timeline:{durationFrames:5}},{interactionGroup:'contacts',clock:{fps:24,projectSeconds:0,instanceStartFrame:0,localFrame:0,validFrames:5}})
   api.scene.add(built.root)
   const mast=new T.Mesh(new T.BoxGeometry(1,2,1),new T.MeshBasicMaterial({color:0xff0000}))
   api.scene.add(mast)

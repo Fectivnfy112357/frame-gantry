@@ -1,4 +1,5 @@
 import { WATER_VERT } from '../../../packages/engine/scene3d/src/environment/water.ts'
+import { scenePreparationInputs } from '../../../packages/engine/scene3d/src/scene-doc.ts'
 import { sceneInputSignature } from '../../../packages/engine/scene3d/src/scene-preparation.ts'
 import { prepareTerrainMesh, terrainMeshInput } from '../../../packages/engine/scene3d/src/terrain/mesh.ts'
 import { sampleWake } from '../../../packages/engine/scene3d/src/environment/wake.ts'
@@ -194,7 +195,7 @@ test('地形射线按实际绘制三角形取有界支撑，不夹取场边缘',
 test('UT-SCENE-03 水面相位按项目时钟求值：不累加、与帧率和调用顺序无关', () => {
   const doc = sceneDoc({
     // 角速度按弧度/秒：0.07 × 24 与旧「每帧 0.07」在 24 fps 下等值
-    water: { level: 0.4, size: [20, 20], color: 'color.accent', amplitude: 0.2, speed: 1.68 }
+    water: { level: 0.4, size: [20, 20], color: 'color.accent', amplitude: 0.2, angularSpeed: 1.68 }
   })
   const angularSpeed = 1.68
   for (const fps of [24, 30, 60, 120]) {
@@ -215,7 +216,11 @@ test('UT-SCENE-03 水面相位按项目时钟求值：不累加、与帧率和�
 })
 
 test('水面按宿主提供的非零实例起点和分数帧时钟采样', () => {
-  const doc = sceneDoc({ terrain: null, entities: [], water: { level: 0, size: [12, 24], color: 'color.accent' } })
+  const doc = sceneDoc({
+    terrain: null,
+    entities: [],
+    water: { angularSpeed: 1.44, level: 0, size: [12, 24], color: 'color.accent' }
+  })
   const built = sceneApi.build(doc, { clock: clockAt(0) })
   built.water!.setFrame({
     fps: 24,
@@ -242,27 +247,34 @@ test('缺少水面帧率在创建任何 Three 资源前拒绝', () => {
     }
   })
   const api = createSceneDoc({ THREE, resolveToken, buildModel: modelApi.build })
-  const doc = sceneDoc({ water: { level: 0, size: [12, 24], color: 'color.accent' } })
+  const doc = sceneDoc({ water: { angularSpeed: 1.44, level: 0, size: [12, 24], color: 'color.accent' } })
   assert.throws(() => api.build(doc), /E_SCENE_FPS/)
   assert.equal(allocations, 0)
 })
 
-test('默认水面角速度与项目帧率无关且不限制较大有限速度', () => {
+test('明确水面角速度不随项目帧率改变且拒绝默认和遗留字段', () => {
   const water = { level: 0, size: [12, 24], color: 'color.accent' }
   for (const fps of [24, 30, 60, 120]) {
-    const built = sceneApi.build(sceneDoc({ terrain: null, entities: [], water }), { clock: clockAt(0, fps) })
+    const built = sceneApi.build(sceneDoc({ terrain: null, entities: [], water: { ...water, angularSpeed: 1.44 } }), {
+      clock: clockAt(0, fps)
+    })
     assert.equal(built.water!.phaseAt(clockAt(fps, fps)), 1.44)
     assert.equal(built.water!.phaseAt(clockAt(fps / 2, fps)), 0.72)
     assert.equal(built.water!.phaseAt(clockAt(fps / 8, fps)), 0.18)
   }
-  assert.doesNotThrow(() => validateSceneDoc(sceneDoc({ water: { ...water, speed: 100 } })))
-  assert.throws(() => validateSceneDoc(sceneDoc({ water: { ...water, speed: -1 } })))
-  assert.throws(() => validateSceneDoc(sceneDoc({ water: { ...water, speed: Infinity } })))
+  assert.doesNotThrow(() => validateSceneDoc(sceneDoc({ water: { ...water, angularSpeed: 100 } })))
+  for (const angularSpeed of [undefined, 0, -1, Infinity, NaN])
+    assert.throws(() => validateSceneDoc(sceneDoc({ water: { ...water, angularSpeed } })), /\/water\/angularSpeed/)
+  for (const value of [
+    { ...water, speed: 1.44 },
+    { ...water, speed: 1.44, angularSpeed: 1.44 }
+  ])
+    assert.throws(() => validateSceneDoc(sceneDoc({ water: value })), /\/water\/speed/)
 })
 
 test('水面高光使用首个主光的方向和强度，缺少主光时跟随天空太阳', () => {
   const doc = sceneDoc({
-    water: { level: 0, size: [12, 24], color: 'color.accent', amplitude: 0 },
+    water: { angularSpeed: 1.44, level: 0, size: [12, 24], color: 'color.accent', amplitude: 0 },
     terrain: null,
     entities: []
   })
@@ -324,7 +336,9 @@ test('无水场景不构造水面平面几何或着色材质，合法水面各�
   assert.deepEqual({ planes, shaders }, { planes: 0, shaders: 0 })
   assert.throws(() => api.build(doc, { ...input, waveSources: [] }), /water interactions require a surface/)
   assert.deepEqual({ planes, shaders }, { planes: 0, shaders: 0 })
-  assert.ok(api.build({ ...doc, water: { level: 0, size: [4, 4], color: 'color.accent' } }, input).water)
+  assert.ok(
+    api.build({ ...doc, water: { angularSpeed: 1.44, level: 0, size: [4, 4], color: 'color.accent' } }, input).water
+  )
   assert.deepEqual({ planes, shaders }, { planes: 1, shaders: 1 })
 })
 
@@ -604,7 +618,7 @@ test('水面按来源查询排除初始浸没冲击，缺失来源拒绝', () =>
     0,
     24
   )
-  const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
+  const doc = sceneDoc({ entities: [], water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' } })
   const source = track.contactSource('shot')
   const foreign = waterTrack(
     'other',
@@ -664,7 +678,7 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
     sampleWake(track.surfaceTimeline, 2 / fps, 1, () => true).find((e) => e.seconds === 11.5 / fps)?.worldPoint,
     [11.5, 0, 0]
   )
-  const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
+  const doc = sceneDoc({ entities: [], water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' } })
   const other = waterTrack('ball', 'body', 'pool', keys, 0, fps)
   const source = track.contactSource('shot')
   assert.throws(
@@ -852,7 +866,7 @@ test('真实水面只消费一次同源接触，拒绝同身份的不同版本',
   const track = trajectory(0)
   const changed = trajectory(1)
   const group = (path: string) => ({ contacts: track.entries, wakes: [], source: track.contactSource(path) })
-  const doc = sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } })
+  const doc = sceneDoc({ entities: [], water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' } })
   const sample = (waveSources: NonNullable<Parameters<typeof sceneApi.build>[1]>['waveSources']) => {
     const water = sceneApi.build(doc, { clock: clockAt(0, fps), waveSources }).water!
     water.setFrame(clockAt(16, fps))
@@ -903,7 +917,13 @@ test('接触候选冲突发生在水面资源创建之前，有效重试仅分�
   assert.notEqual(first.contacts[0]!.crossingIndex, conflicting.contacts[0]!.crossingIndex)
   const shot = sceneDoc({
     entities: [],
-    water: { level: 0, size: [40, 40], color: 'color.accent', reflection: { kind: 'planar', id: 'pool' } }
+    water: {
+      angularSpeed: 1.44,
+      level: 0,
+      size: [40, 40],
+      color: 'color.accent',
+      reflection: { kind: 'planar', id: 'pool' }
+    }
   })
   assert.throws(
     () => isolated.build(shot, { clock: clockAt(0, 24), waveSources: [first, conflicting] }),
@@ -933,10 +953,13 @@ test('波源窗口右端不再活跃，冷跳到更早的时刻仍能取回该�
     fps
   )
   assert.equal(track.entries[0]!.seconds, 1)
-  const built = sceneApi.build(sceneDoc({ entities: [], water: { level: 0, size: [40, 40], color: 'color.accent' } }), {
-    clock: clockAt(0, fps),
-    waveSources: [{ contacts: track.entries, wakes: [], source: track.contactSource('shot') }]
-  })
+  const built = sceneApi.build(
+    sceneDoc({ entities: [], water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' } }),
+    {
+      clock: clockAt(0, fps),
+      waveSources: [{ contacts: track.entries, wakes: [], source: track.contactSource('shot') }]
+    }
+  )
   const active = (frame: number) => {
     built.water!.setFrame(clockAt(frame, fps))
     return built.water!.mesh.material.uniforms.uImpacts.value[0].z
@@ -1519,7 +1542,13 @@ test('plain and reflected SceneDoc water adopt only the scene-declared atmospher
           terrain: null,
           entities: [],
           sky: { ...(base.sky as object), ...(fog ? { fog } : {}) },
-          water: { level: 0, size: [40, 40], color: 'color.accent', ...(reflection ? { reflection } : {}) }
+          water: {
+            angularSpeed: 1.44,
+            level: 0,
+            size: [40, 40],
+            color: 'color.accent',
+            ...(reflection ? { reflection } : {})
+          }
         }),
         { clock: clockAt(0) }
       )
@@ -1534,4 +1563,112 @@ test('plain and reflected SceneDoc water adopt only the scene-declared atmospher
       }
     }
   }
+})
+
+test('SceneDoc adopts a named curve and range without changing static world ownership', () => {
+  const clone = (overrides: Record<string, unknown>, curves: unknown) =>
+    sceneDoc({
+      curves,
+      camera: {
+        type: 'path',
+        ease: 'linear',
+        rail: { curveId: 'ridge', metric: 'local', ground: 'terrain', roll: 30, clearance: 1.25, ...overrides }
+      }
+    })
+  const points = [
+    [-4, -100, 0],
+    [0, -100, 0],
+    [0, -100, 3]
+  ]
+  const rail = [{ id: 'ridge', points, closed: true }]
+  const input = { clock: { ...clockAt(0), validFrames: 25 }, models: { rock: ROCK } }
+  const use = (a: Record<string, unknown>, b = rail) => sceneApi.build(clone(a, b), input)
+  const full = use({})
+  const crop = use({ from: 0.25, to: 0.75 })
+  assert.deepEqual(crop.camera.poseAt(0), full.camera.poseAt(6))
+  assert.deepEqual(crop.camera.poseAt(24), full.camera.poseAt(18))
+  assert.deepEqual(full.camera.poseAt(0), full.camera.poseAt(24))
+  assert.equal(full.digest, crop.digest)
+  assert.deepEqual(
+    scenePreparationInputs(fullDoc()).world,
+    scenePreparationInputs(clone({ from: 0.25 }, [{ id: 'other', points }, ...rail])).world
+  )
+  function fullDoc() {
+    return clone({}, rail)
+  }
+  assert.throws(() => validateSceneDoc(clone({ curve: points }, rail)), { pointer: '/camera/rail/curveId' })
+  assert.throws(() => validateSceneDoc(clone({ tension: 0.5 }, rail)), { pointer: '/camera/rail/curveId' })
+  assert.throws(() => validateSceneDoc(clone({ curveId: 'missing' }, rail)), { pointer: '/camera/rail/curveId' })
+  assert.throws(() => validateSceneDoc(clone({}, [...rail, ...rail])), { pointer: '/curves/1/id' })
+  assert.throws(() => validateSceneDoc(clone({}, [{ ...rail[0], tension: 2 }])), { pointer: '/curves/0/tension' })
+  assert.throws(() => validateSceneDoc(clone({}, [{ ...rail[0], closed: 'true' }])), { pointer: '/curves/0/closed' })
+  assert.throws(() => validateSceneDoc(clone({ from: 0.8, to: 0.2 }, rail)), { pointer: '/camera/rail/to' })
+  assert.throws(
+    () =>
+      use({}, [
+        {
+          id: 'ridge',
+          points: [
+            [0, 0, 0],
+            [0, 0, 0]
+          ],
+          closed: true
+        }
+      ]),
+    /E_DOMAIN_CAMERA_PATH_DEGENERATE:.*\/curves\/0/
+  )
+})
+
+test('an invalid named rail allocates no reflection before the same mount retries a valid curve', () => {
+  const reflections = new Set<string>()
+  let shaders = 0
+  const api = createSceneDoc({
+    THREE: THREE_CORE,
+    resolveToken,
+    buildModel: modelApi.build,
+    graphics: {
+      planarReflection(declaration) {
+        assert.ok(!reflections.has(declaration.id), 'must not hold a failed mount registration')
+        reflections.add(declaration.id)
+      },
+      shader() {
+        shaders++
+        return new THREE_CORE.ShaderMaterial()
+      }
+    }
+  })
+  const build = (points: [number, number, number][]) =>
+    api.build(
+      sceneDoc({
+        entities: [],
+        water: {
+          angularSpeed: 1.44,
+          level: 0,
+          size: [4, 4],
+          color: 'color.accent',
+          reflection: { kind: 'planar', id: 'water-mirror' }
+        },
+        curves: [{ id: 'ridge', points, closed: true, tension: 0.5 }],
+        camera: { type: 'path', rail: { curveId: 'ridge', metric: 'local', ground: 'terrain', roll: 0, clearance: 1 } }
+      }),
+      { clock: clockAt(0) }
+    )
+  assert.throws(
+    () =>
+      build([
+        [0, 0, 0],
+        [0, 0, 0]
+      ]),
+    /E_DOMAIN_CAMERA_PATH_DEGENERATE/
+  )
+  assert.equal(reflections.size, 0)
+  assert.equal(shaders, 0)
+  const valid = build([
+    [-1, -10, 0],
+    [1, -10, 0],
+    [1, -10, 1]
+  ])
+  assert.deepEqual([...reflections], ['water-mirror'])
+  assert.equal(shaders, 1)
+  assert.ok(valid.camera.poseAt(0).position.every(Number.isFinite))
 })

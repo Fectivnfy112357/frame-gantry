@@ -62,10 +62,14 @@ console.log(result.exitCode, result.frames, result.outFile)
 | samples | 可选。泳馆请求 4，省略即不启用 MSAA | 宿主在主场景的半浮点颜色和深度附件上启用相同采样数。不支持时报 `E_SCENE_MSAA`，不会切换到软件 |
 | hall、platforms | 大厅跨度、进深、开间和楼层高度。平台顶面中心 center、水平尺寸 size、支撑底高 base，可附栏杆、楼梯和滑道 | 屋架、天窗、装饰、看台、木板、支撑与静态合批 |
 | cast | spectators 传起止点、人数、朝向（弧度）、横向离散距离 spread 和步行比例 walk。swimmers 传泳姿与起止点。dives 传起跳帧、位置和初速度（米每秒） | 关节运动、分组实例化、泳道尾迹与手部触水时间。只有显式水上动作或喷溅需要 water，缺少时报告 `E_DOMAIN_WATER_NO_SURFACE`；陆地表演不需要 water |
-| water、spray | 水位、尺寸、波幅、波长、角速度 speed（弧度/秒）、分段数和可选平面反射。喷溅传每次粒子数和半径 | 水面网格每轴 8 至 256 段。相位 = 局部秒 × 角速度，因此 buildScene 必须传宿主项目时钟。泡沫、水滴、扩散波共用入水事件，`el.take.impacts` 可查事件 |
+| water、spray | 水位、尺寸、波幅、波长、必填正有限角速度 `angularSpeed`（弧度/秒）、分段数和可选平面反射。喷溅传每次粒子数和半径 | 水面网格每轴 8 至 256 段。`level` 仍是静水基准面，可用 `amplitude: 0` 关闭基础波幅。相位 = 局部秒 × 角速度，因此 buildScene 必须传宿主项目时钟。泡沫、水滴、扩散波共用入水事件，`el.take.impacts` 可查事件 |
 | pieces | 材质字典、构件组 groups、可选 floor。组内用 repeat 声明数量与步长，用 from、to、spin（弧度/秒）声明组位移和角速度 | 生成重复几何，按项目时钟求组变换，按进度求地面倒影 |
 
+在组件的 `scene3d.direct` 调用中，`cast.gait.landingGroups` 可选，仅接受当前镜头已有的具名 `pieces.groups` 箱体组 ID，例如 `['bridge']`。选中的组必须只含箱体，可用不同箱体做桥面和台阶。没有列入的布景不参加步态射线；省略时只查询原有地形。每次 `feet` 的 `ground` 落脚阶段开始，按射线起点到实际表面三角形的世界距离，选择最近朝上的面；桥下起点不能吸到桥面。命中运动箱体时，脚点与法线留在该组局部坐标，随后跟随组的源秒位移和旋转，抬脚才解除。既有 `support` 命名锚点模式不变；未知或非箱体组报 `E_TERRAIN_GAIT_SUPPORT`，未命中报 `E_TERRAIN_GAIT_MISS`。已锁住的真实表面被移除、隐藏或改变几何时拒绝继续读取，不使用上次落脚点。不新增装配 JSON 或 CLI 字段。
+
 完整字段组合见随包的 `examples/scenery/components/shots/pool/src/index.ts` 和 `gallery/src/index.ts`。前者开启 4 倍多重采样，后者使用独立布景与移动雕塑。额外点光源通过 lights 指定，颜色和强度读取 light.fill 主题项。
+
+使用 `opts.scene3d.buildScene` 的路径相机可在同一 SceneDoc 声明具名曲线，以 `rail.curveId` 引用并选取一段弧长。闭合、张力与局部／世界距离规则见[场景模型指南](../../../../doc/authoring/models.md)，不属于装配相机的 `camera.plan`。
 
 Three 组件在 `mount(el, opts)` 读取 `opts.scene3d`。几何和灯光只创建一次，在 `drawAt(ctx)` 按局部帧更新变换，最终摄影机和绘制由宿主控制。
 

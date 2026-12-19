@@ -79,7 +79,7 @@ export function install(
     readView?: () => unknown,
     readScene?: () => unknown,
     ownsOpaqueUpload: () => boolean = () => false,
-    stageContactSound?: Parameters<typeof createDirection>[6],
+    stageContactSound?: Parameters<typeof createDirection>[7],
     certifyProjection?: (
       result: ReturnType<typeof projectOpaqueAnchor>,
       paintVisibility: ReturnType<typeof projectOpaqueAnchor>['visibility'],
@@ -109,11 +109,18 @@ export function install(
     })
     const sceneApi = createSceneDoc({ THREE, graphics, resolveToken, buildModel: modelApi.build, prepared })
     const diveConstraints = createDiveConstraintSources(THREE)
-    const buildScene: typeof sceneApi.build = (doc, input) => {
-      const built = sceneApi.build(doc, input)
-      diveConstraints.add(built)
-      return built
+    const prepareScene: typeof sceneApi.prepare = (doc) => {
+      const prepared = sceneApi.prepare(doc)
+      return {
+        water: prepared.water,
+        build(input) {
+          const built = prepared.build(input)
+          diveConstraints.add(built)
+          return built
+        }
+      }
     }
+    const buildScene: typeof sceneApi.build = (doc, input) => prepareScene(doc).build(input)
     const surface = createSurface(THREE, (name) => resolveToken?.(name) ?? null)
     function readCoverageTint(token: string): string {
       const value = resolveToken?.(token)
@@ -250,6 +257,7 @@ export function install(
         THREE,
         stage,
         createCharacterMount(THREE, performanceSeed),
+        prepareScene,
         resolveToken,
         readView,
         performanceSeed,
@@ -277,7 +285,7 @@ export function install(
       readView?: () => unknown
       readScene?: () => unknown
       ownsOpaqueUpload?: () => boolean
-      stageContactSound?: Parameters<typeof createDirection>[6]
+      stageContactSound?: Parameters<typeof createDirection>[7]
       certifyProjection?: Parameters<typeof makeApi>[6]
       readPaint?: (mesh: object) => boolean
       paintSize?: () => number

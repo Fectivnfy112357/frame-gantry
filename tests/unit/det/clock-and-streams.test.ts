@@ -48,7 +48,7 @@ const sceneApi = createSceneDoc({
 })
 const sceneDoc = {
   terrain: null,
-  water: { level: 0, size: [10, 10], color: 'color.accent', speed: 1.44, amplitude: 0 },
+  water: { level: 0, size: [10, 10], color: 'color.accent', angularSpeed: 1.44, amplitude: 0 },
   camera: { type: 'fixed', position: [0, 2, 5], lookAt: [0, 0, 0], fov: 50 },
   sky: { kind: 'gradient', zenith: 'color.surface', horizon: 'color.muted', sun: { elevation: 30, azimuth: 45 } },
   entities: [],

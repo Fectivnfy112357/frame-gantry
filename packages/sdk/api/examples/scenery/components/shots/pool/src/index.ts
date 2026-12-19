@@ -124,6 +124,7 @@ export default {
         { id: 'landing', type: 'point', position: [-0.6, 4.3, 10], distance: 8 }
       ],
       water: {
+        angularSpeed: 1.44,
         level: 0,
         size: [36, 62],
         amplitude: 0.014,

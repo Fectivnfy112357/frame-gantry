@@ -5,7 +5,7 @@ type Ray = { origin: Vec3; direction: Vec3; maxDistance: number }
 type Target = Readonly<{ surfaceId: string; mesh: unknown }>
 type Selector = Readonly<{ surfaceId: string; faceId?: number }>
 
-function compare(a: SurfaceHit, b: SurfaceHit): number {
+export function compareSurfaceHits(a: SurfaceHit, b: SurfaceHit): number {
   return (
     a.distance - b.distance ||
     (a.surfaceId < b.surfaceId ? -1 : a.surfaceId > b.surfaceId ? 1 : 0) ||
@@ -29,7 +29,7 @@ export function bindSurfaceQueries(T: any, declarations: readonly Target[]) {
     const hits: SurfaceHit[] = []
     for (const [id, mesh] of selected(surfaceId))
       for (const hit of raySurface(T, id, mesh, origin, direction, maxDistance)) hits.push(hit)
-    return hits.sort(compare)
+    return hits.sort(compareSurfaceHits)
   }
   return {
     ray,
@@ -37,7 +37,7 @@ export function bindSurfaceQueries(T: any, declarations: readonly Target[]) {
       let best: SurfaceHit | null = null
       for (const [id, mesh] of selected(surfaceId)) {
         const hit = closestSurface(T, id, mesh, point, best?.distance ?? maxDistance)
-        if (hit && (!best || compare(hit, best) < 0)) best = hit
+        if (hit && (!best || compareSurfaceHits(hit, best) < 0)) best = hit
       }
       return best
     },

@@ -1,4 +1,5 @@
 import { createDomainScheduler } from '@framegantry/authoring/internal'
+import { createDomainClock } from '@framegantry/det'
 import { prepareHorizontalRegions } from '../../../packages/engine/scene3d/src/motion/horizontal-regions.ts'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
@@ -12,7 +13,7 @@ import {
 } from '../../../packages/engine/authoring/src/levels.ts'
 import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.ts'
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
-import { bakeGameWindow } from '../../../packages/engine/scene3d/src/game-doc.ts'
+import { bakeGameWindow, prepareGame } from '../../../packages/engine/scene3d/src/game-doc.ts'
 import { createVehicleSession } from '../../../packages/engine/scene3d/src/motion/vehicle-session.ts'
 import { readViewTrace } from '../../../packages/engine/scene3d/src/motion/vehicle-view-history.ts'
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
@@ -921,6 +922,108 @@ test('车辆输入可从远处检查点直接定位，值为零仍接管对应�
   assert.deepEqual(overrides, [{ frame: 15, action: 'throttle', from: 0.5, to: 0.75 }])
 })
 
+test('a late camera window adopts the prevailing cut, not expired or excluded cuts', () => {
+  const base = 10_000_000
+  const timeline = prepareVehicleInput(
+    [
+      { frame: base + 2, action: 'camera', value: 0 },
+      { frame: base - 11, action: 'camera', value: 0 },
+      { frame: base, action: 'camera', value: 1 },
+      { frame: base + 4, action: 'camera', value: 1 },
+      { frame: base + 7, action: 'camera', value: 1 }
+    ],
+    base + 10
+  )
+  assert.deepEqual([...timeline.cameraTrack(base + 1, base + 4)], [1, 0, 0])
+  assert.deepEqual([...timeline.cameraTrack(base, base + 5)], [1, 1, 0, 0, 1])
+  assert.deepEqual([...timeline.cameraTrack(base - 13, base - 11)], [0, 0])
+  assert.deepEqual([...timeline.cameraTrack(base + 7, base + 10)], [1, 1, 1])
+})
+
+test('dense signed zero retains the original interpolation at zero and terminal slots', () => {
+  const entities = [
+    ...ENTITIES,
+    { ...ENTITIES[1]!, id: 'signed-position', position: [-0, 1, 120] as [number, number, number] }
+  ]
+  const spec = specOf(gameDoc())
+  const row = (frame: number, durationFrames: number) =>
+    bake(spec, { durationFrames, entities })
+      .poseAt(frame)
+      .find(({ id }) => id === 'signed-position')!.position[0]
+  assert.ok(Object.is(row(-0, 2), -0), 'negative zero at a dense row with a successor')
+  assert.ok(Object.is(row(+0, 2), +0), 'positive zero at the same dense row')
+  assert.ok(Object.is(row(1, 2), +0), 'terminal row has no interpolation')
+  assert.ok(Object.is(row(-0, 1), +0), 'singleton row has no interpolation')
+})
+
+test('exposed entity IDs cannot add, remove or relabel stored pose rows', () => {
+  const table = bake(specOf(gameDoc()), { durationFrames: 3 })
+  const expected = table.poseAt(1)
+  table.entityIds.splice(0, 2)
+  assert.deepEqual(table.poseAt(1), expected)
+  table.entityIds.push('foreign', 'fake', 'unbound', 'extra')
+  assert.deepEqual(table.poseAt(1), expected)
+})
+
+test('an adopted vehicle row reads the same state, HUD and camera as the prepared window in arbitrary order', () => {
+  const durationFrames = 72
+  const spec = specOf(
+    gameDoc({
+      camera: { mode: 'chase', distance: 7, height: 3, lookAhead: 5, damping: 0.47 },
+      inputs: [
+        { frame: 41, action: 'steer', value: -0 },
+        { frame: 0, action: 'throttle', value: 0.75 },
+        { frame: 36, action: 'camera', value: 1 },
+        { frame: 61, action: 'camera', value: 0 },
+        { frame: 42, action: 'steer', value: 0.35 }
+      ]
+    })
+  )
+  const entities = [...ENTITIES, ...Array.from({ length: 48 }, (_, i) => ({ ...ENTITIES[1]!, id: 'stationary-' + i }))]
+  const opts = {
+    spec,
+    entities,
+    clock: createDomainClock({
+      fps: 120,
+      projectSeconds: 0,
+      instanceStartFrame: 0,
+      validFrames: durationFrames,
+      localFrame: 0
+    }),
+    sourceClock: { authoredFps: 120, physicsFps: 53, maxStepsPerOutputFrame: 1 }
+  }
+  const whole = prepareGame(opts)
+  const prefix = bakeGameWindow(opts, { from: 0, to: 50 })
+  const recovered = prepareGame(opts, { from: 50, to: durationFrames, checkpoints: [prefix.checkpoint] })
+  const cold = prepareGame(opts, { from: 50, to: durationFrames, recoverPrefix: true })
+  assert.ok(recovered.steps < cold.steps)
+  assert.equal(recovered.table.digest, cold.table.digest)
+  assert.equal(recovered.checkpoint.inputPrefix, cold.checkpoint.inputPrefix)
+  assert.equal(
+    recovered.checkpoint.inputPrefix,
+    JSON.stringify([
+      { frame: 41, action: 'steer', value: { negativeZero: true } },
+      { frame: 0, action: 'throttle', value: 0.75 },
+      { frame: 42, action: 'steer', value: 0.35 }
+    ])
+  )
+  for (const frame of [71, 50, 62, 61, 60, 51, 50]) {
+    const { table } = whole
+    const expected = {
+      pose: table.poseAt(frame).find(({ id }) => id === 'kart'),
+      velocity: table.worldVelocityAt(frame),
+      camera: table.cameraAt(frame),
+      hud: table.hudAt(frame),
+      spin: table.wheelSpinAt(frame)
+    }
+    assert.deepEqual(recovered.readVehicleFrame(frame), expected)
+    assert.deepEqual(cold.readVehicleFrame(frame), expected)
+  }
+  assert.throws(() => recovered.readVehicleFrame(49), { code: 'E_GAME_WINDOW_MISS' })
+  assert.throws(() => recovered.readVehicleFrame(50.5), { code: 'E_GAME_SUBFRAME' })
+  assert.throws(() => recovered.readVehicleFrame(durationFrames), { code: 'E_GAME_WINDOW_MISS' })
+})
+
 test('车辆实烘焙：乱序记录不改变输入持有边界，结束后不读取未来输入', () => {
   const ordered = specOf(
     gameDoc({
@@ -1049,7 +1152,7 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
       '-e',
       `
       import { readFileSync } from 'node:fs'
-      import { bakeGameWindow } from ${JSON.stringify(gameModule.href)}
+      import { bakeGameWindow, prepareGame } from ${JSON.stringify(gameModule.href)}
       const input = JSON.parse(readFileSync(0, 'utf8'))
       let calls = 0
       const {table} = bakeGameWindow({

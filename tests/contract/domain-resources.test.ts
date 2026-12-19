@@ -132,6 +132,7 @@ test('无水不建水面，无读者不建镜像，释放最后读者即停止�
       {
         ...doc,
         water: {
+          angularSpeed: 1.44,
           level: 0,
           size: [18, 18],
           segments: 8,

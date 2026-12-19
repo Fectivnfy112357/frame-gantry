@@ -24,7 +24,7 @@
     "color": "color.accent",
     "amplitude": 0.16,
     "wavelength": 5,
-    "speed": 1.2,
+    "angularSpeed": 1.2,
     "segments": 40
   },
   "sky": {

@@ -676,10 +676,24 @@ export function prepareVehicleWorld(
   return { entities, entityIds, entityCount, vehicleRadius, collisionCircles, model, currentRotation }
 }
 
-function prepareGame(
+type PreparedVehicleGame = Omit<PreparedVehicleWindow, 'checkpoint'> & {
+  checkpoint?: VehicleWindowCheckpoint
+  readVehicleFrame(frame: number): {
+    pose: BakedEntityPose
+    velocity: Vec3
+    camera: BakedCamera
+    hud: HudValues
+    spin: number
+  }
+}
+
+/** Internal mounted result, using the same table as direct tool and offline reads. */
+export function prepareGame(
   opts: BakeOptions,
-  window?: VehicleWindow
-): Omit<PreparedVehicleWindow, 'checkpoint'> & { checkpoint?: VehicleWindowCheckpoint } {
+  window: VehicleWindow
+): PreparedVehicleGame & { checkpoint: VehicleWindowCheckpoint }
+export function prepareGame(opts: BakeOptions): PreparedVehicleGame
+export function prepareGame(opts: BakeOptions, window?: VehicleWindow): PreparedVehicleGame {
   const spec = opts.spec
   const v = spec.vehicle
   const chaseCamera = spec.camera?.mode === 'chase' ? spec.camera : null
@@ -950,8 +964,16 @@ function prepareGame(
     return clamp(frame, 0, durationFrames - 1)
   }
 
-  function locate(frame: number): { a: number; b: number; t: number } {
-    const f = integerFrame(frame)
+  type Slots = { a: number; b: number; t: number }
+  function locate(f: number): Slots {
+    if (mode === 'per-frame') {
+      const row = f - from
+      const last = storedFrames.length - 1
+      if (row === last) return { a: last, b: last, t: 0 }
+      // Adjacent dense rows are exactly one frame apart. Preserve the
+      // interpolation numerator, which can be -0 when querying frame -0.
+      return { a: row, b: row + 1, t: f - storedFrames[row]! }
+    }
     const n = storedFrames.length
     if (n === 1) return { a: 0, b: 0, t: 0 }
     if (f >= (storedFrames[n - 1] as number)) return { a: n - 1, b: n - 1, t: 0 }
@@ -971,40 +993,28 @@ function prepareGame(
     return a + (b - a) * t
   }
 
-  function readScalar(arr: Float32Array, frame: number): number {
-    const { a, b, t } = locate(frame)
+  function readScalar(arr: Float32Array, { a, b, t }: Slots): number {
     return lerp(arr[a] as number, arr[b] as number, t)
   }
 
-  function poseAt(frame: number): BakedEntityPose[] {
-    const { a, b, t } = locate(frame)
-    const out: BakedEntityPose[] = []
-    for (let e = 0; e < entityCount; e++) {
-      const ba = (a * entityCount + e) * 6
-      const bb = (b * entityCount + e) * 6
-      out.push({
-        id: entityIds[e] as string,
-        position: [
-          lerp(poses[ba] as number, poses[bb] as number, t),
-          lerp(poses[ba + 1] as number, poses[bb + 1] as number, t),
-          lerp(poses[ba + 2] as number, poses[bb + 2] as number, t)
-        ],
-        rotation: [
-          lerp(poses[ba + 3] as number, poses[bb + 3] as number, t),
-          lerp(poses[ba + 4] as number, poses[bb + 4] as number, t),
-          lerp(poses[ba + 5] as number, poses[bb + 5] as number, t)
-        ]
-      })
-    }
-    return out
+  function readPose(e: number, { a, b, t }: Slots): BakedEntityPose {
+    const ba = (a * entityCount + e) * 6
+    const bb = (b * entityCount + e) * 6
+    const at = (i: number) => lerp(poses[ba + i]!, poses[bb + i]!, t)
+    return { id: entityIds[e]!, position: [at(0), at(1), at(2)], rotation: [at(3), at(4), at(5)] }
   }
 
-  function cameraAt(frame: number): BakedCamera {
-    const f = integerFrame(frame)
+  function poseAt(frame: number): BakedEntityPose[] {
+    const slots = locate(integerFrame(frame))
+    const poses = new Array<BakedEntityPose>(entityCount)
+    for (let e = 0; e < entityCount; e++) poses[e] = readPose(e, slots)
+    return poses
+  }
+
+  function readCamera(f: number, { a, b, t }: Slots): BakedCamera {
     if (!cam || !cameraTrack) return { kind: 'scene' }
-    // 视角切换：cameraTrack 已展开成「该帧生效值」（默认 0 = 场景相机轨）
+    // The cut selects the row already adopted at the requested output frame.
     if ((cameraTrack[f - from] as number) === 0) return { kind: 'scene' }
-    const { a, b, t } = locate(f)
     const ca = a * 6
     const cb2 = b * 6
     return {
@@ -1022,16 +1032,35 @@ function prepareGame(
     }
   }
 
-  function hudAt(frame: number): HudValues {
-    const f = integerFrame(frame)
-    const ms = readScalar(speeds, f)
+  function readHud(f: number, slots: Slots): HudValues {
+    const ms = readScalar(speeds, slots)
     return {
       frame: f,
       speedMs: ms,
       speedKmh: ms * 3.6,
-      nitro: readScalar(nitros, f),
-      progress: clamp(readScalar(progress, f), 0, 1),
-      steering: readScalar(steers, f)
+      nitro: readScalar(nitros, slots),
+      progress: clamp(readScalar(progress, slots), 0, 1),
+      steering: readScalar(steers, slots)
+    }
+  }
+
+  function readVelocity({ a, b, t }: Slots): Vec3 {
+    const at = (i: number) => lerp(velocities[a * 3 + i]!, velocities[b * 3 + i]!, t)
+    return [at(0), at(1), at(2)]
+  }
+
+  // The installed L2 consumer owns exactly one vehicle, not every scene
+  // entity in the full-row inspection API.
+  const vehicleIndex = entityIds.indexOf(v.entity)
+  function readVehicleFrame(frame: number) {
+    const f = integerFrame(frame)
+    const slots = locate(f)
+    return {
+      pose: readPose(vehicleIndex, slots),
+      velocity: readVelocity(slots),
+      camera: readCamera(f, slots),
+      hud: readHud(f, slots),
+      spin: readScalar(spins, slots)
     }
   }
 
@@ -1058,25 +1087,28 @@ function prepareGame(
     mode,
     stride,
     durationFrames,
-    entityIds,
+    entityIds: [...entityIds],
     framesStored: storedFrames.length,
     floatsStored,
     bytesStored: floatsStored * 4 + (cameraTrack?.byteLength ?? 0),
-    worldVelocityAt(frame) {
-      const { a, b, t } = locate(frame)
-      const at = (i: number) => lerp(velocities[a * 3 + i]!, velocities[b * 3 + i]!, t)
-      return [at(0), at(1), at(2)]
-    },
+    worldVelocityAt: (frame) => readVelocity(locate(integerFrame(frame))),
     digest: digest.toString(16).padStart(8, '0'),
     overrides,
     poseAt,
-    cameraAt,
-    hudAt,
-    speedAt: (frame: number) => readScalar(speeds, frame),
-    wheelSpinAt: (frame: number) => readScalar(spins, frame)
+    cameraAt(frame) {
+      const f = integerFrame(frame)
+      return readCamera(f, locate(f))
+    },
+    hudAt(frame) {
+      const f = integerFrame(frame)
+      return readHud(f, locate(f))
+    },
+    speedAt: (frame) => readScalar(speeds, locate(integerFrame(frame))),
+    wheelSpinAt: (frame) => readScalar(spins, locate(integerFrame(frame)))
   }
   return {
     table,
+    readVehicleFrame,
     steps: sourceSteps.evaluations,
     adopted: restart
       ? {

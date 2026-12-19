@@ -1,16 +1,18 @@
 import { mountSpray } from './environment/spray-mesh.ts'
 import { requireWaterSurface } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
-import { createSetPieces, type SetPiecesSpec } from './set-pieces.ts'
+import { createSetPieces, validateLandingGroups, type SetPiecesSpec } from './set-pieces.ts'
 import { projectScreenPoint } from './camera/projection.ts'
+import { compareSurfaceHits } from './geometry/surface-selection.ts'
 import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
 import { waterEventLedger } from './motion/contact-replay.ts'
 import { prepareSupportedDrop, type SupportedDrop } from './motion/supported-drop.ts'
 import { gaitSupports, validateTerrainGait } from './character/terrain-gait.ts'
+import { pinLandingGeometry } from './character/landing-surface.ts'
 import { bindPlanarGraspSet, type PlanarGrasp } from './character/planar-grasp.ts'
-import type { DomainContact, ResultRef } from '@framegantry/schema'
+import type { DomainContact, ResultRef, SurfaceHit } from '@framegantry/schema'
 
-import type { LightSpec, CameraSpec, SkySpec, WaterSpec } from './scene-doc.ts'
+import type { LightSpec, CameraSpec, SkySpec, WaterSpec, createSceneDoc } from './scene-doc.ts'
 import type { createCharacterMount, PerformanceSeedScope } from './character/index.ts'
 import type { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 
@@ -62,6 +64,7 @@ export function createDirection(
   T: any,
   k: any,
   mountCast: ReturnType<typeof createCharacterMount>,
+  prepareScene: ReturnType<typeof createSceneDoc>['prepare'],
   resolve?: (key: string) => unknown,
   readView?: () => any,
   performanceSeed?: PerformanceSeedScope,
@@ -73,8 +76,23 @@ export function createDirection(
     for (const field of Object.keys(s))
       if (!Object.hasOwn(SHOT_FIELDS, field)) throw Error('E_SHOT_INPUT: unknown /' + field)
     const { fps, frames: durationFrames, scene, camera } = o
+    const secondsLimit = durationFrames / fps
+    if (s.cast?.gait !== undefined) validateTerrainGait(s.cast.gait, secondsLimit)
+    const landingGroups = s.cast?.gait?.landingGroups
+    validateLandingGroups(s.pieces, landingGroups)
     const floor = s.contactFloor
     if (s.water && floor) throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
+    // Normalize the real scene input before any host callback or resource mount.
+    const preparedScene = prepareScene({
+      terrain: s.cast?.gait?.terrain ?? null,
+      water: s.water ?? null,
+      camera: s.camera,
+      sky: s.sky,
+      entities: [],
+      lights: [{ id: 'key', type: 'sun', shadow: true }, ...(s.lights ?? [])],
+      timeline: { durationFrames }
+    })
+    const { water } = preparedScene
     const diveConstraints = s.cast?.dives?.length ? captureDiveConstraints?.(scene) : undefined
     const initialClock = createDomainClock(o.clock)
     const seed = s.cast ? o.instanceSeed : 0
@@ -85,8 +103,8 @@ export function createDirection(
       return new T.Color(hex)
     }
     const finish = (kind: string, name: string, wear = 0) => k.surface({ kind, color: 'color.' + name, seed, wear })
-    if (s.spray) requireWaterSurface(s.water, o.instancePath, '/spray')
-    const plane = s.water ?? floor
+    if (s.spray) requireWaterSurface(water ?? undefined, o.instancePath, '/spray')
+    const plane = water ?? floor
     if (s.drops?.length && !plane)
       throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
     if (
@@ -106,11 +124,9 @@ export function createDirection(
     if (s.contactSound && (!plane || typeof stageContactSound !== 'function'))
       throw Error('E_DOMAIN_CONTACT_AUDIO: needs a contact producer and the capture host')
     if (s.samples !== undefined) o.multisample(s.samples)
-    const pieces = s.pieces && createSetPieces(T, k, resolve).setPieces(s.pieces)
-    if (pieces) scene.add(pieces.root)
     const instanceStartSeconds = initialClock.instanceStartFrame / fps
-    const secondsLimit = durationFrames / fps
-    if (s.cast?.gait !== undefined) validateTerrainGait(s.cast.gait, secondsLimit)
+    const pieces = s.pieces && createSetPieces(T, k, resolve).setPieces(s.pieces, landingGroups)
+    if (pieces) scene.add(pieces.root)
     if (pieces?.outputs.length) {
       if (!o.domain?.publish) throw Error('E_DOMAIN_MOUNT: missing attach-point producer')
       for (const { point, checkLifetime } of pieces.outputs) {
@@ -228,30 +244,38 @@ export function createDirection(
       if (spray) scene.add(spray.root)
       if (typeof o.onBeforePaintFromView !== 'function')
         throw Error('E_DOMAIN_CAMERA_COMMIT: missing locked view consumer')
-      const environment = k.buildScene(
-        {
-          terrain: s.cast?.gait?.terrain ?? null,
-          water: s.water ?? null,
-          camera: s.camera,
-          sky: s.sky,
-          entities: [],
-          lights: [{ id: 'key', type: 'sun', shadow: true }, ...(s.lights ?? [])],
-          timeline: { durationFrames }
-        },
-        {
-          interactionGroup,
-          clock: initialClock,
-          waveSources: waveSources.length && s.water ? waveSources : undefined
-        }
-      )
-      const key = environment.lights.find((l: { id: string }) => l.id === 'key').light
+      const environment = preparedScene.build({
+        interactionGroup,
+        clock: initialClock,
+        waveSources: waveSources.length && water ? waveSources : undefined
+      })
+      const key = environment.lights.find(({ id }) => id === 'key')!.light
       key.shadow.mapSize.set(2048, 2048)
       key.shadow.normalBias = 0.018
       if (environment.root.userData.fog) scene.fog = environment.root.userData.fog
       scene.add(environment.root)
       if (s.cast?.gait) {
         if (!cast || !environment.terrain) throw Error('E_TERRAIN_GAIT: missing adopted terrain')
-        cast.bindGait(environment.terrain.raySurface)
+        const terrain = environment.terrain
+        const boxRay = pieces?.landingRay(initialClock)
+        const readTerrain = bindSceneObjectLifetime(terrain.mesh, environment.root, 'gait terrain')
+        const checkGeometry = pinLandingGeometry(terrain.mesh, 'terrain', readTerrain, () => environment.root.visible)
+        terrain.mesh.updateWorldMatrix(true, false)
+        const terrainMatrix = terrain.mesh.matrixWorld.clone()
+        const checkLifetime = () => {
+          checkGeometry()
+          terrain.mesh.updateWorldMatrix(true, false)
+          if (!terrain.mesh.matrixWorld.equals(terrainMatrix))
+            throw Error('E_TERRAIN_GAIT_SUPPORT: terrain changed outside its adopted world transform')
+        }
+        cast.bindGait((origin, maxDistance, seconds) => {
+          const terrainHits = terrain
+            .raySurface(origin, [0, -1, 0], maxDistance)
+            .map((hit: SurfaceHit) => ({ hit, checkLifetime }))
+          return [...terrainHits, ...(boxRay?.(origin, maxDistance, seconds) ?? [])].sort(({ hit: a }, { hit: b }) =>
+            compareSurfaceHits(a, b)
+          )
+        })
       }
       o.onBeforePaintFromView(({ position }: { position: { x: number; y: number; z: number } }) =>
         environment.sky.mesh.position.set(position.x, position.y, position.z)
@@ -472,7 +496,7 @@ export function createDirection(
                     instancePath: o.instancePath,
                     seed,
                     clock: initialClock,
-                    ...(s.water && { water: { id: surface, level: s.water.level, size: s.water.size } }),
+                    ...(water && { water: { id: surface, level: water.level, size: water.size } }),
                     skin: skins[1],
                     skins,
                     hair: finish('cloth', 'muted'),

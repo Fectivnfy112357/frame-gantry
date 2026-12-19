@@ -70,7 +70,7 @@ async function capture(id, fog, reflection, solid = false) {
         size: [48, 48],
         color: 'color.accent',
         amplitude: 0,
-        speed: 0,
+        angularSpeed: 1.44,
         ...(reflection ? { reflection: original.water.reflection } : {})
       },
       sky: { ...original.sky, fog }

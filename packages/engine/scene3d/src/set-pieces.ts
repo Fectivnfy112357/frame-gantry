@@ -3,7 +3,9 @@ import { attachedRigidFrame, type RigidFrame } from './character/rigid-attachmen
 import type { Vec3 } from './model-doc.ts'
 import type { AttachPoint, ResultRef } from '@framegantry/schema'
 import { bindSceneObjectLifetime } from './bindings.ts'
-import type { createStaging } from './staging.ts'
+import { placeStructureBox, type createStaging } from './staging.ts'
+import { raySurface } from './geometry/intersections.ts'
+import { pinLandingGeometry, type LandingRay } from './character/landing-surface.ts'
 import type { BuiltinSurfaceKind, createSurface, SurfaceInput } from './materials/surface.ts'
 import type { createPlanarSurface } from './materials/planar-surface.ts'
 
@@ -62,8 +64,29 @@ export function setPieceWorldSupportFrame(
   })
 }
 
+/** Resolve author-selected group names without creating any scene objects or resources. */
+export function validateLandingGroups(pieces: SetPiecesSpec | undefined, selected: readonly string[] | undefined) {
+  if (!selected?.length) return
+  if (!Array.isArray(pieces?.groups)) throw Error('E_TERRAIN_GAIT_SUPPORT: missing local box groups')
+  const remaining = new Set(selected)
+  const resolved = new Set<string>()
+  for (const group of pieces.groups) {
+    const id = group?.id
+    if (!id || (!remaining.has(id) && !resolved.has(id))) continue
+    if (resolved.has(id)) throw Error('E_TERRAIN_GAIT_SUPPORT: duplicate local box group ' + id)
+    if (!Array.isArray(group.parts) || !group.parts.length || group.parts.some((part) => part?.kind !== 'box'))
+      throw Error('E_TERRAIN_GAIT_SUPPORT: expected an existing named box group ' + id)
+    remaining.delete(id)
+    resolved.add(id)
+  }
+  if (remaining.size) throw Error('E_TERRAIN_GAIT_SUPPORT: unresolved local box group ' + [...remaining][0])
+}
+
 export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unknown) {
-  function setPieces({ materials, groups, floor }: SetPiecesSpec) {
+  function setPieces({ materials, groups, floor }: SetPiecesSpec, landingIds: readonly string[] = []) {
+    const landing = new Set(landingIds)
+    const landingOwners = new Map<string, (clock: DomainClock) => LandingRay>()
+    const landingGeometry = landing.size ? new T.BoxGeometry() : undefined
     const root = new T.Group()
     const palette = new Map<string, any>()
     const owners = new Set<string>()
@@ -97,7 +120,10 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       tuple(from)
       tuple(to)
       tuple(spin)
-      const frame = k.structure()
+      const isLanding = id !== undefined && landing.has(id)
+      const frame = isLanding ? null : k.structure()
+      // The opted-in boxes themselves are drawn, not an invisible query surrogate.
+      const landingGroup = isLanding ? new T.Group() : null
       for (const part of parts) {
         const { count, step } = part.repeat ?? { count: 1, step: [0, 0, 0] as Vec3 }
         if (!Number.isSafeInteger(count) || count < 1) throw Error('E_PIECE_COUNT')
@@ -137,12 +163,15 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
           }
         } else if ('topAnchors' in part) throw Error('E_PIECE_SUPPORT: only explicit box tops are supported')
         for (let i = 0; i < count; i++) {
-          if (part.kind === 'box') frame.box(offset(part.at, i), part.size, m)
-          else if (part.kind === 'beam') frame.beam(offset(part.from, i), offset(part.to, i), part.section, m)
+          if (part.kind === 'box') {
+            const at = offset(part.at, i)
+            if (landingGroup) landingGroup.add(placeStructureBox(T, landingGeometry, at, part.size, m))
+            else frame!.box(at, part.size, m)
+          } else if (part.kind === 'beam') frame!.beam(offset(part.from, i), offset(part.to, i), part.section, m)
           else throw Error('E_PIECE_KIND')
         }
       }
-      const group = frame.build()
+      const group = landingGroup ?? frame!.build()
       root.add(group)
       const start = new T.Vector3(...from),
         end = new T.Vector3(...to),
@@ -186,6 +215,68 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
         return result
       }
       supportReaders.set(group, { T, root, read: supportAt })
+      if (landingGroup) {
+        const objectId = id!
+        group.name = 'landing-surface:' + objectId
+        const read = bindSceneObjectLifetime(group, root, objectId)
+        const boxes = group.children.map((mesh: any, index: number) => {
+          const surfaceId = JSON.stringify([objectId, index])
+          const readBox = bindSceneObjectLifetime(mesh, group, surfaceId)
+          const pinGeometry = pinLandingGeometry(mesh, surfaceId, readBox, () => root.visible && read().visible)
+          return { surfaceId, readBox, pinGeometry }
+        })
+        landingOwners.set(objectId, (clock) => {
+          const frameAt = (seconds: number, side: Side) => {
+            read()
+            root.updateWorldMatrix(true, false)
+            if (!root.matrixWorld.equals(new T.Matrix4()))
+              throw Error('E_PIECE_SUPPORT: moving shot root needs its own declared motion')
+            return supportAt(clock, side, seconds)
+          }
+          return (origin, maxDistance, seconds) => {
+            const frame = frameAt(seconds, 'right')
+            const matrix = new T.Matrix4().compose(
+              new T.Vector3(...frame.position),
+              new T.Quaternion(...frame.quaternion),
+              new T.Vector3(1, 1, 1)
+            )
+            return boxes.flatMap(({ surfaceId, readBox, pinGeometry }: (typeof boxes)[number]) => {
+              const box = readBox()
+              if (!box.visible || !root.visible || !group.visible || !box.material?.visible) return []
+              pinGeometry()
+              if (box.matrixAutoUpdate) box.updateMatrix()
+              const local = box.matrix.clone()
+              const geometry = box.geometry
+              // Query the visible box's actual triangles in the source-second
+              // frame, without changing the currently adopted display frame.
+              const hits = raySurface(
+                T,
+                surfaceId,
+                {
+                  isMesh: box.isMesh,
+                  geometry,
+                  material: box.material,
+                  matrixWorld: matrix.clone().multiply(local)
+                },
+                origin,
+                [0, -1, 0],
+                maxDistance
+              )
+              return hits.map((hit) => ({
+                hit,
+                frameAt(at: number, side: Side) {
+                  pinGeometry()
+                  const same = readBox()
+                  if (same.matrixAutoUpdate) same.updateMatrix()
+                  if (!same.matrix.equals(local))
+                    throw Error('E_PIECE_SUPPORT: box changed outside its adopted group motion: ' + surfaceId)
+                  return frameAt(at, side)
+                }
+              }))
+            })
+          }
+        })
+      }
       for (const [pointId, position] of points) {
         const point: AttachPoint = {
           objectId: id!,
@@ -238,7 +329,11 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       if (!value) throw Error('E_PIECE_SUPPORT: unresolved local shot anchor ' + JSON.stringify(ref))
       return value
     }
-    return { root, setFrame, anchor, outputs: [...anchors.values()] }
+    function landingRay(clock: DomainClock): LandingRay {
+      const readers = [...landingOwners.values()].map((bind) => bind(clock))
+      return (origin, maxDistance, seconds) => readers.flatMap((ray) => ray(origin, maxDistance, seconds))
+    }
+    return { root, setFrame, anchor, landingRay, outputs: [...anchors.values()] }
   }
   return { setPieces }
 }

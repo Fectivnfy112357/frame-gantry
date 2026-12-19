@@ -1,8 +1,9 @@
-import type { ResultRef, SurfaceHit, Vec3 } from '@framegantry/schema'
+import type { ResultRef, Vec3 } from '@framegantry/schema'
 import type { TerrainSpec } from '../scene-doc.ts'
 import { adoptActorRoot, type ActorRootReader } from '../motion/actor-root.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
-import type { RigidFrame } from './rigid-attachment.ts'
+import { rigidPointVelocity, type RigidFrame } from './rigid-attachment.ts'
+import type { LandingRay } from './landing-surface.ts'
 
 type Three = typeof import('three')
 type Actor = ReturnType<ReturnType<typeof bindHumanAppearance>>
@@ -10,6 +11,7 @@ type SupportReader = (ref: ResultRef) => (seconds: number, side: 'left' | 'right
 type Plant = { fromSeconds: number; toSeconds: number } & ({ ground: Vec3 } | { support: ResultRef })
 export type TerrainGait = {
   terrain: TerrainSpec
+  landingGroups?: readonly string[]
   id: string
   height?: number
   fromSeconds: number
@@ -19,7 +21,6 @@ export type TerrainGait = {
   lift: number
   feet: { left: Plant[]; right: Plant[] }
 }
-type Ray = (origin: Vec3, direction: Vec3, maxDistance: number) => readonly SurfaceHit[]
 const vector = (item: unknown): item is Vec3 =>
   Array.isArray(item) && item.length === 3 && Array.from(item).every(Number.isFinite)
 
@@ -33,8 +34,23 @@ export function validateTerrainGait(input: TerrainGait, endSeconds: number) {
     throw Error('E_TERRAIN_GAIT: expected an actor, finite root span and bounded planted/swing phases')
   }
   if (
-    !keys(input, ['terrain', 'id', 'height', 'fromSeconds', 'toSeconds', 'root', 'rayDistance', 'lift', 'feet']) ||
+    !keys(input, [
+      'terrain',
+      'id',
+      'height',
+      'fromSeconds',
+      'toSeconds',
+      'root',
+      'rayDistance',
+      'lift',
+      'feet',
+      'landingGroups'
+    ]) ||
     !input.terrain ||
+    (input.landingGroups !== undefined &&
+      (!Array.isArray(input.landingGroups) ||
+        Array.from(input.landingGroups).some((id) => typeof id !== 'string' || !id.trim()) ||
+        new Set(input.landingGroups).size !== input.landingGroups.length)) ||
     typeof input.id !== 'string' ||
     !input.id.trim() ||
     (input.height !== undefined && (!Number.isFinite(input.height) || input.height <= 0)) ||
@@ -98,7 +114,7 @@ export function prepareTerrainGait(
   actor: Actor,
   input: TerrainGait,
   rootAt: ActorRootReader,
-  ray: Ray,
+  ray: LandingRay,
   supportFor?: SupportReader
 ) {
   const { fromSeconds, toSeconds, rayDistance, lift } = input
@@ -128,20 +144,44 @@ export function prepareTerrainGait(
           }
         }
       }
-      const hit = ray(phase.ground, [0, -1, 0], rayDistance).find((hit) => hit.worldNormal[1] > 0)
-      if (!hit)
+      const landing = ray(phase.ground, rayDistance, phase.fromSeconds).find(({ hit }) => hit.worldNormal[1] > 0)
+      if (!landing)
         throw Error(
           'E_TERRAIN_GAIT_MISS: ' +
             JSON.stringify({ actor: input.id, foot: side, position: phase.ground, seconds: phase.fromSeconds })
         )
+      const { hit, frameAt, checkLifetime } = landing!
+      if (frameAt) {
+        const initial = frameAt(phase.fromSeconds, 'right')
+        const inverse = new T.Quaternion(...initial.quaternion).invert()
+        const position = v(hit.worldPoint).sub(v(initial.position)).applyQuaternion(inverse)
+        const normal = v(hit.worldNormal).applyQuaternion(inverse)
+        return {
+          ...phase,
+          at(t: number, limit: 'left' | 'right') {
+            const now = frameAt(t, limit)
+            const rotation = new T.Quaternion(...now.quaternion)
+            const offset = position.clone().applyQuaternion(rotation)
+            return {
+              point: v(now.position).add(offset),
+              velocity: v(rigidPointVelocity(now.worldVelocity, now.worldAngularVelocity, offset.toArray())),
+              normal: normal.clone().applyQuaternion(rotation),
+              surface: hit.surfaceId
+            }
+          }
+        }
+      }
       return {
         ...phase,
-        at: (_t: number, _limit: 'left' | 'right') => ({
-          point: v(hit.worldPoint),
-          velocity: new T.Vector3(),
-          normal: v(hit.worldNormal),
-          surface: hit.surfaceId
-        })
+        at() {
+          checkLifetime?.()
+          return {
+            point: v(hit.worldPoint),
+            velocity: new T.Vector3(),
+            normal: v(hit.worldNormal),
+            surface: hit.surfaceId
+          }
+        }
       }
     })
     function target(t: number) {

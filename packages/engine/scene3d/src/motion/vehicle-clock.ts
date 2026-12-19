@@ -40,8 +40,12 @@ export function vehicleSourceClock(
     return (input.action === 'camera' ? authorToOutput : authorToPhysics).ceil(input.frame)
   }
 
-  const inputs = config
-    ? [...authored].sort((a, b) => a.frame - b.frame).map((event) => ({ ...event, frame: adopted(event) }))
+  // Map an action's authored position to its adopted timeline once. Checkpoint
+  // candidates can revisit prefixes but must preserve the original authored
+  // record order, not the prepared order or last-write projection.
+  const timed = config ? authored.map((event) => ({ event, step: adopted(event) })) : null
+  const inputs = timed
+    ? [...timed].sort((a, b) => a.event.frame - b.event.frame).map(({ event, step }) => ({ ...event, frame: step }))
     : authored
 
   return {
@@ -53,7 +57,10 @@ export function vehicleSourceClock(
     // Camera cuts select a presentation row; they never feed motion/smoothing.
     motionPrefixAt(nextFrame: number) {
       const last = sampling.locate(nextFrame - 1)
-      return authored.filter((event) => event.action !== 'camera' && adopted(event) < last.step + 1)
+      if (!timed) return authored.filter((event) => event.action !== 'camera' && event.frame <= last.step)
+      const result: GameInput[] = []
+      for (const { event, step } of timed) if (event.action !== 'camera' && step <= last.step) result.push(event)
+      return result
     }
   }
 }

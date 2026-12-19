@@ -27,8 +27,8 @@
   "assets": [
     {
       "path": "assets/scene.json",
-      "sha256": "94d266cab2fa04a56d823c50b5445e702e5ba6a87749c3539dc1f4b03b6c18d5",
-      "bytes": 4991,
+      "sha256": "79cc0f6660eef935638fe62704b71f60cfff9b52c141276b58990e269fccce9d",
+      "bytes": 4998,
       "kind": "scene",
       "required": true
     },

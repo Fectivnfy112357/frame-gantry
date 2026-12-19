@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { Vec2, Vec3 } from '@framegantry/schema'
 import * as THREE from 'three'
 import {
+  createAuthoredCurveQuery,
   createCurveQuery,
   createRouteQuery,
   routeSamples,
@@ -252,4 +253,65 @@ test('布置采样之前，按实际展开墙面和 JS 缓冲区容量拒绝不�
     () => sweepProfile(THREE, { path, profile, steps: Number.MAX_SAFE_INTEGER }),
     /E_SWEEP_CAPACITY.*\/steps/
   )
+})
+
+test('authored closed arc includes its last directed edge in local and transformed world units', () => {
+  const points: Vec3[] = [
+    [0, 0, 0],
+    [4, 0, 0],
+    [4, 0, 3]
+  ]
+  const transform = new THREE.Matrix4().makeScale(2, 1, 1)
+  const curve = createAuthoredCurveQuery(THREE, { points, closed: true }, () => transform)
+  const local = curve.sampleAt(3 / 4, 3, 'local')
+  const world = curve.sampleAt(3 / 4, 3, 'world')
+  const expectedWorld = (8 + 3 + Math.hypot(8, 3)) / (4 * Math.hypot(8, 3))
+  assert.ok(new THREE.Vector3(...local.worldPoint).distanceTo(new THREE.Vector3(4.8, 0, 1.8)) < 1e-12)
+  assert.ok(
+    new THREE.Vector3(...world.worldPoint).distanceTo(new THREE.Vector3(8 * expectedWorld, 0, 3 * expectedWorld)) <
+      1e-12
+  )
+  assert.ok(local.worldTangent[0] < 0 && local.worldTangent[2] < 0)
+  assert.deepEqual(curve.sampleAt(0, 0, 'world'), curve.sampleAt(1, 5, 'world'))
+  transform.setPosition(10, 20, 30)
+  assert.deepEqual(curve.sampleAt(1, 6, 'world').worldPoint, [10, 20, 30])
+  const smooth = (tension: number) =>
+    createAuthoredCurveQuery(THREE, { points, tension, closed: true }, () => transform)
+  assert.notDeepEqual(smooth(0).sampleAt(0.35, 0, 'local'), smooth(1).sampleAt(0.35, 0, 'local'))
+  assert.deepEqual(smooth(0).sampleAt(0, 0, 'local'), smooth(0).sampleAt(1, 10, 'local'))
+})
+
+test('closed vertical heading ties choose the forward arc and open ends keep the exact authored node', () => {
+  const identity = new THREE.Matrix4()
+  const ring = createAuthoredCurveQuery(
+    THREE,
+    {
+      points: [
+        [0, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0],
+        [1, 0, 0]
+      ],
+      closed: true
+    },
+    () => identity
+  )
+  const allowed = ([x, , z]: Vec3) => x !== 0 || z !== 0
+  const inspect = (fraction: number, seconds: number) => ring.sampleAt(fraction, seconds, 'local', allowed)
+  assert.deepEqual(inspect(0.125, 0), { worldPoint: [0, 0.5, 0], worldTangent: [1, 0, 0] })
+  assert.deepEqual(inspect(0.1, 1).worldTangent, [-1, 0, 0])
+  assert.deepEqual(inspect(0.15, 0).worldTangent, [1, 0, 0])
+  assert.deepEqual(inspect(0, 2), inspect(1, 0))
+
+  const points: Vec3[] = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [1, 0, 0.2]
+  ]
+  const open = createAuthoredCurveQuery(THREE, { points }, () => identity)
+  assert.deepEqual(open.sampleAt(1, 5, 'local').worldPoint, [1, 0, 0.2])
+  assert.deepEqual(open.sampleAt(1, 2, 'world').worldPoint, [1, 0, 0.2])
+  identity.makeScale(2, 3, 4)
+  assert.deepEqual(open.sampleAt(1, 7, 'local').worldPoint, [2, 0, 0.8])
+  assert.deepEqual(open.sampleAt(1, 9, 'world').worldPoint, [2, 0, 0.8])
 })

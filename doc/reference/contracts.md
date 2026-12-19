@@ -8,7 +8,9 @@
 
 静帧的采样策略、构图、姿态和种子属于 `IllustrationDesign`。它们不写入冻结的 Project、RenderPlan 或 manifest。捕获期间宿主报告的挂载、就绪与绘制失败通过调用异常传播，错误字段见同一手册。
 
-Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。装配尺度镜的独立位置、方向锁和裁剪许可由[装配 SDK](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)解释；它们不改变 ScreenProjection 的结果形状。
+Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。装配尺度镜的独立位置、方向锁和裁剪许可由[装配 SDK](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)解释；它们不改变 ScreenProjection 的结果形状。 SceneDoc 轨道只允许在当前文档用 `curveId` 寻址 `curves`，不向装配或结果协议新增引用类型；内联轨道与引用互斥，曲线自己的形状不会被镜头覆写。
+
+箱体支撑范围可在三维组件挂载时通过[步态镜头参数](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)声明，只在本镜头读取选中的已挂载表面；不改变装配、RenderPlan 或跨实例结果契约。
 
 `ModelDoc` 接收已确定的几何节点与变体；`tool`、`params` 不属于模型文档契约，写入会以 `E_MODEL_UNKNOWN_FIELD` 指向该字段。
 

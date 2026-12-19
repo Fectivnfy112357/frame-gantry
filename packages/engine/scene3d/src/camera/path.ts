@@ -2,7 +2,7 @@ import { buildArcLength, locateArcLength } from '@framegantry/authoring/internal
 import { progressOf, type DomainClock } from '@framegantry/det'
 import type { Vec3, SurfaceHit } from '@framegantry/schema'
 import { pathSampler, type PathCoefficients } from './path-coefficients.ts'
-import { createCurveQuery } from '../geometry/route.ts'
+import type { createAuthoredCurveQuery } from '../geometry/route.ts'
 import { unitDirection } from '../geometry/unit-direction.ts'
 
 type PositionSample = { position: Vec3; lookAt: Vec3 }
@@ -57,44 +57,36 @@ export function bindSceneCameraPath(
   }
 }
 
-export type CameraRail = {
-  curve: Vec3[]
-  ground: 'terrain'
-  metric: 'local' | 'world'
-  clearance: number
-  roll: number
-}
+type Selection = { from?: number; to?: number }
+type InlineRail = { curve: Vec3[]; tension?: number; closed?: boolean; curveId?: never }
+type LinkedRail = { curveId: string; curve?: never; tension?: never; closed?: never }
+export type CameraRail = (InlineRail | LinkedRail) &
+  Selection & {
+    ground: 'terrain'
+    metric: 'local' | 'world'
+    clearance: number
+    roll: number
+  }
 
 export function bindTerrainCameraRail(
   THREE: any,
   rail: CameraRail,
   ease: 'linear' | 'inOut' | undefined,
   clock: DomainClock,
-  owner: { matrixWorld: unknown; updateWorldMatrix(updateParents: boolean, updateChildren: boolean): void },
+  curve: ReturnType<typeof createAuthoredCurveQuery>,
   rayTerrain: (origin: Vec3, direction: Vec3, maxDistance: number) => readonly SurfaceHit[]
 ) {
-  let curve: ReturnType<typeof createCurveQuery>
-  try {
-    curve = createCurveQuery(
-      THREE,
-      rail.curve,
-      () => {
-        owner.updateWorldMatrix(true, false)
-        return owner.matrixWorld
-      },
-      ([x, , z]) => x !== 0 || z !== 0
-    )
-  } catch (err) {
-    throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: the declared rail has no positive arc length', { cause: err })
-  }
   return (localFrame: number): PositionSample & { roll: number } => {
     if (!Number.isFinite(localFrame)) throw new Error('E_DOMAIN_CAMERA_PATH: expected a finite local frame')
     const phase = progressOf({ localFrame, validFrames: clock.validFrames })
     const fraction = ease === 'linear' ? phase : phase < 0.5 ? 2 * phase * phase : 1 - (-2 * phase + 2) ** 2 / 2
     const seconds = (clock.instanceStartFrame + localFrame) / clock.fps
+    const start = rail.from ?? 0
+    const end = rail.to ?? 1
+    const advance = fraction === 0 ? start : fraction === 1 ? end : start + (end - start) * fraction
     let adopted: ReturnType<typeof curve.sampleAt>
     try {
-      adopted = curve.sampleAt(fraction, seconds, rail.metric)
+      adopted = curve.sampleAt(advance, seconds, rail.metric, ([x, , z]) => x !== 0 || z !== 0)
     } catch (err) {
       if (err instanceof Error && 'code' in err && err.code === 'E_ROUTE_DIRECTION')
         throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: no same-rail direction outside world up', { cause: err })

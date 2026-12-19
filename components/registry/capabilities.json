@@ -1148,8 +1148,8 @@
       "assets": [
         {
           "path": "assets/scene.json",
-          "sha256": "ac6b9c725e04d6c280883252d3b65cd3825d8892d37f51e09b71f0e9aef234d7",
-          "bytes": 2590,
+          "sha256": "eac04eece9c1266fd96152d1d21309ab8652d7ce2380e0485d2a21f82754eed2",
+          "bytes": 2597,
           "kind": "scene",
           "required": true
         },
@@ -1196,8 +1196,8 @@
       "assets": [
         {
           "path": "assets/scene.json",
-          "sha256": "94d266cab2fa04a56d823c50b5445e702e5ba6a87749c3539dc1f4b03b6c18d5",
-          "bytes": 4991,
+          "sha256": "79cc0f6660eef935638fe62704b71f60cfff9b52c141276b58990e269fccce9d",
+          "bytes": 4998,
           "kind": "scene",
           "required": true
         },

@@ -66,7 +66,7 @@ try {
         }
         el.take=ctx.scene3d.direct(ctx,{
           camera,sky,
-          water:{size:[2,6],level:0,color:'color.accent',segments:24},
+          water:{angularSpeed:1.44,size:[2,6],level:0,color:'color.accent',segments:24},
           pieces:${decor ? JSON.stringify({ materials: { wall: { kind: 'wood', color: 'color.warning' } }, groups: [{ parts: [{ kind: 'box', at: first.at, size: first.size, material: 'wall' }] }] }) : 'undefined'},
           cast:{dives:[{id:'jump',launch:[-0.92,0.8,-1.2],velocity:[0,1.1,1.2],takeoff:0}]},
           spray:{count:16,radius:0.012},

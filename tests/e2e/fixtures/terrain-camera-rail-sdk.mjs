@@ -50,8 +50,8 @@ const browser = await puppeteer.launch({
   executablePath: process.env.FRAMEGANTRY_CONTACT_CHROME,
   args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
 })
-async function withScene(name, fps, camera, inspect) {
-  writeScene({ ...scene, water: null, camera })
+async function withScene(name, fps, camera, inspect, curves) {
+  writeScene({ ...scene, water: null, camera, ...(curves ? { curves } : {}) })
   const id = name + '-' + fps
   const { artifact } = await compileAssembly(
     {
@@ -157,6 +157,57 @@ try {
       common = early
     })
   }
+  const namedPoints = [
+    [-4, -100, 0],
+    [0, -100, 0],
+    [0, -100, 3]
+  ]
+  const { curve: _inline, ...railSettings } = rail
+  const named = { type: 'path', ease: 'linear', rail: { ...railSettings, curveId: 'ridge' } }
+  const namedCurves = [{ id: 'ridge', points: namedPoints, closed: true }]
+  let latter
+  await withScene(
+    'named-closed',
+    24,
+    named,
+    async (sample) => {
+      const start = await sample(0)
+      assert.ok(start.witness && start.witness.ground !== null)
+      const end = await sample(1)
+      assert.deepEqual(end.witness, start.witness)
+      latter = await sample(0.75)
+      close(latter.witness.position, [-1.6, latter.witness.ground + rail.clearance, 1.8])
+      close(latter.witness.direction, [-0.8, 0, -0.6])
+      assert.deepEqual((await sample(0.75)).png, latter.png)
+    },
+    namedCurves
+  )
+  await withScene(
+    'named-selected',
+    60,
+    { ...named, rail: { ...named.rail, from: 0.25, to: 0.75 } },
+    async (sample) => {
+      const end = await sample(1)
+      close(end.witness.position, latter.witness.position)
+      close(end.witness.direction, latter.witness.direction)
+    },
+    namedCurves
+  )
+  let hard
+  for (const tension of [1, 0])
+    await withScene(
+      'named-tension-' + tension,
+      24,
+      named,
+      async (sample) => {
+        const first = await sample(0.35)
+        assert.ok(first.witness)
+        assert.deepEqual((await sample(0.35)).witness, first.witness)
+        if (hard) assert.notDeepEqual(first.witness.position, hard.witness.position)
+        hard = first
+      },
+      [{ ...namedCurves[0], tension }]
+    )
   await withScene(
     'vertical-join',
     24,

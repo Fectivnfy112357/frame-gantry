@@ -48,7 +48,7 @@ function host() {
 test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光共用方向', () => {
   const o = host()
   const scene = sdk.bind(theme)
-  const water = { size: [10, 10], level: 0, color: 'color.accent', segments: 256 }
+  const water = { angularSpeed: 1.44, size: [10, 10], level: 0, color: 'color.accent', segments: 256 }
   const shot = scene.direct(o, { camera, sky, water })
   const backdrop = o.scene.getObjectByName('sky')!
   const mesh = o.scene.getObjectByName('water') as InstanceType<typeof T.Mesh>
@@ -68,6 +68,75 @@ test('独立镜头按实例首尾和子帧求相机与水面，太阳和高光�
     /E_SHOT_INPUT: unknown \/platforms/
   )
 })
+test('direct 在挂载合法布景或分配水面和喷溅之前拒绝无效水面角速度', () => {
+  let allocations = 0
+  const scene = install({
+    THREE: {
+      ...T,
+      Mesh: class extends T.Mesh {
+        constructor(...args: ConstructorParameters<typeof T.Mesh>) {
+          super(...args)
+          allocations++
+        }
+      },
+      InstancedMesh: class extends T.InstancedMesh {
+        constructor(...args: ConstructorParameters<typeof T.InstancedMesh>) {
+          super(...args)
+          allocations++
+        }
+      }
+    }
+  }).bind(theme)
+  const water = { size: [4, 3], level: 0, color: 'color.accent' }
+  const intent = {
+    camera,
+    sky,
+    samples: 4,
+    pieces: {
+      materials: { wood: { kind: 'wood', color: 'color.accent' } },
+      groups: [
+        {
+          id: 'pad',
+          from: [0, 0, 0],
+          to: [0, 0, 0],
+          parts: [{ kind: 'box', at: [0, 0, 0], size: [0.4, 0.2, 0.3], material: 'wood' }]
+        }
+      ]
+    },
+    spray: { count: 2, radius: 0.01 }
+  }
+  const observe = () => {
+    const callbacks: string[] = []
+    const o = {
+      ...host(),
+      multisample: (n: number) => callbacks.push('samples:' + n),
+      onBeforePaintFromView: () => callbacks.push('view')
+    }
+    const sentinel = new T.Group()
+    o.scene.add(sentinel)
+    return { o, sentinel, callbacks }
+  }
+  for (const [input, error] of [
+    [water, /E_SCENE_NUMBER.*angularSpeed/],
+    [{ ...water, angularSpeed: 0 }, /E_SCENE_NUMBER.*angularSpeed/],
+    [{ ...water, speed: 1.44 }, /E_SCENE_UNKNOWN.*speed/],
+    [{ ...water, angularSpeed: 1.44, speed: 1.44 }, /E_SCENE_UNKNOWN.*speed/]
+  ] as const) {
+    const { o, sentinel, callbacks } = observe()
+    const before = allocations
+    assert.throws(() => scene.direct(o, { ...intent, water: input }), error)
+    assert.deepEqual(o.scene.children, [sentinel])
+    assert.deepEqual(callbacks, [])
+    assert.equal(allocations, before)
+  }
+  const { o, callbacks } = observe()
+  const before = allocations
+  scene.direct(o, { ...intent, water: { ...water, angularSpeed: 1.44 } })
+  assert.deepEqual(callbacks, ['samples:4', 'view'])
+  assert.ok(allocations > before)
+  assert.ok(o.scene.getObjectByName('water'))
+})
+
 test('无水的陆地走坐正常，仅主动声明的水动作或喷溅因缺水报错', async () => {
   const scene = sdk.bind(theme)
   const newTake = () => {
@@ -134,7 +203,7 @@ test('物理接触面互斥，同高或异高都在任何资源挂载前拒绝',
         scene.direct(o, {
           camera,
           sky,
-          water: { size: [4, 3], level: waterLevel, color: 'color.accent', segments: 24 },
+          water: { angularSpeed: 1.44, size: [4, 3], level: waterLevel, color: 'color.accent', segments: 24 },
           contactFloor: {
             id: 'yard',
             level: floorLevel,
@@ -294,7 +363,7 @@ test('真实镜头的命名演员运动随机流不随装配地址或外观流�
     const actor = scene.direct(o, {
       camera,
       sky,
-      water: { size: [10, 10], level: 0, color: 'color.accent' },
+      water: { angularSpeed: 1.44, size: [10, 10], level: 0, color: 'color.accent' },
       cast: { dives: [{ id: 'lead', launch: [0, 1, 0], velocity: [1, 2, 0], takeoff: 2 }] }
     })
     await domain.prepare()
@@ -793,4 +862,206 @@ test('different bodies plant on adopted terrain and swing onto distinct moving s
   assert.ok(landedAt[1]!.femur - landedAt[0]!.femur > 0.04)
   await assert.rejects(mount(24, true), /E_TERRAIN_GAIT_MISS.*walker.*-99/)
   await assert.rejects(mount(24, false, true), /E_TERRAIN_GAIT_REACH.*walker.*root.*surface.*seconds/)
+})
+
+test('an adopted two-level landing ray locks the precise bridge triangle in the moving carrier frame', async () => {
+  type Edit = (box: any, group: any, terrain: any) => void
+  async function run(
+    fps: number,
+    selected: string[] = ['bridge'],
+    order = [1.25, 0.25, 0.89, 1.25],
+    beam = false,
+    edit?: Edit
+  ) {
+    const o = { ...host(), fps, frames: 2 * fps + 1 }
+    const initialChildren = [...o.scene.children]
+    const inputBad = beam || selected.includes('missing')
+    const effects: string[] = []
+    const readMaterial = { kind: 'wood', color: 'color.warning' }
+    const materials = {
+      get wood() {
+        if (inputBad) effects.push('material')
+        return readMaterial
+      }
+    }
+    const watch = inputBad
+      ? {
+          multisample() {
+            effects.push('multisample')
+          },
+          light() {
+            effects.push('light')
+          }
+        }
+      : {}
+    const clock = (t: number) => ({
+      fps,
+      projectSeconds: 2 + t,
+      instanceStartFrame: 2 * fps,
+      localFrame: t * fps,
+      validFrames: o.frames
+    })
+    o.clock = clock(0)
+    const domain = createDomainMount([
+      {
+        instancePath: o.instancePath,
+        declaredPath: o.instancePath,
+        pointer: '/components/0/solve',
+        solve: { level: 'L0' }
+      }
+    ])
+    try {
+      const read = sdk.bind({ ...theme, 'material.roughness': '0.6', 'material.metalness': '0' }).direct(
+        { ...o, ...watch, domain: domain.forInstance(o.instancePath) },
+        {
+          camera,
+          sky,
+          ...(inputBad ? { samples: 4, fill: true } : {}),
+          pieces: {
+            materials,
+            groups: [
+              {
+                id: 'bridge',
+                to: [2, 0, 0],
+                spin: [0, Math.PI / 2, 0],
+                parts: beam
+                  ? [{ kind: 'beam', from: [-1, 0.21, 0], to: [1, 0.21, 0], section: [0.12, 0.12], material: 'wood' }]
+                  : [
+                      { kind: 'box', at: [0, 0.21, 0], size: [1.6, 0.12, 1.6], material: 'wood' },
+                      { kind: 'box', at: [-0.1, 0.32, 0.12], size: [0.16, 0.1, 0.16], material: 'wood' }
+                    ]
+              }
+            ]
+          },
+          cast: {
+            gait: {
+              id: 'walker',
+              height: 1.62,
+              fromSeconds: 0.25,
+              toSeconds: 1.75,
+              terrain: {
+                size: [6, 6],
+                segments: 8,
+                heightScale: 0.05,
+                seed: 19,
+                colorBand: { low: 'color.muted', mid: 'color.accent', high: 'color.surface' }
+              },
+              landingGroups: selected,
+              root: { from: [0.25, 0.9, 0], to: [1.75, 0.9, 0], yaw: 0 },
+              rayDistance: 2,
+              lift: 0.1,
+              feet: {
+                left: [
+                  { fromSeconds: 0.25, toSeconds: 1.4, ground: [0.15, 1, 0.04] },
+                  { fromSeconds: 1.52, toSeconds: 1.75, ground: [1.41, 1, 0.04] }
+                ],
+                right: [
+                  { fromSeconds: 0.25, toSeconds: 0.7, ground: [0.34, 0.13, 0.13] },
+                  { fromSeconds: 0.89, toSeconds: 1.75, ground: [0.98, 1, 0.13] }
+                ]
+              }
+            }
+          }
+        }
+      )
+      await domain.prepare()
+      const actor = o.scene.getObjectByName('gait-actor:walker')!
+      const bridge = o.scene.getObjectByName('landing-surface:bridge')
+      const terrain = o.scene.getObjectByName('terrain')!
+      const sole = (side: string) => {
+        const foot = actor.getObjectByName('foot' + side)!
+        const shoe = foot.children[0]!
+        return foot.localToWorld(new T.Vector3(0, shoe.position.y - shoe.scale.y, shoe.position.z))
+      }
+      const down = new T.Vector3(0, -1, 0)
+      if (edit) {
+        read.setFrame(clock(0.25))
+        const before = sole('L').toArray()
+        edit(bridge!.children[0], bridge!, terrain)
+        assert.throws(() => read.setFrame(clock(0.5)), /adopted landing surface changed|binding_stale/i)
+        assert.deepEqual(sole('L').toArray(), before, 'invalidating the foot source never adopts another pose')
+        return []
+      }
+      const targets = order.map((t) => {
+        read.setFrame(clock(t))
+        o.scene.updateMatrixWorld(true)
+        const left = sole('L')
+        const right = sole('R')
+        if (t === 0.25) {
+          const hit = (x: number, y: number, z: number) =>
+            new T.Raycaster(new T.Vector3(x, y, z), down).intersectObjects(
+              bridge ? [terrain, ...bridge.children] : [terrain]
+            )
+          const above = hit(0.15, 1, 0.04)
+          const below = hit(0.34, 0.13, 0.13)
+          assert.ok(left.distanceTo(above[0]!.point) < 1e-10)
+          assert.ok(right.distanceTo(below[0]!.point) < 1e-10)
+          assert.equal(below[0]!.object, terrain)
+          if (bridge) {
+            assert.equal(above[0]!.object, bridge.children[0])
+            assert.ok(
+              above.some(({ object }: { object: unknown }) => object === terrain),
+              'the selected ray truly intersects both surfaces'
+            )
+          } else assert.equal(above[0]!.object, terrain)
+        }
+        if (t === 0.89 && bridge) {
+          const step = new T.Raycaster(new T.Vector3(0.98, 1, 0.13), down).intersectObjects(bridge.children)[0]!
+          assert.equal(step.object, bridge.children[1])
+          assert.ok(right.distanceTo(step.point) < 1e-10)
+        }
+        assert.deepEqual(read.impacts, [])
+        return { left: left.toArray(), right: right.toArray() }
+      })
+      return targets
+    } finally {
+      if (inputBad) {
+        assert.deepEqual(effects, [], 'invalid author selections refuse before light, sampling or material work')
+        assert.deepEqual(o.scene.children, initialChildren, 'invalid author selections are rejected before mount')
+      }
+      await domain.dispose()
+    }
+  }
+  const first = await run(24)
+  const [turned, planted, , repeated] = first
+  assert.deepEqual(turned, repeated)
+  const a = planted!.left
+  const b = turned!.left
+  // A 1 m shift and +90° yaw over exactly one second, independently of 05.
+  assert.ok(new T.Vector3(...b).distanceTo(new T.Vector3(1.25 + a[2]!, a[1]!, 0.25 - a[0]!)) < 1e-10)
+  const at60 = await run(60)
+  first.forEach(({ left, right }, i) => {
+    assert.ok(new T.Vector3(...left).distanceTo(new T.Vector3(...at60[i]!.left)) < 1e-10)
+    assert.ok(new T.Vector3(...right).distanceTo(new T.Vector3(...at60[i]!.right)) < 1e-10)
+  })
+  assert.deepEqual((await run(24, ['bridge'], [1.25]))[0], turned, 'separate cold mount into the same gait segment')
+  await run(24, [], [0.25])
+  await assert.rejects(run(24, ['missing']), /unresolved local box group missing/)
+  await assert.rejects(run(24, ['bridge'], [0.25], true), /expected an existing named box group bridge/)
+  const edits: Edit[] = [
+    (box) => {
+      box.visible = false
+    },
+    (_, group) => {
+      group.visible = false
+    },
+    (box) => {
+      box.geometry.setDrawRange(0, 0)
+    },
+    (box) => {
+      box.material.visible = false
+    },
+    (box) => {
+      const positions = box.geometry.attributes.position
+      positions.setY(0, positions.getY(0) - 1)
+      positions.needsUpdate = true
+    },
+    (box) => {
+      box.geometry.setIndex([])
+    },
+    (_, __, terrain) => {
+      terrain.geometry.setDrawRange(0, 0)
+    }
+  ]
+  for (const edit of edits) await run(24, ['bridge'], [0.25], false, edit)
 })

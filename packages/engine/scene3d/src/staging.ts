@@ -3,6 +3,14 @@ import { railParts, stairParts } from './architecture/parts.ts'
 import type { Vec3 } from './model-doc.ts'
 
 /** 静态件一次入组。活动件由作者挂在独立节点，避免实例化后丢失变换。 */
+export function placeStructureBox(T: any, unit: any, p: Vec3, size: Vec3, material: any) {
+  const mesh = new T.Mesh(unit, material)
+  mesh.position.set(...p)
+  mesh.scale.set(...size)
+  mesh.castShadow = mesh.receiveShadow = !material.transparent
+  return mesh
+}
+
 export function createStaging(T: any, batch: (meshes: any[]) => any) {
   function structure() {
     const meshes: any[] = []
@@ -16,8 +24,8 @@ export function createStaging(T: any, batch: (meshes: any[]) => any) {
       return mesh
     }
     function box(p: Vec3, size: Vec3, material: any) {
-      const mesh = place(unit, material, p)
-      mesh.scale.set(...size)
+      const mesh = placeStructureBox(T, unit, p, size, material)
+      meshes.push(mesh)
       return mesh
     }
     function beam(from: Vec3, to: Vec3, section: [number, number], material: any) {

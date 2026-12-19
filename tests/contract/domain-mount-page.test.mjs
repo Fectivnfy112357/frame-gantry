@@ -24,7 +24,7 @@ writeFileSync(
     el.take = o.scene3d.direct(o, {
       camera: {type:'path', points:[[0,4,10],[1,4,10]], lookAt:[0,1,0], ease:'linear'},
       sky: {kind:'gradient',zenith:'color.surface',horizon:'color.text',sun:{elevation:30,azimuth:90}},
-      water: {size:[10,10],level:0,color:'color.accent',segments:8},
+      water: {angularSpeed:1.44,size:[10,10],level:0,color:'color.accent',segments:8},
       cast: {dives:[{id:'diver',launch:[0,2,0],velocity:[1,2,0],takeoff:0}]},
       spray: {count:8,radius:0.04}
     })

@@ -43,11 +43,12 @@
 
 同一父级下的滑轨和活动部件可用 `geom.slideAssembly({ track, part, limit })` 对齐。两者各声明局部枢轴 `pivot` 和方向 `axis`，`limit` 是沿轨道的最小、最大行程（米）。`at(distance)` 返回限位后的局部矩阵 `local`、已达行程 `distance`、枢轴 `pivot` 和是否触发限位 `limited`。将矩阵一次写入活动件的父节点，装饰缩放留给子节点。内置的[产品台环灯](../../components/shots/product-stage/src/index.ts)走这条路径，无需人物、相机或新的装配字段。
 
-要让场景路径相机保持地形净空，可在 `camera.type: "path"` 下改用 `rail: { curve, ground: "terrain", metric, clearance, roll }`，不同时提供原 `points/lookAt/loop`。
+要让场景路径相机保持地形净空，可在 `camera.type: "path"` 下改用 `rail: { curve, ground: "terrain", metric, clearance, roll }`，不同时提供原 `points/lookAt/loop`。也可在同一个 SceneDoc 声明 `curves: [{ id: "ridge", points, closed, tension }]`，导轨用 `curveId: "ridge"` 代替 `curve`。
 
-- `curve` 是本 SceneDoc 的三维折线路径，使用 03 同一弧长查询。 `metric: "local"` 按局部距离推进，`"world"` 按实际世界变换后的距离推进；两者都返回世界位姿。镜头末帧仍按宿主局部帧进度确定。
+- 省略 `tension` 保持精确折线；显式 `tension`（0–1）用既有 Hermite 张力语义为各控制点跨度采样 12 个近似线段，不承诺解析级切向连续性。`closed: true` 把最后一段接回首点，起止构图都采用接缝出段朝向。内联 `curve` 可自带这两项；引用 `curveId` 后只能在曲线定义处给出。重复或找不到的本地 ID 会拒绝，不跨 SceneDoc 查找。
+- `from`、`to` 可选且按先后限定在 0–1 的弧长比例内，省略使用 0 和 1。 `metric: "local"` 按局部距离推进，`"world"` 按实际世界变换后的距离推进；两者都返回世界位姿。镜头末帧仍按宿主局部帧进度确定。
 - `clearance` 是非负最小垂直净空（米）。只查当前场景采用的真实地形三角面；需要时在当前采样点抬高相机。没有地形或轨道点在地形范围外会明确拒绝，不用平地兜底，也不保证未请求时刻或其它物体的避碰。
-- 镜头沿所声明路径的切向看，并按 `roll` 绕镜头前向转动（度）。遇到垂直切向时，沿同一曲线取最近的非垂直切向（等距取出段方向），不读取上一帧。零长路径、整条轨道都没有可用朝向或位姿不能表示时拒绝。原路径形式不变；局部折线不是跨资产曲线引用。
+- 镜头沿所声明路径的切向看，并按 `roll` 绕镜头前向转动（度）。遇到垂直切向时，沿同一曲线取最近的非垂直切向（等距取出段方向），不读取上一帧。零长路径、整条轨道都没有可用朝向或位姿不能表示时拒绝。原路径形式不变；这里的引用只认同一场景内的曲线。
 
 使用 `waterTrack(subjectId, partId, surfaceId, keys, level, fps)` 传入接触点的递增帧序列，每项为 `{frame, position:[x,y,z]}`。用 `track.at(f)` 摆放主体，按分段线性轨迹与静水面求出 `track.entries`。从上方向下穿越或到达水面产生入水事件；已知两侧均在水面外的瞬时擦边不计作入水。事件包含主体、部位、表面、局部秒、世界位置、法线、相对速度和穿越序号。浅水移动时用 `opts.scene3d.environment.sampleWake(track.surfaceTimeline, intervalSeconds, depth, contains)` 另取尾迹；`contains(worldPoint)` 读取实际采用的水域范围，域外不发射。
 

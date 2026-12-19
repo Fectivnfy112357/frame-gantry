@@ -28,6 +28,7 @@ import type { GameSpec } from './game-doc.ts'
 import { validateGameSpec } from './game-doc.ts'
 import { preparePathCoefficients } from './camera/path-coefficients.ts'
 import { bindSceneCameraPath, bindTerrainCameraRail, type CameraRail } from './camera/path.ts'
+import { createAuthoredCurveQuery, type SpatialCurve } from './geometry/route.ts'
 import { sceneInputSignature, type ScenePreparedSource } from './scene-preparation.ts'
 
 // 错误类型与校验原语只有一份（validate.ts）；这里再导出是为了既有调用方按包根导入不改。
@@ -130,6 +131,8 @@ export type CameraSpec =
     }
   | { type: 'handheld'; position: Vec3; lookAt: Vec3; seed: number; amplitude?: number; fov?: number }
 
+type NamedCurve = SpatialCurve & { id: string }
+
 export interface SceneDoc {
   units?: 'm'
   terrain: TerrainSpec | null
@@ -138,6 +141,7 @@ export interface SceneDoc {
   lights: LightSpec[]
   entities: EntitySpec[]
   camera: CameraSpec
+  curves?: NamedCurve[]
   timeline: { durationFrames: number }
   /**
    * 3D 游戏系统配置：车辆、输入时间线、AI、相机轨、HUD。
@@ -163,6 +167,7 @@ export interface SceneWorld {
 
 export interface NormalizedScene extends SceneWorld {
   camera: CameraSpec
+  curves?: NamedCurve[]
 }
 
 const TERRAIN_KEYS = ['size', 'segments', 'heightScale', 'seed', 'colorBand']
@@ -329,6 +334,43 @@ function normalizeEntity(raw: unknown, where: string): EntitySpec {
   return out
 }
 
+function readSpatialCurve(raw: Record<string, unknown>, pointKey: 'points' | 'curve', where: string) {
+  const value = raw[pointKey]
+  const pointPath = where + '/' + pointKey
+  if (!Array.isArray(value) || value.length < 2)
+    fail('E_SCENE_CAMERA_PATH', pointPath, 'curve needs at least two points')
+  if (raw.closed !== undefined && typeof raw.closed !== 'boolean')
+    fail('E_SCENE_CAMERA_PATH', where + '/closed', 'closed must be boolean')
+  return {
+    points: value.map((p, i) => vec(p, 3, pointPath + '/' + i) as Vec3),
+    ...(raw.tension === undefined ? {} : { tension: num(raw.tension, where + '/tension', { min: 0, max: 1 }) }),
+    ...(raw.closed === undefined ? {} : { closed: raw.closed })
+  }
+}
+
+function normalizeCurves(raw: unknown): NamedCurve[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) fail('E_SCENE_CAMERA_PATH', '/curves', 'expected a list of locally named curves')
+  const ids = new Set<string>()
+  return raw.map((row: unknown, index) => {
+    const path = '/curves/' + index
+    if (!isObject(row)) fail('E_SCENE_CAMERA_PATH', path, 'expected a curve declaration')
+    onlyKeys(row, ['id', 'points', 'tension', 'closed'], path)
+    const id = row.id
+    if (typeof id !== 'string' || !ID.test(id) || ids.has(id))
+      fail('E_SCENE_CAMERA_CURVE_ID', path + '/id', 'expected a unique local curve id matching ' + ID.source)
+    ids.add(id)
+    return { id, ...readSpatialCurve(row, 'points', path) }
+  })
+}
+
+function requireCurveReference(camera: CameraSpec, curves: readonly NamedCurve[]) {
+  if (camera.type !== 'path' || !('rail' in camera) || camera.rail.curveId === undefined) return
+  const id = camera.rail.curveId
+  if (!curves.some((curve) => curve.id === id))
+    fail('E_SCENE_REF_MISSING', '/camera/rail/curveId', 'unknown local curve ' + id)
+}
+
 function normalizeCamera(raw: unknown, where: string): CameraSpec {
   if (!isObject(raw)) fail('E_SCENE_SHAPE', where, 'camera must be an object')
   const type = raw.type
@@ -347,16 +389,34 @@ function normalizeCamera(raw: unknown, where: string): CameraSpec {
     const path = where + '/rail'
     const value = raw.rail
     if (!isObject(value)) fail('E_SCENE_CAMERA_PATH', path, 'rail must be an object')
-    onlyKeys(value, ['curve', 'metric', 'ground', 'clearance', 'roll'], path)
-    if (!Array.isArray(value.curve) || value.curve.length < 2)
-      fail('E_SCENE_CAMERA_PATH', path + '/curve', 'rail needs at least two curve points')
+    onlyKeys(
+      value,
+      ['curve', 'curveId', 'closed', 'tension', 'from', 'to', 'metric', 'ground', 'clearance', 'roll'],
+      path
+    )
+    if (value.curveId !== undefined) {
+      if (typeof value.curveId !== 'string' || !ID.test(value.curveId))
+        fail('E_SCENE_CAMERA_CURVE_ID', path + '/curveId', 'expected a local curve id matching ' + ID.source)
+      if (value.curve !== undefined || value.closed !== undefined || value.tension !== undefined)
+        fail('E_SCENE_CAMERA_PATH', path + '/curveId', 'a referenced curve owns its points, closure and tension')
+    }
+    const from = value.from === undefined ? undefined : num(value.from, path + '/from', { min: 0, max: 1 })
+    const to = value.to === undefined ? undefined : num(value.to, path + '/to', { min: 0, max: 1 })
+    if ((from ?? 0) > (to ?? 1)) fail('E_SCENE_CAMERA_PATH', path + '/to', 'rail interval must be ordered')
+    const source = (() => {
+      if (typeof value.curveId === 'string') return { curveId: value.curveId }
+      const { points: curve, ...shape } = readSpatialCurve(value, 'curve', path)
+      return { curve, ...shape }
+    })()
     if (value.metric !== 'local' && value.metric !== 'world')
       fail('E_SCENE_CAMERA_PATH', path + '/metric', 'rail metric must be local or world')
     if (value.ground !== 'terrain') fail('E_SCENE_CAMERA_PATH', path + '/ground', 'rail must bind the declared terrain')
     const out: CameraSpec = {
       type: 'path',
       rail: {
-        curve: value.curve.map((p, i) => vec(p, 3, path + '/curve/' + i) as Vec3),
+        ...source,
+        ...(from === undefined ? {} : { from }),
+        ...(to === undefined ? {} : { to }),
         metric: value.metric,
         ground: value.ground,
         clearance: num(value.clearance, path + '/clearance', { min: 0 }),
@@ -430,9 +490,10 @@ function normalizeCamera(raw: unknown, where: string): CameraSpec {
 
 function sceneParts(raw: unknown) {
   if (!isObject(raw)) fail('E_SCENE_SHAPE', '', 'scene doc must be an object')
-  onlyKeys(raw, ['units', 'terrain', 'water', 'sky', 'lights', 'entities', 'camera', 'timeline', 'game'], '')
-  const { camera, ...world } = raw
-  return { camera, world }
+  onlyKeys(raw, ['units', 'terrain', 'water', 'sky', 'lights', 'entities', 'camera', 'curves', 'timeline', 'game'], '')
+  // Camera-only declarations must not alter the separately prepared world.
+  const { camera, curves, ...world } = raw
+  return { camera, world, curves: normalizeCurves(curves) }
 }
 
 export function normalizeSceneWorld(raw: Record<string, unknown>): SceneWorld {
@@ -491,12 +552,15 @@ function readSceneCamera(raw: unknown, world: SceneWorld): CameraSpec {
 export function validateSceneDoc(raw: unknown): NormalizedScene {
   const input = sceneParts(raw)
   const world = normalizeSceneWorld(input.world)
-  return { ...world, camera: readSceneCamera(input.camera, world) }
+  const camera = readSceneCamera(input.camera, world)
+  requireCurveReference(camera, input.curves)
+  return { ...world, camera, ...(input.curves.length ? { curves: input.curves } : {}) }
 }
 
 export function scenePreparationInputs(raw: unknown) {
   const source = sceneParts(raw)
   const camera = normalizeCamera(source.camera, '/camera')
+  requireCurveReference(camera, source.curves)
   return { world: source.world, camera }
 }
 
@@ -615,6 +679,7 @@ function tokenNumber(opts: SceneBuildOptions, name: string, where: string): numb
 export function createSceneDoc(opts: SceneBuildOptions): {
   validate: (doc: unknown) => NormalizedScene
   build: (doc: unknown, input?: SceneBuildInput) => BuiltScene
+  prepare: (doc: unknown) => { water: SceneWorld['water']; build: (input?: SceneBuildInput) => BuiltScene }
   heightAt: (doc: unknown, x: number, z: number) => number
 } {
   const THREE = opts.THREE
@@ -701,15 +766,13 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const seg = w.segments ?? 32
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
-    // 角速度按弧度/秒：默认值等于旧口径在 24 fps 下的相位推进（0.06 × 24）
-    const angularSpeed = w.speed ?? 1.44
     const mesh = new THREE.Mesh(geo, null)
     mesh.name = 'water'
     mesh.position.y = w.level
     mesh.receiveShadow = true
     const surface = createWaterSurface({
       size: w.size,
-      angularSpeed,
+      angularSpeed: w.angularSpeed,
       poseAt() {
         const adopted = readWater()
         adopted.updateWorldMatrix(true, false)
@@ -927,26 +990,53 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function buildCameraRig(spec: CameraSpec, world: Omit<BuiltScene, 'camera'>, source: SceneBuildInput): CameraRig {
+  function prepareCameraRail(
+    spec: CameraSpec,
+    source: SceneBuildInput,
+    curves: readonly NamedCurve[],
+    readOwner: () => BuiltScene['root'] | undefined
+  ) {
+    if (spec.type !== 'path' || !('rail' in spec)) return
+    if (!source.clock) fail('E_SCENE_FPS', '/clock', 'camera rail needs the project clock')
+    const clock = createDomainClock(source.clock)
+    const { rail } = spec
+    const index = rail.curveId === undefined ? -1 : curves.findIndex(({ id }) => id === rail.curveId)
+    const shape =
+      rail.curveId === undefined ? { points: rail.curve, tension: rail.tension, closed: rail.closed } : curves[index]!
+    try {
+      // Local geometry and clock must be valid before world factories can allocate
+      // reflection resources. The transform belongs to the adopted world at read time.
+      const curve = createAuthoredCurveQuery(THREE, shape, () => {
+        const owner = readOwner()
+        if (!owner) throw new Error('E_DOMAIN_CAMERA_PATH: curve owner has not been adopted')
+        owner.updateWorldMatrix(true, false)
+        return owner.matrixWorld
+      })
+      return { curve, clock }
+    } catch (cause) {
+      const path = rail.curveId === undefined ? '/camera/rail/curve' : '/curves/' + index
+      throw new Error('E_DOMAIN_CAMERA_PATH_DEGENERATE: no positive finite arc at ' + path, { cause })
+    }
+  }
+
+  function buildCameraRig(
+    spec: CameraSpec,
+    world: Omit<BuiltScene, 'camera'>,
+    preparedRail: ReturnType<typeof prepareCameraRail>
+  ): CameraRig {
     const { entities, root: owner, durationFrames, terrain } = world
     const fov = spec.fov ?? tokenNumber(opts, 'camera.fov', '/camera/fov')
     if (spec.type === 'fixed') {
       return { spec, fov, poseAt: () => ({ position: [...spec.position] as Vec3, lookAt: [...spec.lookAt] as Vec3 }) }
     }
     if (spec.type === 'path' && 'rail' in spec) {
-      if (!source.clock) fail('E_SCENE_FPS', '/clock', 'camera rail needs the project clock')
       if (!terrain) fail('E_DOMAIN_CAMERA_PATH_GROUND', '/camera/rail/ground', 'declared terrain is absent')
+      if (!preparedRail) fail('E_DOMAIN_CAMERA_PATH', '/camera/rail', 'rail was not prepared')
+      const { curve, clock } = preparedRail
       return {
         spec,
         fov,
-        poseAt: bindTerrainCameraRail(
-          THREE,
-          spec.rail,
-          spec.ease,
-          createDomainClock(source.clock),
-          owner,
-          terrain.raySurface
-        )
+        poseAt: bindTerrainCameraRail(THREE, spec.rail, spec.ease, clock, curve, terrain.raySurface)
       }
     }
     if (spec.type === 'path') {
@@ -1088,28 +1178,35 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     }
   }
 
-  function build(docRaw: unknown, input: SceneBuildInput = {}): BuiltScene {
-    if (input === null || typeof input !== 'object' || Array.isArray(input))
-      fail('E_SCENE_SHAPE', '/input', 'expected object')
-    onlyKeys(
-      input as unknown as Record<string, unknown>,
-      ['clock', 'interactionGroup', 'waveSources', 'models', 'tokens'],
-      '/input'
-    )
+  function prepare(docRaw: unknown) {
     const raw = sceneParts(docRaw)
     const cached = opts.prepared?.('world-layout', sceneInputSignature(raw.world))
     const definition = cached?.kind === 'world-layout' ? cached.value : normalizeSceneWorld(raw.world)
     const camera = readSceneCamera(raw.camera, definition)
-    const world = buildWorld(definition, input)
+    requireCurveReference(camera, raw.curves)
     return {
-      ...world,
-      camera: buildCameraRig(camera, world, input)
+      water: definition.water,
+      build(input: SceneBuildInput = {}): BuiltScene {
+        if (input === null || typeof input !== 'object' || Array.isArray(input))
+          fail('E_SCENE_SHAPE', '/input', 'expected object')
+        onlyKeys(
+          input as unknown as Record<string, unknown>,
+          ['clock', 'interactionGroup', 'waveSources', 'models', 'tokens'],
+          '/input'
+        )
+        const adopted: { root?: BuiltScene['root'] } = {}
+        const preparedRail = prepareCameraRail(camera, input, raw.curves, () => adopted.root)
+        const world = buildWorld(definition, input)
+        adopted.root = world.root
+        return { ...world, camera: buildCameraRig(camera, world, preparedRail) }
+      }
     }
   }
 
   return {
     validate: validateSceneDoc,
-    build,
+    build: (doc, input) => prepare(doc).build(input),
+    prepare,
     /** 非接触标量：支撑、碰撞与落点必须对已挂载的实际三角面查询。 */
     heightAt(docRaw: unknown, x: number, z: number): number {
       const doc = validateSceneDoc(docRaw)

@@ -1,4 +1,4 @@
-import { arcSegmentAt, buildArcLength } from '@framegantry/authoring/internal'
+import { arcSegmentAt, buildArcLength, sampleSpline3 } from '@framegantry/authoring/internal'
 import { ModelDocError, type Vec3 } from '../model-doc.ts'
 import type { RouteSample } from '@framegantry/schema'
 import { unitDirection } from './unit-direction.ts'
@@ -30,7 +30,7 @@ function shapeRoute(path: readonly Vec3[], closed = false) {
     total: table.total,
     vertices: [0, ...table.ends],
     at(distance: number, usable?: (tangent: Vec3) => boolean) {
-      const { index, start } = arcSegmentAt(table, distance, 'outgoing')
+      const { index, start, end } = arcSegmentAt(table, distance, 'outgoing')
       const { a, b, length } = spans[index]!
       const ratio = (distance - start) / length
       const direction = ({ a, b, length }: (typeof spans)[number]) => a.map((v, i) => (b[i]! - v) / length) as Vec3
@@ -39,14 +39,21 @@ function shapeRoute(path: readonly Vec3[], closed = false) {
         // Find the nearest valid direction along this same arc, without using
         // any previously sampled frame. At equal distance use the outgoing side.
         let best = Infinity
+        let bestIsForward = false
         for (let i = 0; i < spans.length; i++) {
           const lo = i === 0 ? 0 : table.ends[i - 1]!
           const hi = table.ends[i]!
-          const separation = Math.max(lo - distance, distance - hi, 0)
-          if (separation > best) continue
+          const forward =
+            distance <= lo ? lo - distance : distance < hi ? 0 : closed ? table.total - distance + lo : Infinity
+          const backward =
+            distance >= hi ? distance - hi : distance > lo ? 0 : closed ? table.total - hi + distance : Infinity
+          const separation = Math.min(forward, backward)
+          const isForward = forward <= backward
+          if (separation > best || (separation === best && (bestIsForward || !isForward))) continue
           const candidate = direction(spans[i]!)
           if (!usable(candidate)) continue
           best = separation
+          bestIsForward = isForward
           tangent = candidate
         }
         if (best === Infinity)
@@ -54,9 +61,9 @@ function shapeRoute(path: readonly Vec3[], closed = false) {
       }
       return {
         point:
-          ratio <= 0
+          distance <= start || ratio <= 0
             ? ([...a] as Vec3)
-            : ratio >= 1
+            : distance >= end || ratio >= 1
               ? ([...b] as Vec3)
               : (a.map((v, i) => v + (b[i]! - v) * ratio) as Vec3),
         tangent
@@ -83,11 +90,35 @@ export function createCurveQuery(
   matrixAt: (seconds: number) => any,
   usableWorldTangent?: (tangent: Vec3) => boolean
 ) {
-  const local = shapeRoute(path)
+  const query = bindCurvePolyline(T, path, matrixAt, false)
+  return {
+    sampleAt(fraction: number, seconds: number, metric: 'local' | 'world') {
+      return query.sampleAt(fraction, seconds, metric, usableWorldTangent)
+    }
+  }
+}
+
+export type SpatialCurve = { points: readonly Vec3[]; closed?: boolean; tension?: number }
+
+/** One authored shape, with one source of route lengths for local/world sampling. */
+export function createAuthoredCurveQuery(T: any, source: SpatialCurve, matrixAt: (seconds: number) => any) {
+  const closed = source.closed === true
+  // Tension belongs to the smooth curve declaration, not existing unrounded polylines.
+  const points = source.tension === undefined ? source.points : sampleSpline3(source.points, source.tension, closed, 12)
+  return bindCurvePolyline(T, points, matrixAt, closed)
+}
+
+function bindCurvePolyline(T: any, path: readonly Vec3[], matrixAt: (seconds: number) => any, closed: boolean) {
+  const local = shapeRoute(path, closed)
   const points = path.map((p) => [...p] as Vec3)
   let worldCache: { linear: number[]; route: ReturnType<typeof shapeRoute> } | undefined
   return {
-    sampleAt(fraction: number, seconds: number, metric: 'local' | 'world') {
+    sampleAt(
+      fraction: number,
+      seconds: number,
+      metric: 'local' | 'world',
+      usableWorldTangent?: (tangent: Vec3) => boolean
+    ) {
       if (
         !Number.isFinite(fraction) ||
         fraction < 0 ||
@@ -118,7 +149,10 @@ export function createCurveQuery(
         if (!worldCache || values.some((value, i) => value !== worldCache!.linear[i]))
           worldCache = {
             linear: [...values],
-            route: shapeRoute(points.map((p) => toVector(p).applyMatrix3(linear).toArray() as Vec3))
+            route: shapeRoute(
+              points.map((p) => toVector(p).applyMatrix3(linear).toArray() as Vec3),
+              closed
+            )
           }
         route = worldCache.route
       }
@@ -130,7 +164,7 @@ export function createCurveQuery(
             return inWorld !== undefined && usableWorldTangent(inWorld)
           }
         : undefined
-      const { point, tangent } = route.at(fraction * route.total, usable)
+      const { point, tangent } = route.at((closed && fraction === 1 ? 0 : fraction) * route.total, usable)
       const worldPoint =
         metric === 'world'
           ? toVector(point)

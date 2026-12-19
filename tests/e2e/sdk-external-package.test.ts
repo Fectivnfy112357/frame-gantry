@@ -449,6 +449,10 @@ describe('Installed package acceptance', () => {
     ['bounded rotating footprint and a stationary subject', 'rotating-footprint-sdk.mjs'],
     ['character clips are independent of seek order', 'character-clips-sdk.mjs'],
     ['a single terrain gait locks feet across seeks', 'terrain-gait-sdk.mjs'],
+    [
+      'layered moving support keeps one local contact across independently mounted capture segments',
+      'layered-landing-sdk.mjs'
+    ],
     ['animated children use prepared surfaces across frame rates', 'animated-parts-sdk.mjs']
   ]) {
     test('Installed domains: ' + name, { timeout: 120_000 }, async () => {

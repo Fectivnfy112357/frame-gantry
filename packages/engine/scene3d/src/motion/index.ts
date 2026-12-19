@@ -6,8 +6,8 @@ import type { PerformanceSeedScope } from '../character/index.ts'
 import type { BuiltScene, NormalizedScene } from '../scene-doc.ts'
 import { createVehicleSession } from './vehicle-session.ts'
 import {
-  bakeGame,
-  bakeGameWindow,
+  prepareGame,
+  type bakeGameWindow,
   estimateTable,
   type BakeEntityInput,
   type BakedCamera,
@@ -277,7 +277,7 @@ export function bindVehicleMotion(
               ...(capture?.sourceClock ? { sourceClock: capture.sourceClock } : {})
             }
             const prepared = capture
-              ? bakeGameWindow(opts, {
+              ? prepareGame(opts, {
                   from,
                   to,
                   recoverPrefix: true,
@@ -285,16 +285,16 @@ export function bindVehicleMotion(
                   ...(terrainVersion ? { terrainVersion } : {}),
                   ...(capture.checkpoints ? { checkpoints: capture.checkpoints.map(({ state }) => state) } : {})
                 })
-              : undefined
-            const table = prepared?.table ?? bakeGame(opts)
-            if (prepared && capture)
+              : prepareGame(opts)
+            const { table } = prepared
+            if (capture && prepared.checkpoint)
               capture.stage({ owner, state: prepared.checkpoint }, prepared.steps, prepared.contacts, prepared.adopted)
             return {
               frames: table.framesStored,
               bytes: table.bytesStored,
               read(index: number): VehicleFrame {
                 const frame = index + from
-                const pose = table.poseAt(frame).find((p) => p.id === objectId)!
+                const { pose, velocity, camera, spin, hud } = prepared.readVehicleFrame(frame)
                 const q = new T.Quaternion().setFromEuler(new T.Euler(...pose.rotation, 'YXZ'))
                 return {
                   root: {
@@ -302,11 +302,11 @@ export function bindVehicleMotion(
                     seconds: timeOf(frame, fps),
                     position: pose.position,
                     quaternion: q.toArray(),
-                    worldVelocity: table.worldVelocityAt(frame)
+                    worldVelocity: velocity
                   },
-                  camera: table.cameraAt(frame),
-                  spin: table.wheelSpinAt(frame),
-                  hud: table.hudAt(frame),
+                  camera,
+                  spin,
+                  hud,
                   digest: table.digest,
                   bytes: table.bytesStored
                 }

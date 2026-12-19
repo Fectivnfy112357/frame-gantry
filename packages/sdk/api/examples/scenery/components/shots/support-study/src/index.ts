@@ -70,7 +70,7 @@ export default {
             }
           }
         : {
-            water: { level: 0, size: [4, 3.2], color: 'color.accent', segments: 24 },
+            water: { level: 0, angularSpeed: 1.44, size: [4, 3.2], color: 'color.accent', segments: 24 },
             spray: { count: 16, radius: 0.012 }
           }),
       contactSound: { asset: 'assets/contact.wav', gain: 0.7 }
