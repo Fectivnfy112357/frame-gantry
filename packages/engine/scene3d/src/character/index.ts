@@ -7,21 +7,22 @@ import { waterTrack } from '../motion/water-contact-track.ts'
 import { firstSurfaceEntry } from '../motion/surface-contact.ts'
 import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
 import { prepareDiveAction } from './dive-action.ts'
-import { prepareGroundAction } from './ground-action.ts'
 import { prepareSwimmingAction } from './swimming-action.ts'
-import { layoutCrowdRows, type CrowdRow } from './crowd.ts'
+import { bindGroundCrowd, bindCrowdMatrices, layoutCrowdRows, type CrowdRow, type GroundActor } from './crowd.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
 import type { RigidFrame } from './rigid-attachment.ts'
 import { prepareSupportConstraint } from './support-pose.ts'
 import { carriedRootInFrame } from '../motion/carried-motion.ts'
-import { adoptActorRoot, prepareCrowdRoot, prepareLinearActorRoot } from '../motion/actor-root.ts'
+import { adoptActorRoot, prepareLinearActorRoot } from '../motion/actor-root.ts'
 import type { DiveConstraint } from './dive-constraint-sources.ts'
 
 import { prepareTerrainGait, type TerrainGait } from './terrain-gait.ts'
 import { bindPoseClips } from './pose-driver.ts'
+import { bindSceneObjectLifetime } from '../bindings.ts'
 
 export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
   return {
+    crowd: (actors: GroundActor[]) => bindGroundCrowd(three, actors),
     bindClips: (
       actor: Parameters<typeof bindPoseClips>[1],
       joints: Parameters<typeof bindPoseClips>[2],
@@ -30,16 +31,6 @@ export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
   }
 }
 
-export interface GroundActor extends Omit<Appearance, 'label'> {
-  /** Explicit identity wins; direct local crowds without an ID use declaration order. */
-  label?: string
-  position: Vec3
-  pose: 'stand' | 'walk' | 'sit'
-  path?: Vec3[]
-  facing?: number
-  speed?: number
-  bottoms?: any
-}
 interface Athlete {
   id: string
   height?: number
@@ -70,81 +61,49 @@ interface Cast {
   >
 }
 
+export type CharacterIntent = Pick<Cast, 'spectators' | 'swimmers' | 'dives' | 'stances' | 'gait'>
+
+export function characterSubjects(intent: CharacterIntent | undefined) {
+  return [...(intent?.swimmers ?? []), ...(intent?.dives ?? []), ...(intent?.stances ?? [])]
+}
+
+export function bindShotCharacters(
+  T: typeof import('three'),
+  world: PerformanceSeedScope | undefined,
+  readSkinColor: () => InstanceType<typeof T.Color>,
+  cloth: (token: string, seed: number) => InstanceType<typeof T.Material>
+) {
+  const mount = createCharacterMount(T, world)
+  return (
+    intent: CharacterIntent,
+    context: Pick<Cast, 'instancePath' | 'clock' | 'seed' | 'water'>,
+    supportFor: Parameters<typeof mount>[1],
+    keepouts: Parameters<typeof mount>[2]
+  ) => {
+    const skins = [0.72, 1, 1.18].map(
+      (level) => new T.MeshStandardMaterial({ color: readSkinColor().multiplyScalar(level) })
+    )
+    const color = (name: string) => cloth('color.' + name, context.seed)
+    return mount(
+      {
+        ...intent,
+        ...context,
+        skin: skins[1],
+        skins,
+        hair: color('muted'),
+        trim: color('text'),
+        outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map(color)
+      },
+      supportFor,
+      keepouts
+    )
+  }
+}
+
 const tau = 2 * Math.PI
 const validPoint = (p: Vec3) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)
 /** 尾迹采样间隔（秒）；由项目时钟换算成帧，不按固定帧数推进 */
 const WAKE_INTERVAL_SECONDS = 0.5
-
-/** 根据指定步速与支撑脚解膝关节。停步后姿态固定，足底不继续滑行。 */
-export function groundCast(T: any, actors: GroundActor[], identities?: readonly string[]) {
-  const root = new T.Group(),
-    body = bindHumanAppearance(T)
-  const samples = actors.map((a, index) => {
-    const { position, pose, path, speed = 1, facing = 0 } = a
-    if (
-      !validPoint(position) ||
-      !['walk', 'stand', 'sit'].includes(pose) ||
-      !Number.isFinite(facing) ||
-      !Number.isFinite(speed) ||
-      speed <= 0
-    )
-      throw new Error('E_ACTOR_INPUT')
-    if (path && (pose !== 'walk' || path.length < 2 || !path.every(validPoint))) throw new Error('E_ACTOR_PATH')
-    const label = a.label ?? JSON.stringify(['crowd', index])
-    const actor = body({ ...a, label })
-    const identity = identities?.[index] ?? label
-    if (identities) actor.root.name = identity
-    const sampleMotion = prepareCrowdRoot(T, identity, position, facing, speed, path)
-    root.add(actor.root)
-    const samplePose = prepareGroundAction(T, actor, pose, speed, a.seed)
-    if (!path) {
-      // A pathless actor has placement, not a running trajectory. Do not
-      // overwrite placement changed by the mounted scene between samples.
-      adoptActorRoot(actor.root, sampleMotion.placementAt(0).placement)
-      return samplePose
-    }
-    return (seconds: number) => {
-      const { placement, poseSeconds } = sampleMotion.placementAt(seconds)
-      adoptActorRoot(actor.root, placement)
-      samplePose(poseSeconds)
-    }
-  })
-  function setTime(seconds: number) {
-    if (!Number.isFinite(seconds)) throw new Error('E_ACTOR_TIME')
-    samples.forEach((sample) => sample(seconds))
-  }
-  setTime(0)
-  return { root, setTime }
-}
-
-// 关节在独立局部树上求解，显示树只提交共享材质与几何的实例矩阵。
-function instances(T: any, rigs: any, root: any) {
-  const batches = new Map<any, Map<any, any[]>>()
-  rigs.traverse((object: any) => {
-    if (!object.isMesh) return
-    const byMaterial = batches.get(object.geometry) ?? new Map()
-    const parts = byMaterial.get(object.material) ?? []
-    parts.push(object)
-    byMaterial.set(object.material, parts)
-    batches.set(object.geometry, byMaterial)
-  })
-  const updates: Array<() => void> = []
-  for (const [g, groups] of batches)
-    for (const [material, parts] of groups) {
-      const mesh = new T.InstancedMesh(g, material, parts.length)
-      mesh.frustumCulled = false
-      mesh.castShadow = true
-      root.add(mesh)
-      updates.push(() => {
-        for (let i = 0; i < parts.length; i++) mesh.setMatrixAt(i, parts[i].matrixWorld)
-        mesh.instanceMatrix.needsUpdate = true
-      })
-    }
-  return () => {
-    rigs.updateMatrixWorld(true)
-    for (const update of updates) update()
-  }
-}
 
 export type PerformanceSeedScope = Readonly<{
   worldKey: string
@@ -212,6 +171,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         seed: rngStream(seed, label + '.identity').int(0, 0xffffffff)
       }
     }
+    const contactReaders = new Map<string, () => InstanceType<typeof T.Object3D>>()
     const contacts: { id: string; object: any }[] = []
     const aquaticContacts: typeof contacts = []
     const impacts: DomainContact[] = [],
@@ -225,7 +185,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
     const samples: Array<(frame: number, seconds: number) => void> = []
     const prepareStances: Array<(seconds: number) => () => void> = []
     const members = layoutCrowdRows(T, seed, spec.spectators ?? [])
-    const crowd = groundCast(
+    const crowd = bindGroundCrowd(
       T,
       members.map(({ appearanceKey, garment, pose, position, facing, path, speed }) => ({
         ...appearance(appearanceKey),
@@ -241,7 +201,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
     rigs.add(crowd.root)
     samples.push((_, seconds) => crowd.setTime(seconds))
     function athlete(a: Athlete, aquatic = false) {
-      if (typeof a.id !== 'string' || !a.id.trim() || contacts.some((c) => c.id === a.id))
+      if (typeof a.id !== 'string' || !a.id.trim() || contactReaders.has(a.id))
         throw new Error('E_PERFORMER_ID: ' + a.id)
       const look = appearance(a.id, a)
       const actor = body(look)
@@ -250,6 +210,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       contacts.push(target)
       if (aquatic) aquaticContacts.push(target)
       root.add(contact)
+      contactReaders.set(a.id, bindSceneObjectLifetime(contact, root, a.id))
       rigs.add(actor.root)
       return { actor, contact }
     }
@@ -437,9 +398,10 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       waveSources.push({ contacts, wakes: [], source })
       samples.push((_, seconds) => contact.position.set(...action.apply(seconds)))
     }
-    if (gait && contacts.some(({ id }) => id === gait.id)) throw Error('E_PERFORMER_ID: ' + gait.id)
-    const sync = instances(T, rigs, root)
+    if (gait && contactReaders.has(gait.id)) throw Error('E_PERFORMER_ID: ' + gait.id)
+    const sync = bindCrowdMatrices(T, rigs, root)
     impacts.sort(compareDomainContacts)
+    let adoptedSourceSeconds: number | undefined
     function setFrame(clock: DomainClock) {
       createDomainClock(clock)
       if (
@@ -450,13 +412,25 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         throw new Error('E_ACTOR_TIME')
       const f = clock.localFrame
       const seconds = localSecondsOf(clock)
+      adoptedSourceSeconds = undefined
       // A failed live support must not leave one actor in the new frame and another in the old one.
       const adoptStances = prepareStances.map((prepare) => prepare(seconds))
       for (const sample of samples) sample(f, seconds)
       for (const adopt of adoptStances) adopt()
       sync()
+      // Match the scheduler's source-time conversion, including nonzero start
+      // frames. A failed adoption invalidates the last publication.
+      adoptedSourceSeconds = clock.projectSeconds - initialClock.instanceStartFrame / fps
     }
     setFrame(initialClock)
-    return { root, setFrame, bindGait, wakes, contacts, aquaticContacts, impacts, waveSources }
+    function adoptedEndpoint(id: string, sourceSeconds?: number) {
+      const read = contactReaders.get(id)
+      if (!read) throw Error('E_SCENE_BINDING_MISSING: ' + spec.instancePath + '/' + id)
+      const endpoint = read()
+      if (sourceSeconds !== undefined && sourceSeconds !== adoptedSourceSeconds)
+        throw Error('E_CHARACTER_SAMPLE_TIME: ' + spec.instancePath + '/' + id + ' / ' + sourceSeconds)
+      return endpoint
+    }
+    return { root, setFrame, bindGait, adoptedEndpoint, wakes, contacts, aquaticContacts, impacts, waveSources }
   }
 }

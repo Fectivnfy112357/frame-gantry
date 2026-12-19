@@ -83,7 +83,7 @@ Three 组件在 `mount(el, opts)` 读取 `opts.scene3d`。几何和灯光只创�
 | --- | --- |
 | 组装建筑 | 用 `const parts = opts.scene3d.structure()` 建组。调用 `parts.box(center, size, material)`、`parts.beam(from, to, [width, depth], material)`、`parts.place(geometry, material, center)` 添加零件。用 `opts.scene.add(parts.build())` 一次挂载。放在同组的静态件可合批，移动对象单独建组。 |
 | 栏杆与踏步 | `parts.rail(path, height, spacing, width, material, closed)` 按弧长均分立柱并保留扶手折点。闭合路径不重复接头。`parts.stairs(from, to, width, count, material)` 使用首尾高差和水平距离确定每级尺寸。 |
-| 表面与人物 | `surface({kind, color, seed, scale, wear})` 的颜色来自主题 token。支持木、金属、玻璃、布料和石材。`crowd(actors)` 返回 `root` 和 `setTime(seconds)`，支持站、坐和按路径行走。 |
+| 表面与人物 | `surface({kind, color, seed, scale, wear})` 的颜色来自主题 token。支持木、金属、玻璃、布料和石材。`ctx.scene3d.character.crowd(actors)` 返回 `root` 和 `setTime(seconds)`，支持站、坐和按路径行走。 |
 | 入水与尾迹 | `waterTrack(subjectId, partId, surfaceId, keys, level, fps)` 的 `keys` 为按帧递增的 `{frame, position}` 数组。`at(frame)` 求接触点，`entries` 是入水事件，时间为秒、速度为相对表面速度；`wake(intervalFrames, depth)` 取尾迹。用 `source = track.contactSource(opts.instancePath)` 绑定来源，传入 `buildScene(doc, {clock: ctx.clock, waveSources: [{contacts: track.entries, wakes, source}]})`，多条轨迹分别成组。恢复序列化事件时同时保存来源 `version`，以同一完整轨迹和实例路径执行 `track.bindContactSource(instancePath, version)`，版本不符拒绝。尾迹具有独立发射序号，不是新接触。 |
 | 水花 | `spray([{contacts, source}], fps, count, radius, material)` 返回 `root` 和 `setFrame(frame)`。来源查询区分初始浸没与新冲击，缺失或不匹配时拒绝；粒子使用解析弹道，可直接定位任意帧。 |
 | 抛光地面 | `polishedFloor(id, [width, depth], token)` 返回水平网格。反射标识在实例内唯一，采样宿主提供的平面反射和主题色。展廊只使用该表面，无需水体或事件。 |

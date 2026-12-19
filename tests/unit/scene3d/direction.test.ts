@@ -293,7 +293,11 @@ test('泳馆由组件自建场馆并提交可序列化的镜头配置，统一�
   assert.notEqual(impact.surfaceId, passes[0].id)
   const waves = passes[0].surface.material.uniforms.uImpacts.value as InstanceType<typeof T.Vector4>[]
   let verifiedPoint = false
-  for (const f of [Math.ceil(impact.seconds * 24), 0, Math.ceil(impact.seconds * 24)]) {
+  assert.throws(
+    () => domain.read('hud', 'label', clockAt(1, 72).projectSeconds),
+    /E_DOMAIN_SAMPLE.*E_CHARACTER_SAMPLE_TIME/
+  )
+  for (const f of [Math.ceil(impact.seconds * 24), 0.5, 0, Math.ceil(impact.seconds * 24)]) {
     component.drawAt({ el, clock: clockAt(f, 72) })
     // 镜头只提出意图，宿主可锁定不同视图。投影不得读取组件的候选相机。
     finalView.copy(o.camera, false)
@@ -302,7 +306,7 @@ test('泳馆由组件自建场馆并提交可序列化的镜头配置，统一�
     const projected = domain.read('hud', 'label', (60 + f) / 24)
     assert.ok(projected && 'seconds' in projected)
     // HUD 按全片秒读取，投影与同一角色的触水事件都以来源实例首帧为零点。
-    assert.equal(projected.seconds, f / 24)
+    assert.equal(projected.seconds, clockAt(f, 72).projectSeconds - 60 / 24)
     const target = groups[0].entities.find((entity: { id: string }) => entity.id === 'jump').object
     const world = target.getWorldPosition(new T.Vector3())
     const expected = world.clone().project(finalView)
@@ -314,7 +318,7 @@ test('泳馆由组件自建场馆并提交可序列化的镜头配置，统一�
     }
     assert.equal(
       waves.some((w) => w.w > 0 && w.z >= 0 && w.x === impact.worldPoint[0] && w.y === impact.worldPoint[2]),
-      f > 0
+      f >= impact.seconds * 24
     )
   }
   assert.ok(verifiedPoint, '至少有一个样本可核验投影坐标')

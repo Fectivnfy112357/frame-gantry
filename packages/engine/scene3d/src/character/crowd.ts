@@ -1,5 +1,8 @@
 import { rngStream } from '@framegantry/det'
 import type { Vec3 } from '@framegantry/schema'
+import { adoptActorRoot, prepareCrowdRoot } from '../motion/actor-root.ts'
+import { prepareGroundAction } from './ground-action.ts'
+import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
 
 export type CrowdRow = Readonly<{
   from: Vec3
@@ -122,4 +125,100 @@ export function layoutCrowdRows(T: typeof import('three'), seed: number, rows: r
     })
     .sort((a, b) => a.at - b.at)
     .flatMap(({ members }) => members)
+}
+
+export interface GroundActor extends Omit<Appearance, 'label'> {
+  /** Explicit identity wins; direct local crowds without an ID use declaration order. */
+  label?: string
+  position: Vec3
+  pose: 'stand' | 'walk' | 'sit'
+  path?: Vec3[]
+  facing?: number
+  speed?: number
+  bottoms?: any
+}
+/** 根据指定步速与支撑脚解膝关节。停步后姿态固定，足底不继续滑行。 */
+export function bindGroundCrowd(
+  T: typeof import('three'),
+  actors: readonly GroundActor[],
+  identities?: readonly string[]
+) {
+  const root = new T.Group(),
+    body = bindHumanAppearance(T)
+  const members = new Set<string>()
+  for (const [index, actor] of actors.entries()) {
+    const authored = actor.label
+    if (authored !== undefined && (typeof authored !== 'string' || !authored.trim()))
+      throw Error('E_CHARACTER_CROWD_ID: empty member identity')
+    const identity =
+      identities?.[index] ??
+      (authored === undefined ? JSON.stringify(['local', index]) : JSON.stringify(['named', authored]))
+    if (members.has(identity)) throw Error('E_CHARACTER_CROWD_ID: duplicate member ' + (authored ?? identity))
+    members.add(identity)
+  }
+  const samples = actors.map((a, index) => {
+    const { position, pose, path, speed = 1, facing = 0 } = a
+    if (
+      !validPoint(position) ||
+      !['walk', 'stand', 'sit'].includes(pose) ||
+      !Number.isFinite(facing) ||
+      !Number.isFinite(speed) ||
+      speed <= 0
+    )
+      throw new Error('E_ACTOR_INPUT')
+    if (path && (pose !== 'walk' || path.length < 2 || !path.every(validPoint))) throw new Error('E_ACTOR_PATH')
+    const label = a.label ?? JSON.stringify(['crowd', index])
+    const actor = body({ ...a, label })
+    const identity = identities?.[index] ?? label
+    actor.root.name = identity
+    const sampleMotion = prepareCrowdRoot(T, identity, position, facing, speed, path)
+    root.add(actor.root)
+    const samplePose = prepareGroundAction(T, actor, pose, speed, a.seed)
+    if (!path) {
+      // A pathless actor has placement, not a running trajectory. Do not
+      // overwrite placement changed by the mounted scene between samples.
+      adoptActorRoot(actor.root, sampleMotion.placementAt(0).placement)
+      return samplePose
+    }
+    return (seconds: number) => {
+      const { placement, poseSeconds } = sampleMotion.placementAt(seconds)
+      adoptActorRoot(actor.root, placement)
+      samplePose(poseSeconds)
+    }
+  })
+  function setTime(seconds: number) {
+    if (!Number.isFinite(seconds)) throw new Error('E_ACTOR_TIME')
+    samples.forEach((sample) => sample(seconds))
+  }
+  setTime(0)
+  return { root, setTime }
+}
+
+// 关节在独立局部树上求解，显示树只提交共享材质与几何的实例矩阵。
+export function bindCrowdMatrices(T: any, rigs: any, root: any) {
+  const batches = new Map<any, Map<any, any[]>>()
+  rigs.traverse((object: any) => {
+    if (!object.isMesh) return
+    const byMaterial = batches.get(object.geometry) ?? new Map()
+    const parts = byMaterial.get(object.material) ?? []
+    parts.push(object)
+    byMaterial.set(object.material, parts)
+    batches.set(object.geometry, byMaterial)
+  })
+  const updates: Array<() => void> = []
+  for (const [g, groups] of batches)
+    for (const [material, parts] of groups) {
+      const mesh = new T.InstancedMesh(g, material, parts.length)
+      mesh.frustumCulled = false
+      mesh.castShadow = true
+      root.add(mesh)
+      updates.push(() => {
+        for (let i = 0; i < parts.length; i++) mesh.setMatrixAt(i, parts[i].matrixWorld)
+        mesh.instanceMatrix.needsUpdate = true
+      })
+    }
+  return () => {
+    rigs.updateMatrixWorld(true)
+    for (const update of updates) update()
+  }
 }

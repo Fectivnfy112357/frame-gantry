@@ -6,13 +6,7 @@ import { environmentOperations } from './environment/index.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
 import { createPlanarSurface } from './materials/planar-surface.ts'
-import {
-  bindCharacter,
-  createCharacterMount,
-  groundCast,
-  type GroundActor,
-  type PerformanceSeedScope
-} from './character/index.ts'
+import { bindCharacter, bindShotCharacters, type PerformanceSeedScope } from './character/index.ts'
 import { createDirection } from './direction.ts'
 import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 import { createStaging } from './staging.ts'
@@ -141,7 +135,6 @@ export function install(
     const { motion: scheduledMotion, ...otherDomains } = domains
     const kit = {
       character: bindCharacter(THREE),
-      crowd: (actors: GroundActor[]) => groundCast(THREE, actors),
       environment: environmentOperations,
       surface,
       ...createPlanarSurface(THREE, graphics),
@@ -290,7 +283,16 @@ export function install(
       ...createDirection(
         THREE,
         stage,
-        createCharacterMount(THREE, performanceSeed),
+        bindShotCharacters(
+          THREE,
+          performanceSeed,
+          () => {
+            const color = resolveToken?.('color.success')
+            if (typeof color !== 'string') throw Error('E_MODEL_TOKEN_MISSING: color.success')
+            return new THREE.Color(color)
+          },
+          (color, seed) => surface({ kind: 'cloth', color, seed, wear: 0 })
+        ),
         prepareScene,
         resolveToken,
         readView,

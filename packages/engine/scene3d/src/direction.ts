@@ -4,7 +4,7 @@ import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantr
 import { createSetPieces, validateLandingGroups, type SetPiecesSpec } from './set-pieces.ts'
 import { projectScreenPoint } from './camera/projection.ts'
 import { compareSurfaceHits } from './geometry/surface-selection.ts'
-import { bindSceneObjectLifetime, createSceneBindings } from './bindings.ts'
+import { bindSceneObjectLifetime } from './bindings.ts'
 import { waterEventLedger } from './motion/contact-replay.ts'
 import { prepareSupportedDrop, type SupportedDrop } from './motion/supported-drop.ts'
 import { gaitSupports, validateTerrainGait } from './character/terrain-gait.ts'
@@ -13,10 +13,14 @@ import { bindPlanarGraspSet, type PlanarGrasp } from './character/planar-grasp.t
 import type { DomainContact, ResultRef, SurfaceHit } from '@framegantry/schema'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec, createSceneDoc } from './scene-doc.ts'
-import type { createCharacterMount, PerformanceSeedScope } from './character/index.ts'
+import {
+  characterSubjects,
+  type bindShotCharacters,
+  type CharacterIntent,
+  type PerformanceSeedScope
+} from './character/index.ts'
 import type { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 
-type Cast = Parameters<ReturnType<typeof createCharacterMount>>[0]
 interface Shot {
   camera: CameraSpec
   sky: SkySpec
@@ -25,7 +29,7 @@ interface Shot {
   samples?: number
   fill?: boolean
   water?: WaterSpec
-  cast?: Pick<Cast, 'spectators' | 'swimmers' | 'dives' | 'stances' | 'gait'>
+  cast?: CharacterIntent
   drops?: SupportedDrop[]
   planarGrasps?: readonly PlanarGrasp[]
   contactSound?: { asset: string; gain?: number }
@@ -63,7 +67,7 @@ const SHOT_FIELDS = {
 export function createDirection(
   T: any,
   k: any,
-  mountCast: ReturnType<typeof createCharacterMount>,
+  mountCharacters: ReturnType<typeof bindShotCharacters>,
   prepareScene: ReturnType<typeof createSceneDoc>['prepare'],
   resolve?: (key: string) => unknown,
   readView?: () => any,
@@ -102,7 +106,6 @@ export function createDirection(
       if (typeof hex !== 'string') throw Error('E_MODEL_TOKEN_MISSING: ' + token)
       return new T.Color(hex)
     }
-    const finish = (kind: string, name: string, wear = 0) => k.surface({ kind, color: 'color.' + name, seed, wear })
     if (s.spray) requireWaterSurface(water ?? undefined, o.instancePath, '/spray')
     const plane = water ?? floor
     const declaredDrops = (s.drops ?? []).map((drop) => ({ ...drop }))
@@ -174,10 +177,7 @@ export function createDirection(
     if (s.fill) o.light('fill')
     // Reflection owns a view buffer, never a physical contact namespace.
     const surface = floor?.id ?? 'surface'
-    const skins = s.cast
-      ? [0.72, 1, 1.18].map((a) => new T.MeshStandardMaterial({ color: color('success').multiplyScalar(a) }))
-      : []
-    let cast: ReturnType<ReturnType<typeof createCharacterMount>> | null = null
+    let cast: ReturnType<typeof mountCharacters> | undefined
     let sampleGrasps: ReturnType<ReturnType<typeof bindPlanarGraspSet>['prepare']> | undefined
     let drops: ReturnType<typeof prepareSupportedDrop>[] = []
     const sources = () => [...(cast?.waveSources ?? []), ...drops.map((item) => item.waveSource)]
@@ -332,9 +332,11 @@ export function createDirection(
     if (s.cast || declaredDrops.length || s.planarGrasps?.length) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
       const castSpec = s.cast
-      const targets = createSceneBindings<() => any>(o.instancePath)
-      for (const subject of [...(castSpec?.swimmers ?? []), ...(castSpec?.dives ?? []), ...(castSpec?.stances ?? [])]) {
-        targets.require(subject.id)
+      const adopted = (id: string, seconds?: number) => {
+        if (!cast) throw Error('E_SCENE_BINDING_NOT_READY: ' + o.instancePath)
+        return cast.adoptedEndpoint(id, seconds)
+      }
+      for (const subject of characterSubjects(castSpec)) {
         const ref = { instancePath: o.instancePath, objectId: subject.id, resultName: 'screen' }
         o.domain.publish({
           ref,
@@ -350,11 +352,10 @@ export function createDirection(
           },
           dependencies: [],
           checkLifetime: () => {
-            targets.read(subject.id)()
+            adopted(subject.id)
           },
           sample: (seconds: number) => {
-            const target = targets.read(subject.id)()
-            scene.updateMatrixWorld(true)
+            const target = adopted(subject.id, seconds)
             const view = readView?.()
             if (!view) throw new Error('E_DOMAIN_VIEW: missing host view for ' + o.instancePath)
             const point = target.getWorldPosition(new T.Vector3()).toArray()
@@ -504,18 +505,13 @@ export function createDirection(
               if (requested.length && typeof readSupport !== 'function')
                 throw Error('E_PIECE_SUPPORT: anchor producer did not prepare its dependency')
               if (castSpec)
-                cast = mountCast(
+                cast = mountCharacters(
+                  castSpec,
                   {
-                    ...castSpec,
                     instancePath: o.instancePath,
                     seed,
                     clock: initialClock,
-                    ...(water && { water: { id: surface, level: water.level, size: water.size } }),
-                    skin: skins[1],
-                    skins,
-                    hair: finish('cloth', 'muted'),
-                    outfits: ['muted', 'danger', 'text', 'warning', 'muted'].map((name) => finish('cloth', name)),
-                    trim: finish('cloth', 'text')
+                    ...(water && { water: { id: surface, level: water.level, size: water.size } })
                   },
                   readSupport,
                   diveConstraints?.members
@@ -546,9 +542,6 @@ export function createDirection(
                   size: plane!.size
                 })
               })
-              for (const contact of cast?.contacts ?? [])
-                targets.declare(contact.id, bindSceneObjectLifetime(contact.object, cast!.root, contact.id))
-              targets.seal()
               return sources().flatMap((group) => group.contacts)
             }
           }

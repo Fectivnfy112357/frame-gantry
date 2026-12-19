@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import type { GroundActor } from '../../../packages/engine/scene3d/src/character/index.ts'
+import type { GroundActor } from '../../../packages/engine/scene3d/src/character/crowd.ts'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 
 const vendor = install({ THREE: T })
@@ -63,7 +63,7 @@ test('群体的坐站姿态与步行路径按本地时间重建，种子相同�
     skin: new T.MeshStandardMaterial()
   }
   function group(seed: number) {
-    return kit.crowd([
+    return kit.character.crowd([
       { ...base, pose: 'stand' },
       { ...base, pose: 'sit' },
       {
@@ -95,7 +95,7 @@ test('群体的坐站姿态与步行路径按本地时间重建，种子相同�
   assert.deepEqual(snapshot(g, 1), initial)
   assert.deepEqual(snapshot(group(13), 1), initial)
   assert.notDeepEqual(snapshot(group(14), 1), initial)
-  assert.throws(() => kit.crowd([{ ...base, pose: 'walk', path: [[0, 0, 0]] }]), /E_ACTOR_PATH/)
+  assert.throws(() => kit.character.crowd([{ ...base, pose: 'walk', path: [[0, 0, 0]] }]), /E_ACTOR_PATH/)
   assert.throws(() => g.setTime(NaN), /E_ACTOR_TIME/)
 })
 
@@ -116,9 +116,13 @@ test('带标识的走路演员使用真实骨骼，插入未命名观众后仍�
       [3, 0, 0]
     ]
   }
-  const alone = kit.crowd([named])
-  const many = kit.crowd([{ ...look, pose: 'sit' }, named])
-  function walking(g: ReturnType<typeof kit.crowd>, index: number, time: number) {
+  const companion: GroundActor = { ...look, label: 'companion', pose: 'sit' }
+  assert.equal(Object.hasOwn(kit, 'crowd'), false)
+  const alone = kit.character.crowd([named])
+  const many = kit.character.crowd([{ ...look, pose: 'sit' }, named, companion])
+  const reordered = kit.character.crowd([companion, { ...named, outfit: new T.MeshStandardMaterial() }])
+  assert.throws(() => kit.character.crowd([named, { ...named, pose: 'sit' }]), /E_CHARACTER_CROWD_ID.*commuter/)
+  function walking(g: ReturnType<typeof kit.character.crowd>, index: number, time: number) {
     g.setTime(time)
     const root = g.root.children[index]!
     root.updateMatrixWorld(true)
@@ -127,12 +131,13 @@ test('带标识的走路演员使用真实骨骼，插入未命名观众后仍�
   }
   const first = walking(alone, 0, 0.25)
   assert.deepEqual(walking(many, 1, 0.25), first)
+  assert.deepEqual(walking(reordered, 1, 0.25), first)
   assert.notDeepEqual(walking(many, 1, 0.75).kneeMatrix, first.kneeMatrix)
   assert.deepEqual(walking(many, 1, 0.25), first)
 })
 
 test('a mounted pathless actor advances its local action without resetting external root placement', () => {
-  const { root, setTime } = kit.crowd([
+  const { root, setTime } = kit.character.crowd([
     {
       position: [0, 0, 0],
       pose: 'stand',
@@ -158,7 +163,7 @@ test('a mounted pathless actor advances its local action without resetting exter
 })
 
 test('crowd can mount and seek finite positions even when a path derivative overflows', () => {
-  const { root, setTime } = kit.crowd([
+  const { root, setTime } = kit.character.crowd([
     {
       position: [0, 0, 0],
       pose: 'walk',

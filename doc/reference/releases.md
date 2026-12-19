@@ -30,6 +30,9 @@ SDK 支持[一次性本地视频平面](../../packages/sdk/api/docs/assembly-sdk
 
 ### 三维镜头编排
 
+直接挂载站、坐、走的群体使用组件宿主的 [`ctx.scene3d.character.crowd(actors)`](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。不再提供平铺的群体入口。同组显式 `label` 必须唯一，具名成员重排不会改变其节奏；已存在的镜头 `cast` 声明不变。
+
+
 `direct` 的显式有限 `contactFloor` 可让单个落物以 `restitution` 选择首次反弹。省略时保持原落物、湿痕和声音；零恢复或二次落地时在面内切向滑动，离边后下落。不改变水体、装配字段或接触记录格式。
 
 姿态片段与平面抓握在同一实际关节或抓握固定祖先上争用时会拒绝，独立演员和不重叠关节不变。见[组件挂载手册](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。

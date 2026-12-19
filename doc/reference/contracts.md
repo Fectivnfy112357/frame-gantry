@@ -30,6 +30,8 @@ Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头�
 
 共享起伏沿用 `series` 槽，色层内的周期项只接受有界数值。几何与材质通过内部逆投影导数传递局部尺度，不向装配开放采样回调。无效频率、投影翻折和超额细分在挂载时拒绝。
 
+Three 组件挂载期的群体入口为 `ctx.scene3d.character.crowd(actors)`。显式 `label` 在群体内唯一；重复时报 `E_CHARACTER_CROWD_ID`。角色根和关节由已绑定计算写入，镜头只读实际采用的末端；Assembly 无新字段。
+
 `atom.part-pattern` 的可选 `linkages` 沿用 `series` 槽。共享目标先在承托坐标内解出两段和可选的定向末段，再由组的 `link` 选段。求解仅在同一组件挂载期间有效，不能向外传递关节结果。具体限制见[接触点绑定](../../packages/sdk/api/docs/assembly-sdk.md#让关节部件跟随接触点)。
 
 `localPreviewInstance` 是 SDK 编译选项，不写入装配、项目或渲染计划。它只额外返回 `localPreviewEntry`，不会替换成片的 `artifact.entry`。见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#本地交互预览)。

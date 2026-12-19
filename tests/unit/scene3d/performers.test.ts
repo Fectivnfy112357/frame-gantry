@@ -5,11 +5,16 @@ import * as T from 'three'
 import { deriveInstanceSeed } from '@framegantry/registry'
 import { renderHostHtml } from '@framegantry/compiler'
 import type { RenderPlan } from '@framegantry/schema'
-import { createCharacterMount, groundCast } from '../../../packages/engine/scene3d/src/character/index.ts'
-import { layoutCrowdRows, type CrowdRow } from '../../../packages/engine/scene3d/src/character/crowd.ts'
+import { bindCharacter, createCharacterMount } from '../../../packages/engine/scene3d/src/character/index.ts'
+import {
+  bindGroundCrowd,
+  layoutCrowdRows,
+  type CrowdRow
+} from '../../../packages/engine/scene3d/src/character/crowd.ts'
 import type { Vec3 } from '../../../packages/engine/scene3d/src/model-doc.ts'
 
 const performers = createCharacterMount(T)
+const character = bindCharacter(T)
 const clockAt = (frame: number, fps = 30, validFrames = 100) => ({
   fps,
   projectSeconds: (60 + frame) / fps,
@@ -210,8 +215,7 @@ test('对角栈道上组间留空、伙伴相向，双向步行不超出横向�
   }
   const build = (row: CrowdRow) => {
     const records = layoutCrowdRows(T, spec.seed, [row])
-    const group = groundCast(
-      T,
+    const group = character.crowd(
       records.map(({ appearanceKey, garment, ...motion }) => ({
         ...motion,
         label: appearanceKey,
@@ -277,7 +281,7 @@ test('coincident standing and sitting rows keep actor identities and bone phase 
   const added = { ...walk, from: [0, 0, 1] as Vec3, to: [10, 0, 1] as Vec3 }
   const at = (rows: readonly CrowdRow[]) => {
     const members = layoutCrowdRows(T, spec.seed, rows)
-    const group = groundCast(
+    const group = bindGroundCrowd(
       T,
       members.map(({ appearanceKey, garment, ...motion }) => ({
         ...motion,
