@@ -323,3 +323,43 @@ test('paint ownership ties are measured against the global nearest hit in every 
   subject.position.z = 1 - 0.00002
   for (const order of orders) assert.deepEqual(project(order), { kind: 'occluded', by: ['near'], evidence: 'ray' })
 })
+
+test('far overlapping ray hits are not distinguished when the adopted raster depth cannot separate them', () => {
+  const { camera, panel: subject, scene } = fixture(new THREE.PerspectiveCamera(45, 1, 0.01, 80))
+  camera.position.z = 40
+  camera.updateMatrixWorld()
+  subject.position.z = 0
+  subject.name = 'back-panel'
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial())
+  front.name = 'front-panel'
+  front.position.z = 0.0001
+  front.frustumCulled = false
+  const index = createOpaqueGeometryIndex(THREE, () => true)
+  for (const mesh of [subject, front]) {
+    index.observe(mesh)
+    mesh.geometry.attributes.position!.onUploadCallback()
+    mesh.geometry.index!.onUploadCallback()
+  }
+  const rayMark = { objectId: subject.name, resultName: 'screen', viewId: 'shot', seconds: 1 }
+  const read = (bits: number | null | undefined) =>
+    projectOpaqueAnchor(THREE, camera, scene, [0, 0, 0], { width: 480, height: 480 }, rayMark, index, {
+      target: subject,
+      size: () => 2,
+      contains: (mesh) => mesh === subject || mesh === front,
+      ...(bits === undefined ? {} : { depthBits: bits })
+    }).visibility
+  for (const meshes of [
+    [subject, front],
+    [front, subject]
+  ]) {
+    scene.clear()
+    scene.add(...meshes)
+    front.position.z = 0.0001
+    assert.equal(read(undefined).kind, 'occluded', 'float64 ray sees a real separation')
+    assert.equal(read(24).kind, 'unknown')
+    assert.equal(read(32).kind, 'unknown')
+    assert.equal(read(null).kind, 'unknown')
+    front.position.z = 2
+    assert.deepEqual(read(24), { kind: 'occluded', by: ['front-panel'], evidence: 'ray' })
+  }
+})

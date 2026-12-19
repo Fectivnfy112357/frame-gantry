@@ -486,7 +486,11 @@ test('正式支持镜头以同一锚点锁脚、放手与取样，并只为最�
 
 test('one real rig takes adjacent grasp targets exactly once, in either declaration order', async () => {
   const runtime = sdk.bind(theme)
-  function mount(reverse: boolean, overlap = false, mode?: 'partial' | 'nested' | 'same-target' | 'unreachable') {
+  function mount(
+    reverse: boolean,
+    overlap = false,
+    mode?: 'partial' | 'nested' | 'same-target' | 'unreachable' | 'clip-first' | 'base-first'
+  ) {
     const frames = 48
     const domain = createDomainMount([
       { instancePath: 'shot/test', declaredPath: 'shot/test', pointer: '/components/0/solve', solve: { level: 'L0' } }
@@ -510,7 +514,14 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
     elbow.position.y = -0.5
     hand.position.y = -0.55
     tip.position.y = -0.2
-    root.add(shoulder)
+    const frameA = new T.Group()
+    const frameB = new T.Group()
+    const fixedBase = new T.Group()
+    const intermediate = new T.Group()
+    root.add(frameA, frameB)
+    frameA.add(intermediate)
+    intermediate.add(fixedBase)
+    fixedBase.add(shoulder)
     shoulder.add(elbow)
     elbow.add(hand)
     hand.add(tip)
@@ -554,8 +565,29 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
       take.setFrame(clockAt(seconds * 24, frames))
       return marker.getWorldPosition(new T.Vector3()).toArray()
     }
+    function clips(name: string, nodes: Record<string, InstanceType<typeof T.Object3D>>) {
+      return runtime.character.bindClips(name, nodes, [
+        {
+          id: 'staged',
+          from: 0,
+          to: 1.5,
+          mode: 'override',
+          joints: Object.keys(nodes),
+          weight: () => 1,
+          sample: () => Object.fromEntries(Object.keys(nodes).map((joint) => [joint, new T.Quaternion(0, 0, 1, 0)]))
+        }
+      ])
+    }
+    shoulder.name = 'shoulder'
+    root.name = 'carrier-base'
+    const initialOwner =
+      mode === 'clip-first'
+        ? clips('actor', { shoulder })
+        : mode === 'base-first'
+          ? clips('actor', { base: root })
+          : undefined
     const take = runtime.direct(opts, intent)
-    return { domain, get }
+    return { domain, get, clips, initialOwner, shoulder, root, marker, frameA, frameB, fixedBase, intermediate }
   }
   const readPoints = async (reverse: boolean) => {
     const { domain, get } = mount(reverse)
@@ -616,6 +648,87 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
     assert.throws(() => mount(reverse, false, 'partial'), /partially shared chains/)
     assert.throws(() => mount(reverse, false, 'nested'), /writes a fixed-base ancestor/)
     assert.throws(() => mount(reverse, true, 'same-target'), /multiple writers/)
+  }
+
+  for (const mode of ['clip-first', 'base-first'] as const) {
+    const { domain, initialOwner, shoulder, root } = mount(false, false, mode)
+    try {
+      const q = [root.quaternion.toArray(), shoulder.quaternion.toArray()]
+      await assert.rejects(domain.prepare(), /E_CHARACTER_POSE_OWNERSHIP.*actor\/clips.*planarGrasps/)
+      assert.deepEqual([root.quaternion.toArray(), shoulder.quaternion.toArray()], q)
+      // Rejected grasp leaves the existing clip claim and its output coherent.
+      initialOwner(0.3)
+      assert.ok((mode === 'clip-first' ? shoulder : root).quaternion.z !== 0)
+    } finally {
+      await domain.dispose()
+    }
+  }
+  {
+    const { domain, clips, get, shoulder, root, marker } = mount(false)
+    try {
+      await domain.prepare()
+      const before = get(1)
+      const q = shoulder.quaternion.toArray()
+      assert.throws(
+        () => clips('actor', { marker, shoulder }),
+        /E_CHARACTER_POSE_OWNERSHIP.*actor\/clips.*planarGrasps/
+      )
+      assert.throws(() => clips('actor', { base: root }), /E_CHARACTER_POSE_OWNERSHIP.*carrier-base/)
+      assert.deepEqual(shoulder.quaternion.toArray(), q)
+      assert.deepEqual(get(1), before)
+      // The first rejected mixed claim cannot reserve marker, and on a
+      // distinct actual object a clip can coexist with the prepared grasp.
+      clips('actor', { marker })(0.3)
+      assert.notEqual(marker.quaternion.z, 0)
+      assert.deepEqual(get(1), before)
+      root.removeFromParent()
+      const replay = clips('actor', { shoulder })
+      replay(0.2)
+      assert.notDeepEqual(shoulder.quaternion.toArray(), q)
+    } finally {
+      await domain.dispose()
+    }
+  }
+  {
+    const { domain, clips, shoulder } = mount(false)
+    await domain.prepare()
+    assert.throws(() => clips('actor', { shoulder }), /E_CHARACTER_POSE_OWNERSHIP/)
+    await domain.dispose()
+    clips('actor', { shoulder })(0.3)
+    assert.notEqual(shoulder.quaternion.z, 0, 'disposed preparation may not reserve a live object')
+  }
+  for (const beforePrepare of [true, false]) {
+    const { domain, get, clips, frameA, frameB, fixedBase, intermediate, shoulder } = mount(false)
+    try {
+      if (!beforePrepare) {
+        await domain.prepare()
+        get(1)
+      }
+      const held = shoulder.quaternion.toArray()
+      const world = fixedBase.getWorldPosition(new T.Vector3()).toArray()
+      assert.equal(intermediate.parent, frameA)
+      assert.equal(fixedBase.parent, intermediate)
+      frameB.add(intermediate)
+      assert.equal(fixedBase.parent, intermediate)
+      assert.deepEqual(fixedBase.getWorldPosition(new T.Vector3()).toArray(), world)
+      if (beforePrepare) await assert.rejects(domain.prepare(), /E_SCENE_BINDING_STALE.*fixed-base/)
+      else assert.throws(() => get(1.2), /E_CHARACTER_POSE_OWNERSHIP.*retired/)
+      assert.deepEqual(shoulder.quaternion.toArray(), held, 'equal world transforms cannot revive the old owner')
+      clips('replacement', { shoulder })(0.3)
+      assert.notDeepEqual(shoulder.quaternion.toArray(), held)
+    } finally {
+      await domain.dispose()
+    }
+  }
+  {
+    const { domain, clips, shoulder } = mount(false, false, 'unreachable')
+    try {
+      await assert.rejects(domain.prepare(), /E_POSE_GRASP_REACH/)
+      clips('actor', { shoulder })(0.3)
+      assert.notEqual(shoulder.quaternion.z, 0)
+    } finally {
+      await domain.dispose()
+    }
   }
 })
 

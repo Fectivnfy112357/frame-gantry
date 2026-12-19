@@ -7,6 +7,7 @@ import { hingePose } from './hinge-pose.ts'
 import { endpointResidual, prepareConstraintWindows } from './constraint-window.ts'
 import { solveLocalPose, type SolvedJoint } from './pose.ts'
 import type { RigidFrame } from './rigid-attachment.ts'
+import { claimPose } from './pose-ownership.ts'
 
 type Object3D = InstanceType<typeof Three.Object3D>
 type Bone = InstanceType<typeof Three.Bone>
@@ -101,7 +102,10 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
     bindSceneObjectLifetime(rig.root, scene, id + '/root'),
     bindSceneObjectLifetime(proximal, base, id + '/proximal'),
     bindSceneObjectLifetime(distal, proximal, id + '/distal'),
-    bindSceneObjectLifetime(grip, distal, id + '/grip')
+    bindSceneObjectLifetime(grip, distal, id + '/grip'),
+    ...fixedBaseInputs
+      .filter((node) => node !== rig.root)
+      .map((node, i) => bindSceneObjectLifetime(node, node.parent!, id + '/fixed-base-' + i))
   ]
   const basis = base.matrixWorld.clone()
   const basePosition = base.getWorldPosition(new T.Vector3())
@@ -150,6 +154,7 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
       offsets.map((v) => v.toArray())
     ],
     prepare(at: Anchor) {
+      for (const read of life) read()
       const a = relative(at(from, 'right'))
       const b = relative(at(to, 'left'))
       for (const [point, seconds] of [
@@ -322,15 +327,35 @@ export function bindPlanarGraspSet(
         const schedule = new Map(members.map(({ spec, bound }) => [spec.id, bound.prepare(resolve(spec.support))]))
         return { activeAt, schedule, writer: schedule.get(members[0]!.spec.id)! }
       })
-      return (clock: DomainClock) => {
+      const ownership = claimPose(
+        instance + '/planarGrasps',
+        groups.flatMap(([member]) => {
+          const { joints, fixedBaseInputs } = member!.bound
+          return [
+            ...joints.map((node, i) => ({
+              node,
+              access: i < 2 ? ('write' as const) : ('fixed' as const),
+              name: node.name
+            })),
+            ...fixedBaseInputs.map((node) => ({ node, access: 'fixed' as const, name: node.name || 'fixed base' }))
+          ]
+        }),
+        groups.flatMap(([member]) => [...member!.bound.fixedBaseInputs, ...member!.bound.joints])
+      )
+      const sample = (clock: DomainClock) => {
+        ownership.verify()
         const seconds = localSecondsOf(clock)
         const states = prepared.map(({ activeAt, schedule, writer }) => {
           const active = activeAt(seconds)[0]
           return active ? schedule.get(active.id)!.sample(seconds) : writer.sample(null)
         })
         // Do not reset an active chain with a later declaration's inactive sample.
-        return () => prepared.forEach(({ writer }, index) => writer.adopt(states[index]!))
+        return () => {
+          ownership.verify()
+          prepared.forEach(({ writer }, index) => writer.adopt(states[index]!))
+        }
       }
+      return Object.assign(sample, { release: ownership.release })
     }
   }
 }

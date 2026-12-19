@@ -1,4 +1,5 @@
 import { blendPose, type ActionClip, type JointPose } from './blend.ts'
+import { attachedAncestors, claimPose } from './pose-ownership.ts'
 
 type Three = typeof import('three')
 type Joint = InstanceType<Three['Object3D']>
@@ -13,10 +14,6 @@ export function prepareJointRotations(actor: string, joint: (name: string) => Jo
   return () => {
     for (const [node, q] of writes) node.quaternion.copy(q)
   }
-}
-
-export function adoptJointRotations(actor: string, joint: (name: string) => Joint, rotations: JointPose) {
-  prepareJointRotations(actor, joint, rotations)()
 }
 
 /**
@@ -51,7 +48,13 @@ export function bindPoseClips(
     for (const id of clip.joints)
       if (!owned.has(id)) throw new Error('E_CHARACTER_POSE_BIND: ' + actor + ' / ' + clip.id + ' / ' + id)
 
+  const ownership = claimPose(
+    actor + '/clips',
+    [...owned].map(([name, node]) => ({ node, access: 'write', name })),
+    attachedAncestors([...owned.values()])
+  )
   return (seconds: number) => {
+    ownership.verify()
     if (!Number.isFinite(seconds)) throw new Error('E_CHARACTER_POSE_TIME: ' + actor)
     const { pose } = blendPose(
       T,
@@ -59,7 +62,10 @@ export function bindPoseClips(
       rest,
       playlist.map((clip) => ({ clip, seconds }))
     )
-    // Validation/mixing finishes before any rendering joint can be changed.
-    adoptJointRotations(actor, (name) => owned.get(name)!, pose)
+    const adopt = prepareJointRotations(actor, (name) => owned.get(name)!, pose)
+    // Author callbacks during blending may retire the rig and let another
+    // owner claim it synchronously. Verify again at the actual write boundary.
+    ownership.verify()
+    adopt()
   }
 }

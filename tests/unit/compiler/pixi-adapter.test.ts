@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { installPixiRuntime } from '../../../packages/engine/compiler/src/adapters/pixi-page.ts'
 import { pixiConfigFor } from '../../../packages/engine/compiler/src/adapters/pixi.ts'
-import { createImage, imageBytes, isRasterImage } from '@framegantry/raster'
+import { api as raster } from '../../../packages/engine/compiler/src/adapters/raster-page.ts'
+import { createImage, imageBytes } from '@framegantry/raster'
 
 /**
  * pixi 通道的接缝是「组件拿到的受控入口 + 每帧一次 render」。这里用假的 PIXI 命名空间驱动
@@ -347,7 +348,7 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   ;(rt.PIXI as Record<string, unknown>).Sprite = FakeSprite
   ;(rt.PIXI as Record<string, unknown>).SCALE_MODES = { NEAREST: 1 }
   // 受控纹理源只认引擎签发的图：这里把页面上那张表按真实实现接上
-  ;(win as Record<string, unknown>).__renderSdkRaster = { api: { isImage: isRasterImage, bytes: imageBytes } }
+  ;(win as Record<string, unknown>).__renderSdkRaster = { api: raster }
 
   const api = installPixiRuntime(win as never).create({ appendChild() {} } as never, cfg())
   const gl = {
@@ -376,7 +377,13 @@ test('UT pixi.texture：引擎建面并挂精灵，commit 上传整帧，形状�
   assert.deepEqual([sprite.position.x, sprite.position.y], [12, 6], '精灵落在面板原点')
   assert.equal(sprite.texture.baseTexture.scaleMode, 1, '最近邻采样：像素算子不能被插值糊掉')
 
-  const img = createImage(8, 4, [10, 20, 30, 128])
+  const source = raster.create(10, 6, [2, 4, 8, 64])
+  raster.setPixel(source, 1, 1, [10, 20, 30, 128])
+  raster.setPixel(source, 2, 1, [99, 71, 39, 0])
+  assert.throws(() => raster.crop(source, { x: 0.25, y: 1, w: 8, h: 4 }), /E_RASTER_RECT/)
+  assert.equal(puts.length, 0, 'an invalid subpixel declaration cannot publish a texture')
+  const img = raster.crop(source, { x: 1, y: 1, w: 8, h: 4 })
+  assert.deepEqual(raster.pixelAt(img, 1, 0), [99, 71, 39, 0], 'no premultiply during crop')
   tex.commit(img as never)
   assert.equal(puts.length, 1)
   assert.deepEqual(puts[0], { w: 8, h: 4, len: 128, leading: [10, 20, 30, 128] })

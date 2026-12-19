@@ -177,7 +177,7 @@ function installSightlineFixture() {
           unrelated.frustumCulled=true;
         }
       }
-      if(o.slots.label==='crossing') {
+      if(o.slots.label==='crossing'||o.slots.label==='depth-order') {
         el.leftRight.visible=el.axis.visible=false;
         el.crossing=panel('crossing',0.8,0.8);
       }
@@ -197,6 +197,12 @@ function installSightlineFixture() {
         el.crossing.position.set(0,0,frameIndex<4?1:frameIndex<8?-1:0);
         el.target.visible=frameIndex!==10;
       }
+      if(slots.label==='depth-order'){
+        el.crossing.material.color.set(theme['color.surface']);
+        el.crossing.position.set(0,0,frameIndex<9?.0001:2);
+        el.target.renderOrder=frameIndex<6?1:0;
+        el.crossing.renderOrder=frameIndex<6?0:1;
+      }
       if(slots.label==='blocked-custom-up'){el.axis.scale.x=14;el.axis.scale.y=14;}
     }
   }`,
@@ -213,7 +219,7 @@ function installSightlineFixture() {
     { inputs: { anchor: { kind: 'screenProjection', required: true } } }
   )
 }
-async function inspectDirector() {
+async function inspectDirector(onlyDepth = false) {
   installSightlineFixture()
   let defaultFramingShots
   const build = (name, label, locked = false, unsplit = false, subframe = false, lockedFraming, native) =>
@@ -289,15 +295,20 @@ async function inspectDirector() {
                       rig: 'dolly',
                       path: {
                         points:
-                          label === 'crossing'
+                          label === 'depth-order'
                             ? [
-                                [0, 0, 5],
-                                [0, 0, 6]
+                                [0, 0, 40],
+                                [0, 0, 41]
                               ]
-                            : [
-                                [1.55, 0.515, 3.32],
-                                [1.55, 0.515, 3.5]
-                              ]
+                            : label === 'crossing'
+                              ? [
+                                  [0, 0, 5],
+                                  [0, 0, 6]
+                                ]
+                              : [
+                                  [1.55, 0.515, 3.32],
+                                  [1.55, 0.515, 3.5]
+                                ]
                       },
                       lookAt: { kind: 'point', at: [0, 0, 0] },
                       from: 0,
@@ -310,8 +321,77 @@ async function inspectDirector() {
         }
       },
       name,
-      { subframe }
+      {
+        subframe,
+        ...(label === 'depth-order'
+          ? {
+              theme: {
+                ...theme,
+                semantic: {
+                  ...theme.semantic,
+                  'camera.near': '0.01',
+                  'camera.far': '80',
+                  'post.grain.amount': '0',
+                  'post.bloom.strength': '0'
+                }
+              }
+            }
+          : {})
+      }
     )
+  async function traceOf(name) {
+    const dir = join(output(name), 'director')
+    const records = readdirSync(dir).filter((n) => n.startsWith('views-'))
+    assert.equal(records.length, 1)
+    return JSON.parse(readFileSync(join(dir, records[0], 'camera-selection.json'), 'utf8'))
+  }
+  if (onlyDepth) {
+    const plain = await build('physical-depth', 'depth-order', 'absolute', false, false, undefined, {
+      withoutOperations: true
+    })
+    const rendered = await runAssembly(plain)
+    function center(frame) {
+      const path = join(rendered.framesDir, 'frame_' + String(frame + 1).padStart(6, '0') + '.png')
+      return execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-i',
+        path,
+        '-frames:v',
+        '1',
+        '-vf',
+        'crop=1:1:240:135',
+        '-pix_fmt',
+        'rgb24',
+        '-f',
+        'rawvideo',
+        'pipe:1'
+      ])
+    }
+    const behindDrawnLast = center(2)
+    const nearerDrawnLast = center(8)
+    const separated = center(10)
+    assert.ok(
+      behindDrawnLast[2] - nearerDrawnLast[2] > 60,
+      'same-depth ownership must actually reverse with draw order'
+    )
+    assert.deepEqual(nearerDrawnLast, separated, 'well-separated nearer plate must win')
+    const name = 'physical-depth-witness'
+    const obligation = await build(name, 'depth-order', 'absolute', false, false, undefined, { frames: [2, 8, 10] })
+    await assert.rejects(runAssembly(obligation), /author-locked views/)
+    const trace = await traceOf(name)
+    const record = trace.measured.flatMap(({ observations }) => observations)
+    assert.ok(record.every((r) => r.view && r.depthAttachmentBits > 0))
+    assert.deepEqual(
+      record.map((r) => r.visibility),
+      ['unknown', 'unknown', 'occluded']
+    )
+    assert.deepEqual(record[2].occlusion, { kind: 'occluded', by: ['crossing'], evidence: 'ray' })
+    console.log(
+      JSON.stringify({ observedPixels: [...behindDrawnLast, ...nearerDrawnLast, ...separated], witness: record })
+    )
+    return
+  }
   for (const [name, label, sides] of [
     ['director-forward', 'forward', [-1, 1]],
     ['director-explicit-default', 'explicit-default', [-1, 1]],
@@ -436,12 +516,6 @@ async function inspectDirector() {
         durations: trace.durationAlternatives
       })
     )
-  }
-  async function traceOf(name) {
-    const dir = join(output(name), 'director')
-    const records = readdirSync(dir).filter((n) => n.startsWith('views-'))
-    assert.equal(records.length, 1)
-    return JSON.parse(readFileSync(join(dir, records[0], 'camera-selection.json'), 'utf8'))
   }
   // A geometrically coherent owner may change between samples while the
   // installed SDK keeps each published identity and exact camera locked.
@@ -1222,6 +1296,7 @@ async function inspectExposure() {
 const mode = process.argv[2]
 if (!mode || mode === 'preview') await inspectPicking()
 if (!mode || mode === 'director') await inspectDirector()
+if (mode === 'depth-witness') await inspectDirector(true)
 if (!mode || mode === 'exposure') await inspectExposure()
 if (!mode || mode === 'narration') await inspectNarration()
 if (mode === 'scene') await inspectSceneDependencies()

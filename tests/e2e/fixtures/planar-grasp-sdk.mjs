@@ -116,7 +116,19 @@ manifest.inputs = [
     name: 'case',
     type: 'enum',
     required: true,
-    enum: ['rig', 'arm', 'unreachable', 'cross-inner', 'two-owners', 'independent', 'nested-base', 'nested-reverse']
+    enum: [
+      'rig',
+      'arm',
+      'unreachable',
+      'cross-inner',
+      'two-owners',
+      'independent',
+      'nested-base',
+      'nested-reverse',
+      'clip-first',
+      'base-first',
+      'clip-late'
+    ]
   }
 ]
 manifest.assets = [asset('rig', 0.73, 0.57, 'character'), asset('arm', 0.38, 0.91, 'mechanical')]
@@ -128,7 +140,9 @@ export default {
   async mount(el, ctx) {
     const paired = ['independent','nested-base','nested-reverse'].includes(ctx.slots.case)
     const nested = ctx.slots.case === 'nested-base' || ctx.slots.case === 'nested-reverse'
-    const arm = !paired && ctx.slots.case !== 'rig'
+    const clipFirst = ctx.slots.case === 'clip-first' || ctx.slots.case === 'base-first'
+    const clipLate = ctx.slots.case === 'clip-late'
+    const arm = !paired && ctx.slots.case !== 'rig' && !clipFirst && !clipLate
     const model = arm ? await ctx.model(ctx.asset('assets/arm.gltf')) : await ctx.model(ctx.asset('assets/rig.gltf'))
     ctx.scene.add(model.scene)
     const asset = arm ? 'assets/arm.gltf' : 'assets/rig.gltf'
@@ -136,6 +150,26 @@ export default {
       asset, joints: ['proximal', 'distal', 'grip'] }
     const support = { instancePath: ctx.instancePath, objectId: 'carrier', resultName: 'grasp' }
     const grasp = { id: 'end-effector', rig, support, fromSeconds: 0.04, toSeconds: 1.65 }
+    const proximal = model.scene.getObjectByName('proximal')
+    const base = model.scene.getObjectByName('work-base')
+    const housing = model.scene.getObjectByName('joint-housing')
+    const clip = (joints) => ctx.scene3d.character.bindClips('same-actor', joints, [{
+      id: 'local-motion', from: 0, to: 1.65, mode: 'override', joints: Object.keys(joints),
+      weight: () => 1,
+      sample: () => Object.fromEntries(Object.keys(joints).map((name)=>[name,new ctx.three.Quaternion(0,0,1,0)]))
+    }])
+    const readRotation = () => [base.quaternion.toArray(), proximal.quaternion.toArray()]
+    window.__readOwnershipRotation = readRotation
+    if (clipFirst) clip(ctx.slots.case === 'base-first' ? {base} : {proximal})
+    if (clipLate) el.probeOwnership = () => {
+      const before = readRotation()
+      let message
+      try { clip({housing,proximal}) } catch (cause) { message = String(cause) }
+      const after = readRotation()
+      // A rejected mixed claim may not reserve a disjoint bone.
+      clip({housing})(.25)
+      return { message, before, after, disjoint: housing.quaternion.z !== 0 }
+    }
     const other = paired ? await ctx.model(ctx.asset('assets/arm.gltf')) : null
     if (other) {
       if (nested) model.scene.getObjectByName('grip').add(other.scene)
@@ -179,12 +213,16 @@ export default {
       })
       return { ...(dryCast && {crowdMatrices, water: !!ctx.scene.getObjectByName('water')}),
         target: target.toArray(), end: visible.toArray(), error: visible.distanceTo(target),
+        ...(clipLate && {ownership:el.ownership}),
         ...(other && {otherError: other.scene.getObjectByName('visible-end-effector').getWorldPosition(v()).distanceTo(target)}),
         screen: [(projected.x + 1) * ctx.composition.width / 2, (1 - projected.y) * ctx.composition.height / 2],
         lengths: [world('proximal').distanceTo(world('distal')), world('distal').distanceTo(visible)] }
     }
   },
-  drawAt({ el, clock }) { el.take.setFrame(clock) }
+  drawAt({ el, clock }) {
+    el.take.setFrame(clock)
+    if(el.probeOwnership && !el.ownership && clock.localFrame / clock.fps >= .25) el.ownership=el.probeOwnership()
+  }
 }
 `
 )
@@ -202,7 +240,10 @@ try {
     'two-owners',
     'independent',
     'nested-base',
-    'nested-reverse'
+    'nested-reverse',
+    'clip-first',
+    'base-first',
+    'clip-late'
   ]) {
     const doc = JSON.parse(readFileSync(join(example, 'support-study.json'), 'utf8'))
     doc.composition.id = 'grasp-proof'
@@ -229,7 +270,7 @@ try {
           return { ok: false, message: String(error), counters: window.__renderSdk.renderCounts }
         }
       })
-      if (!['rig', 'arm', 'independent'].includes(variant)) {
+      if (!['rig', 'arm', 'independent', 'clip-late'].includes(variant)) {
         assert.equal(ready.ok, false)
         assert.match(
           ready.message,
@@ -237,9 +278,16 @@ try {
             ? /multiple writers/
             : variant.startsWith('nested-')
               ? /writes a fixed-base ancestor/
-              : /E_POSE_GRASP_REACH/
+              : variant === 'clip-first' || variant === 'base-first'
+                ? /E_CHARACTER_POSE_OWNERSHIP/
+                : /E_POSE_GRASP_REACH/
         )
         assert.ok(Object.values(ready.counters).every((draws) => draws === 0))
+        if (variant === 'clip-first' || variant === 'base-first')
+          assert.deepEqual(await page.evaluate(() => window.__readOwnershipRotation()), [
+            [0, 0, 0, 1],
+            [0, 0, 0, 1]
+          ])
         results[variant] = ready
         continue
       }
@@ -298,6 +346,12 @@ try {
       assert.equal(new Set(rows.map(({ png }) => png)).size, rows.length)
       const error = Math.max(...rows.map(({ error }) => error))
       assert.ok(error < 1e-8)
+      if (variant === 'clip-late') {
+        const { ownership } = rows[0]
+        assert.match(ownership.message, /E_CHARACTER_POSE_OWNERSHIP/)
+        assert.deepEqual(ownership.before, ownership.after)
+        assert.equal(ownership.disjoint, true)
+      }
       if (variant === 'independent') {
         assert.ok(rows.every(({ otherError }) => otherError < 1e-8))
         assert.equal(rows[0].water, false)

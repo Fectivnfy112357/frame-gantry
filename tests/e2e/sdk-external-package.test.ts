@@ -505,7 +505,7 @@ describe('Installed package acceptance', () => {
       await verifyInstalledScene(projectRoot, 'vehicle-clock-sdk.mjs', 75_000, [mode])
     })
   }
-  for (const mode of ['preview', 'director', 'exposure', 'narration', 'scene']) {
+  for (const mode of ['preview', 'director', 'depth-witness', 'exposure', 'narration', 'scene']) {
     test('Installed interaction and imaging: ' + mode, { timeout: 120_000 }, async () => {
       await verifyInstalledScene(projectRoot, 'interaction-imaging-sdk.mjs', 100_000, [mode])
     })

@@ -120,6 +120,7 @@ export type CameraWitnessRequest = { consumer: string; name: string; ref: Result
 type CameraObservation = Pick<ScreenProjection, 'viewId' | 'clip' | 'point' | 'viewport'> & {
   /** Producer-local sample actually used by the adopted paint witness. */
   sourceSeconds: number
+  depthAttachmentBits: number | null
   visibility: ScreenProjection['visibility']['kind']
   occlusion: Extract<ScreenProjection['visibility'], { kind: 'occluded' }> | null
   subjectBounds: { min: [number, number, number]; max: [number, number, number] } | null

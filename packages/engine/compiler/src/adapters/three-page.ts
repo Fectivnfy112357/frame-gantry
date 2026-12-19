@@ -1,3 +1,8 @@
+import {
+  cameraDepthAttachment,
+  sameCameraDepthAttachment,
+  type CameraDepthAttachment
+} from './camera-depth-attachment.ts'
 import { emissivePass } from './emissive-pass.ts'
 import { createChannelLedger } from './channel-ledger.ts'
 import { entityData, type EntityGroup } from './entity-data.ts'
@@ -325,6 +330,7 @@ export interface ThreeAdapterApi {
   renderCameraWitness(frameIndex: number, absolute: number, fps: number): void
   provesCameraPaint(mesh: object, absolute: number): boolean
   cameraPaintSize(absolute: number): number
+  cameraPaintDepthBits(absolute: number): number | null
   cameraPaintView(absolute: number): CameraPaintView | null
   cameraSubjectBounds(mesh: unknown): { min: readonly number[]; max: readonly number[] } | null
   /** Replaces render for this exposure sample. Never claims a previous render. */
@@ -953,7 +959,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       ]
     }
     let cameraPaint:
-      { absolute: number; draws: WeakMap<object, readonly unknown[]>; size: number; view: CameraPaintView } | undefined
+      | {
+          absolute: number
+          draws: WeakMap<object, readonly unknown[]>
+          size: number
+          view: CameraPaintView
+          depthBits: number | null
+        }
+      | undefined
     function measurePaintView(): CameraPaintView | null {
       const witnessed = camera as typeof camera & {
         matrixWorld?: { elements: readonly number[] }
@@ -1466,6 +1479,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         let supported = true
         let size = 0
         let firstMainView: string | undefined
+        const attachment: { main: CameraDepthAttachment | null; valid: boolean } = { main: null, valid: true }
         renderer.renderBufferDirect = function (...args) {
           const [view, drawScene, geometry, material, drawable, group] = args
           const object = drawable as { isMesh?: boolean; geometry?: unknown } | undefined
@@ -1476,6 +1490,16 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             if (firstMainView !== undefined && firstMainView !== key) supported = false
             if (!key) supported = false
             else firstMainView = key
+            // Reflections and emission are excluded above. Only sample the
+            // main draw's own bound target, before post effects or resolve.
+            const target = renderer.getRenderTarget?.()
+            const depth =
+              target === (activePostScene ?? null) && (!post || (activePostScene && activePostScene.samples === 0))
+                ? cameraDepthAttachment(gl, Boolean(target))
+                : null
+            if (!depth || (attachment.main && !sameCameraDepthAttachment(attachment.main, depth)))
+              attachment.valid = false
+            else attachment.main = depth
           }
           const count = info.render.calls
           draw.apply(this, args)
@@ -1498,7 +1522,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           api.render(f, absolute, fps)
           const submitted = measurePaintView()
           if (supported && submitted && (firstMainView === undefined || firstMainView === paintViewKey(submitted)))
-            cameraPaint = { absolute, draws, size, view: submitted }
+            cameraPaint = {
+              absolute,
+              draws,
+              size,
+              view: submitted,
+              depthBits: attachment.valid ? (attachment.main?.bits ?? null) : null
+            }
         } finally {
           renderer.renderBufferDirect = draw
         }
@@ -1510,6 +1540,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       cameraPaintSize(absolute) {
         return cameraPaint?.absolute === absolute ? cameraPaint.size : -1
+      },
+      cameraPaintDepthBits(absolute) {
+        return cameraPaint?.absolute === absolute ? cameraPaint.depthBits : null
       },
       cameraPaintView(absolute) {
         if (cameraPaint?.absolute !== absolute || paintViewKey(cameraPaint.view) !== paintViewKey(measurePaintView()))

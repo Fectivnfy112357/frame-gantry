@@ -54,7 +54,7 @@ function attach(width: number, height: number, buf: Uint8ClampedArray): RasterIm
     }
   })
   BUFFERS.set(img, buf)
-  return img
+  return Object.freeze(img)
 }
 
 export class RasterError extends Error {
@@ -125,15 +125,30 @@ export function upscaleNearest(img: RasterImage, k: number): RasterImage {
   return out
 }
 
+/** Copy an integer, half-open pixel rectangle; preserve all four channels without resampling. */
 export function crop(img: RasterImage, rect: Rect): RasterImage {
-  if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > img.width || rect.y + rect.h > img.height) {
-    throw new RasterError('E_RASTER_RECT', 'crop rect exceeds image bounds')
+  const source = bytesOf(img)
+  if (!rect) throw new RasterError('E_RASTER_RECT', 'crop needs a pixel rectangle')
+  const { x, y, w, h } = rect
+  if (
+    ![x, y, w, h].every(Number.isSafeInteger) ||
+    x < 0 ||
+    y < 0 ||
+    w <= 0 ||
+    h <= 0 ||
+    w > img.width - x ||
+    h > img.height - y
+  ) {
+    throw new RasterError('E_RASTER_RECT', 'crop needs a nonempty integer pixel rectangle inside the image')
   }
-  const out = createImage(rect.w, rect.h)
-  for (let y = 0; y < rect.h; y++) {
-    for (let x = 0; x < rect.w; x++) setPixel(out, x, y, pixelAt(img, rect.x + x, rect.y + y))
+  const stride = img.width * 4
+  const rowBytes = w * 4
+  const result = new Uint8ClampedArray(rowBytes * h)
+  for (let row = 0; row < h; row++) {
+    const start = (y + row) * stride + x * 4
+    result.set(source.subarray(start, start + rowBytes), row * rowBytes)
   }
-  return out
+  return attach(w, h, result)
 }
 
 /** 唯一色计数（忽略全透明像素）：限色闭包判据的观测手段。 */

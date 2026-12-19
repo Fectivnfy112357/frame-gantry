@@ -88,7 +88,8 @@ export function install(
     readPaint?: (mesh: object) => boolean,
     paintSize?: () => number,
     prepared?: ScenePreparedSource,
-    instancePath?: string
+    instancePath?: string,
+    paintDepthBits?: () => number | null
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -223,7 +224,8 @@ export function install(
           const verified = projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex, {
             target: mesh,
             size: paintSize,
-            contains: readPaint
+            contains: readPaint,
+            depthBits: paintDepthBits?.() ?? null
           })
           certifyProjection(result, verified.visibility, mesh)
         }
@@ -289,6 +291,7 @@ export function install(
       certifyProjection?: Parameters<typeof makeApi>[6]
       readPaint?: (mesh: object) => boolean
       paintSize?: () => number
+      paintDepthBits?: () => number | null
       prepared?: ScenePreparedSource
     } & Partial<ReflectionHooks>
   ) => {
@@ -306,7 +309,8 @@ export function install(
       hooks?.readPaint,
       hooks?.paintSize,
       hooks?.prepared,
-      hooks?.instancePath
+      hooks?.instancePath,
+      hooks?.paintDepthBits
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

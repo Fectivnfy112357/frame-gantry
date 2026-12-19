@@ -367,3 +367,219 @@ test('独立运动根的双关节骨架以平台局部点锁脚并发布最终�
   surfaceMesh.material.dispose()
   assert.equal(leg.root.parent, null)
 })
+
+test('named mounted box reports continuous translating crossings at source seconds, independent of painted time', () => {
+  const pieces = setPieces(
+    {
+      materials: spec().materials,
+      groups: [
+        {
+          id: 'translating',
+          from: [-2, 0, 0],
+          to: [2, 0, 0],
+          parts: [{ kind: 'box', at: [0, 0, 0], size: [2, 2, 2], material: 'rim' }]
+        }
+      ]
+    },
+    ['translating']
+  )
+  const scene = new T.Scene()
+  scene.add(pieces.root)
+  const authoredClock = clock(0, 25)
+  pieces.setFrame(clock(18, 25))
+  const group = scene.getObjectByName('landing-surface:translating')!
+  const adopted = group.position.toArray()
+  const source = { from: 0, to: 1 }
+  const read = pieces.movingBoxContact(authoredClock, 'translating', 0, {
+    subjectId: 'fixed-point',
+    partId: 'origin',
+    point: [0, 0, 0],
+    source,
+    maxRoots: 16
+  })
+  const result = read(source)
+  assert.deepEqual(
+    result.map(({ event }) => [
+      event.kind,
+      event.seconds,
+      event.surfaceId,
+      event.worldPoint,
+      event.worldNormal,
+      event.relativeVelocity
+    ]),
+    [
+      ['enter', 0.25, '["translating",0]', [0, 0, 0], [1, 0, 0], [-4, 0, 0]],
+      ['exit', 0.75, '["translating",0]', [0, 0, 0], [-1, 0, 0], [-4, 0, 0]]
+    ]
+  )
+  assert.deepEqual(read({ from: 0, to: 0.25 }), [])
+  assert.deepEqual(read({ from: 0.75, to: 1 }), [result[1]])
+  assert.deepEqual(read({ from: 0.25, to: 0.75 }), [result[0]])
+  assert.deepEqual(group.position.toArray(), adopted)
+  assert.deepEqual(read(source), result)
+  assert.throws(
+    () =>
+      pieces.movingBoxContact(authoredClock, 'translating', 0, {
+        subjectId: 'fixed-point',
+        partId: 'origin',
+        point: [0, 0, 0],
+        source: { from: 0.75, to: 1.02 },
+        maxRoots: 16
+      }),
+    /E_CONTACT_MOTION.*change of velocity/
+  )
+  group.children[0]!.position.y += 0.5
+  assert.throws(() => read(source), /E_PIECE_SUPPORT.*moving contact geometry changed/)
+})
+
+test('an apparent rotating-box terminal root cannot silently discard an unresolved interior crossing', () => {
+  const source = { from: 0, to: 1 }
+  const pieces = setPieces(
+    {
+      materials: spec().materials,
+      groups: [
+        {
+          id: 'late-root',
+          spin: [0.2282093302723215, 0, 0],
+          parts: [{ kind: 'box', at: [0, -4.5, 0], size: [2, 11, 20], material: 'rim' }]
+        }
+      ]
+    },
+    ['late-root']
+  )
+  const scene = new T.Scene()
+  scene.add(pieces.root)
+  // With exact represented rate and coordinates, y_local(1) - 1 is
+  // negative (~-9.36e-17), but both rounded predicates call this a tail hit.
+  assert.throws(
+    () =>
+      pieces.movingBoxContact(clock(0, 25), 'late-root', 0, {
+        source,
+        point: [0, 1.375, -1.5],
+        subjectId: 'stationary',
+        partId: 'origin',
+        maxRoots: 16
+      }),
+    /E_CONTACT_MOTION.*late-root.*unresolved source boundary/
+  )
+})
+
+test('named mounted box resolves off-axis rotation roots and samples the actual face and angular velocity', () => {
+  const make = (spin: [number, number, number]) => {
+    const pieces = setPieces(
+      {
+        materials: spec().materials,
+        groups: [
+          {
+            id: 'tilting',
+            from: [4, 2, -3],
+            spin,
+            parts: [
+              { kind: 'box', at: [0, 0, 0], size: [2, 2, 4], material: 'rim' },
+              { kind: 'box', at: [0, 0.25, 0], size: [2, 2, 4], material: 'rim' }
+            ]
+          }
+        ]
+      },
+      ['tilting']
+    )
+    const scene = new T.Scene()
+    scene.add(pieces.root)
+    pieces.setFrame(clock(21, 25))
+    return { pieces, scene }
+  }
+  const source = { from: 0, to: 1 }
+  const probe = {
+    subjectId: 'stationary',
+    partId: 'origin',
+    point: [4, 3.5, -3] as [number, number, number],
+    source,
+    maxRoots: 16
+  }
+  const { pieces, scene } = make([Math.PI, 0, 0])
+  const group = scene.getObjectByName('landing-surface:tilting')!
+  const afterPaint = group.rotation.toArray()
+  const read = pieces.movingBoxContact(clock(0, 25), 'tilting', 0, probe)
+  const all = read(source)
+  const first = Math.acos(2 / 3) / Math.PI
+  assert.deepEqual(
+    all.map(({ event }) => event.kind),
+    ['enter', 'exit']
+  )
+  for (const [i, expected] of [
+    [0, first],
+    [1, 1 - first]
+  ] as const) {
+    const event = all[i]!.event
+    const angle = Math.PI * expected
+    const side = i === 0 ? 1 : -1
+    assert.ok(Math.abs(event.seconds - expected) < 1e-13)
+    assert.ok(new T.Vector3(...event.worldPoint).distanceTo(new T.Vector3(...probe.point)) < 1e-13)
+    assert.ok(
+      new T.Vector3(...event.worldNormal).distanceTo(new T.Vector3(0, side * Math.cos(angle), side * Math.sin(angle))) <
+        1e-13
+    )
+    assert.ok(new T.Vector3(...event.relativeVelocity).distanceTo(new T.Vector3(0, 0, -1.5 * Math.PI)) < 1e-13)
+  }
+  assert.deepEqual(read({ from: all[1]!.event.seconds, to: 1 }), [all[1]])
+  assert.deepEqual(read({ from: 0, to: all[1]!.event.seconds }), [all[0]])
+  assert.deepEqual(group.rotation.toArray(), afterPaint)
+  assert.deepEqual(pieces.movingBoxContact(clock(0, 61, 60), 'tilting', 0, probe)(source), all)
+  const offset = pieces.movingBoxContact(clock(0, 25), 'tilting', 1, probe)(source)
+  assert.deepEqual(
+    offset.map(({ event }) => event.surfaceId),
+    ['["tilting",1]', '["tilting",1]']
+  )
+  assert.ok(Math.abs(offset[0]!.event.seconds - Math.acos(1.25 / 1.5) / Math.PI) < 1e-13)
+  assert.ok(Math.abs(offset[1]!.event.seconds - Math.acos(-0.75 / 1.5) / Math.PI) < 1e-13)
+  const inverse = make([-Math.PI, 0, 0]).pieces.movingBoxContact(clock(0, 25), 'tilting', 0, probe)(source)
+  assert.ok(Math.abs(inverse[0]!.event.seconds - first) < 1e-13)
+  assert.ok(Math.abs(inverse[0]!.event.relativeVelocity[2] - 1.5 * Math.PI) < 1e-13)
+
+  assert.deepEqual(pieces.movingBoxContact(clock(0, 25), 'tilting', 0, { ...probe, point: [7, 3.5, -3] })(source), [])
+  assert.throws(
+    () => pieces.movingBoxContact(clock(0, 25), 'tilting', 0, { ...probe, maxRoots: 1 }),
+    /E_CONTACT_MOTION_BUDGET.*tilting/
+  )
+  const cap = (point: [number, number, number], to: number, host = pieces) => {
+    const range = { from: 0, to }
+    return host.movingBoxContact(clock(0, 25), 'tilting', 0, { ...probe, source: range, point })(range)
+  }
+  const boundary = [4, 3, -3.5] as [number, number, number]
+  const entered = cap(boundary, 0.1)
+  assert.deepEqual(
+    entered.map(({ event, isInitialOverlap }) => [event.kind, event.seconds, event.worldNormal, isInitialOverlap]),
+    [['enter', 0, [0, 1, 0], false]]
+  )
+  assert.deepEqual(entered[0]!.event.worldPoint, boundary)
+  assert.ok(Math.abs(entered[0]!.event.relativeVelocity[1] + Math.PI / 2) < 1e-14)
+  assert.deepEqual(cap(boundary, 0.1, make([-Math.PI, 0, 0]).pieces), [], 'outward at the first instant has no history')
+  assert.deepEqual(cap([4, 3, -1], 0.1), [], 'simultaneous adjacent faces do not admit a noninterior corner')
+  assert.deepEqual(cap([4, 3, -3], 1), [], 'exact tangents are not crossings')
+  assert.throws(() => cap([4, 3 + Number.EPSILON * 2, -3], 1), /E_CONTACT_MOTION.*tangent/)
+  assert.throws(() => cap([4, 3 + Number.EPSILON * 2, -3.5], 0.1), /E_CONTACT_MOTION.*unresolved source boundary/)
+  const terminal = [4, 1, -2.5] as [number, number, number]
+  assert.throws(() => cap(terminal, 1), /E_CONTACT_MOTION.*unresolved source boundary/)
+  const longer = { from: 0, to: 1.02 }
+  const terminalRead = pieces.movingBoxContact(clock(0, 25), 'tilting', 0, {
+    ...probe,
+    point: terminal,
+    source: longer
+  })
+  const included = terminalRead(longer)
+  const excluded = terminalRead({ from: 0, to: 1 })
+  assert.deepEqual(
+    excluded.map(({ event }) => event.kind),
+    ['enter', 'exit']
+  )
+  assert.deepEqual(included.slice(0, -1), excluded)
+  assert.deepEqual([included.at(-1)!.event.kind, included.at(-1)!.event.seconds], ['enter', 1])
+  assert.deepEqual(terminalRead({ from: 1, to: longer.to }), [included.at(-1)])
+  assert.throws(() => cap(terminal, 1 + Number.EPSILON), /E_CONTACT_MOTION.*unresolved source boundary/)
+  assert.throws(
+    () => make([Math.PI, 0.2, 0]).pieces.movingBoxContact(clock(0, 25), 'tilting', 0, probe),
+    /E_CONTACT_MOTION.*single-axis/
+  )
+  group.removeFromParent()
+  assert.throws(() => read(source), /E_SCENE_BINDING_STALE/)
+})

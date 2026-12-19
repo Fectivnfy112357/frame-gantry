@@ -1,0 +1,59 @@
+export type CameraDepthAttachment = {
+  framebuffer: WebGLFramebuffer | null
+  storage: WebGLTexture | WebGLRenderbuffer | null
+  bits: number
+}
+
+/** Inspect the draw attachment without reading depths or switching render targets. */
+export function cameraDepthAttachment(gl: WebGL2RenderingContext, offscreen: boolean): CameraDepthAttachment | null {
+  if (
+    typeof gl.getParameter !== 'function' ||
+    typeof gl.getFramebufferAttachmentParameter !== 'function' ||
+    ![
+      gl.DRAW_FRAMEBUFFER_BINDING,
+      gl.DEPTH_RANGE,
+      gl.SAMPLES,
+      gl.SAMPLE_BUFFERS,
+      gl.DRAW_FRAMEBUFFER,
+      gl.DEPTH_ATTACHMENT,
+      gl.DEPTH,
+      gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE,
+      gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,
+      gl.FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE,
+      gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE,
+      gl.RENDERBUFFER,
+      gl.TEXTURE,
+      gl.FRAMEBUFFER_DEFAULT,
+      gl.UNSIGNED_NORMALIZED
+    ].every((value) => Number.isSafeInteger(value) && value > 0)
+  )
+    return null
+  const framebuffer = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null
+  if (Boolean(framebuffer) !== offscreen) return null
+  // The ray is the pixel center. It cannot attest subpixel coverage or
+  // which colors a multisampled resolve contributes.
+  if (gl.getParameter(gl.SAMPLE_BUFFERS) !== 0 || gl.getParameter(gl.SAMPLES) !== 0) return null
+  const range = gl.getParameter(gl.DEPTH_RANGE) as Float32Array | null
+  if (!range || range[0] !== 0 || range[1] !== 1) return null
+  const target = gl.DRAW_FRAMEBUFFER
+  const attachment = framebuffer ? gl.DEPTH_ATTACHMENT : gl.DEPTH
+  const read = (parameter: number) => gl.getFramebufferAttachmentParameter(target, attachment, parameter)
+  const type = read(gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)
+  let storage: CameraDepthAttachment['storage'] = null
+  if (framebuffer) {
+    if (type !== gl.RENDERBUFFER && type !== gl.TEXTURE) return null
+    storage = read(gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME) as CameraDepthAttachment['storage']
+    if (!storage) return null
+  } else if (type !== gl.FRAMEBUFFER_DEFAULT) return null
+
+  // A float attachment's bit width is storage size, not a fixed quantum.
+  // Only certify formats whose normalized integer quantization is known.
+  if (read(gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE) !== gl.UNSIGNED_NORMALIZED) return null
+  const bits = read(gl.FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE)
+  if (typeof bits !== 'number' || !Number.isSafeInteger(bits) || bits < 1 || bits > 32) return null
+  return { framebuffer, storage, bits }
+}
+
+export function sameCameraDepthAttachment(a: CameraDepthAttachment, b: CameraDepthAttachment) {
+  return a.framebuffer === b.framebuffer && a.storage === b.storage && a.bits === b.bits
+}

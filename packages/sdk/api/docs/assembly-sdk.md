@@ -173,7 +173,7 @@ const png = illustrate({
 
 - 资产由 `manifest.assets[].path` 声明，`ctx.asset(logicalPath)` 取用；未声明即拒绝。对已取得的骨架，组件可用 `opts.scene3d.bindings.bindSkeletonBone(instancePath, anchor, skeleton, boneName, asset)` 按资产映射绑定局部骨骼；缺失或重名时分别报错，不从场景树猜测替代对象。
 - 外观只来自主题 token；SDK 不向组件暴露宿主元素或作者 raw，DOM 内容只能经 `ctx.dom` 声明：`tree`（**dom.declared-tree** 原子，声明式元素树，叶子可取 `div/span/strong` 与 `svg/circle/line/path/polyline/rect/text`，带封闭的 style/attrs 白名单与 `samplePath(d)` 纯数学弧长采样（不读 DOM 布局）），`box`/`text` 是它的两条便捷糖；three/pixi 仍经 `opts.three` / `opts.pixi`。
-- 像素算子组件（栅格原子、粒子/精灵这类自画像素的 shot）不自己建画布：`ctx.pixi.texture({ width, height, x, y })`（**pixi.texture-source** 原子）由引擎持有画布/纹理/精灵与最近邻采样，组件只把一帧 rgba 缓冲交给 `commit(frame)`；尺寸或缓冲长度不符显式失败。
+- 像素算子组件（栅格原子、粒子/精灵这类自画像素的 shot）不自己建画布：`ctx.pixi.texture({ width, height, x, y })`（**pixi.texture-source** 原子）由引擎持有画布/纹理/精灵与最近邻采样，组件只把一帧 rgba 缓冲交给 `commit(frame)`；尺寸或缓冲长度不符显式失败。 用 `ctx.raster.crop(image, { x, y, w, h })` 可按整数像素复制图内的非空矩形，保留 RGBA，不做重采样；分数或越界裁剪报 `E_RASTER_RECT`。
 - 这条入口是**只上传、不取图**：返回对象只有 `{ width, height, commit, dispose }`，没有 canvas、没有 2D/WebGL 上下文、没有采样模式开关。
 - `commit(image)` **只接受 `ctx.raster` 签发的图**：图像缓冲在引擎私有 WeakMap 里，`image.data` 是只读快照（写它不会回写）；结构相同但非引擎生成的 `{data,width,height}` 会被拒（`E_PIXI_TEXTURE_NOT_ENGINE_IMAGE`）。因此像素只能经 `ctx.raster` 的算子（几何、色阶、抖动、扫描线、曲率）产出，纹理源只负责上传。
 - CRT 曲率（**raster.crt** 的几何层）：`ctx.raster.crtCurvature(img, { curvature })`。`curvature = 1` 是中性（逐字节不变），`> 1` 是桶形鼓起（强度 = curvature − 1），`< 1` 按中性处理；采样越界按边缘外扩，只写面板内部。`atom.crt` 的 `curvature` 槽位可覆盖主题令牌 `raster.crt.curvature`。
@@ -405,7 +405,7 @@ console.log(compiled.localPreviewEntry)
 
 `ModelDoc` 只装配已提交的模型节点，不运行造型工具。不要在模型文档中写入 `tool` 或 `params`；编译准备与直接构建都以 `E_MODEL_UNKNOWN_FIELD` 拒绝它们。需要程序化造型时先通过领域求解得到几何，再装配节点。
 
-组件的 Three 挂载期可用 `ctx.scene3d.character.bindClips` 将局部动作片段绑定到实际具名关节。每次用实例有效秒数采样姿态；片段不拥有角色根、世界接触或机位。超出有效窗回到绑定姿态，缺失关节会明确拒绝。水面相位和天空风场分别取自 `ctx.scene3d.environment.waterPhaseAt` 与 `wind`，同一局部秒数不因输出帧率而变化。
+组件的 Three 挂载期可用 `ctx.scene3d.character.bindClips` 将局部动作片段绑定到实际具名关节。每次用实例有效秒数采样姿态；片段不拥有角色根、世界接触或机位。超出有效窗回到绑定姿态，缺失关节会明确拒绝。同一实际关节只允许一个姿态写者；片段可以驱动不同关节或独立角色，但不能同时写入 `planarGrasps` 的链或它依赖的固定祖先。冲突报 `E_CHARACTER_POSE_OWNERSHIP`，不会采用争用中的姿态。水面相位和天空风场分别取自 `ctx.scene3d.environment.waterPhaseAt` 与 `wind`，同一局部秒数不因输出帧率而变化。
 
 组件作者可用 `describe('motion.rotatingContacts').componentDomains` 查找挂载期的 `ctx.scene3d.motion.rotatingContacts`。它只求固定世界 Y 轴、匀角速度的有限矩形扫过静止点；输出半开源秒范围内的进入与退出，并报告接触相对速度。缺运动界或交点预算不足时拒绝，不替代一般碰撞或自动改变水域。
 
@@ -434,7 +434,7 @@ console.log(compiled.localPreviewEntry)
 
 普通离线 `runAssembly` 与 CLI `render` 可为尺度镜头补选未声明的 `view.azimuth`。同时声明相机与 `operations[].visible` 时，必看三维实例须在状态生效帧具有唯一的已绑定 `screenProjection`。它的锚点必须对应当前画面实际提交、按该对象登记的 Three 表面；只有坐标落在视锥、空画面无挡物、另一机位的点或不确定的透明遮挡，都不能证明对象入画。候选或作者锁定视角无法证明必看内容（包括绑定缺失）时拒绝出片，具体原因在输出目录的 `director/` 收据里。这里不修改全锁定方向和已有绝对轨 `camera.plan`，也不移动作者切点或响应窗。没有方向锁或响应窗的长镜头可在已有动作之间提议切点，选用后会再查接缝。无必看声明时原有出片路径不变。本离线流程不读取尚未发生的实时操作，也不会从整轨音频猜哪句旁白改了。
 
-导演收据里的遮挡判断绑定实际采用的画布、视图和生产者局部秒。交错时按同一像素射线上的最近实体判定，并在有证据时记录挡在前面的对象名；两者深度无法区分、主体消失或缺少该视图的提交证明时记为 `unknown`，不沿用上一帧。这个记录不自动改写焦点，也不是宿主深度贴图的读取结果。
+导演收据里的遮挡判断绑定实际采用的画布、视图和生产者局部秒。交错时按同一像素射线上的最近实体判定，并在有证据时记录挡在前面的对象名；主绘制深度附件无法区分两者、主体消失或缺少该视图的提交证明时记为 `unknown`，不沿用上一帧。收据提供该次主绘制可核实的归一化定点深度位数；浮点、未知格式或多重采样没有单像素中心覆盖证明，不签发这类结论。这只限制射线判断的精度，不是深度贴图读回，也不会自动改写焦点。
 
 要显式缩短一句，可在有两个作者锁界定的窗口内，使用一次性 `runAssembly(revised, { format: 'mp4', narrationEdit: { previous: 'old-render/narration-baseline.json', before: { at: 4, asset: 'old.wav' }, after: { at: 4, asset: 'new.wav' }, released: 'silence' } })`。 `previous` 是同一作品、同一主音轨上次真实出片留下的 SDK 收据路径，允许在新进程使用。SDK 核对旧计划和逐帧证据，并用原帧与原声重编码比对旧片的两路解码内容；没有旧收据的作品需先用原装配重跑；`revised` 表示重新以相同装配和音频设置编译到一个输出目录，只有调用参数明确表示替换。两个 `at` 都是原项目零基帧号。原句与主轨该段的实际解码样本必须一致（不允许把混有乐底的片段猜成一句话），新句必须缩短。以新句尾、已有可移动内切和声明动作边界提出有限方案，在真正的视图中核查两端以及已声明的必看动作后选择；没声明必看动作不凭空补目标。旧切点无需正好对齐旧句尾。作者锁定的方向或响应窗、此前采用的锁内相机、动作帧、两端相邻画面和其余音频位置不动；若释放出的空隙明确要刻意静音，`released: 'silence'` 只声明该实际样本区间；省略后仍按普通音频门禁判断。缺位、冲突、不能验证接缝或最终解码音频时返回 `E_NARRATION_EDIT`，不发布新的 MP4。完整验过时生成旁白收据；该参数不进装配 JSON，不用于预检或恢复。
 

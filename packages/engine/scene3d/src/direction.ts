@@ -449,6 +449,9 @@ export function createDirection(
               prepare: ([preparedSupports]: readonly unknown[]) => {
                 if (typeof preparedSupports !== 'function') throw Error('E_POSE_GRASP: missing prepared target')
                 return bindings.prepare((ref) => preparedSupports(ref))
+              },
+              release(prepared: typeof sampleGrasps) {
+                prepared?.release()
               }
             }
           },

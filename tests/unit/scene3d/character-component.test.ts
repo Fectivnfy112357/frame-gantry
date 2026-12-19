@@ -216,3 +216,41 @@ test('public local clip blending keeps both posture transitions continuous above
     assert.deepEqual(at(1.5), expected)
   }
 })
+
+test('a clip callback cannot write after retiring its mounted joint and binding another owner', () => {
+  const api = install({ THREE: T }).bind({}).character
+  const scene = new T.Scene()
+  const first = new T.Group()
+  const replacement = new T.Group()
+  const joint = new T.Bone()
+  const sibling = new T.Bone()
+  joint.name = 'shared-live-joint'
+  scene.add(first, replacement)
+  first.add(joint, sibling)
+  const held = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 0.35)
+  const old = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), 1.2)
+  const window = { from: 0, to: 1, mode: 'override', weight: () => 1 }
+  const apply = api.bindClips('initial', { joint, sibling }, [
+    {
+      ...window,
+      id: 'retiring-sample',
+      joints: ['joint', 'sibling'],
+      sample() {
+        replacement.add(joint)
+        api.bindClips('replacement', { joint }, [
+          {
+            ...window,
+            id: 'replacement-sample',
+            joints: ['joint'],
+            sample: () => ({ joint: held })
+          }
+        ])(0.25)
+        return { joint: old, sibling: old }
+      }
+    }
+  ])
+  assert.throws(() => apply(0.25), /E_CHARACTER_POSE_OWNERSHIP.*retired binding for initial/)
+  assert.equal(joint.parent, replacement)
+  assert.ok(joint.quaternion.angleTo(held) < 1e-7)
+  assert.deepEqual(sibling.quaternion.toArray(), [0, 0, 0, 1], 'none of the old solver’s joints is adopted')
+})

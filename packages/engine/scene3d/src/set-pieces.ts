@@ -5,6 +5,7 @@ import type { AttachPoint, ResultRef } from '@framegantry/schema'
 import { bindSceneObjectLifetime } from './bindings.ts'
 import { placeStructureBox, type createStaging } from './staging.ts'
 import { raySurface } from './geometry/intersections.ts'
+import { prepareMovingBoxContact } from './motion/moving-box-contact.ts'
 import { pinLandingGeometry, type LandingRay } from './character/landing-surface.ts'
 import type { BuiltinSurfaceKind, createSurface, SurfaceInput } from './materials/surface.ts'
 import type { createPlanarSurface } from './materials/planar-surface.ts'
@@ -32,6 +33,10 @@ function tuple(values: number[], length = 3) {
 }
 
 type Side = 'left' | 'right'
+type BoxProbe = Pick<Parameters<typeof prepareMovingBoxContact>[1], 'source' | 'point' | 'maxRoots'> & {
+  subjectId: string
+  partId: string
+}
 type SupportReader = {
   T: any
   root: object
@@ -86,6 +91,10 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
   function setPieces({ materials, groups, floor }: SetPiecesSpec, landingIds: readonly string[] = []) {
     const landing = new Set(landingIds)
     const landingOwners = new Map<string, (clock: DomainClock) => LandingRay>()
+    const movingBoxes = new Map<
+      string,
+      (clock: DomainClock, box: number, probe: BoxProbe) => ReturnType<typeof prepareMovingBoxContact>
+    >()
     const landingGeometry = landing.size ? new T.BoxGeometry() : undefined
     const root = new T.Group()
     const palette = new Map<string, any>()
@@ -225,16 +234,69 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
           const pinGeometry = pinLandingGeometry(mesh, surfaceId, readBox, () => root.visible && read().visible)
           return { surfaceId, readBox, pinGeometry }
         })
-        landingOwners.set(objectId, (clock) => {
-          const frameAt = (seconds: number, side: Side) => {
-            read()
-            root.updateWorldMatrix(true, false)
-            if (!root.matrixWorld.equals(new T.Matrix4()))
-              throw Error('E_PIECE_SUPPORT: moving shot root needs its own declared motion')
-            return supportAt(clock, side, seconds)
+        function frameAt(clock: DomainClock, seconds: number, side: Side) {
+          read()
+          root.updateWorldMatrix(true, false)
+          if (!root.matrixWorld.equals(new T.Matrix4()))
+            throw Error('E_PIECE_SUPPORT: moving shot root needs its own declared motion')
+          return supportAt(clock, side, seconds)
+        }
+        movingBoxes.set(objectId, (clock, index, probe) => {
+          const selected = boxes[index]
+          if (!Number.isSafeInteger(index) || index < 0 || !selected)
+            throw Error('E_CONTACT_BOUNDS: unknown adopted box ' + JSON.stringify([objectId, index]))
+          const { surfaceId, readBox, pinGeometry } = selected
+          const fail = (detail: string): never => {
+            throw Error('E_CONTACT_MOTION: ' + surfaceId + ': ' + detail)
           }
+          const { source } = probe
+          const last = (clock.validFrames - 1) / clock.fps
+          if (source.from < 0 || source.to > clock.validFrames / clock.fps)
+            fail('query is outside the declared instance interval')
+          const spinning = ([0, 1, 2] as const).filter((axis) => rates[axis] !== 0)
+          const translating = !start.equals(end) && last > 0
+          if (spinning.length > 1 || (spinning.length && translating))
+            fail('only single-axis rotation or constant translation has declared swept bounds')
+          if (translating && source.from < last && source.to > last)
+            fail('translation window straddles a change of velocity')
+          pinGeometry()
+          const box = readBox()
+          if (box.matrixAutoUpdate) box.updateMatrix()
+          const local = box.matrix.clone()
+          const e: number[] = local.elements
+          if (
+            ![0, 5, 10].every((axis) => Number.isFinite(e[axis]) && e[axis]! > 0) ||
+            ![1, 2, 3, 4, 6, 7, 8, 9, 11].every((axis) => e[axis] === 0) ||
+            e[15] !== 1
+          )
+            fail('box does not have its positive local axis-aligned geometry')
+          // Exactly the vertices of the currently adopted render geometry,
+          // transformed through its box-local matrix, not author-sized proxies.
+          box.geometry.computeBoundingBox()
+          const bounds = box.geometry.boundingBox.clone().applyMatrix4(local)
+          const rootMatrix = new T.Matrix4()
+          const verify = () => {
+            pinGeometry()
+            const same = readBox()
+            if (same.matrixAutoUpdate) same.updateMatrix()
+            root.updateWorldMatrix(true, false)
+            if (!local.equals(same.matrix) || !root.matrixWorld.equals(rootMatrix))
+              throw Error('E_PIECE_SUPPORT: moving contact geometry changed: ' + surfaceId)
+          }
+          const axis = spinning[0]
+          return prepareMovingBoxContact(T, {
+            ...probe,
+            identity: { subjectId: probe.subjectId, partId: probe.partId, surfaceId },
+            min: bounds.min.toArray(),
+            max: bounds.max.toArray(),
+            motion: axis === undefined ? { kind: 'translate' } : { kind: 'rotate', axis, rate: rates[axis] },
+            verify,
+            frameAt: (seconds) => frameAt(clock, seconds, 'right')
+          })
+        })
+        landingOwners.set(objectId, (clock) => {
           return (origin, maxDistance, seconds) => {
-            const frame = frameAt(seconds, 'right')
+            const frame = frameAt(clock, seconds, 'right')
             const matrix = new T.Matrix4().compose(
               new T.Vector3(...frame.position),
               new T.Quaternion(...frame.quaternion),
@@ -270,7 +332,7 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
                   if (same.matrixAutoUpdate) same.updateMatrix()
                   if (!same.matrix.equals(local))
                     throw Error('E_PIECE_SUPPORT: box changed outside its adopted group motion: ' + surfaceId)
-                  return frameAt(at, side)
+                  return frameAt(clock, at, side)
                 }
               }))
             })
@@ -333,7 +395,12 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       const readers = [...landingOwners.values()].map((bind) => bind(clock))
       return (origin, maxDistance, seconds) => readers.flatMap((ray) => ray(origin, maxDistance, seconds))
     }
-    return { root, setFrame, anchor, landingRay, outputs: [...anchors.values()] }
+    function movingBoxContact(clock: DomainClock, groupId: string, box: number, probe: BoxProbe) {
+      const owner = movingBoxes.get(groupId)
+      if (!owner) throw Error('E_CONTACT_BOUNDS: no adopted named box group ' + groupId)
+      return owner(clock, box, probe)
+    }
+    return { root, setFrame, anchor, landingRay, movingBoxContact, outputs: [...anchors.values()] }
   }
   return { setPieces }
 }

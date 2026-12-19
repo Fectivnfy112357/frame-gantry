@@ -11,6 +11,7 @@ import {
   coverageMask,
   coveragePeakBytes,
   createImage,
+  crop,
   decodePng,
   dither,
   encodePng,
@@ -436,4 +437,22 @@ test('边缘保留颜色按真实相同权重保留首先出现的颜色', () =>
   const grid = { cell: 3, anchor: [0, 0] as [number, number] }
   const rect = { x: 0, y: 0, w: 3, h: 3 }
   assert.deepEqual(pixelAt(pixelate(src, rect, { grid }).image, 0, 0), [255, 0, 0, 255])
+})
+
+test('raster crop copies complete RGBA texels with a fixed private row stride', () => {
+  const original = createImage(4, 3)
+  for (let y = 0; y < 3; y++)
+    for (let x = 0; x < 4; x++) setPixel(original, x, y, [20 * x, 30 * y, 10 * (x + y), x + y === 2 ? 0 : 128])
+  const out = crop(original, { x: 1, y: 1, w: 2, h: 2 })
+  assert.deepEqual([out.width, out.height], [2, 2])
+  assert.deepEqual([...out.data], [20, 30, 20, 0, 40, 30, 30, 128, 20, 60, 30, 128, 40, 60, 40, 128])
+  setPixel(original, 1, 1, [149, 148, 147, 146])
+  assert.deepEqual(pixelAt(out, 0, 0), [20, 30, 20, 0])
+  for (const changed of [{ x: 0.25 }, { y: 0.25 }, { x: NaN }, { x: 3 }, { h: 0 }, { w: 1.25 }])
+    assert.throws(() => crop(original, { x: 1, y: 1, w: 2, h: 2, ...changed }), { code: 'E_RASTER_RECT' })
+  // Array shape cannot be changed without changing the privately owned RGBA bytes.
+  assert.equal(Reflect.set(original, 'width', 2), false)
+  assert.equal(Reflect.set(original, 'height', 6), false)
+  assert.equal(Reflect.set(out, 'width', 4), false)
+  assert.deepEqual(pixelAt(original, 1, 1), [149, 148, 147, 146])
 })

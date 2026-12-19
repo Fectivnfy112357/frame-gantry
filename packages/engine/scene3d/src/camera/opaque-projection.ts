@@ -10,9 +10,20 @@ export function projectOpaqueAnchor(
   viewport: Parameters<typeof projectScreenPoint>[3],
   identity: Parameters<typeof projectScreenPoint>[4],
   geometryIndex?: ReturnType<typeof createOpaqueGeometryIndex>,
-  paint?: { target: object | undefined; size: () => number; contains: (mesh: object) => boolean }
+  paint?: {
+    target: object | undefined
+    size: () => number
+    contains: (mesh: object) => boolean
+    depthBits?: number | null
+  }
 ): ReturnType<typeof projectScreenPoint> {
   const projection = projectScreenPoint(THREE, camera, point, viewport, identity)
+  const depthBits = paint?.depthBits
+  if (
+    depthBits !== undefined &&
+    (depthBits === null || !Number.isSafeInteger(depthBits) || depthBits < 1 || depthBits > 32)
+  )
+    return projection
   // A witnessed draw is evidence for the explicitly enrolled, still-named
   // subject, not for a stale name left by a renamed or replaced object.
   if (paint && (paint.target as { name?: string } | undefined)?.name !== identity.objectId) return projection
@@ -151,6 +162,9 @@ export function projectOpaqueAnchor(
   let targetHit = false
   let nextDistance = Infinity
   let meshDistance = Infinity
+  let nearestDepth = Infinity
+  let nextDepth = Infinity
+  let meshDepth = Infinity
   function admit(candidate: any) {
     const distance = candidate.distanceTo(ray.origin)
     if (!Number.isFinite(distance)) return false
@@ -158,7 +172,10 @@ export function projectOpaqueAnchor(
     const z = candidate.project(camera).z
     if (!Number.isFinite(z)) return false
     if (z < -1 || z > 1) return true
-    if (distance < meshDistance) meshDistance = distance
+    if (distance < meshDistance) {
+      meshDistance = distance
+      meshDepth = (z + 1) / 2
+    }
     return true
   }
   function acceptMesh(mesh: any) {
@@ -166,15 +183,19 @@ export function projectOpaqueAnchor(
     if (paint && mesh === paint.target) targetHit = true
     if (meshDistance < nearest) {
       nextDistance = nearest
+      nextDepth = nearestDepth
       nearest = meshDistance
+      nearestDepth = meshDepth
       nearestMesh = mesh
       by = mesh.name
     } else if (meshDistance < nextDistance) {
       nextDistance = meshDistance
+      nextDepth = meshDepth
     }
   }
   for (const { mesh, count } of meshes) {
     meshDistance = Infinity
+    meshDepth = Infinity
     const matrix = mesh.matrixWorld
     const determinant = matrix.determinant()
     const e = matrix.elements
@@ -220,7 +241,13 @@ export function projectOpaqueAnchor(
   // Compare distinct objects against the actual global minimum. Near equality
   // is not transitive; skipping a hit while streaming can lose the runner-up.
   const tied = nextDistance - nearest <= 1e-6 * Math.max(1, nearest)
-  if (paint && (!targetHit || tied || !nearestMesh)) return projection
+  // LessEqualDepth can let the later draw win when the projected values
+  // collapse to one depth step. Use attachment precision capped by the raster's
+  // single-precision significand as a refusal floor, not an error bound or
+  // a depth-pixel readback.
+  const indistinguishable =
+    depthBits !== undefined && nextDepth - nearestDepth <= 1 / (2 ** Math.min(depthBits, 24) - 1)
+  if (paint && (!targetHit || tied || indistinguishable || !nearestMesh)) return projection
   if (paint && nearestMesh === paint.target) return { ...projection, visibility: { kind: 'visible' } }
   return { ...projection, visibility: by ? { kind: 'occluded', by: [by], evidence: 'ray' } : { kind: 'visible' } }
 }
