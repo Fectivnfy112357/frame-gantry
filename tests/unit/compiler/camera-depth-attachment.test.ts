@@ -2,7 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cameraDepthAttachment,
-  sameCameraDepthAttachment
+  sameCameraDepthAttachment,
+  cameraDrawStorage,
+  sameCameraDrawStorage,
+  separateCameraDrawStorage
 } from '../../../packages/engine/compiler/src/adapters/camera-depth-attachment.ts'
 
 test('camera proof reads the expected draw framebuffer depth attachment and rejects missing or replaced storage', () => {
@@ -99,4 +102,50 @@ test('camera proof reads the expected draw framebuffer depth attachment and reje
   assert.ok(read(false))
   gl.bitCount = 0
   assert.equal(read(false), null)
+})
+
+test('main draw proof rejects a foreign draw on the same framebuffer or aliasing either attachment', () => {
+  const framebuffer = {},
+    color = {},
+    depth = {}
+  const gl = {
+    DRAW_FRAMEBUFFER_BINDING: 1,
+    DRAW_FRAMEBUFFER: 2,
+    COLOR_ATTACHMENT0: 3,
+    DEPTH_ATTACHMENT: 4,
+    FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE: 5,
+    FRAMEBUFFER_ATTACHMENT_OBJECT_NAME: 6,
+    TEXTURE: 7,
+    RENDERBUFFER: 8,
+    NONE: 0,
+    bound: framebuffer as object | null,
+    color: color as object | null,
+    depth: depth as object | null,
+    getParameter() {
+      return this.bound
+    },
+    getFramebufferAttachmentParameter(_target: number, attachment: number, parameter: number) {
+      const obj = attachment === this.COLOR_ATTACHMENT0 ? this.color : this.depth
+      return parameter === this.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE ? (obj ? this.TEXTURE : this.NONE) : obj
+    }
+  }
+  const read = () => cameraDrawStorage(gl as unknown as WebGL2RenderingContext)!
+  const main = read()
+  assert.ok(sameCameraDrawStorage(main, read()))
+  assert.equal(separateCameraDrawStorage(main, read()), false)
+  gl.bound = {}
+  assert.equal(separateCameraDrawStorage(main, read()), false, 'separate handle is not disjoint storage')
+  gl.depth = {}
+  assert.equal(separateCameraDrawStorage(main, read()), false, 'aliased color still invalidates the proof')
+  gl.color = {}
+  assert.equal(separateCameraDrawStorage(main, read()), true)
+  gl.depth = depth
+  assert.equal(separateCameraDrawStorage(main, read()), false, 'aliased depth alone is enough')
+  gl.bound = null
+  assert.equal(separateCameraDrawStorage(main, read()), true)
+  assert.equal(separateCameraDrawStorage(read(), read()), false, 'default framebuffer is a single writer target')
+  gl.bound = framebuffer
+  gl.color = color
+  gl.depth = {}
+  assert.equal(sameCameraDrawStorage(main, read()), false, 'replacing depth midway is not the same witness')
 })

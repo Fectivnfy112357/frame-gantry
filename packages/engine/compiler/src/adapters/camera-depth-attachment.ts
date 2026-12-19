@@ -57,3 +57,62 @@ export function cameraDepthAttachment(gl: WebGL2RenderingContext, offscreen: boo
 export function sameCameraDepthAttachment(a: CameraDepthAttachment, b: CameraDepthAttachment) {
   return a.framebuffer === b.framebuffer && a.storage === b.storage && a.bits === b.bits
 }
+
+type DrawStorage = {
+  framebuffer: WebGLFramebuffer | null
+  color: WebGLTexture | WebGLRenderbuffer | null
+  depth: WebGLTexture | WebGLRenderbuffer | null
+}
+
+/** Record actual GL storage, independently of the Three render-target wrapper. */
+export function cameraDrawStorage(gl: WebGL2RenderingContext): DrawStorage | undefined {
+  if (
+    ![
+      gl.DRAW_FRAMEBUFFER_BINDING,
+      gl.DRAW_FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.DEPTH_ATTACHMENT,
+      gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,
+      gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE,
+      gl.TEXTURE,
+      gl.RENDERBUFFER
+    ].every((value) => Number.isSafeInteger(value) && value > 0) ||
+    typeof gl.NONE !== 'number' ||
+    typeof gl.getParameter !== 'function' ||
+    typeof gl.getFramebufferAttachmentParameter !== 'function'
+  )
+    return undefined
+  const framebuffer = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null | undefined
+  if (framebuffer === undefined) return undefined
+  if (framebuffer === null) return { framebuffer, color: null, depth: null }
+  function read(attachment: number) {
+    const type = gl.getFramebufferAttachmentParameter(
+      gl.DRAW_FRAMEBUFFER,
+      attachment,
+      gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE
+    )
+    if (type === gl.NONE) return null
+    if (type !== gl.TEXTURE && type !== gl.RENDERBUFFER) return undefined
+    const storage = gl.getFramebufferAttachmentParameter(
+      gl.DRAW_FRAMEBUFFER,
+      attachment,
+      gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME
+    ) as WebGLTexture | WebGLRenderbuffer | null
+    return storage ?? undefined
+  }
+  const color = read(gl.COLOR_ATTACHMENT0)
+  const depth = read(gl.DEPTH_ATTACHMENT)
+  return color === undefined || depth === undefined ? undefined : { framebuffer, color, depth }
+}
+
+export function sameCameraDrawStorage(a: DrawStorage, b: DrawStorage) {
+  return a.framebuffer === b.framebuffer && a.color === b.color && a.depth === b.depth
+}
+
+/** Foreign views may draw, but only into provably separate color and depth storage. */
+export function separateCameraDrawStorage(a: DrawStorage, b: DrawStorage) {
+  return (
+    a.framebuffer !== b.framebuffer &&
+    [a.color, a.depth].every((value) => value === null || (value !== b.color && value !== b.depth))
+  )
+}

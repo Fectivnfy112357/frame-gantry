@@ -2,6 +2,9 @@ import { hasPaintAncestry, paintAncestry } from './paint-ancestry.ts'
 import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
 import {
   cameraDepthAttachment,
+  cameraDrawStorage,
+  sameCameraDrawStorage,
+  separateCameraDrawStorage,
   sameCameraDepthAttachment,
   type CameraDepthAttachment
 } from './camera-depth-attachment.ts'
@@ -1079,7 +1082,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         submit()
         return
       }
-      let supported = true
+      const mainStorage = cameraDrawStorage(gl)
+      let supported = Boolean(mainStorage)
       let meshInventory = true
       let size = 0
       let firstMainView: string | undefined
@@ -1090,6 +1094,15 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const inMain = !drawingEmission && view === camera && drawScene === scene
         if (inMain && !object?.isMesh) meshInventory = false
         const main = inMain && object?.isMesh
+        function checkDrawStorage() {
+          if (!mainStorage || !gl) return false
+          const observed = cameraDrawStorage(gl)
+          return Boolean(
+            observed &&
+            (inMain ? sameCameraDrawStorage(mainStorage, observed) : separateCameraDrawStorage(mainStorage, observed))
+          )
+        }
+        if (!checkDrawStorage()) supported = false
         const before = main && cameraPaintState(object, material)
         const parents = main && focusFrame === absolute && paintAncestry(object as any, scene as any)
         if (main) {
@@ -1110,6 +1123,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
         const count = info.render.calls
         draw.apply(this, args)
+        if (!checkDrawStorage()) supported = false
         if (!main || !object) return
         if (
           !before ||
@@ -1133,6 +1147,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       try {
         submit()
         const submitted = measurePaintView()
+        const finalStorage = cameraDrawStorage(gl)
+        if (!mainStorage || !finalStorage || !sameCameraDrawStorage(mainStorage, finalStorage)) supported = false
         if (supported && submitted && (firstMainView === undefined || firstMainView === paintViewKey(submitted)))
           cameraPaint = {
             absolute,
