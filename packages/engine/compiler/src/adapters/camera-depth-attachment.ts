@@ -116,3 +116,20 @@ export function separateCameraDrawStorage(a: DrawStorage, b: DrawStorage) {
     [a.color, a.depth].every((value) => value === null || (value !== b.color && value !== b.depth))
   )
 }
+
+/** Geometry and texture witnesses both address pixels of the complete primary viewport. */
+export function cameraUsesFullRaster(
+  gl: Pick<WebGL2RenderingContext, 'getParameter' | 'isEnabled' | 'SCISSOR_TEST' | 'VIEWPORT'>,
+  width: number,
+  height: number
+): boolean {
+  const viewport = gl.getParameter(gl.VIEWPORT)
+  return (
+    !gl.isEnabled(gl.SCISSOR_TEST) &&
+    viewport?.length === 4 &&
+    viewport[0] === 0 &&
+    viewport[1] === 0 &&
+    viewport[2] === width &&
+    viewport[3] === height
+  )
+}

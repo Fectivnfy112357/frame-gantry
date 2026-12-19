@@ -4,6 +4,7 @@ import { observedFocusSwitch, type SubmittedFocus } from './focus-switch.ts'
 import {
   cameraDepthAttachment,
   cameraDrawStorage,
+  cameraUsesFullRaster,
   sameCameraDrawStorage,
   separateCameraDrawStorage,
   sameCameraDepthAttachment,
@@ -1038,6 +1039,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           ancestry: WeakMap<object, NonNullable<ReturnType<typeof paintAncestry>>>
           size: number
           view: CameraPaintView
+          viewKey: string
           depthBits: number | null
           maximumDepth?: (rectangle: readonly [number, number, number, number]) => number | null
         }
@@ -1076,7 +1078,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       }
     }
     const paintViewKey = (view: CameraPaintView | null) =>
-      view && JSON.stringify([view.viewProjection, view.referenceUp, view.right, view.up])
+      view && JSON.stringify([view.viewProjection, view.referenceUp, view.right, view.up, (camera as any).layers.mask])
     let previousSubmittedFocus: SubmittedFocus | undefined
     let witnessFrame: number | undefined
     let focusFrame: number | undefined
@@ -1140,8 +1142,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           )
         }
         if (!checkDrawStorage()) supported = false
+        if (inMain && gl && !cameraUsesFullRaster(gl, cfg.width, cfg.height)) supported = false
         if (inMain && depthWriters && gl) {
-          const vp = gl.getParameter(gl.VIEWPORT)
           const mesh = object as any
           const writer = material as any
           depthWriters = Boolean(
@@ -1169,12 +1171,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             !writer.alphaToCoverage &&
             !writer.stencilWrite &&
             !writer.polygonOffset &&
-            !writer.clippingPlanes?.length &&
-            !gl.isEnabled(gl.SCISSOR_TEST) &&
-            vp?.[0] === 0 &&
-            vp?.[1] === 0 &&
-            vp?.[2] === cfg.width &&
-            vp?.[3] === cfg.height
+            !writer.clippingPlanes?.length
           )
         }
         const before = main && cameraPaintState(object, material)
@@ -1199,6 +1196,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         draw.apply(this, args)
         if (!checkDrawStorage()) supported = false
         if (!main || !object) return
+        if (!gl || !cameraUsesFullRaster(gl, cfg.width, cfg.height)) supported = false
         if (
           !before ||
           group ||
@@ -1223,7 +1221,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const submitted = measurePaintView()
         const finalStorage = cameraDrawStorage(gl)
         if (!mainStorage || !finalStorage || !sameCameraDrawStorage(mainStorage, finalStorage)) supported = false
-        if (supported && submitted && (firstMainView === undefined || firstMainView === paintViewKey(submitted)))
+        const submittedKey = paintViewKey(submitted)
+        if (supported && submitted && submittedKey && firstMainView === submittedKey)
           cameraPaint = {
             absolute,
             draws,
@@ -1231,6 +1230,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             ancestry,
             size,
             view: submitted,
+            viewKey: submittedKey,
             depthBits: attachment.valid ? (attachment.main?.bits ?? null) : null,
             maximumDepth:
               depthWriters && attachment.valid && attachment.main && mainStorage
@@ -1832,8 +1832,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return cameraPaint?.maximumDepth?.(rectangle) ?? null
       },
       cameraPaintView(absolute) {
-        if (cameraPaint?.absolute !== absolute || paintViewKey(cameraPaint.view) !== paintViewKey(measurePaintView()))
-          return null
+        if (cameraPaint?.absolute !== absolute || cameraPaint.viewKey !== paintViewKey(measurePaintView())) return null
         return cameraPaint.view
       },
       cameraSubjectBounds(candidate) {

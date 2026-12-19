@@ -4,6 +4,7 @@ import {
   cameraDepthAttachment,
   sameCameraDepthAttachment,
   cameraDrawStorage,
+  cameraUsesFullRaster,
   sameCameraDrawStorage,
   separateCameraDrawStorage
 } from '../../../packages/engine/compiler/src/adapters/camera-depth-attachment.ts'
@@ -148,4 +149,29 @@ test('main draw proof rejects a foreign draw on the same framebuffer or aliasing
   gl.color = color
   gl.depth = {}
   assert.equal(sameCameraDrawStorage(main, read()), false, 'replacing depth midway is not the same witness')
+})
+
+test('primary viewport witnesses refuse real scissor, offsets and rescaled raster geometry', () => {
+  let viewport: Int32Array | null = new Int32Array([0, 0, 1280, 720])
+  let scissor = false
+  const gl = {
+    VIEWPORT: 2978 as const,
+    SCISSOR_TEST: 3089 as const,
+    getParameter: () => viewport,
+    isEnabled: () => scissor
+  }
+  assert.equal(cameraUsesFullRaster(gl, 1280, 720), true)
+  scissor = true
+  assert.equal(cameraUsesFullRaster(gl, 1280, 720), false)
+  scissor = false
+  for (const changed of [
+    [1, 0, 1280, 720],
+    [0, 0, 640, 360],
+    [0, 0, 1280, 721]
+  ]) {
+    viewport = new Int32Array(changed)
+    assert.equal(cameraUsesFullRaster(gl, 1280, 720), false)
+  }
+  viewport = null
+  assert.equal(cameraUsesFullRaster(gl, 1280, 720), false)
 })
