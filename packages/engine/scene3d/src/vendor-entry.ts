@@ -146,7 +146,10 @@ export function install(
       surface,
       ...createPlanarSurface(THREE, graphics),
       precipitation: (
-        input: Omit<Parameters<typeof createPrecipitationEmitter>[0], 'id' | 'ray' | 'shelters' | 'receivers' | 'wind'>,
+        input: Omit<
+          Parameters<typeof createPrecipitationEmitter>[0],
+          'id' | 'ray' | 'shelters' | 'receivers' | 'wind' | 'reuseStationaryLaunches'
+        >,
         ground: any,
         roofs: readonly any[]
       ) => {
@@ -223,6 +226,7 @@ export function install(
           id: instancePath,
           shelters,
           receivers: [groundId],
+          reuseStationaryLaunches: true,
           ray: surfaces.ray
         })
         let releasedSurface: string | undefined
