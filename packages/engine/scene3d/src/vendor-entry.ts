@@ -27,7 +27,7 @@ import { validateGameSpec } from './game-doc.ts'
 import { bindComponentDomains, bindDomain, domains } from './domains.ts'
 import { bindLiveVehicle, bindVehicleMotion } from './motion/index.ts'
 import { projectOpaqueAnchor } from './camera/opaque-projection.ts'
-import { depthProvesForeground, nearestRigidDepth } from './camera/depth-witness.ts'
+import { depthProvesForeground, rigidDepthExtent, rigidDepthRectangle } from './camera/depth-witness.ts'
 import { createOpaqueGeometryIndex } from './camera/opaque-index.ts'
 
 /**
@@ -96,7 +96,10 @@ export function install(
     instancePath?: string,
     paintDepthBits?: () => number | null,
     readTrackingDraws?: () => readonly object[] | null | undefined,
-    paintDepthSample?: (pixel: readonly [number, number], viewport: { width: number; height: number }) => number | null
+    paintDepthMaximum?: (
+      rectangle: readonly [number, number, number, number],
+      viewport: { width: number; height: number }
+    ) => number | null
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -262,7 +265,7 @@ export function install(
               : {})
           })
           let visibility = verified.visibility
-          // Depth does not prove visibility or whole-subject tracking. The
+          // Depth does not prove visibility or focus ownership. The
           // rigid target must have the exact uploaded vertices of its draw.
           if (
             !trackingDraws &&
@@ -270,7 +273,7 @@ export function install(
             verified.clip === 'inside' &&
             verified.point &&
             mesh &&
-            paintDepthSample
+            paintDepthMaximum
           ) {
             const target = mesh as any
             const camera = view as any
@@ -299,11 +302,11 @@ export function install(
                   yield [position.getX(at), position.getY(at), position.getZ(at)]
                 }
               }
-              const bound = nearestRigidDepth(matrix.elements, camera.projectionMatrix.elements, points())
+              const extent = rigidDepthExtent(matrix.elements, camera.projectionMatrix.elements, points())
+              const rectangle = extent && rigidDepthRectangle(extent, viewport)
               const bits = paintDepthBits?.()
-              const pixel: [number, number] = [Math.floor(verified.point[0]), Math.floor(verified.point[1])]
-              const sample = bound !== null && bits != null ? paintDepthSample(pixel, viewport) : null
-              if (sample !== null && bound !== null && bits != null && depthProvesForeground(sample, bits, bound))
+              const maximum = rectangle && bits != null ? paintDepthMaximum(rectangle, viewport) : null
+              if (maximum !== null && extent && bits != null && depthProvesForeground(maximum, bits, extent.lower))
                 visibility = { kind: 'occluded', by: [], evidence: 'depth' }
             }
           }
@@ -373,8 +376,8 @@ export function install(
       paintSize?: () => number
       paintDepthBits?: () => number | null
       readTrackingDraws?: () => readonly object[] | null | undefined
-      paintDepthSample?: (
-        pixel: readonly [number, number],
+      paintDepthMaximum?: (
+        rectangle: readonly [number, number, number, number],
         viewport: { width: number; height: number }
       ) => number | null
       prepared?: ScenePreparedSource
@@ -397,7 +400,7 @@ export function install(
       hooks?.instancePath,
       hooks?.paintDepthBits,
       hooks?.readTrackingDraws,
-      hooks?.paintDepthSample
+      hooks?.paintDepthMaximum
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded
