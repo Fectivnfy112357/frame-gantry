@@ -39,7 +39,7 @@ export default {
     o.scene.add(lower.root,upper.root,adjacent.root);
     upper.sky.mesh.visible=false;
     adjacent.sky.mesh.visible=false;
-    for(const l of [...upper.lights,...adjacent.lights]) l.object.visible=false;
+    for(const l of [...upper.lights,...adjacent.lights]) l.light.visible=false;
     lower.terrain.verifyMaterialBoundary('east',adjacent.terrain,'east');
     adjacent.root.visible=false;
     let wrongKey, wrongOwner;
