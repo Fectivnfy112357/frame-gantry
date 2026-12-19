@@ -2,6 +2,7 @@ import type { Quat, Vec3 } from '@framegantry/schema'
 import type * as Three from 'three'
 import type { JointPose } from './blend.ts'
 import { prepareJointRotations } from './pose-driver.ts'
+import { claimPose } from './pose-ownership.ts'
 
 type Group = InstanceType<typeof Three.Group>
 
@@ -40,6 +41,13 @@ export function bindRig(
       return [name, { joint, offset: [...offset] as Vec3 }] as const
     })
   )
+  // The generated rig owns its articulated joints, not the surrounding
+  // scene placement. Detaching a bound joint retires the pose writer.
+  const ownership = claimPose(
+    id + '/rig',
+    [...owned].map(([name, { node }]) => ({ node, access: 'write', name })),
+    [...seen]
+  )
   const rest: JointPose = Object.fromEntries([...owned].map(([joint, { node }]) => [joint, node.quaternion.clone()]))
   function joint(name: string) {
     const bone = owned.get(name)
@@ -54,7 +62,12 @@ export function bindRig(
     return joint(e.joint).localToWorld(new T.Vector3(...pick))
   }
   function prepareRotations(rotations: JointPose) {
-    return prepareJointRotations(id, joint, rotations)
+    ownership.verify()
+    const write = prepareJointRotations(id, joint, rotations)
+    return () => {
+      ownership.verify()
+      write()
+    }
   }
   function adopt(rotations: JointPose) {
     prepareRotations(rotations)()

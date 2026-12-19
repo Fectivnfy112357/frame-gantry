@@ -1,5 +1,4 @@
-import type { JointPose } from './blend.ts'
-import { bindPoseClips } from './pose-driver.ts'
+import { clipAt, type ActionClip, type JointPose } from './blend.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
 
 type Actor = ReturnType<ReturnType<typeof bindHumanAppearance>>
@@ -13,12 +12,13 @@ export function prepareSwimmingAction(
 ) {
   const breast = stroke === 'breast'
   const cycleAt = (seconds: number) => actor.phase + seconds * 2 * Math.PI * (0.43 + 0.29 * speed)
-  const joints = Object.fromEntries([
-    ['head', actor.head],
+  const joints = [
+    'head',
     ...actor.sides.flatMap(({ arm, elbow, thigh, knee, foot }) =>
-      [arm, elbow, thigh, knee, foot].map((bone) => [bone.name, bone])
+      [arm, elbow, thigh, knee, foot].map(({ name }) => name)
     )
-  ])
+  ]
+  const rest = Object.fromEntries(joints.map((name) => [name, actor.rig.rest[name]!]))
   const euler = new T.Euler()
   const q = (x: number, y = 0, z = 0) => new T.Quaternion().setFromEuler(euler.set(x, y, z))
   const sample = (seconds: number): JointPose => {
@@ -47,20 +47,18 @@ export function prepareSwimmingAction(
       })
     )
   }
-  const poseAt = bindPoseClips(T, actor.rig.id, joints, [
-    {
-      id: stroke,
-      from: -Number.MAX_VALUE,
-      to: Number.MAX_VALUE,
-      joints: Object.keys(joints),
-      mode: 'override',
-      weight: () => 1,
-      sample
-    }
-  ])
+  const clip: ActionClip = {
+    id: stroke,
+    from: -Number.MAX_VALUE,
+    to: Number.MAX_VALUE,
+    joints,
+    mode: 'override',
+    weight: () => 1,
+    sample
+  }
   return (seconds: number) => {
     const phase = cycleAt(seconds)
-    poseAt(seconds)
+    actor.rig.adopt(clipAt(actor.rig.id, rest, clip, seconds).joints)
     return {
       lift: breast ? 0.09 * Math.sin(phase) : 0.023 * Math.cos(phase * 2),
       roll: breast ? 0 : 0.28 * Math.sin(phase)

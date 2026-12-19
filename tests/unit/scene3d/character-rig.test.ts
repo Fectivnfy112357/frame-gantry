@@ -3,6 +3,9 @@ import test from 'node:test'
 import * as T from 'three'
 import { bindHumanAppearance, humanBindRest } from '../../../packages/engine/scene3d/src/character/human-appearance.ts'
 import { prepareDiveAction } from '../../../packages/engine/scene3d/src/character/dive-action.ts'
+import { prepareGroundAction } from '../../../packages/engine/scene3d/src/character/ground-action.ts'
+import { bindPoseClips } from '../../../packages/engine/scene3d/src/character/pose-driver.ts'
+import { prepareSwimmingAction } from '../../../packages/engine/scene3d/src/character/swimming-action.ts'
 
 const material = new T.MeshStandardMaterial()
 const props = { skin: material, outfit: material, label: 'actor', seed: 8, height: 1.74 }
@@ -69,5 +72,29 @@ test('diver publishes the adopted palm tips in cast space after reverse and frac
       cast.worldToLocal(hand.localToWorld(new T.Vector3(0, palm.position.y - palm.scale.y, 0)))
     )
     assert.deepEqual(actual, left!.multiplyScalar(0.5).addScaledVector(right!, 0.5).toArray())
+  }
+})
+
+test('standing and swimming use the same exclusive bound rig writer and cannot overwrite a detached joint', () => {
+  const make = bindHumanAppearance(T)
+  for (const mode of ['stand', 'swim']) {
+    const actor = make({ ...props, label: mode })
+    const left = actor.sides[0]!.arm
+    const right = actor.sides[1]!.arm
+    const before = left.quaternion.clone()
+    const apply =
+      mode === 'stand' ? prepareGroundAction(T, actor, 'stand', 1, 8) : prepareSwimmingAction(T, actor, 'crawl', 1)
+    apply(0.75)
+    assert.ok(left.quaternion.angleTo(before) > 0.01)
+    assert.throws(
+      () => bindPoseClips(T, 'competing', { [left.name]: left }, []),
+      new RegExp('E_CHARACTER_POSE_OWNERSHIP:.*' + mode + '/rig')
+    )
+    const prepared = actor.rig.prepareRotations({ [right.name]: new T.Quaternion() })
+    const current = right.quaternion.toArray()
+    left.removeFromParent()
+    assert.throws(prepared, /E_CHARACTER_POSE_OWNERSHIP: retired binding/)
+    assert.throws(() => apply(0.22), /E_CHARACTER_POSE_OWNERSHIP: retired binding/)
+    assert.deepEqual(right.quaternion.toArray(), current)
   }
 })

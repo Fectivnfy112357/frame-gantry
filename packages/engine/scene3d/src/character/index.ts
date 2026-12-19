@@ -306,10 +306,13 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const samplePose = prepareSwimmingAction(T, actor, stroke, speed)
       samples.push((f, seconds) => {
         const { lift, roll } = samplePose(seconds)
-        contact.position.set(...path.at(f))
-        actor.root.position.copy(contact.position)
-        actor.root.position.y += (lift - 0.095) * actor.scale
-        actor.root.rotation.set(Math.PI / 2 - 0.2, yaw, roll, 'YXZ')
+        const [x, y, z] = path.at(f)
+        adoptActorRoot(actor.root, {
+          position: [x, y + (lift - 0.095) * actor.scale, z],
+          quaternion: new T.Quaternion().setFromEuler(new T.Euler(Math.PI / 2 - 0.2, yaw, roll, 'YXZ')).toArray()
+        })
+        // Publish the distinct water-body center; it is an output, not an input to the painted root.
+        contact.position.set(x, y, z)
       })
     }
 
