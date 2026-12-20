@@ -77,9 +77,15 @@ async function rasterize(
   }
 }
 
-async function prepareTextureSurface(input: LayerInput, assertMounted?: () => void) {
+type TextureTarget = Readonly<{ owner: string; maxSize?: number; assertMounted: () => void }>
+
+async function prepareTextureSurface(input: LayerInput, target?: TextureTarget) {
   checkDimensions(input)
   const { width, height } = input
+  target?.assertMounted()
+  if (target?.maxSize !== undefined && (width > target.maxSize || height > target.maxSize))
+    throw new Error('E_VECTOR_SURFACE_SIZE: ' + target.owner + ' cannot allocate ' + width + 'x' + height + ' texture')
+  const assertMounted = target?.assertMounted
   const output = outputOf('vector color', input)
   const clip = prepareVectorEffects(output, input.clip, Boolean(input.mask))
   const ctx = newSurface(width, height)
@@ -172,13 +178,13 @@ async function prepareTextureSurface(input: LayerInput, assertMounted?: () => vo
 export async function pixiVectorLayer(
   pixi: { Texture: { from: (canvas: HTMLCanvasElement) => any }; Sprite: new (texture: any) => any },
   input: LayerInput,
-  assertMounted?: () => void
+  target?: TextureTarget
 ) {
-  const source = await prepareTextureSurface(input, assertMounted)
+  const source = await prepareTextureSurface(input, target)
   let texture: any
   let object: any
   try {
-    assertMounted?.()
+    target?.assertMounted()
     texture = pixi.Texture.from(source.canvas)
     object = new pixi.Sprite(texture)
   } catch (error) {
@@ -223,9 +229,10 @@ export async function threeVectorLayer(
     SRGBColorSpace: string
     NearestFilter: unknown
   },
-  input: LayerInput
+  input: LayerInput,
+  target?: TextureTarget
 ) {
-  const source = await prepareTextureSurface(input)
+  const source = await prepareTextureSurface(input, target)
   let texture: any
   let geometry: any
   let material: any
@@ -249,6 +256,7 @@ export async function threeVectorLayer(
     }
   }
   try {
+    target?.assertMounted()
     texture = new three.CanvasTexture(source.canvas)
     texture.colorSpace = three.SRGBColorSpace
     texture.minFilter = three.NearestFilter

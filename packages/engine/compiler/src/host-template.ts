@@ -633,7 +633,7 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], optionalRefs: Object.create(null), boundRefs: Object.create(null), theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
-    '  var draining=null; function disposeInstances(){ if(draining)return draining; if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); draining=DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}).then(function(){Object.values(components).forEach(function(o){ ["threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); });}); return draining; }',
+    '  var draining=null; function disposeInstances(){ if(draining)return draining; if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); draining=DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}).then(function(){Object.values(components).forEach(function(o){ ["rasterScope","threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); });}); return draining; }',
     '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) disposeInstances(); });',
     '  var SCENE_PREPARED = JSON.parse(' +
       JSON.stringify(encodeCheckpointJson(scenePreparations ?? {})).replace(/</g, '\\u003c') +
@@ -814,19 +814,19 @@ function bootstrap(
     '  function readSeed(inst){if(!inst.seedRead){inst.seedRead=true; console.info("__renderSdk:seed-read "+JSON.stringify({path:inst.p,seed:inst.seed}));} return inst.seed;}',
     '  function runMount(o2) {',
     '    return Promise.resolve().then(function () {',
-    '    var inst = o2.inst;',
+    '    var inst = o2.inst; o2.rasterScope = RASTER_API ? window.__renderSdkRaster.bindRasterPage(inst.p) : null; o2.raster = o2.rasterScope ? Object.freeze(Object.assign({},o2.rasterScope.api,{screenStep:RASTER_API.screenStep})) : null;',
     '    if (inst.t) { if(SCENE3D_FAILURE) throw SCENE3D_FAILURE; if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null' +
       (wantsFocus ? ', focusFor(o2)' : ', undefined') +
       (cameraWitness ? ', true' : '') +
       '); }',
-    '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x); }',
+    '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x, o2.rasterScope); }',
     '    var producer=Object.hasOwn(SCENE_PREPARED,inst.cid)?SCENE_PREPARED[inst.cid]:undefined; var mod=window[inst.g]; var producerExport=' +
       JSON.stringify(SCENE_PRODUCER_EXPORT) +
       '; if((producer || Object.hasOwn(mod,producerExport)) && (!producer || !o2.threeApi || typeof o2.c.mount !== "function")) throw new Error("E_SCENE_PREPARATION: invalid mounted producer " + inst.p);',
     '    if (typeof o2.c.mount !== "function") { if (Object.keys(inst.refs).length) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + Object.keys(inst.refs)[0]); return; }',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps，组件不应自己猜
     '    var extras = { instancePath: inst.p, get instanceSeed(){return readSeed(o2.inst)}, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, frames: inst.e-inst.s, clock: { fps: FPS, projectSeconds: inst.s/FPS, instanceStartFrame: inst.s, localFrame: 0, validFrames: inst.e-inst.s }, dom: __fgDomApi(o2.el, o2.domNodes),',
-    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: RASTER_API, authoring: AUTHORING_MOUNT,',
+    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: o2.raster, authoring: AUTHORING_MOUNT,',
     '      supersample: o2.ss || null, domain: DOMAIN_MOUNT.forInstance(inst.p), results: { bind: function(name, kind, space, required) { if (typeof name !== "string" || !name || typeof required !== "boolean" || !((kind === "screenProjection" && space === "screen") || (kind === "attachPoint" && space === "local"))) throw new Error("E_DOMAIN_BIND_INPUT: " + inst.p); if (o2.boundRefs[name]) throw new Error("E_DOMAIN_DUPLICATE: " + inst.p + "/" + name); o2.boundRefs[name] = true; var declared = inst.refInputs && Object.prototype.hasOwnProperty.call(inst.refInputs,name) ? inst.refInputs[name] : null; if (declared && (declared.kind !== kind || declared.required !== required)) throw new Error("E_DOMAIN_DECLARATION: " + inst.p + "/" + name + " does not match compiled input"); var ref = Object.prototype.hasOwnProperty.call(inst.refs,name) ? inst.refs[name] : null; if (!ref) { if (required) throw new Error("E_DOMAIN_MISSING: " + inst.p + "/" + name); o2.optionalRefs[name] = true; return; } DOMAIN_MOUNT.bind({ instancePath:inst.p, name:name, ref:ref, kind:kind, space:space, required:required, window:{fromSeconds:inst.s/FPS,toSeconds:inst.e/FPS} }); } } };',
     '    extras.dom.vectorLayer=function(spec){var r=o2.inst.r; var draw=window.__renderSdkVector.mountVector(o2.el,spec,function(token){return o2.theme[token]},FPS,o2.inst.e-o2.inst.s,r?r.w:COMP_W,r?r.h:COMP_H,o2.inst.p); if(draw)o2.vectors.push(draw)};',
     '    var tx = threeExtras(o2);' +
@@ -897,7 +897,7 @@ function bootstrap(
     '      prim: PRIM_NS,',
     '      rect: o.inst.r || null,',
     '      composition: { width: COMP_W, height: COMP_H },',
-    '      raster: RASTER_API,',
+    '      raster: o.raster,',
     // 统一渲染段入口：只有采样格 > 1 的模态拿到它（其余模态显式 null，而不是「给了却不用」）
     '      supersample: o.ss || null,',
     // L1 只给纯查询：挂载期的 solve 通道不进 ctx（drawAt 里重算几何 = 每帧重建，禁止）

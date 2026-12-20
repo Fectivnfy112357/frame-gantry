@@ -313,6 +313,25 @@ test('上下文丢失或主阶段附件不完整时明确拒绝，修复后另�
   }
 })
 
+test('vector textures reject the renderer size limit before opening a backing canvas', async () => {
+  const { win, THREE } = fakeWindow()
+  const maxSize = 0x0d33
+  Object.assign(THREE.WebGLRenderer.prototype, {
+    getContext: () => ({
+      getExtension: () => null,
+      MAX_TEXTURE_SIZE: maxSize,
+      getParameter: (key: number) => (key === maxSize ? 8 : ''),
+      isContextLost: () => false
+    })
+  })
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  try {
+    await assert.rejects(api.vectorLayer({ width: 4, height: 9, atoms: [] }), /E_VECTOR_SURFACE_SIZE.*4x9/)
+  } finally {
+    api.dispose()
+  }
+})
+
 test('按效果需求分配主视角深度，景深和接触遮蔽共享一份，直渲不分配', () => {
   for (const enabled of [true, false])
     for (const occlusion of [0, 0.5])

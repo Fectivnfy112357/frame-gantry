@@ -1,5 +1,8 @@
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import type { PixiInstanceConfig } from './pixi.ts'
+import type { bindRasterPage } from './raster-page.ts'
+
+type RasterScope = ReturnType<typeof bindRasterPage>
 
 /**
  * 页面侧 pixi 运行时。
@@ -53,8 +56,6 @@ export interface PixiHostWindow {
   document: { createElement(tag: string): any }
   console: { info(m: string): void; warn(m: string): void; error(...a: unknown[]): void }
   __renderSdk?: { renderCounts?: Record<string, number> }
-  /** 页面侧栅格 API（window.__renderSdkRaster.api）：受控纹理源靠它认「引擎签发的图」并取字节拷贝 */
-  __renderSdkRaster?: { api?: { isImage(x: unknown): boolean; bytes(img: never): Uint8ClampedArray } }
   /** 页面全局的 ImageData：只有受控纹理源用它上传像素，组件不碰 */
   ImageData?: new (data: Uint8ClampedArray, width: number, height: number) => ImageData
 }
@@ -173,13 +174,13 @@ const DEG_TO_RAD = Math.PI / 180
 export const PIXI_SUPERSAMPLE_N = 1
 
 export function installPixiRuntime(win: PixiHostWindow): {
-  create(el: any, cfg: PixiInstanceConfig): PixiAdapterApi
+  create(el: any, cfg: PixiInstanceConfig, rasterScope?: RasterScope): PixiAdapterApi
 } {
   const PIXI = win.PIXI
   const sdk = (win.__renderSdk = win.__renderSdk ?? {})
   sdk.renderCounts = sdk.renderCounts ?? {}
 
-  function create(el: any, cfg: PixiInstanceConfig): PixiAdapterApi {
+  function create(el: any, cfg: PixiInstanceConfig, rasterScope?: RasterScope): PixiAdapterApi {
     if (!PIXI || typeof PIXI.Application !== 'function')
       throw new Error('E_PIXI_MISSING: window.PIXI is absent (vendor/pixi.min.js must load before the adapter)')
 
@@ -301,8 +302,8 @@ export function installPixiRuntime(win: PixiHostWindow): {
       if (!PIXI.Texture || typeof PIXI.Texture.from !== 'function' || typeof PIXI.Sprite !== 'function')
         throw new Error('E_PIXI_TEXTURE_MISSING: window.PIXI has no Texture/Sprite (vendor/pixi.min.js too old)')
       const ID = win.ImageData
-      const RASTER = win.__renderSdkRaster?.api
-      if (!RASTER || typeof RASTER.isImage !== 'function' || typeof RASTER.bytes !== 'function')
+      const RASTER = rasterScope?.api
+      if (!RASTER || !rasterScope)
         throw new Error('E_PIXI_TEXTURE_NO_RASTER: the raster page API must be installed before pixi.texture-source')
       const surface = win.document.createElement('canvas')
       let texture: ReturnType<PixiLike['Texture']['from']> | undefined
@@ -348,6 +349,12 @@ export function installPixiRuntime(win: PixiHostWindow): {
               'E_PIXI_TEXTURE_NOT_ENGINE_IMAGE: commit() only accepts images issued by ctx.raster (a plain ' +
                 '{data,width,height} object is not an engine image)'
             )
+          if (!rasterScope.owns(frame))
+            throw new Error(
+              'E_PIXI_TEXTURE_SOURCE_OWNER: ' +
+                cfg.instancePath +
+                ' cannot upload an image from another or disposed mount'
+            )
           const fw = Number(frame.width)
           const fh = Number(frame.height)
           if (fw !== w || fh !== h)
@@ -375,10 +382,12 @@ export function installPixiRuntime(win: PixiHostWindow): {
         assertMounted()
         const [x, y] = spec.position ?? [0, 0, 0]
         const scale = spec.scale ?? 1
+        const gl = app.renderer.gl
+        const maxSize = gl?.getParameter(gl.MAX_TEXTURE_SIZE)
         const layer = await pixiVectorLayer(
           PIXI,
           prepareVector(spec, (token) => api.color(token), clock),
-          assertMounted
+          { owner: cfg.instancePath, maxSize: typeof maxSize === 'number' ? maxSize : undefined, assertMounted }
         )
         const dispose = ownLayer([
           () => {

@@ -72,7 +72,10 @@ test('UT-PANEL-04 宿主注入 rect / composition / raster 三样，实例数据
   assert.ok(html.includes('"r":{"x":0,"y":0,"w":256,"h":180}'), 'instance data must carry rect as r')
   assert.ok(html.includes('rect: o2.inst.r || null'), 'mount extras must expose rect')
   assert.ok(html.includes('composition: { width: COMP_W, height: COMP_H }'), 'mount extras must expose composition')
-  assert.ok(html.includes('raster: RASTER_API'), 'mount extras must expose the raster table')
+  assert.ok(
+    html.includes('raster: o2.raster') && html.includes('raster: o.raster'),
+    'mount and frame must share the instance raster table'
+  )
   assert.ok(html.includes('window.__renderSdkRaster'), 'the host must read the raster vendor global')
   assert.ok(html.includes('var COMP_W = 640;') && html.includes('var COMP_H = 360;'))
 })

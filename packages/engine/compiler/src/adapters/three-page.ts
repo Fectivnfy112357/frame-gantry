@@ -1579,9 +1579,15 @@ export function installThreeRuntime(win: ThreeHostWindow): {
        */
       async vectorLayer(spec, clock) {
         ensureLive()
+        const maxSize = gl?.getParameter(gl.MAX_TEXTURE_SIZE)
         const layer = await threeVectorLayer(
           THREE as never,
-          prepareVector(spec, (token) => cfg.tokens?.[token] ?? null, clock)
+          prepareVector(spec, (token) => cfg.tokens?.[token] ?? null, clock),
+          {
+            owner: cfg.instancePath,
+            maxSize: typeof maxSize === 'number' ? maxSize : undefined,
+            assertMounted: ensureLive
+          }
         )
         try {
           ensureLive()
