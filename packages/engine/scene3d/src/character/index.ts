@@ -21,6 +21,7 @@ import { bindPoseClips } from './pose-driver.ts'
 import { bindSceneObjectLifetime } from '../bindings.ts'
 import { endpointResidual } from './constraint-window.ts'
 import type { AdoptedCharacter } from './pose.ts'
+import { bindStanceGaze, type StanceGaze } from './gaze.ts'
 
 export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
   return {
@@ -59,6 +60,7 @@ interface Cast {
       toSeconds: number
       foot: 'left' | 'right'
       pelvis: [height: number, forward: number]
+      gaze?: StanceGaze
     }
   >
 }
@@ -343,6 +345,10 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         readActor()
         actor.rig.verify()
       })
+      const gaze =
+        stance.gaze === undefined
+          ? undefined
+          : bindStanceGaze(T, stance.id, actor.root, actor.head, stance.gaze, [fromSeconds, toSeconds], supportFor)
       const leg = actor.sides[foot === 'left' ? 0 : 1]!
       const sole = leg.shoe
       const effector = 'toe' + (foot === 'left' ? 'L' : 'R')
@@ -372,14 +378,16 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
           }
         readActor()
         const state = sample(seconds)
-        const rotations = actor.rig.prepareRotations(
-          Object.fromEntries(
+        const head = gaze?.prepare(seconds, state.root)
+        const rotations = actor.rig.prepareRotations({
+          ...Object.fromEntries(
             [leg.thigh, leg.knee, leg.foot].map((node, i) => [
               node.name,
               new T.Quaternion().fromArray(state.pose.joints[i]!.localRotation)
             ])
-          )
-        )
+          ),
+          ...(head ? { head: head.rotation } : {})
+        })
         return () => {
           adoptActorRoot(actor.root, state.root)
           rotations()
@@ -426,7 +434,8 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
                 worldVelocity: [...state.root.worldVelocity]
               },
               sample: adopted.value,
-              residuals: [endpointResidual(state.support.position, actual.worldPoint)]
+              residuals: [endpointResidual(state.support.position, actual.worldPoint)],
+              ...(head?.report ? { gaze: head.report() } : {})
             }
           })
           actor.root.visible = true

@@ -1,3 +1,4 @@
+import { gazeReference } from './character/gaze.ts'
 import { mountSpray } from './environment/spray-mesh.ts'
 import { requireWaterSurface } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
@@ -183,10 +184,19 @@ export function createDirection(
     const propOwners = new WeakMap<DomainContact[], typeof drops>()
     const sources = () => [...(cast?.waveSources ?? []), ...drops.map((item) => item.waveSource)]
     let applyFrame: ((clock: DomainClock) => void) | null = null
-    const result: { setFrame(clock: DomainClock): void; impacts: readonly DomainContact[] } = {
+    type GazeSample = NonNullable<ReturnType<NonNullable<typeof cast>['adoptedCharacter']>>['gaze']
+    const result: {
+      setFrame(clock: DomainClock): void
+      gazeAt(id: string, clock: DomainClock): GazeSample
+      impacts: readonly DomainContact[]
+    } = {
       setFrame(clock) {
         if (!applyFrame) throw new Error('E_DOMAIN_NOT_READY: ' + o.instancePath)
         applyFrame(clock)
+      },
+      gazeAt(id, clock) {
+        if (!applyFrame) throw new Error('E_DOMAIN_NOT_READY: ' + o.instancePath)
+        return cast?.adoptedCharacter(id, localSecondsOf(createDomainClock(clock)))?.gaze
       },
       impacts: []
     }
@@ -383,6 +393,10 @@ export function createDirection(
       })
       const requested = [
         ...[...(castSpec?.stances ?? []), ...declaredDrops, ...declaredGrasps].map(({ support }) => support),
+        ...(castSpec?.stances ?? []).flatMap(({ gaze }) => {
+          const ref = gazeReference(gaze)
+          return ref ? [ref] : []
+        }),
         ...gaitSupports(castSpec?.gait)
       ]
       const supportIdentity = { instancePath: o.instancePath, objectId: 'set-pieces', resultName: 'support-motion' }

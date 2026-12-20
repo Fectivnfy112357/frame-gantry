@@ -677,10 +677,26 @@ test('moving and turning carriers keep actual soles locked across replay and rej
           fromSeconds: 0.25,
           toSeconds: 0.75,
           foot: i ? ('right' as const) : ('left' as const),
-          pelvis: [0.66, 0.04]
+          pelvis: [0.66, 0.04],
+          ...(i
+            ? {}
+            : {
+                gaze: {
+                  target: { instancePath: 'shot/test', objectId: 'moving-look', resultName: 'point' },
+                  window: [0.3, 0.625],
+                  rig: {
+                    head: [
+                      [-0.1, 0.1],
+                      [-0.18, 0.18],
+                      [-0.02, 0.02]
+                    ]
+                  }
+                }
+              })
         }))
       },
       (ref) => (t) => {
+        if (ref.objectId === 'moving-look') return { ...anchorFor('ramp', t), position: [9 + t, 5, 3] }
         if (unavailable && ref.objectId === 'lift') throw Error('support snapshot unavailable')
         return anchorFor(ref.objectId, t)
       }
@@ -707,6 +723,19 @@ test('moving and turning carriers keep actual soles locked across replay and rej
       const actual = adopted.sample.endpoints[0]!
       const foot = body.getObjectByName(id === 'ramp' ? 'footL' : 'footR')
       assert.equal(adopted.phase, 'planted')
+      if (id === 'ramp') {
+        const head = body.getObjectByName('head')
+        const applied = new T.Euler().setFromQuaternion(head.quaternion, 'YXZ')
+        assert.ok(Math.abs(applied.x) <= 0.1000000001 && Math.abs(applied.y) <= 0.1800000001)
+        const center = head.getWorldPosition(new T.Vector3())
+        const arrived = new T.Vector3(0, 0, 1).applyMatrix4(head.matrixWorld).sub(center).normalize()
+        const desired = new T.Vector3(9.5, 5, 3).sub(center).normalize()
+        assert.ok(adopted.gaze && !adopted.gaze.satisfied)
+        assert.deepEqual(adopted.gaze.target, [9.5, 5, 3])
+        assert.ok(adopted.gaze.axisResidual.some((delta) => delta !== 0))
+        assert.ok(Math.abs(adopted.gaze.radians - arrived.angleTo(desired)) < 1e-12)
+        assert.ok(adopted.residuals[0]!.distance < 1e-12)
+      } else assert.equal(adopted.gaze, undefined)
       assert.equal(adopted.sample.objectId, id)
       assert.equal(adopted.sample.seconds, 0.5)
       assert.ok(new T.Vector3(...actual.worldVelocity).distanceTo(new T.Vector3(...physical.worldVelocity)) < 1e-12)
@@ -746,6 +775,14 @@ test('moving and turning carriers keep actual soles locked across replay and rej
     assert.throws(() => group.setFrame(clock(0.6)), /snapshot unavailable/)
     for (const [i, { body }] of read(0.5).entries()) assert.deepEqual(body.position.toArray(), half[i]!.root)
     unavailable = false
+    group.setFrame(clock(0.375))
+    assert.deepEqual(group.adoptedCharacter('ramp', 0.375)?.gaze?.target, [9.375, 5, 3])
+    group.setFrame(clock(0.625))
+    assert.equal(group.adoptedCharacter('ramp', 0.625)?.gaze, undefined)
+    assert.deepEqual(
+      group.root.getObjectByName('support-actor:ramp')!.getObjectByName('head')!.quaternion.toArray(),
+      [0, 0, 0, 1]
+    )
     group.setFrame(clock(0.75))
     assert.equal(group.adoptedCharacter('ramp', 0.75), null)
     assert.throws(() => group.adoptedPoint('ramp', 0.75), /E_CHARACTER_SAMPLE_WINDOW/)

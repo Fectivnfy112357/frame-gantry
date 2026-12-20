@@ -589,3 +589,34 @@ HUD 通过 `resultRefs` 绑定目标，显示 `slots.label` 指定的文字。�
 长文会按实际字宽重新换行；高度不足时，示例会在画面节点的 `measurements` 文本中记录
 `needed` 与 `available`，不把被省略的段落算成可放入。普通不绘制刻度文本的图表
 仍不生成标签重叠结果。
+
+#### Optional stance gaze
+
+On an existing `ctx.scene3d.direct(ctx, shot)` support stance, set
+`cast.stances[].gaze` to a world-space target and the actor rig's local
+head limits in radians. Each interval is ordered as `[min, max]`; the
+three intervals are X, Y and Z, with rotation composed in YXZ order.
+The planted leg keeps its existing owner and target; gaze writes only
+the named head joint, without turning the hips or moving the foot.
+
+```ts
+gaze: {
+  target: [3, 2, 1],
+  rig: { head: [[-0.25, 0.20], [-0.40, 0.40], [-0.10, 0.10]] }
+}
+```
+
+After `take.setFrame(clock)`, `take.gazeAt(actorId, clock)` reads that
+same adopted sample: the target, actual world direction, angular
+residual in radians, and whether it was satisfied. Without a gaze
+declaration, no gaze is solved or reported; an invalid declared target
+or range is rejected with `E_CHARACTER_GAZE`. This component-local
+option adds no persistent Assembly field.
+
+Alternatively, `gaze.target` can be the exact `ResultRef` of a declared
+same-shot moving set-piece anchor. The target is read at the sampled
+source seconds, not at the previous rendered frame. An optional
+`gaze.window: [fromSeconds, toSeconds]` is half-open within the stance;
+outside it, the head returns to its bound rest orientation and there
+is no gaze sample. In addition to the angular residual, `axisResidual`
+reports the signed requested-minus-applied local X, Y and Z angles.
