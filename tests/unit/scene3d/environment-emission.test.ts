@@ -222,6 +222,7 @@ test('rain reads real bound shelter and dry-ground triangles without emitting su
 })
 
 test('represented lifetime boundary keeps both drops inside the emitter buffer bound on cold and reverse seek', () => {
+  let rays = 0
   const emitter = createPrecipitationEmitter({
     id: 'uncovered-yard-edge',
     seed: 2,
@@ -235,7 +236,11 @@ test('represented lifetime boundary keeps both drops inside the emitter buffer b
     lifeSeconds: 1 / 3,
     shelters: [],
     receivers: ['yard'],
-    ray: () => []
+    reuseStationaryLaunches: true,
+    ray: () => {
+      rays++
+      return []
+    }
   })
   const boundary = 4 / 3
   const cold = emitter.sampleAt(boundary)
@@ -244,7 +249,12 @@ test('represented lifetime boundary keeps both drops inside the emitter buffer b
     [3, 4]
   )
   assert.ok(cold.length <= emitter.capacity)
+  assert.equal(rays, 2)
   emitter.sampleAt(1.5)
+  assert.equal(rays, 2, 'overlapping live drops reuse their adopted collision')
   assert.deepEqual(emitter.sampleAt(boundary), cold)
+  assert.deepEqual(emitter.sampleAt(3), [])
+  assert.deepEqual(emitter.sampleAt(boundary), cold)
+  assert.equal(rays, 5, 'a cleared window does not retain launch history')
   assert.ok(emitter.capacity <= 6, 'never reserve more than the total births')
 })

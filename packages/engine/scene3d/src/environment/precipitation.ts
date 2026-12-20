@@ -107,6 +107,8 @@ export function createPrecipitationEmitter(input: {
   lifeSeconds: number
   shelters: readonly string[]
   receivers: readonly string[]
+  /** Only for rays whose stationary bindings are verified on every read. */
+  reuseStationaryLaunches?: boolean
   wind?: { sampleAt(point: Readonly<Vec3>, seconds: number): Vec3 }
   ray(query: { origin: Vec3; direction: Vec3; maxDistance: number }): readonly SurfaceHit[]
 }) {
@@ -187,17 +189,24 @@ export function createPrecipitationEmitter(input: {
     return { start, velocity, landing }
   }
   const across = rngStream(input.seed, JSON.stringify(['precipitation-across', input.id]))
+  // Retain only the preceding sample’s birth window, not emission history.
+  const reuse = input.reuseStationaryLaunches && !wind
+  let previous = new Map<number, ReturnType<typeof launch>>()
   return {
     capacity: window.capacity,
     sampleAt(seconds: number) {
       const drops: { index: number; point: Vec3; landing: Landing | null }[] = []
+      const current = reuse ? new Map<number, ReturnType<typeof launch>>() : undefined
       window.forEachAt(seconds, (index, age, bornSeconds) => {
-        const { start, velocity, landing } = launch(index, bornSeconds)
+        const record = current ? (previous.get(index) ?? launch(index, bornSeconds)) : launch(index, bornSeconds)
+        current?.set(index, record)
+        const { start, velocity, landing } = record
         if (landing && age >= landing.age) return
         const point: Vec3 = [start[0] + velocity[0] * age, start[1] + velocity[1] * age, start[2] + velocity[2] * age]
         if (!point.every(Number.isFinite)) throw new Error('E_PRECIPITATION_SAMPLE: nonfinite drop position')
-        drops.push({ index, point, landing })
+        drops.push({ index, point, landing: landing ? { ...landing, point: [...landing.point] } : null })
       })
+      if (current) previous = current
       return drops
     }
   }
