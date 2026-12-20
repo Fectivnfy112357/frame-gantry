@@ -1314,6 +1314,7 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
   type Mounted = {
     domain: ReturnType<typeof createDomainMount>
     movePalmDecoration?(): void
+    recipientHead?(): InstanceType<typeof T.Quaternion>
     take: { impacts: readonly DomainContact[] }
     received: DomainContact[][]
     at(seconds: number): { position: [number, number, number]; quaternion: number[]; visible: boolean }
@@ -1325,7 +1326,8 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     fps = 24,
     invalid?: 'water' | 'duplicate',
     spin = 0,
-    held: 'no' | 'valid' | 'missing' = 'no'
+    held: 'no' | 'valid' | 'missing' = 'no',
+    gaze = false
   ): Promise<Mounted> {
     const o = host()
     const frames = fps * 5
@@ -1396,7 +1398,7 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
                     at: [0, -0.125, 0],
                     size: [1, 0.25, 1],
                     material: 'wood',
-                    topAnchors: { landing: [0, 0] }
+                    topAnchors: { landing: [0, 0], 'look-target': [0.4, 0.3] }
                   }
                 ]
               },
@@ -1439,7 +1441,22 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
                       foot: 'right' as const,
                       pelvis: [0.6, 0] as [number, number],
                       fromSeconds: 0,
-                      toSeconds: 0.75
+                      toSeconds: 0.75,
+                      ...(gaze
+                        ? {
+                            gaze: {
+                              target: { ...support, resultName: 'look-target' },
+                              window: [0.3, 0.55],
+                              rig: {
+                                head: [
+                                  [-0.1, 0.1],
+                                  [-0.05, 0.05],
+                                  [0, 0]
+                                ]
+                              }
+                            }
+                          }
+                        : {})
                     }
                   ]
                 }
@@ -1478,6 +1495,9 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
                 const palm = o.scene.getObjectByName('support-actor:source')!.getObjectByName('handR')!.children[0]!
                 assert.ok(palm && 'isMesh' in palm)
                 palm.position.x += 0.42
+              },
+              recipientHead() {
+                return o.scene.getObjectByName('support-actor:recipient')!.getObjectByName('head')!.quaternion.clone()
               }
             }),
         at(seconds: number) {
@@ -1514,6 +1534,17 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
       pose.position.forEach((v, i) => near(v, compare.position[i]!))
       pose.quaternion.forEach((v, i) => near(v, compare.quaternion[i]!))
     }
+    const looking = await mount(undefined, -0.1, 24, undefined, 0.6, 'valid', true)
+    for (const t of [0.36, 0.375, 0.45, 0.5, 0.50001, 0.56, 0.375]) {
+      assert.deepEqual(looking.at(t), handoff.at(t))
+      const turn = looking.recipientHead!().angleTo(handoff.recipientHead!())
+      if (t < 0.55) assert.ok(turn > 0.01 && turn < 0.12, String(turn))
+      else near(turn, 0)
+    }
+    assert.deepEqual(looking.take.impacts, handoff.take.impacts)
+    const receivedVelocity = (handoff.at(0.5).position[0] - handoff.at(0.49999).position[0]) / 0.00001
+    const flightVelocity = (looking.at(0.50001).position[0] - looking.at(0.5).position[0]) / 0.00001
+    assert.ok(Math.abs(flightVelocity - receivedVelocity) < 1e-5)
     const beforeDecoration = handoff.at(0.3)
     handoff.movePalmDecoration!()
     assert.deepEqual(handoff.at(0.3), beforeDecoration)
@@ -1609,16 +1640,17 @@ test('supported drop rejects a floor phase that collapses on the source clock be
   // followed by edge exit, are both distinguishable at a normal origin.
   const bounce = make(4, 0.01, 0)
   assert.equal(bounce.waveSource.contacts[0]?.seconds, 4.25)
-  bounce.setSeconds(4.25390625)
+  bounce.prepareSeconds(4.25390625)()
   assert.ok(object.position.y > 0)
-  bounce.setSeconds(4.28125)
+  bounce.prepareSeconds(4.28125)()
   assert.equal(object.position.y, 0)
+  bounce.retire()
   const slide = make(4, 0, 0.74)
-  slide.setSeconds(4.25390625)
+  slide.prepareSeconds(4.25390625)()
   assert.equal(object.position.y, 0)
-  slide.setSeconds(4.28125)
+  slide.prepareSeconds(4.28125)()
   assert.ok(object.position.y < 0)
-  object.visible = false
+  slide.retire()
   const position = object.position.toArray()
   for (const [restitution, x] of [
     [0.01, 0],
@@ -1628,5 +1660,7 @@ test('supported drop rejects a floor phase that collapses on the source clock be
   assert.equal(object.visible, false)
   assert.deepEqual(object.position.toArray(), position)
   // True zero-duration support at the edge retains its existing semantics.
-  assert.equal(make(2 ** 48, 0, 0.75).waveSource.contacts.length, 1)
+  const edge = make(2 ** 48, 0, 0.75)
+  assert.equal(edge.waveSource.contacts.length, 1)
+  edge.retire()
 })

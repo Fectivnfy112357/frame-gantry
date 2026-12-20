@@ -120,13 +120,15 @@ export function buildCoverageSurface(
     }
     boundToScene ||= candidate === scene
   }
-  function placementRemoved() {
-    if (!boundToScene) {
+  function placementRemoved({ target }: { target: unknown }) {
+    if (!boundToScene || target === mesh) {
+      // A direct mesh removal also occurs when regrouping. Its owner can
+      // dispose it explicitly; all reads still require adoption by this scene.
       watchPlacement()
       return
     }
-    // Detached surfaces no longer appear in the host's Scene traversal at
-    // shutdown. Retire their registry and release their render resources now.
+    // Unloading the component ancestor takes all its descendants out of
+    // the host's shutdown traversal, so retire the surface and its leases.
     const errors: unknown[] = []
     for (const cleanup of [dispose, () => geometry.dispose(), () => material.dispose()]) {
       try {

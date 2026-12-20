@@ -144,7 +144,7 @@ test('shared material reader cannot sample a detached, moved or released adopted
   surface.mesh.position.y -= 1
   assert.equal(read(4.5), 1)
   surface.mesh.removeFromParent()
-  assert.throws(() => read(4.5), /E_MASK_MISSING.*rain/)
+  assert.throws(() => read(4.5), /E_COVERAGE_SCOPE.*adopted/)
   surface.mesh.material.dispose()
   surface.mesh.geometry.dispose()
   assert.throws(() => read(4.5), /E_MASK_MISSING.*rain/)
