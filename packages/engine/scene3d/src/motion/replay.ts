@@ -20,7 +20,7 @@ export interface VehicleWindowCheckpoint {
 }
 
 type ReplayCandidate = {
-  checkpoint: VehicleWindowCheckpoint
+  checkpoint: Omit<VehicleWindowCheckpoint, 'chase' | 'viewTrace'>
   view: ViewBasis | null
 }
 
@@ -77,12 +77,32 @@ export function restoreVehiclePrefix(input: {
         inaccessibleView = true
         continue
       }
-      chase.append(rows)
+      try {
+        chase.append(rows)
+      } catch (error) {
+        // Finite serialized samples can still overflow the new recurrence.
+        // An unusable view must not hide another usable physical prefix.
+        if (!(error instanceof Error) || !error.message.startsWith('E_GAME_CAMERA:')) throw error
+        inaccessibleView = true
+        continue
+      }
     }
     // With no filtered recurrence, this basis cannot affect the next sample.
     const view = camera && camera.damping > 0 ? chase.checkpoint() : null
     if (!restart) {
-      restart = { checkpoint: candidate, view }
+      // Rendering and constraints may run caller callbacks after adoption.
+      // They cannot mutate the physical/input/contact snapshot used by replay.
+      restart = {
+        checkpoint: {
+          source: candidate.source,
+          inputPrefix: candidate.inputPrefix,
+          nextFrame: candidate.nextFrame,
+          sourceStep: candidate.sourceStep,
+          motion: { ...candidate.motion },
+          contactPrefix: { ...candidate.contactPrefix }
+        },
+        view
+      }
       continue
     }
     const previous = restart.checkpoint

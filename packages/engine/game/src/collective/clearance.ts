@@ -113,12 +113,27 @@ export function reportClearance(paths: readonly Path[], start: number, required:
       const times = [...new Set([start, a.path.arrival, b.path.arrival, end])].sort((x, y) => x - y)
       const pending = times.slice(1).map((hi, index) => [times[index]!, hi] as const)
       let upper = Infinity
+      function witness(t: number) {
+        const pa = a.path.at(t).position
+        const pb = b.path.at(t).position
+        upper = Math.min(upper, pa.every((value, axis) => value === pb[axis]) ? 0 : distance(asBox(pa), asBox(pb))[1])
+      }
+      // Check all deadline boundaries before one interval can spend the
+      // refinement budget. The earlier arrival remains stationary thereafter.
+      for (const t of times) witness(t)
       let lower = Infinity
       let refinements = maxPairRefinements
       while (pending.length) {
         if (remaining-- <= 0) {
           coverage = 'budget-exhausted'
-          break scan
+          // Unvisited intervals might contain a closer approach. Keep any
+          // sampled witness but allow the full requested deficit as the bound.
+          lower = 0
+          break
+        }
+        if (upper === 0) {
+          lower = 0
+          break
         }
         const [lo, hi] = pending.pop()!
         const bound = distance(a.path.bounds(lo, hi), b.path.bounds(lo, hi))[0]
@@ -127,11 +142,7 @@ export function reportClearance(paths: readonly Path[], start: number, required:
           continue
         }
         const mid = lo + (hi - lo) / 2
-        for (const t of [lo, mid, hi]) {
-          const pa = a.path.at(t).position
-          const pb = b.path.at(t).position
-          upper = Math.min(upper, pa.every((value, axis) => value === pb[axis]) ? 0 : distance(asBox(pa), asBox(pb))[1])
-        }
+        witness(mid)
         if (upper === 0) {
           lower = 0
           break
@@ -147,6 +158,7 @@ export function reportClearance(paths: readonly Path[], start: number, required:
       const deficitHi = Math.min(required, next(required - lower, true))
       const pair = [a.path.id, b.path.id].sort() as [string, string]
       issues.push({ pair, status: deficitLo > 0 ? 'violated' : 'uncertain', deficit: [deficitLo, deficitHi] })
+      if (coverage === 'budget-exhausted') break scan
     }
   }
   issues.sort((a, b) => idOrder(a.pair[0], b.pair[0]) || idOrder(a.pair[1], b.pair[1]))

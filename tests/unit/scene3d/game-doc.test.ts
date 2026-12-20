@@ -15,7 +15,7 @@ import { deriveInstanceSeed } from '../../../packages/engine/registry/src/seed.t
 import { commitVehicleFrame } from '../../../packages/engine/scene3d/src/motion/vehicle-frame-table.ts'
 import { bakeGameWindow, prepareGame } from '../../../packages/engine/scene3d/src/game-doc.ts'
 import { createVehicleSession } from '../../../packages/engine/scene3d/src/motion/vehicle-session.ts'
-import { readViewTrace } from '../../../packages/engine/scene3d/src/motion/vehicle-view-history.ts'
+import { encodeViewTrace, readViewTrace } from '../../../packages/engine/scene3d/src/motion/vehicle-view-history.ts'
 import { prepareVehicleInput } from '../../../packages/engine/scene3d/src/motion/vehicle-input.ts'
 import {
   bindLiveVehicle,
@@ -359,6 +359,28 @@ test('UT-SCENE-17 内存降级：超表上限切关键帧 + 插值，再超则�
     () => bake(spec, { maxTableFloats: 7 }),
     (err: unknown) => (err as SceneDocError).code === 'E_GAME_BAKE_BUDGET'
   )
+})
+
+test('vehicle replay budgets reserve the final row before selecting a sparse stride', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const row = estimateTable(1, ENTITIES.length).floats
+  for (const [durationFrames, slots, expectedStride] of [
+    [4, 2, 3],
+    [8, 4, 3]
+  ] as const) {
+    const dense = bake(spec, { durationFrames })
+    const sparse = bake(spec, { durationFrames, maxTableFloats: slots * row })
+    assert.equal(sparse.mode, 'keyframe')
+    assert.equal(sparse.stride, expectedStride)
+    assert.equal(sparse.floatsStored, slots * row)
+    // Read backwards first so the final clipped row cannot be reconstructed
+    // by an incremental reader or replaced with the preceding sample.
+    for (const frame of [durationFrames - 1, 0, expectedStride, durationFrames - 1])
+      assert.deepEqual(sparse.poseAt(frame), dense.poseAt(frame))
+  }
+  assert.throws(() => bake(spec, { durationFrames: 4, maxTableFloats: 2 * row - 1 }), {
+    code: 'E_GAME_BAKE_BUDGET'
+  })
 })
 
 test('车辆世界速度包含朝向、侧滑与悬架，字节与全部浮点通道一致', () => {
@@ -1127,7 +1149,19 @@ test('车辆按已提交窗口续算；下一窗口从真实输入边界开始�
   assert.throws(() => bakeGameWindow({ ...continuedOpts, clock: { ...clock, fps: 48 } }, restart), {
     code: 'E_GAME_WINDOW_CHECKPOINT'
   })
-  assert.throws(() => bakeGameWindow({ ...continuedOpts, maxTableFloats: 10 }, restart), { code: 'E_GAME_BAKE_BUDGET' })
+  assert.throws(
+    () =>
+      bakeGameWindow(
+        { ...continuedOpts, maxTableFloats: 10 },
+        {
+          ...restart,
+          get checkpoints(): never {
+            throw new Error('capacity refusal must not touch checkpoint candidates')
+          }
+        }
+      ),
+    { code: 'E_GAME_BAKE_BUDGET' }
+  )
   assert.equal(groundCalls, (durationFrames - 20) * (4 + 8) + 4, 'refused histories do not begin solving')
   const tailSpec = { ...spec, inputs: [...spec.inputs, { frame: 20, action: 'steer' as const, value: -0.6 }] }
   const fullTail = bakeGame({ ...opts, spec: tailSpec })
@@ -1232,8 +1266,11 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
   const initial = make({ from: 0, to: 7 })
   const candidates = [baseline, initial]
   try {
-    await baseline.mount.prepare()
-    await initial.mount.prepare()
+    const baselinePreparation = await baseline.mount.prepare()
+    const initialPreparation = await initial.mount.prepare()
+    assert.equal(baselinePreparation.records[0]!.checkpoint, undefined)
+    assert.equal(initialPreparation.records[0]!.checkpoint?.checkpointBytes, 0)
+    assert.equal(initialPreparation.records[0]!.checkpoint?.replaySteps, 7)
     const [receipt] = initial.receipts
     assert.equal(receipt!.steps, 7)
     const checkpoint = JSON.parse(encodeCheckpointJson(receipt!.checkpoint))
@@ -1243,7 +1280,17 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     )
     const continued = make({ from: 7, to: 17, checkpoints: [checkpoint] })
     candidates.push(continued)
-    await continued.mount.prepare()
+    const continuedPreparation = await continued.mount.prepare()
+    const continuedRecord = continuedPreparation.records[0]!
+    assert.equal(
+      continuedRecord.checkpoint?.checkpointBytes,
+      Buffer.byteLength(encodeCheckpointJson([checkpoint.state]))
+    )
+    assert.equal(continuedRecord.checkpoint?.replaySteps, 11)
+    assert.ok(
+      continuedRecord.checkpoint!.elapsedMs >= 0 && continuedRecord.checkpoint!.elapsedMs <= continuedRecord.elapsedMs
+    )
+    assert.equal(continuedRecord.tableBytes, estimateTable(10, ENTITIES.length, true).bytes)
     assert.equal(continued.receipts[0]!.steps, 11)
     assert.equal(continued.draw(6), null)
     const publicChannels = ({ root, camera, hud, spin }: Sample) => ({ root, camera, hud, spin })
@@ -1269,7 +1316,10 @@ test('宿主 L2 车辆只读捕获窗口，并在绝对帧使用真实局部源�
     const reassigned = make({ from: 11, to: 17, checkpoints: [checkpoint] }, 'race', 'other-author-vehicle')
     candidates.push(replayed, stale, cold, reassigned)
     for (const candidate of [replayed, stale, cold, reassigned]) {
-      await candidate.mount.prepare()
+      const { checkpoint: replay, tableBytes } = (await candidate.mount.prepare()).records[0]!
+      assert.equal(replay?.replaySteps, candidate === replayed ? 11 : 17)
+      assert.equal(replay?.checkpointBytes === 0, candidate === cold)
+      assert.equal(tableBytes, estimateTable(6, ENTITIES.length, true).bytes)
       assert.equal(candidate.draw(10), null)
       assert.equal(candidate.draw(17), null)
       for (const frame of [16, 11, 15, 11]) {
@@ -2107,6 +2157,65 @@ test('vehicle window adopts the same latest physical checkpoint irrespective of 
   }
 })
 
+test('vehicle replay ignores unrepresentable checkpoint view history, not usable alternate state', () => {
+  const camera = { mode: 'chase' as const, distance: 7, height: 3, lookAhead: 5, damping: 0.5 }
+  const spec = specOf(gameDoc({ camera, inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 40 }
+  const opts = { spec, entities: ENTITIES, clock }
+  const { checkpoint } = bakeGameWindow(opts, { from: 0, to: 20 })
+  const overflow = {
+    ...checkpoint,
+    viewTrace: encodeViewTrace(
+      0,
+      Array.from({ length: 20 }, (_, i) => [i % 2 ? -Number.MAX_VALUE : Number.MAX_VALUE, 0, 0, 0])
+    )
+  }
+  const changed = { ...opts, spec: { ...spec, camera: { ...camera, damping: 0.8 } } }
+  const window = { from: 20, to: 40 }
+  const exact = bakeGameWindow(changed, { ...window, checkpoints: [checkpoint] })
+  for (const checkpoints of [
+    [overflow, checkpoint],
+    [checkpoint, overflow]
+  ]) {
+    const result = bakeGameWindow(changed, { ...window, checkpoints })
+    assert.equal(result.steps, exact.steps)
+    assert.deepEqual(result.adopted, exact.adopted)
+    assert.deepEqual(result.checkpoint, exact.checkpoint)
+    assert.equal(result.table.digest, exact.table.digest)
+  }
+  assert.throws(() => bakeGameWindow(changed, { ...window, checkpoints: [overflow] }), { code: 'E_GAME_VIEW_HISTORY' })
+  const fallback = bakeGameWindow(changed, { ...window, checkpoints: [overflow], recoverPrefix: true })
+  assert.equal(fallback.adopted, null)
+  assert.equal(fallback.table.digest, exact.table.digest)
+})
+
+test('vehicle replay owns the adopted cursor and contact prefix during terrain callbacks', () => {
+  const spec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const clock = { fps: 24, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: 40 }
+  const window = { from: 20, to: 40, terrainVersion: 'flat-height' }
+  const opts = { spec, entities: ENTITIES, clock, heightAt: () => 0 }
+  const { checkpoint } = bakeGameWindow(opts, { ...window, from: 0, to: 20 })
+  const expected = bakeGameWindow(opts, { ...window, checkpoints: [checkpoint] })
+  const supplied = structuredClone(checkpoint)
+  const resumed = bakeGameWindow(
+    {
+      ...opts,
+      heightAt() {
+        supplied.nextFrame = 1
+        supplied.inputPrefix = 'changed'
+        supplied.motion.x += 500
+        Object.assign(supplied.contactPrefix, { count: 50, digest: 99 })
+        return 0
+      }
+    },
+    { ...window, checkpoints: [supplied] }
+  )
+  assert.equal(supplied.nextFrame, 1)
+  assert.deepEqual(resumed.adopted, expected.adopted)
+  assert.deepEqual(resumed.checkpoint, expected.checkpoint)
+  assert.equal(resumed.table.digest, expected.table.digest)
+})
+
 test('scene-rig vehicle replay has no chase pose table or switch-array allocation', async () => {
   const validFrames = 17
   const clock = { fps: 24, localFrame: 0, projectSeconds: 0, instanceStartFrame: 0, validFrames }
@@ -2283,4 +2392,58 @@ test('cold late windows preserve the boundary step contact and validate neutral 
       ),
     { code: 'E_GAME_SOURCE_CLOCK' }
   )
+})
+
+test('mounted cold recovery admits exactly the widest table that fits and rejects the extra row before staging', async () => {
+  const total = 9006
+  const from = 9000
+  const count = 5
+  const fps = 120
+  const sourceClock = { authoredFps: 120, physicsFps: 12, maxStepsPerOutputFrame: 1 }
+  const layout = estimateTable(count, ENTITIES.length)
+  const baseSpec = specOf(gameDoc({ inputs: [{ frame: 0, action: 'throttle', value: 1 }] }))
+  const spec = { ...baseSpec, budget: { maxTableFloats: layout.floats } }
+  const clock = { fps, projectSeconds: 0, instanceStartFrame: 0, localFrame: 0, validFrames: total }
+  const baseline = bakeGameWindow({ spec: baseSpec, clock, sourceClock, entities: ENTITIES }, { from: 0, to: total })
+  type Sample = Parameters<Parameters<ReturnType<typeof bindVehicleMotion>>[2]>[0]
+  function capture(to: number) {
+    const mount = createDomainMount([])
+    const samples: Sample[] = []
+    const staged: number[] = []
+    bindVehicleMotion(THREE, () => ({
+      from,
+      to,
+      sourceClock,
+      stage: (_checkpoint, steps) => staged.push(steps)
+    }))({ instancePath: 'far-race', clock, domain: mount.forInstance('far-race') }, mountedFixture(spec), (sample) =>
+      samples.push(sample)
+    )
+    return { mount, staged, samples }
+  }
+  const allowed = capture(from + count)
+  const refused = capture(from + count + 1)
+  try {
+    const receipt = (await allowed.mount.prepare()).records[0]!
+    assert.equal(receipt.tableBytes, layout.bytes)
+    assert.deepEqual(allowed.staged, [901])
+    assert.equal(receipt.checkpoint?.replaySteps, 901)
+    assert.equal(receipt.checkpoint?.checkpointBytes, 0)
+    for (const frame of [9004, 9000, 9003, 9000]) {
+      allowed.mount.sample(frame / fps)
+      assert.deepEqual(
+        allowed.samples.at(-1)!.root.position,
+        baseline.table.poseAt(frame).find((pose) => pose.id === 'kart')!.position
+      )
+      assert.deepEqual(allowed.samples.at(-1)!.root.worldVelocity, baseline.table.worldVelocityAt(frame))
+    }
+    const previous = allowed.samples.length
+    allowed.mount.sample((from - 1) / fps)
+    allowed.mount.sample((from + count) / fps)
+    assert.equal(allowed.samples.length, previous)
+    await assert.rejects(refused.mount.prepare(), { code: 'E_DOMAIN_L2_CAPACITY' })
+    assert.deepEqual(refused.staged, [])
+  } finally {
+    await allowed.mount.dispose()
+    await refused.mount.dispose()
+  }
 })

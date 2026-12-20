@@ -493,3 +493,43 @@ test('dense formations fail closed on total refinement work or report capacity',
   assert.equal(overlaps.issues.length, 1024)
   assert.ok(overlaps.issues.every((issue) => issue.status === 'violated' && issue.deficit[0] === 2))
 })
+
+test('formation retains the in-progress clearance pair even when coverage exhausts', () => {
+  const ids = ['0', '1', '2', '3', '4', '5', '6']
+  const report = prepareFormation({
+    initial: ids.map((id, i) => ({ id, position: [0, i, 0], velocity: zero })),
+    targets: ids.map((id, i) => ({ id, position: [0, i + 10, 0] })),
+    startSeconds: 0,
+    arrivalSeconds: new Map(ids.map((id) => [id, 1])),
+    mode: 'ordered',
+    occupancy: 'unique',
+    minSeparation: 1
+  }).clearance!
+  assert.equal(report.coverage, 'budget-exhausted')
+  assert.deepEqual(report.issues.at(-1), { pair: ['1', '2'], status: 'uncertain', deficit: [0, 1] })
+  assert.ok(report.deadlines.every(({ residual }) => residual === 0))
+})
+
+test('formation records a later deadline collision before refining earlier intervals', () => {
+  const report = prepareFormation({
+    initial: [
+      { id: 'a', position: [0, 0, 0], velocity: zero },
+      { id: 'b', position: [0, 2, 0], velocity: zero }
+    ],
+    targets: [
+      { id: 'a', position: [0, 100_000, 0] },
+      { id: 'b', position: [0, 100_000, 0] }
+    ],
+    startSeconds: 0,
+    arrivalSeconds: new Map([
+      ['a', 1],
+      ['b', 2]
+    ]),
+    mode: 'ordered',
+    occupancy: 'unique',
+    minSeparation: 2
+  }).clearance!
+  assert.equal(report.coverage, 'complete')
+  assert.deepEqual(report.issues, [{ pair: ['a', 'b'], status: 'violated', deficit: [2, 2] }])
+  assert.ok(report.deadlines.every(({ residual }) => residual === 0))
+})
