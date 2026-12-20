@@ -1760,7 +1760,7 @@ test('independent authored terrain edges must match their key, adopted positions
   )
 })
 
-function terrainSeamPair() {
+function terrainSeamPair(peerTokens?: Record<string, string>) {
   const base = sceneDoc({ entities: [] })
   const terrain = {
     ...(base.terrain as object),
@@ -1772,14 +1772,34 @@ function terrainSeamPair() {
       boundaries: { east: 'seam' }
     }
   }
+  const peerApi = peerTokens
+    ? createSceneDoc({
+        THREE: THREE_CORE,
+        resolveToken: (token) => peerTokens[token] ?? resolveToken(token),
+        buildModel: modelApi.build
+      })
+    : sceneApi
   const a = sceneApi.build({ ...base, terrain }),
-    b = sceneApi.build({ ...base, terrain })
+    b = peerApi.build({ ...base, terrain })
   const scene = new THREE_CORE.Scene()
   scene.add(a.root, b.root)
   b.root.scale.x = -1
   b.root.position.x = 4
   return { a, b, scene, verify: () => a.terrain!.verifyMaterialBoundary!('east', b.terrain!, 'east') }
 }
+
+test('matching terrain geometry and palette do not hide different adopted roughness or metalness', () => {
+  const { a, b, verify } = terrainSeamPair({ 'material.roughness': '0.1', 'material.metalness': '0.8' })
+  const left = a.terrain!.mesh.material
+  const right = b.terrain!.mesh.material
+  for (const field of ['roughness', 'metalness'] as const) {
+    assert.throws(verify, new RegExp('east/east/' + field + '.*seam'))
+    left[field] = right[field]
+  }
+  assert.doesNotThrow(verify)
+  right.vertexColors = false
+  assert.throws(verify, /adopted material channels disagree/)
+})
 
 test('a hidden ancestor on either terrain disqualifies its edge', () => {
   const { a, b, scene, verify } = terrainSeamPair()
@@ -1816,5 +1836,63 @@ test('shear along a verified shared edge does not make same-side interiors oppos
   set(b.root, 1, -10)
   assert.throws(verify, /interiors on opposite sides/)
   set(b.root, -1, 10)
+  assert.doesNotThrow(verify)
+})
+
+test('unequal terrain grids compare every shared-edge breakpoint, including fine-only height and color bends', () => {
+  const base = sceneDoc({ entities: [] })
+  const spec = base.terrain as Record<string, unknown>
+  const build = (segments: number) =>
+    sceneApi.build({
+      ...base,
+      terrain: {
+        ...spec,
+        size: [4, 4],
+        segments,
+        material: {
+          surfaceId: 'terrain',
+          frame: { origin: [0, 0, 0], axis: 'y-up', units: 'm', transformOwner: 'surface' },
+          scale: 4,
+          boundaries: { east: 'density' }
+        }
+      }
+    })
+  const a = build(8),
+    b = build(16)
+  const scene = new THREE_CORE.Scene()
+  scene.add(a.root, b.root)
+  b.root.position.set(4, 0, 0)
+  b.root.scale.x = -1
+  function bindLinearEdge(built: typeof a, n: number) {
+    const geometry = built.terrain!.mesh.geometry
+    const point = geometry.getAttribute('position')
+    const color = geometry.getAttribute('color')
+    // These controlled attributes belong to the actual adopted meshes, not a
+    // fake query. Both line profiles are exact dyadics at every sample.
+    for (let i = 0; i <= n; i++) {
+      const j = i * (n + 1) + n
+      point.setY(j, i / n)
+      color.setXYZ(j, i / n, 0.25, 1 - i / n)
+    }
+    return { point, color, fineOnly: 33 }
+  }
+  bindLinearEdge(a, 8)
+  const { point, color, fineOnly } = bindLinearEdge(b, 16)
+  const verify = () => a.terrain!.verifyMaterialBoundary!('east', b.terrain!, 'east')
+  assert.doesNotThrow(verify)
+  assert.doesNotThrow(() => b.terrain!.verifyMaterialBoundary!('east', a.terrain!, 'east'))
+  const y = point.getY(fineOnly)
+  point.setY(fineOnly, y + 0.125)
+  assert.throws(verify, /positions or blended colors disagree/)
+  point.setY(fineOnly, y)
+  color.setX(fineOnly, 0.75)
+  assert.throws(verify, /positions or blended colors disagree/)
+  b.root.scale.z = -1
+  for (let i = 0; i <= 16; i++) {
+    const j = i * 17 + 16
+    const fraction = 1 - i / 16
+    point.setY(j, fraction)
+    color.setXYZ(j, fraction, 0.25, 1 - fraction)
+  }
   assert.doesNotThrow(verify)
 })

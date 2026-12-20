@@ -35,8 +35,6 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
         path,
         'independent adopted edges must declare a shared key (got ' + left + ' and ' + right + ')'
       )
-    if (source.segments !== other.segments)
-      return fail('terrain', path, 'matching edge sampling is required for ' + left)
     const leftMesh = source.read()
     const rightMesh = other.read()
     function visibleScene(mesh: any) {
@@ -50,6 +48,20 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
     const adoptedScene = visibleScene(leftMesh)
     if (!adoptedScene || adoptedScene !== visibleScene(rightMesh))
       return fail('terrain', path, 'shared boundary requires visible ancestry in the same adopted scene')
+    // Independent chunks can resolve the same theme token differently.
+    // Matching vertex colors do not prove continuity of these bound channels.
+    const materialField = (mesh: any, field: 'roughness' | 'metalness'): number | undefined => {
+      const material = mesh.material
+      if (Array.isArray(material) || !material?.isMeshStandardMaterial || !material.vertexColors) return undefined
+      const value = material[field]
+      return Number.isFinite(value) ? value : undefined
+    }
+    for (const field of ['roughness', 'metalness'] as const) {
+      const a = materialField(leftMesh, field)
+      const b = materialField(rightMesh, field)
+      if (a === undefined || b === undefined || a !== b)
+        return fail('terrain', path + '/' + field, 'adopted material channels disagree on shared key ' + left)
+    }
     function horizontal(mesh: any, x: number, z: number) {
       const m = mesh.matrixWorld.elements
       return mesh.position.clone().set(m[0] * x + m[8] * z, m[1] * x + m[9] * z, m[2] * x + m[10] * z)
@@ -79,37 +91,83 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
     const leftOrigin = leftMesh.matrixWorld.elements.slice(12, 15)
     const rightOrigin = rightMesh.matrixWorld.elements.slice(12, 15)
     const originDelta: number[] = leftOrigin.map((value: number, i: number) => value - rightOrigin[i])
-    const n = source.segments
-    function readSamples(mesh: any, side: TerrainEdge) {
+    type Knot = { t: number; values: number[] }
+    function readSamples(mesh: any, side: TerrainEdge, n: number): Knot[] | null {
       const position = mesh.geometry.getAttribute('position')
       const color = mesh.geometry.getAttribute('color')
-      return Array.from({ length: n + 1 }, (_, i) => {
-        const j =
-          side === 'west' ? i * (n + 1) : side === 'east' ? i * (n + 1) + n : side === 'north' ? i : n * (n + 1) + i
-        const x = position.getX(j),
-          y = position.getY(j),
-          z = position.getZ(j)
-        const m = mesh.matrixWorld.elements
-        const row = (i: number) => m[i] * x + m[4 + i] * y + m[8 + i] * z
+      const index = (i: number) =>
+        side === 'west' ? i * (n + 1) : side === 'east' ? i * (n + 1) + n : side === 'north' ? i : n * (n + 1) + i
+      const m = mesh.matrixWorld.elements
+      function sample(j: number): number[] {
+        const x = position.getX(j)
+        const y = position.getY(j)
+        const z = position.getZ(j)
+        const row = (axis: number) => m[axis] * x + m[4 + axis] * y + m[8 + axis] * z
         return [row(0), row(1), row(2), color.getX(j), color.getY(j), color.getZ(j)]
-      })
+      }
+      const first = sample(index(0))
+      const last = sample(index(n))
+      const { x, y, z } = leftAxes!.tangent
+      const along = (v: number[]) => (v[0]! - first[0]!) * x + (v[1]! - first[1]!) * y + (v[2]! - first[2]!) * z
+      const span = along(last)
+      if (!Number.isFinite(span) || span === 0) return null
+      const out: Knot[] = []
+      for (let i = 0; i <= n; i++) {
+        const values = i === 0 ? first : i === n ? last : sample(index(i))
+        const t = i === 0 ? 0 : along(values) / span
+        if (!values.every(Number.isFinite) || !Number.isFinite(t) || (i > 0 && !(t > out[i - 1]!.t))) return null
+        out.push({ t, values })
+      }
+      return out
     }
-    const a = readSamples(leftMesh, edge)
-    const b = readSamples(rightMesh, neighborEdge)
-    // Subtract the origins before comparing vertex offsets. The roundoff
-    // budget depends on local offsets, not translation of the whole scene.
-    const close = (x: number, y: number, translation: number) =>
+    const a = readSamples(leftMesh, edge, source.segments)
+    const b = readSamples(rightMesh, neighborEdge, other.segments)
+    if (!a || !b) return fail('terrain', path, 'cannot compare malformed edge samples on shared key ' + left)
+    // No roundoff budget grows with the common translation of the scene.
+    const equal = (x: number, y: number, translation = 0) =>
       Number.isFinite(translation) &&
-      Number.isFinite(x) &&
-      Number.isFinite(y) &&
       Math.abs(translation + (x - y)) <= Number.EPSILON * 32 * Math.max(Math.abs(translation), Math.abs(x), Math.abs(y))
-    const matches = (reverse: boolean) =>
-      a.every((sample, i) =>
-        sample.every((value, j) =>
-          j < 3 ? close(value, b[reverse ? n - i : i]![j]!, originDelta[j]!) : value === b[reverse ? n - i : i]![j]
-        )
-      )
-    if (!matches(false) && !matches(true))
+    function matches(reverse: boolean): boolean {
+      const rightAt = (index: number) => {
+        const knot = b![reverse ? b!.length - 1 - index : index]!
+        return reverse ? { t: 1 - knot.t, values: knot.values } : knot
+      }
+      const compare = (x: Knot, y: Knot, next: Knot | undefined, swap: boolean) => {
+        const blend = x.t === y.t ? 0 : (x.t - y.t) / (next!.t - y.t)
+        return x.values.every((value, axis) => {
+          const peer = blend === 0 ? y.values[axis]! : (1 - blend) * y.values[axis]! + blend * next!.values[axis]!
+          if (axis >= 3 && blend === 0) return value === peer
+          return equal(value, peer, axis < 3 ? (swap ? -originDelta[axis]! : originDelta[axis]!) : 0)
+        })
+      }
+      // The difference of two piecewise-linear edges is linear between
+      // consecutive knots of their union. Check each breakpoint in O(A+B).
+      let i = 0
+      let j = 0
+      while (i < a!.length && j < b!.length) {
+        const x = a![i]!
+        const y = rightAt(j)
+        if (x.t === y.t) {
+          if (!compare(x, y, undefined, false)) return false
+          i++
+          j++
+        } else if (x.t < y.t) {
+          if (j === 0 || !compare(x, rightAt(j - 1), y, false)) return false
+          i++
+        } else {
+          if (i === 0 || !compare(y, a![i - 1]!, x, true)) return false
+          j++
+        }
+      }
+      return i === a!.length && j === b!.length
+    }
+    const first = a[0]!.values
+    const sameFirst = first.slice(0, 3).every((v, axis) => equal(v, b[0]!.values[axis]!, originDelta[axis]!))
+    const reverseFirst = first
+      .slice(0, 3)
+      .every((v, axis) => equal(v, b[b.length - 1]!.values[axis]!, originDelta[axis]!))
+    // Unambiguous orientation only: no second pass or pairwise matching.
+    if (sameFirst === reverseFirst || !matches(reverseFirst))
       return fail('terrain', path, 'positions or blended colors disagree on shared key ' + left)
   }
 }
