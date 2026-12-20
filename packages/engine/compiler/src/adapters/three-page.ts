@@ -1,7 +1,12 @@
 import { hasPaintAncestry, paintAncestry } from './paint-ancestry.ts'
 import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
+import { observedFocusSwitch, type SubmittedFocus } from './focus-switch.ts'
 import {
   cameraDepthAttachment,
+  cameraDrawStorage,
+  cameraUsesFullRaster,
+  sameCameraDrawStorage,
+  separateCameraDrawStorage,
   sameCameraDepthAttachment,
   type CameraDepthAttachment
 } from './camera-depth-attachment.ts'
@@ -294,6 +299,7 @@ export interface CameraPaintView {
 }
 
 type AdoptedSubjectFocus = {
+  scope: string
   dof?: CameraPose['depthOfField']
   mark: {
     key: string
@@ -352,6 +358,11 @@ export interface ThreeAdapterApi {
   cameraPaintSize(absolute: number): number
   cameraPaintMeshes(absolute: number): readonly object[] | null
   cameraPaintDepthBits(absolute: number): number | null
+  cameraPaintDepthMaximum(
+    absolute: number,
+    rectangle: readonly [number, number, number, number],
+    viewport: { width: number; height: number }
+  ): number | null
   cameraPaintView(absolute: number): CameraPaintView | null
   cameraSubjectBounds(mesh: unknown): { min: readonly number[]; max: readonly number[] } | null
   /** Replaces render for this exposure sample. Never claims a previous render. */
@@ -565,7 +576,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     el: any,
     cfg: ThreeInstanceConfig,
     cameraPoses?: readonly CameraPose[] | null,
-    focusReader?: SubjectFocusReader
+    focusReader?: SubjectFocusReader,
+    depthWitness?: boolean
   ): ThreeAdapterApi
 } {
   // 组件可在挂载期间直接向场景添加对象。仅在释放时核对其余实例的实际引用，
@@ -593,7 +605,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     el: any,
     cfg: ThreeInstanceConfig,
     cameraPoses?: readonly CameraPose[] | null,
-    focusReader?: SubjectFocusReader
+    focusReader?: SubjectFocusReader,
+    depthWitness = false
   ): ThreeAdapterApi {
     const trackDof = !!focusReader || cameraPoses?.some((pose) => pose.depthOfField !== undefined) === true
     if (trackDof && !cfg.post.enabled)
@@ -707,6 +720,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     // 组件写候选机位；主视图、镜像与投影使用宿主提交的机位。
     const camera = makeCamera()
     const componentCamera = makeCamera()
+    const trackCameraDefaults = makeCamera()
     const finalView = adoptedView(camera, cfg.instancePath)
 
     // 多趟后处理：场景 target + 半分辨率泛光两级缓冲 + 合成趟；关闭时直渲屏幕
@@ -718,7 +732,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const passes = cfg.post.enabled ? (bloom ? 5 : 2) : 1
     const dof = cfg.post.enabled && cfg.post.dof?.aperture ? cfg.post.dof : null
     const occlusion = cfg.post.enabled ? (cfg.post.occlusion ?? 0) : 0
-    const needsDepth = trackDof || !!dof || occlusion > 0
+    const needsDepth = trackDof || !!dof || occlusion > 0 || (depthWitness && cfg.post.enabled)
     // The existing theme settings describe a symmetric in-focus span with a
     // max blur. Convert to the shared interval once, without changing that look.
     const themeDepth = dof
@@ -1025,7 +1039,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           ancestry: WeakMap<object, NonNullable<ReturnType<typeof paintAncestry>>>
           size: number
           view: CameraPaintView
+          viewKey: string
           depthBits: number | null
+          maximumDepth?: (rectangle: readonly [number, number, number, number]) => number | null
         }
       | undefined
     function measurePaintView(): CameraPaintView | null {
@@ -1062,7 +1078,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       }
     }
     const paintViewKey = (view: CameraPaintView | null) =>
-      view && JSON.stringify([view.viewProjection, view.referenceUp, view.right, view.up])
+      view && JSON.stringify([view.viewProjection, view.referenceUp, view.right, view.up, (camera as any).layers.mask])
+    let previousSubmittedFocus: SubmittedFocus | undefined
     let witnessFrame: number | undefined
     let focusFrame: number | undefined
     function renderMainView(view: unknown, absolute: number) {
@@ -1079,7 +1096,33 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         submit()
         return
       }
-      let supported = true
+      const mainStorage = cameraDrawStorage(gl)
+      const witnessedTarget = activePostScene
+      const attachmentTexture = witnessedTarget?.depthTexture
+      const three = THREE as any
+      const drawRenderer = renderer as any
+      const callbacks = three.Object3D?.prototype
+      const sceneState = scene as any
+      let depthWriters =
+        !!witnessedTarget &&
+        !!attachmentTexture &&
+        !!mainStorage?.depth &&
+        !bloom &&
+        !dof &&
+        !focus &&
+        // The main attachment is read before applying this frame’s adopted focus.
+        occlusion === 0 &&
+        witnessedTarget.width === cfg.width &&
+        witnessedTarget.height === cfg.height &&
+        witnessedTarget.samples === 0 &&
+        sceneState.onBeforeRender === callbacks?.onBeforeRender &&
+        sceneState.onAfterRender === callbacks?.onAfterRender &&
+        !sceneState.overrideMaterial &&
+        !scene.background &&
+        !drawRenderer.localClippingEnabled &&
+        !drawRenderer.clippingPlanes?.length &&
+        (gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision ?? 0) >= 23
+      let supported = Boolean(mainStorage)
       let meshInventory = true
       let size = 0
       let firstMainView: string | undefined
@@ -1090,6 +1133,47 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const inMain = !drawingEmission && view === camera && drawScene === scene
         if (inMain && !object?.isMesh) meshInventory = false
         const main = inMain && object?.isMesh
+        function checkDrawStorage() {
+          if (!mainStorage || !gl) return false
+          const observed = cameraDrawStorage(gl)
+          return Boolean(
+            observed &&
+            (inMain ? sameCameraDrawStorage(mainStorage, observed) : separateCameraDrawStorage(mainStorage, observed))
+          )
+        }
+        if (!checkDrawStorage()) supported = false
+        if (inMain && gl && !cameraUsesFullRaster(gl, cfg.width, cfg.height)) supported = false
+        if (inMain && depthWriters && gl) {
+          const mesh = object as any
+          const writer = material as any
+          depthWriters = Boolean(
+            main &&
+            !group &&
+            mesh.onBeforeRender === callbacks.onBeforeRender &&
+            mesh.onAfterRender === callbacks.onAfterRender &&
+            !mesh.isBatchedMesh &&
+            !mesh.isInstancedMesh &&
+            writer?.constructor === three.MeshBasicMaterial &&
+            writer.onBeforeCompile === three.Material.prototype.onBeforeCompile &&
+            writer.visible &&
+            writer.colorWrite &&
+            writer.depthWrite &&
+            writer.depthTest &&
+            writer.depthFunc === three.LessEqualDepth &&
+            writer.blending === three.NormalBlending &&
+            !writer.transparent &&
+            !writer.wireframe &&
+            writer.opacity === 1 &&
+            !writer.alphaTest &&
+            !writer.map &&
+            !writer.alphaMap &&
+            !writer.alphaHash &&
+            !writer.alphaToCoverage &&
+            !writer.stencilWrite &&
+            !writer.polygonOffset &&
+            !writer.clippingPlanes?.length
+          )
+        }
         const before = main && cameraPaintState(object, material)
         const parents = main && focusFrame === absolute && paintAncestry(object as any, scene as any)
         if (main) {
@@ -1110,7 +1194,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
         const count = info.render.calls
         draw.apply(this, args)
+        if (!checkDrawStorage()) supported = false
         if (!main || !object) return
+        if (!gl || !cameraUsesFullRaster(gl, cfg.width, cfg.height)) supported = false
         if (
           !before ||
           group ||
@@ -1133,7 +1219,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       try {
         submit()
         const submitted = measurePaintView()
-        if (supported && submitted && (firstMainView === undefined || firstMainView === paintViewKey(submitted)))
+        const finalStorage = cameraDrawStorage(gl)
+        if (!mainStorage || !finalStorage || !sameCameraDrawStorage(mainStorage, finalStorage)) supported = false
+        const submittedKey = paintViewKey(submitted)
+        if (supported && submitted && submittedKey && firstMainView === submittedKey)
           cameraPaint = {
             absolute,
             draws,
@@ -1141,7 +1230,68 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             ancestry,
             size,
             view: submitted,
-            depthBits: attachment.valid ? (attachment.main?.bits ?? null) : null
+            viewKey: submittedKey,
+            depthBits: attachment.valid ? (attachment.main?.bits ?? null) : null,
+            maximumDepth:
+              depthWriters && attachment.valid && attachment.main && mainStorage
+                ? (rectangle) => {
+                    const [x, y, width, height] = rectangle
+                    if (witnessedTarget.depthTexture !== attachmentTexture) return null
+                    if (
+                      !gl ||
+                      !rectangle.every(Number.isSafeInteger) ||
+                      x < 0 ||
+                      y < 0 ||
+                      width < 1 ||
+                      height < 1 ||
+                      x + width > cfg.width ||
+                      y + height > cfg.height
+                    )
+                      return null
+                    const previous = renderer.getRenderTarget?.() ?? null
+                    let staging: any
+                    let material: any
+                    try {
+                      renderer.setRenderTarget(witnessedTarget)
+                      const current = cameraDrawStorage(gl)
+                      if (!current || !sameCameraDrawStorage(mainStorage, current)) return null
+                      staging = rt(width, height, { type: three.UnsignedByteType, depthBuffer: false })
+                      const uniforms = {
+                        sourceDepth: { value: attachmentTexture },
+                        addressedTexel: { value: new three.Vector2(x, cfg.height - y - height) }
+                      }
+                      const sampler = new three.Scene()
+                      material = new three.ShaderMaterial({
+                        uniforms,
+                        glslVersion: three.GLSL3,
+                        depthWrite: false,
+                        depthTest: false,
+                        blending: three.NoBlending,
+                        toneMapped: false,
+                        vertexShader: 'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',
+                        fragmentShader:
+                          'precision highp float; uniform highp sampler2D sourceDepth; uniform vec2 addressedTexel; out vec4 outputDepth; void main(){float depth=texelFetch(sourceDepth,ivec2(addressedTexel)+ivec2(gl_FragCoord.xy),0).r; float u=floor(depth*65535.0); outputDepth=vec4(floor(u/256.0),mod(u,256.0),173.0,97.0)/255.0;}'
+                      })
+                      sampler.add(new three.Mesh(quadGeo, material))
+                      renderer.setRenderTarget(staging)
+                      const rendered = new Uint8Array(width * height * 4)
+                      drawRenderer.render(sampler, quadCamera)
+                      drawRenderer.readRenderTargetPixels(staging, 0, 0, width, height, rendered)
+                      let maximum = 0
+                      for (let i = 0; i < rendered.length; i += 4) {
+                        if (rendered[i + 2] !== 173 || rendered[i + 3] !== 97) return null
+                        maximum = Math.max(maximum, rendered[i]! * 256 + rendered[i + 1]!)
+                      }
+                      return maximum
+                    } catch {
+                      return null
+                    } finally {
+                      renderer.setRenderTarget(previous)
+                      material?.dispose()
+                      staging?.dispose()
+                    }
+                  }
+                : undefined
           }
       } finally {
         renderer.renderBufferDirect = draw
@@ -1175,7 +1325,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (exposure && (exposure.instance || exposure.gain !== 1) && !post)
           throw new Error('E_SHOT_EXPOSURE_PASS: non-neutral gain requires the scene composite at ' + cfg.instancePath)
         if (track && fractional) for (const check of sampledVolumeChecks) check(track)
-        camera.copy(componentCamera, false)
+        // A supplied track, not the component draft, owns projection as
+        // well as pose. Start from host lens/viewport defaults so an old
+        // draft (or prior draft-only seek) cannot leak crop, zoom or up.
+        camera.copy(track ? trackCameraDefaults : componentCamera, false)
         if (track) {
           camera.position.set(track.position[0]!, track.position[1]!, track.position[2]!)
           camera.lookAt(track.target[0]!, track.target[1]!, track.target[2]!)
@@ -1543,6 +1696,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       colorOutputWritePoint: () => colorWrites.writer('scene'),
       sceneExposureWrite: () => sceneExposureReceipt,
       render(f = 0, absolute = f, fps = Number.NaN) {
+        const previousFocus = previousSubmittedFocus
+        previousSubmittedFocus = undefined
         gradeReceipt = undefined
         sceneExposureReceipt = undefined
         exposureFrame = undefined
@@ -1556,7 +1711,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             'E_SHOT_EXPOSURE_TIME: exposure does not belong to frame ' + absolute + ' at ' + cfg.instancePath
           )
         const colorSample = post && (grade || sceneExposure) ? colorWrites.beginSample() : undefined
-        let focusReceipt: AdoptedSubjectFocus['mark'] | undefined
+        let adoptedFocus: AdoptedSubjectFocus | undefined
         try {
           // A repeated or fractional seek still starts a fresh attachment proof.
           channels.beginFrame(renderAttempt++)
@@ -1600,7 +1755,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               if (focusFrame !== undefined && focusReader) {
                 const adopted = focusReader.read(absolute)
                 applyFocus(adopted.dof)
-                focusReceipt = adopted.mark
+                adoptedFocus = adopted
               }
               compositeUniforms.uScene!.value = output.scene.texture
               compositeUniforms.uDepth!.value = needsDepth ? output.scene.depthTexture : output.scene.texture
@@ -1620,11 +1775,6 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           finalView.read()
           // WebGL may lose the context during a pass without throwing. Do not record that draw.
           ensureLive()
-          if (focusReceipt)
-            win.console.info(
-              '__renderSdk:camera-focus ' +
-                JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...focusReceipt })
-            )
           const receipt = colorSample?.report()[0]
           if (receipt?.applied) {
             if (grade) gradeReceipt = Object.freeze(receipt)
@@ -1634,6 +1784,20 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         } finally {
           emission?.endFrame()
           channels.endFrame()
+        }
+        if (adoptedFocus) {
+          const { cut, subject } = adoptedFocus.mark
+          const current = { frame: absolute, scope: adoptedFocus.scope, cut, subject }
+          const transition = witnessFrame === undefined ? observedFocusSwitch(previousFocus, current) : null
+          if (witnessFrame === undefined) previousSubmittedFocus = current
+          win.console.info(
+            '__renderSdk:camera-focus ' +
+              JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...adoptedFocus.mark })
+          )
+          if (transition)
+            win.console.info(
+              '__renderSdk:camera-focus-switch ' + JSON.stringify({ instance: cfg.instancePath, ...transition })
+            )
         }
       },
       renderCameraWitness(f, absolute, fps) {
@@ -1662,9 +1826,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       cameraPaintDepthBits(absolute) {
         return cameraPaint?.absolute === absolute ? cameraPaint.depthBits : null
       },
-      cameraPaintView(absolute) {
-        if (cameraPaint?.absolute !== absolute || paintViewKey(cameraPaint.view) !== paintViewKey(measurePaintView()))
+      cameraPaintDepthMaximum(absolute, rectangle, viewport) {
+        if (viewport.width !== cfg.width || viewport.height !== cfg.height || !api.cameraPaintView(absolute))
           return null
+        return cameraPaint?.maximumDepth?.(rectangle) ?? null
+      },
+      cameraPaintView(absolute) {
+        if (cameraPaint?.absolute !== absolute || cameraPaint.viewKey !== paintViewKey(measurePaintView())) return null
         return cameraPaint.view
       },
       cameraSubjectBounds(candidate) {

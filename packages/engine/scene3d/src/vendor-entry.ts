@@ -21,6 +21,7 @@ import { validateGameSpec } from './game-doc.ts'
 import { bindComponentDomains, bindDomain, domains } from './domains.ts'
 import { bindLiveVehicle, bindVehicleMotion } from './motion/index.ts'
 import { projectOpaqueAnchor } from './camera/opaque-projection.ts'
+import { depthProvesForeground, rigidDepthExtent, rigidDepthRectangle } from './camera/depth-witness.ts'
 import { createOpaqueGeometryIndex } from './camera/opaque-index.ts'
 
 /**
@@ -88,7 +89,11 @@ export function install(
     prepared?: ScenePreparedSource,
     instancePath?: string,
     paintDepthBits?: () => number | null,
-    readTrackingDraws?: () => readonly object[] | null | undefined
+    readTrackingDraws?: () => readonly object[] | null | undefined,
+    paintDepthMaximum?: (
+      rectangle: readonly [number, number, number, number],
+      viewport: { width: number; height: number }
+    ) => number | null
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -296,6 +301,13 @@ export function install(
           const mesh = enrolled?.name === identity.objectId ? enrolled : undefined
           let axisDistance: number | undefined
           let tracked: { bounds: WorldBounds; pixel: [number, number] } | undefined
+          const isTrackedDraw = (candidate: object) => {
+            if (!mesh) return false
+            let node = candidate as { name?: string; parent?: object }
+            if (!node.name || opaqueObjects.get(node.name)?.deref() !== node) return false
+            while (node !== mesh && node.parent) node = node.parent
+            return node === mesh
+          }
           const verified = projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex, {
             target: mesh,
             size: paintSize,
@@ -308,13 +320,7 @@ export function install(
               ? {
                   tracking: {
                     draws: trackingDraws,
-                    member(candidate: object) {
-                      if (!mesh) return false
-                      let node = candidate as { name?: string; parent?: object }
-                      if (!node.name || opaqueObjects.get(node.name)?.deref() !== node) return false
-                      while (node !== mesh && node.parent) node = node.parent
-                      return node === mesh
-                    },
+                    member: isTrackedDraw,
                     witness(bounds: WorldBounds, pixel: [number, number], value: number) {
                       axisDistance = value
                       tracked = { bounds, pixel }
@@ -323,7 +329,68 @@ export function install(
                 }
               : {})
           })
-          certifyProjection(result, verified.visibility, mesh, axisDistance, tracked)
+          let visibility = verified.visibility
+          // Focus selection runs on the adopted primary draw before its
+          // final composite. A full footprint can disprove visibility, but
+          // it cannot select focus or stand in for a positive geometry hit.
+          const bits = paintDepthBits?.()
+          const proveFullyBehind = (target: any) => {
+            const camera = view as any
+            const position = target.geometry?.attributes?.position
+            const index = target.geometry?.index
+            const count = index?.count ?? position?.count
+            target.updateWorldMatrix(true, false)
+            if (
+              target.isSkinnedMesh ||
+              target.isBatchedMesh ||
+              target.isInstancedMesh ||
+              target.children.length ||
+              target.geometry?.morphAttributes?.position?.length ||
+              position?.itemSize !== 3 ||
+              !Number.isSafeInteger(count) ||
+              count <= 0 ||
+              count > 100_000 ||
+              !readPaint(target) ||
+              !opaqueIndex.get(target) ||
+              !camera?.isPerspectiveCamera ||
+              bits == null ||
+              !paintDepthMaximum
+            )
+              return false
+            const matrix = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, target.matrixWorld)
+            function* points() {
+              for (let i = 0; i < count; i++) {
+                const at = index ? index.getX(i) : i
+                yield [position.getX(at), position.getY(at), position.getZ(at)]
+              }
+            }
+            const extent = rigidDepthExtent(matrix.elements, camera.projectionMatrix.elements, points())
+            const rectangle = extent && rigidDepthRectangle(extent, viewport)
+            const maximum = rectangle ? paintDepthMaximum(rectangle, viewport) : null
+            return maximum !== null && !!extent && depthProvesForeground(maximum, bits, extent.lower)
+          }
+          // Do not certify a grouped subject from only some descendants:
+          // unobserved/unnamed draws may block layout proof, so require the
+          // named target itself to be the sole leaf draw for depth fallback.
+          if (
+            mesh &&
+            verified.clip === 'inside' &&
+            verified.point &&
+            paintDepthMaximum &&
+            bits != null &&
+            (!trackingDraws || trackingDraws.includes(mesh)) &&
+            (visibility.kind === 'unknown' || (trackingDraws && visibility.kind === 'visible')) &&
+            proveFullyBehind(mesh)
+          ) {
+            if (visibility.kind === 'visible') {
+              visibility = { kind: 'unknown', reason: 'no-occluder-set' }
+              tracked = undefined
+              axisDistance = undefined
+            } else {
+              visibility = { kind: 'occluded', by: [], evidence: 'depth' }
+            }
+          }
+          certifyProjection(result, visibility, mesh, axisDistance, tracked)
         }
         return result
       },
@@ -398,6 +465,10 @@ export function install(
       paintSize?: () => number
       paintDepthBits?: () => number | null
       readTrackingDraws?: () => readonly object[] | null | undefined
+      paintDepthMaximum?: (
+        rectangle: readonly [number, number, number, number],
+        viewport: { width: number; height: number }
+      ) => number | null
       prepared?: ScenePreparedSource
     } & Partial<ReflectionHooks>
   ) => {
@@ -417,7 +488,8 @@ export function install(
       hooks?.prepared,
       hooks?.instancePath,
       hooks?.paintDepthBits,
-      hooks?.readTrackingDraws
+      hooks?.readTrackingDraws,
+      hooks?.paintDepthMaximum
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

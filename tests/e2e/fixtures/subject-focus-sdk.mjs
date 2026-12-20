@@ -133,6 +133,7 @@ const browser = await puppeteer.launch({
 async function sample(buildResult, id, frames, { fractional = false, focus = true } = {}) {
   const page = await browser.newPage()
   const records = new Map()
+  const switches = new Map()
   const errors = []
   const graphics = []
   page.on('pageerror', (err) => errors.push(String(err)))
@@ -142,6 +143,10 @@ async function sample(buildResult, id, frames, { fractional = false, focus = tru
     if (line.startsWith('__renderSdk:camera-focus ')) {
       const item = JSON.parse(line.slice('__renderSdk:camera-focus '.length))
       records.set(item.frame, item)
+    }
+    if (line.startsWith('__renderSdk:camera-focus-switch ')) {
+      const item = JSON.parse(line.slice('__renderSdk:camera-focus-switch '.length))
+      switches.set(item.frame, item)
     }
   })
   try {
@@ -169,6 +174,7 @@ async function sample(buildResult, id, frames, { fractional = false, focus = tru
     const read = []
     for (const frame of frames) {
       records.clear()
+      switches.clear()
       const adopted = await page.evaluate(
         ({ id, frame, fps }) => {
           const host = window.__renderSdk
@@ -186,7 +192,7 @@ async function sample(buildResult, id, frames, { fractional = false, focus = tru
         focus,
         'unexpected focus receipt state for the actual draw at frame ' + adopted
       )
-      read.push({ png, mark: records.get(adopted) })
+      read.push({ png, mark: records.get(adopted), transition: switches.get(adopted) })
     }
     assert.deepEqual(errors, [])
     if (process.env.FRAMEGANTRY_REQUIRE_HARDWARE_GPU === '1') console.log(JSON.stringify({ id, fractional, graphics }))
@@ -203,6 +209,15 @@ try {
     actual.map(({ mark }) => mark?.subject?.objectId ?? null),
     ['other', 'other', 'foreground', null, 'foreground', 'other', 'other', 'foreground', null, 'foreground']
   )
+  const consecutive = await sample(dynamic, 'dynamic-focus', [2, 3, 4, 5, 6, 7, 8, 9, 2])
+  assert.deepEqual(
+    consecutive.map(({ transition }) =>
+      transition ? [transition.fromFrame, transition.frame, transition.from?.objectId, transition.to?.objectId] : null
+    ),
+    [null, [2, 3, 'other', 'foreground'], null, null, [5, 6, 'foreground', undefined], null, null, null, null],
+    'only actual adjacent submitted transitions may publish a switch, not a cut or a reverse seek'
+  )
+  assert.equal(consecutive[6].mark?.cut, true)
   const receipt = actual.map(({ mark }) => mark)
   assert.equal(receipt[0].cut, true)
   assert.equal(receipt[1].cut, false)
