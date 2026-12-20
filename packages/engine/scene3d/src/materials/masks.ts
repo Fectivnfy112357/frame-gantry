@@ -1,6 +1,6 @@
 import type { ResultRef } from '@framegantry/schema'
 import { coverageDescriptorSchema } from '@framegantry/schema/internal/results'
-import type { WetCoverage } from '../environment/wet-coverage.ts'
+import { coverageTexelBounds, type WetCoverage } from '../environment/wet-coverage.ts'
 
 type Point = readonly [number, number, number]
 export type MaskFrame = {
@@ -77,6 +77,13 @@ function createRegistry(instancePath: string) {
     if (!parsed.success || typeof coverage?.coverageAt !== 'function')
       throw new Error('E_MASK_FRAME: ' + instancePath + ' ' + key)
     const descriptor = parsed.data
+    // The environment, not a structurally similar callback supplied to the
+    // material, must own the coverage capability.
+    try {
+      coverageTexelBounds(coverage)
+    } catch (cause) {
+      throw new Error('E_MASK_SOURCE: ' + instancePath + '/' + descriptor.surfaceId + '/' + key, { cause })
+    }
     const frame: MaskFrame = {
       space: 'world-xz',
       origin: [...descriptor.rect.origin],
