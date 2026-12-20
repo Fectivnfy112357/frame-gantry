@@ -10,7 +10,7 @@ import { prepareDiveAction } from './dive-action.ts'
 import { prepareSwimmingAction } from './swimming-action.ts'
 import { bindGroundCrowd, bindCrowdMatrices, layoutCrowdRows, type CrowdRow, type GroundActor } from './crowd.ts'
 import type { DomainContact, ResultRef } from '@framegantry/schema'
-import { rigidPointVelocity, type RigidFrame } from './rigid-attachment.ts'
+import { attachedRigidFrame, rigidPointVelocity, type RigidFrame } from './rigid-attachment.ts'
 import { prepareSupportConstraint } from './support-pose.ts'
 import { carriedRootInFrame } from '../motion/carried-motion.ts'
 import { adoptActorRoot, prepareLinearActorRoot } from '../motion/actor-root.ts'
@@ -316,6 +316,14 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       })
     }
 
+    const propHands = new Map<
+      string,
+      (hand: 'left' | 'right') => {
+        from: number
+        to: number
+        read: (seconds: number, side: 'left' | 'right') => RigidFrame
+      }
+    >()
     for (const stance of spec.stances ?? []) {
       const { support, fromSeconds, toSeconds, foot, pelvis } = stance
       if (
@@ -370,6 +378,51 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
         return { root, support, pose: constraint.sample(seconds, root, support) }
       }
       sample(fromSeconds)
+      propHands.set(stance.id, (hand) => {
+        // The rig's registered effector, not the palm display mesh, defines the held point.
+        // Supported stance arms remain rigid relative to the driven actor root.
+        const suffix = hand === 'left' ? 'L' : 'R'
+        const effector = 'palm' + suffix
+        const point = actor.rig.endpoint(effector)
+        const handNode = actor.rig.joint('hand' + suffix)
+        const chain = [handNode]
+        for (let node = handNode.parent; node && node !== actor.root; node = node.parent) chain.push(node)
+        const rotations = chain.map((node) => node.quaternion.clone())
+        const positions = chain.map((node) => node.position.clone())
+        const scales = chain.map((node) => node.scale.clone())
+        const handRootScale = actor.root.scale.clone()
+        const quaternion = new T.Quaternion()
+        for (const rotation of rotations) quaternion.premultiply(rotation)
+        const local = {
+          position: actor.root.worldToLocal(point).multiply(handRootScale).toArray() as Vec3,
+          quaternion: quaternion.toArray(),
+          velocity: [0, 0, 0] as Vec3,
+          angularVelocity: [0, 0, 0] as Vec3
+        }
+        return {
+          from: fromSeconds,
+          to: toSeconds,
+          read(seconds, side) {
+            readActor()
+            actor.rig.verify()
+            if (
+              chain.some(
+                (node, i) =>
+                  node.parent !== (chain[i + 1] ?? actor.root) ||
+                  !node.position.equals(positions[i]!) ||
+                  !node.quaternion.equals(rotations[i]!) ||
+                  !node.scale.equals(scales[i]!)
+              ) ||
+              !actor.root.scale.equals(handRootScale)
+            )
+              throw Error('E_PROP_HAND: adopted hand frame changed for ' + stance.id + '/' + effector)
+            root.updateWorldMatrix(true, false)
+            if (!root.matrixWorld.equals(new T.Matrix4()))
+              throw Error('E_PROP_HAND: character requires the identity shot basis')
+            return attachedRigidFrame(T, carriedRootInFrame(T, at(seconds, side), constraint.rootOffset), local)
+          }
+        }
+      })
       prepareStances.push((seconds) => {
         if (seconds < fromSeconds || seconds >= toSeconds)
           return () => {
@@ -578,6 +631,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       adoptedEndpoint,
       adoptedPoint,
       adoptedCharacter,
+      propHand: (actorId: string, hand: 'left' | 'right') => propHands.get(actorId)?.(hand),
       wakes,
       contacts,
       aquaticContacts,
