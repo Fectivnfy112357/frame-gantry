@@ -1,29 +1,18 @@
-import { gazeReference } from './character/gaze.ts'
 import { createAtmosphere } from './environment/atmosphere.ts'
 import { mountSpray } from './environment/spray-mesh.ts'
 import { requireWaterSurface } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import { createSetPieces, validateLandingGroups, type SetPiecesSpec } from './set-pieces.ts'
-import { projectScreenPoint } from './camera/projection.ts'
-import { compareSurfaceHits } from './geometry/surface-selection.ts'
-import { bindSceneObjectLifetime } from './bindings.ts'
 import { waterEventLedger } from './motion/contact-replay.ts'
 import { prepareHandoff, prepareOwnership, type RigidReader } from './character/interaction.ts'
 import { attachedRigidFrame } from './character/rigid-attachment.ts'
 import { prepareSupportedDrop, type HandOwner, type SupportedDrop } from './motion/supported-drop.ts'
-import { gaitSupports, validateTerrainGait } from './character/terrain-gait.ts'
-import { pinLandingGeometry } from './character/landing-surface.ts'
 import { bindPlanarGraspSet, type PlanarGrasp } from './character/planar-grasp.ts'
-import type { DomainContact, ResultRef, SurfaceHit } from '@framegantry/schema'
+import type { DomainContact, ResultRef } from '@framegantry/schema'
 
 import type { LightSpec, CameraSpec, SkySpec, WaterSpec, createSceneDoc } from './scene-doc.ts'
-import {
-  characterSubjects,
-  type bindShotCharacters,
-  type CharacterIntent,
-  type PerformanceSeedScope
-} from './character/index.ts'
-import type { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
+import type { CharacterIntent } from './character/index.ts'
+import type { bindShotPerformance } from './character/shot-performance.ts'
 
 interface Shot {
   camera: CameraSpec
@@ -71,13 +60,10 @@ const SHOT_FIELDS = {
 export function createDirection(
   T: any,
   k: any,
-  mountCharacters: ReturnType<typeof bindShotCharacters>,
+  bindPerformance: ReturnType<typeof bindShotPerformance>,
   prepareScene: ReturnType<typeof createSceneDoc>['prepare'],
   resolve?: (key: string) => unknown,
-  readView?: () => any,
-  performanceSeed?: PerformanceSeedScope,
-  stageContactSound?: (asset: string, gain: number, events: readonly DomainContact[]) => void,
-  captureDiveConstraints?: ReturnType<typeof createDiveConstraintSources>['capture']
+  stageContactSound?: (asset: string, gain: number, events: readonly DomainContact[]) => void
 ) {
   function direct(o: any, s: Shot) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) throw Error('E_SHOT_INPUT: expected scene intent')
@@ -85,14 +71,14 @@ export function createDirection(
       if (!Object.hasOwn(SHOT_FIELDS, field)) throw Error('E_SHOT_INPUT: unknown /' + field)
     const { fps, frames: durationFrames, scene, camera } = o
     const secondsLimit = durationFrames / fps
-    if (s.cast?.gait !== undefined) validateTerrainGait(s.cast.gait, secondsLimit)
-    const landingGroups = s.cast?.gait?.landingGroups
+    const players = bindPerformance(o, s.cast)
+    const landingGroups = players.landingGroups
     validateLandingGroups(s.pieces, landingGroups)
     const floor = s.contactFloor
     if (s.water && floor) throw Error('E_PROP_CONTACT: choose exactly one finite water or wettable landing surface')
     // Normalize the real scene input before any host callback or resource mount.
     const preparedScene = prepareScene({
-      terrain: s.cast?.gait?.terrain ?? null,
+      terrain: players.terrain,
       water: s.water ?? null,
       camera: s.camera,
       sky: s.sky,
@@ -101,9 +87,8 @@ export function createDirection(
       timeline: { durationFrames }
     })
     const { water } = preparedScene
-    const diveConstraints = s.cast?.dives?.length ? captureDiveConstraints?.(scene) : undefined
+    const characterSupports = players.resolveBeforeMount()
     const initialClock = createDomainClock(o.clock)
-    const seed = s.cast ? o.instanceSeed : 0
     const color = (name: string) => {
       const token = 'color.' + name
       const hex = resolve?.(token)
@@ -191,13 +176,12 @@ export function createDirection(
     }
     // Reflection owns a view buffer, never a physical contact namespace.
     const surface = floor?.id ?? 'surface'
-    let cast: ReturnType<typeof mountCharacters> | undefined
     let sampleGrasps: ReturnType<ReturnType<typeof bindPlanarGraspSet>['prepare']> | undefined
     let drops: ReturnType<typeof prepareSupportedDrop>[] = []
     const propOwners = new WeakMap<DomainContact[], typeof drops>()
-    const sources = () => [...(cast?.waveSources ?? []), ...drops.map((item) => item.waveSource)]
+    const sources = () => [...players.waveSources(), ...drops.map((item) => item.waveSource)]
     let applyFrame: ((clock: DomainClock) => void) | null = null
-    type GazeSample = NonNullable<ReturnType<NonNullable<typeof cast>['adoptedCharacter']>>['gaze']
+    type GazeSample = ReturnType<typeof players.gazeAt>
     const result: {
       setFrame(clock: DomainClock): void
       gazeAt(id: string, clock: DomainClock): GazeSample
@@ -209,7 +193,7 @@ export function createDirection(
       },
       gazeAt(id, clock) {
         if (!applyFrame) throw new Error('E_DOMAIN_NOT_READY: ' + o.instancePath)
-        return cast?.adoptedCharacter(id, localSecondsOf(createDomainClock(clock)))?.gaze
+        return players.gazeAt(id, clock)
       },
       impacts: []
     }
@@ -262,9 +246,9 @@ export function createDirection(
         wetGround.mesh.name = 'contact-wetness:' + floor!.id
         scene.add(wetGround.mesh)
       }
-      if (cast) scene.add(cast.root)
+      players.mount()
       // Consume only the endpoint proxies emitted by declared aquatic actions.
-      const waterBodies = cast?.aquaticContacts ?? []
+      const waterBodies = players.aquaticPoints()
       const interactionGroup = waterBodies.length ? surface + 'Contacts' : undefined
       if (interactionGroup) o.entityGroup({ id: interactionGroup, entities: waterBodies })
       const spray = s.spray
@@ -289,29 +273,7 @@ export function createDirection(
       key.shadow.normalBias = 0.018
       if (environment.root.userData.fog) scene.fog = environment.root.userData.fog
       scene.add(environment.root)
-      if (s.cast?.gait) {
-        if (!cast || !environment.terrain) throw Error('E_TERRAIN_GAIT: missing adopted terrain')
-        const terrain = environment.terrain
-        const boxRay = pieces?.landingRay(initialClock)
-        const readTerrain = bindSceneObjectLifetime(terrain.mesh, environment.root, 'gait terrain')
-        const checkGeometry = pinLandingGeometry(terrain.mesh, 'terrain', readTerrain, () => environment.root.visible)
-        terrain.mesh.updateWorldMatrix(true, false)
-        const terrainMatrix = terrain.mesh.matrixWorld.clone()
-        const checkLifetime = () => {
-          checkGeometry()
-          terrain.mesh.updateWorldMatrix(true, false)
-          if (!terrain.mesh.matrixWorld.equals(terrainMatrix))
-            throw Error('E_TERRAIN_GAIT_SUPPORT: terrain changed outside its adopted world transform')
-        }
-        cast.bindGait((origin, maxDistance, seconds) => {
-          const terrainHits = terrain
-            .raySurface(origin, [0, -1, 0], maxDistance)
-            .map((hit: SurfaceHit) => ({ hit, checkLifetime }))
-          return [...terrainHits, ...(boxRay?.(origin, maxDistance, seconds) ?? [])].sort(({ hit: a }, { hit: b }) =>
-            compareSurfaceHits(a, b)
-          )
-        })
-      }
+      players.bindTerrain(environment, () => pieces?.landingRay(initialClock))
       o.onBeforePaintFromView(({ position }: { position: { x: number; y: number; z: number } }) =>
         environment.sky.mesh.position.set(position.x, position.y, position.z)
       )
@@ -330,12 +292,12 @@ export function createDirection(
           frame >= durationFrames
         )
           throw Error('E_SHOT_FRAME')
-        diveConstraints?.verify()
+        players.verify()
         const seconds = localSecondsOf(clock)
         const adoptDrops = drops.map((item) => item.prepareSeconds(seconds))
         const adoptGrasps = sampleGrasps?.(clock)
         pieces?.setFrame(clock)
-        cast?.setFrame(clock)
+        players.sample(clock)
         adoptGrasps?.()
         for (const adoptDrop of adoptDrops) adoptDrop()
         spray?.atSeconds(seconds)
@@ -348,52 +310,15 @@ export function createDirection(
       }
 
       applyFrame = setFrame
-      result.impacts = [...(cast?.impacts ?? []), ...drops.flatMap(({ waveSource }) => waveSource.contacts)]
+      result.impacts = [...players.impacts(), ...drops.flatMap(({ waveSource }) => waveSource.contacts)]
       setFrame(initialClock)
       if (s.contactSound) stageContactSound!(s.contactSound.asset, s.contactSound.gain ?? 1, enters)
     }
     if (s.planarGrasps !== undefined && !Array.isArray(s.planarGrasps))
       throw Error('E_POSE_GRASP: expected a list of declared phases')
-    if (s.cast || declaredDrops.length || s.planarGrasps?.length) {
+    if (players.exists || declaredDrops.length || s.planarGrasps?.length) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
-      const castSpec = s.cast
-      const characters = () => {
-        if (!cast) throw Error('E_SCENE_BINDING_NOT_READY: ' + o.instancePath)
-        return cast
-      }
-      for (const subject of characterSubjects(castSpec)) {
-        const ref = { instancePath: o.instancePath, objectId: subject.id, resultName: 'screen' }
-        o.domain.publish({
-          ref,
-          kind: 'screenProjection',
-          space: 'screen',
-          instanceStartSeconds: initialClock.instanceStartFrame / fps,
-          window: {
-            fromSeconds: 'fromSeconds' in subject ? instanceStartSeconds + subject.fromSeconds : instanceStartSeconds,
-            toSeconds:
-              'toSeconds' in subject
-                ? instanceStartSeconds + subject.toSeconds
-                : (initialClock.instanceStartFrame + durationFrames) / fps
-          },
-          dependencies: [],
-          checkLifetime: () => {
-            characters().adoptedEndpoint(subject.id)
-          },
-          sample: (seconds: number) => {
-            const point = characters().adoptedPoint(subject.id, seconds)
-            const view = readView?.()
-            if (!view) throw new Error('E_DOMAIN_VIEW: missing host view for ' + o.instancePath)
-            return projectScreenPoint(
-              T,
-              view,
-              point,
-              { width: o.rect?.w ?? o.composition.width, height: o.rect?.h ?? o.composition.height },
-              { objectId: subject.id, resultName: 'screen', viewId: o.instancePath, seconds }
-            )
-          }
-        })
-      }
-      const ownerKey = performanceSeed?.bindings?.find((binding) => binding.instancePath === o.instancePath)?.ownerKey
+      players.publish()
       const declaredGrasps = (s.planarGrasps ?? []).map((grasp): PlanarGrasp => {
         if (
           !grasp?.rig ||
@@ -405,16 +330,9 @@ export function createDirection(
         return { ...grasp, rig: { ...grasp.rig, joints: [...grasp.rig.joints] }, support: { ...grasp.support } }
       })
       const requested = [
-        ...[
-          ...(castSpec?.stances ?? []),
-          ...declaredDrops.flatMap(({ support }) => (support === undefined ? [] : [{ support }])),
-          ...declaredGrasps
-        ].map(({ support }) => support),
-        ...(castSpec?.stances ?? []).flatMap(({ gaze }) => {
-          const ref = gazeReference(gaze)
-          return ref ? [ref] : []
-        }),
-        ...gaitSupports(castSpec?.gait)
+        ...declaredDrops.flatMap(({ support }) => (support === undefined ? [] : [support])),
+        ...declaredGrasps.map(({ support }) => support),
+        ...characterSupports
       ]
       const supportIdentity = { instancePath: o.instancePath, objectId: 'set-pieces', resultName: 'support-motion' }
       const window = {
@@ -508,47 +426,31 @@ export function createDirection(
         {
           identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
           inputVersion: JSON.stringify({
-            castSpec,
+            ...players.identity,
             drops: s.drops === undefined ? undefined : declaredDrops,
             surface,
-            seed,
-            performanceSeed:
-              performanceSeed && ownerKey !== undefined
-                ? {
-                    worldKey: performanceSeed.worldKey,
-                    worldSeed: performanceSeed.worldSeed,
-                    ownerKey
-                  }
-                : undefined,
             fps,
             durationFrames,
-            contactPlane: plane && [plane.level, plane.size],
-            diveKeepouts: diveConstraints?.members
+            contactPlane: plane && [plane.level, plane.size]
           }),
-          cache: { seed, units: 'm', stepSeconds: 1 / fps, assets: [], solverVersion: 'performance-contacts-v7' },
+          cache: {
+            seed: players.seed,
+            units: 'm',
+            stepSeconds: 1 / fps,
+            assets: [],
+            solverVersion: 'performance-contacts-v7'
+          },
           dependencies: requested.length ? [supportIdentity, ...(declaredGrasps.length ? [graspIdentity] : [])] : [],
           control: [],
           window,
           execution: {
             level: 'L0',
             prepare: ([preparedSupports]: readonly unknown[]) => {
-              diveConstraints?.verify()
               const readSupport = preparedSupports as typeof anchorFor | undefined
               if (requested.length && typeof readSupport !== 'function')
                 throw Error('E_PIECE_SUPPORT: anchor producer did not prepare its dependency')
-              if (castSpec)
-                cast = mountCharacters(
-                  castSpec,
-                  {
-                    instancePath: o.instancePath,
-                    seed,
-                    clock: initialClock,
-                    ...(water && { water: { id: surface, level: water.level, size: water.size } })
-                  },
-                  readSupport,
-                  diveConstraints?.members
-                )
-              const ids = new Set(cast?.contacts.map(({ id }) => id))
+              players.prepare(water, surface, readSupport)
+              const ids = new Set(players.contacts().map(({ id }) => id))
               const preparedDrops: typeof drops = []
               try {
                 for (const drop of declaredDrops) {
@@ -566,7 +468,7 @@ export function createDirection(
                   let motionDrop: SupportedDrop = drop
                   if (drop.hold) {
                     const handAt = ({ actorId, hand }: HandOwner, from: number, to: number) => {
-                      const binding = (hand === 'left' || hand === 'right') && cast?.propHand(actorId, hand)
+                      const binding = (hand === 'left' || hand === 'right') && players.hand(actorId, hand)
                       if (!binding || from < binding.from || to > binding.to)
                         throw Error(
                           'E_PROP_HAND: ' + drop.id + ' / unsupported hand window for ' + actorId + '/' + hand

@@ -8,6 +8,7 @@ import { createSurface } from './materials/surface.ts'
 import { createPlanarSurface } from './materials/planar-surface.ts'
 import { bindCharacter, bindShotCharacters, type PerformanceSeedScope } from './character/index.ts'
 import { createDirection } from './direction.ts'
+import { bindShotPerformance } from './character/shot-performance.ts'
 import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 import { createStaging } from './staging.ts'
 import { waterTrack } from './motion/water-contact-track.ts'
@@ -76,7 +77,7 @@ export function install(
     readView?: () => unknown,
     readScene?: () => unknown,
     ownsOpaqueUpload: () => boolean = () => false,
-    stageContactSound?: Parameters<typeof createDirection>[7],
+    stageContactSound?: Parameters<typeof createDirection>[5],
     certifyProjection?: (
       result: ReturnType<typeof projectOpaqueAnchor>,
       paintVisibility: ReturnType<typeof projectOpaqueAnchor>['visibility'],
@@ -428,22 +429,25 @@ export function install(
       ...createDirection(
         THREE,
         stage,
-        bindShotCharacters(
+        bindShotPerformance(
           THREE,
+          bindShotCharacters(
+            THREE,
+            performanceSeed,
+            () => {
+              const color = resolveToken?.('color.success')
+              if (typeof color !== 'string') throw Error('E_MODEL_TOKEN_MISSING: color.success')
+              return new THREE.Color(color)
+            },
+            (color, seed) => surface({ kind: 'cloth', color, seed, wear: 0 })
+          ),
+          readView,
           performanceSeed,
-          () => {
-            const color = resolveToken?.('color.success')
-            if (typeof color !== 'string') throw Error('E_MODEL_TOKEN_MISSING: color.success')
-            return new THREE.Color(color)
-          },
-          (color, seed) => surface({ kind: 'cloth', color, seed, wear: 0 })
+          diveConstraints.capture
         ),
         prepareScene,
         resolveToken,
-        readView,
-        performanceSeed,
-        stageContactSound,
-        diveConstraints.capture
+        stageContactSound
       )
     }
   }
@@ -466,7 +470,7 @@ export function install(
       readView?: () => unknown
       readScene?: () => unknown
       ownsOpaqueUpload?: () => boolean
-      stageContactSound?: Parameters<typeof createDirection>[7]
+      stageContactSound?: Parameters<typeof createDirection>[5]
       certifyProjection?: Parameters<typeof makeApi>[6]
       readPaint?: (mesh: object) => boolean
       paintSize?: () => number
