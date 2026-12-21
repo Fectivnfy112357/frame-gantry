@@ -33,6 +33,9 @@ function tuple(values: number[], length = 3) {
 }
 
 type Side = 'left' | 'right'
+export type GraspAnchorPath =
+  | Readonly<{ kind: 'segment' }>
+  | Readonly<{ kind: 'circle'; pivot: Vec3; localPoint: Vec3; axis: 0 | 1 | 2; rate: number }>
 type BoxProbe = Pick<Parameters<typeof prepareMovingBoxContact>[1], 'source' | 'point' | 'maxRoots'> & {
   subjectId: string
   partId: string
@@ -103,6 +106,7 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
       string,
       {
         point: AttachPoint
+        graspPath: GraspAnchorPath | null
         checkLifetime: () => void
         at(clock: DomainClock, side: Side, exactSeconds?: number): RigidFrame
       }
@@ -339,6 +343,8 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
           }
         })
       }
+      const turningAxes = ([0, 1, 2] as const).filter((axis) => rates[axis] !== 0)
+      const turningAxis = turningAxes[0]
       for (const [pointId, position] of points) {
         const point: AttachPoint = {
           objectId: id!,
@@ -350,6 +356,18 @@ export function createSetPieces(T: any, k: Kit, resolve?: (key: string) => unkno
         const read = bindSceneObjectLifetime(group, root, id + '/' + pointId)
         anchors.set(JSON.stringify([id, pointId]), {
           point,
+          graspPath:
+            turningAxis === undefined
+              ? { kind: 'segment' }
+              : turningAxes.length === 1 && start.equals(end)
+                ? {
+                    kind: 'circle',
+                    pivot: start.toArray(),
+                    localPoint: [...position],
+                    axis: turningAxis,
+                    rate: rates[turningAxis]
+                  }
+                : null,
           checkLifetime() {
             read()
           },

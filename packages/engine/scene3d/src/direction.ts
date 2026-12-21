@@ -378,19 +378,17 @@ export function createDirection(
       }
       const graspIdentity = { instancePath: o.instancePath, objectId: 'planar-grasps', resultName: 'joint-bindings' }
       if (declaredGrasps.length) {
-        for (const grasp of declaredGrasps) {
-          // The proof checks the entire affine target segment, not just frame samples.
-          const group = s.pieces?.groups.find(({ id }) => id === grasp.support.objectId)
-          if (!group || group.spin?.some((value) => value !== 0))
-            throw Error('E_POSE_GRASP: phase requires a translating declared local anchor')
-        }
-        const bindings = bindPlanarGraspSet(T, scene, o.instancePath, secondsLimit, declaredGrasps)
+        const bindings = bindPlanarGraspSet(T, scene, o.instancePath, secondsLimit, declaredGrasps, (ref) => {
+          const path = pieces?.anchor(ref, o.instancePath).graspPath
+          if (!path) throw Error('E_POSE_GRASP: phase requires a translating or fixed-pivot single-axis local anchor')
+          return path
+        })
         o.domain.add(
           {
             identity: graspIdentity,
             internal: true,
             inputVersion: JSON.stringify(bindings.signature),
-            cache: { seed: null, units: 'm', stepSeconds: null, assets: [], solverVersion: 'planar-grasp-v2' },
+            cache: { seed: null, units: 'm', stepSeconds: null, assets: [], solverVersion: 'planar-grasp-v3' },
             dependencies: [supportIdentity],
             control: declaredGrasps.map(({ id, fromSeconds, toSeconds }) => ({
               objectId: id,

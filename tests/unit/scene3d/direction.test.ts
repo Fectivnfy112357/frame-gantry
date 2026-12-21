@@ -283,7 +283,16 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
   function mount(
     reverse: boolean,
     overlap = false,
-    mode?: 'partial' | 'nested' | 'same-target' | 'unreachable' | 'clip-first' | 'base-first'
+    mode?:
+      | 'partial'
+      | 'nested'
+      | 'same-target'
+      | 'unreachable'
+      | 'clip-first'
+      | 'base-first'
+      | 'turn'
+      | 'turn-unreachable'
+      | 'turn-out-of-plane'
   ) {
     const frames = 48
     const domain = createDomainMount([
@@ -346,13 +355,25 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
       to: [0, y, z + 0.1],
       parts: [{ kind: 'box', at: [0, 0, 0], size: [0.3, 0.1, 0.1], material: 'wood', topAnchors: { grasp: [0, 0] } }]
     })
+    const turn = mode?.startsWith('turn')
+    const angularRate = (reverse ? -1 : 1) * 4 * Math.PI
+    const pivot = mode === 'turn-unreachable' ? [0, 1.2, 0.99] : [0, 0.55, 0.42]
+    const low = turn
+      ? {
+          ...pad('low', 0, 0),
+          from: pivot,
+          to: pivot,
+          spin: mode === 'turn-out-of-plane' ? [0, angularRate, 0] : [angularRate, 0, 0],
+          parts: pad('low', 0, 0).parts.map((part) => ({ ...part, at: [0, 0, 0.15] }))
+        }
+      : pad('low', 0.45, 0.23)
     const intent = {
       camera,
       sky,
       planarGrasps: reverse ? [second, first] : [first, second],
       pieces: {
         materials: { wood: { kind: 'wood', color: 'color.accent' } },
-        groups: [pad('low', 0.45, 0.23), pad('high', 0.55, mode === 'unreachable' ? 1.8 : 0.58)]
+        groups: [low, pad('high', 0.55, mode === 'unreachable' ? 1.8 : 0.58)]
       }
     }
     const get = (seconds: number) => {
@@ -404,6 +425,42 @@ test('one real rig takes adjacent grasp targets exactly once, in either declarat
     }
   }
   assert.deepEqual(await readPoints(false), await readPoints(true))
+  for (const reverse of [false, true]) {
+    const { domain, get } = mount(reverse, false, 'turn')
+    const angularRate = (reverse ? -1 : 1) * 4 * Math.PI
+    try {
+      await domain.prepare()
+      const desired = (time: number) =>
+        new T.Vector3(0, 0.05, 0.15)
+          .applyAxisAngle(new T.Vector3(1, 0, 0), angularRate * time)
+          .add(new T.Vector3(0, 0.55, 0.42))
+      for (const t of [0.63, 0.25, 0.51, 0.749, 0.25]) {
+        assert.ok(new T.Vector3(...get(t)).distanceTo(desired(t)) < 1e-10)
+        const h = 1e-6
+        const after = get(t + h)
+        const before = get(t)
+        const independentlySampled = new T.Vector3(...after).sub(new T.Vector3(...before)).divideScalar(h)
+        const expected = new T.Vector3(angularRate, 0, 0).cross(desired(t).sub(new T.Vector3(0, 0.55, 0.42)))
+        assert.ok(independentlySampled.distanceTo(expected) < 2e-5)
+      }
+    } finally {
+      await domain.dispose()
+    }
+  }
+  for (const mode of ['turn-unreachable', 'turn-out-of-plane'] as const) {
+    const { domain } = mount(false, false, mode)
+    try {
+      await assert.rejects(
+        domain.prepare(),
+        mode === 'turn-unreachable'
+          ? /E_POSE_GRASP_REACH.*phase is unreachable/
+          : /E_POSE_GRASP_REACH.*rotating target leaves the binding plane/
+      )
+    } finally {
+      await domain.dispose()
+    }
+  }
+
   function conflict(reverse: boolean) {
     try {
       mount(reverse, true)

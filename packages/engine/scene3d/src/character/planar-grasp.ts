@@ -8,6 +8,7 @@ import { endpointResidual, prepareConstraintWindows } from './constraint-window.
 import { solveLocalPose, type SolvedJoint } from './pose.ts'
 import type { RigidFrame } from './rigid-attachment.ts'
 import { claimPose } from './pose-ownership.ts'
+import type { GraspAnchorPath } from '../set-pieces.ts'
 
 type Object3D = InstanceType<typeof Three.Object3D>
 type Bone = InstanceType<typeof Three.Bone>
@@ -155,9 +156,10 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
       basis.elements.slice(),
       offsets.map((v) => v.toArray())
     ],
-    prepare(at: Anchor) {
+    prepare(at: Anchor, path: GraspAnchorPath) {
       for (const read of life) read()
-      const a = relative(at(from, 'right'))
+      const startFrame = at(from, 'right')
+      const a = relative(startFrame)
       const b = relative(at(to, 'left'))
       for (const [point, seconds] of [
         [a, from],
@@ -165,18 +167,62 @@ function bindPlanarGrasp(T: typeof Three, scene: Scene, instance: string, durati
       ] as const)
         if (!Number.isFinite(point.x) || Math.abs(point.x) > eps)
           throw reachFailure('the registered target leaves the binding plane', point, seconds)
-      a.x = b.x = 0
-      const segment = b.clone().sub(a)
-      const nearest = segment.lengthSq() ? Math.min(1, Math.max(0, -a.dot(segment) / segment.lengthSq())) : 0
-      const nearPoint = a.clone().addScaledVector(segment, nearest)
-      const near = nearPoint.length()
-      const farPoint = a.length() >= b.length() ? a : b
-      const far = farPoint.length()
       const detail = 'phase is unreachable or singular'
-      if (!Number.isFinite(near) || near <= minimum + eps)
-        throw reachFailure(detail, nearPoint, from + (to - from) * nearest)
-      if (!Number.isFinite(far) || far >= maximum - eps)
-        throw reachFailure(detail, farPoint, farPoint === a ? from : to)
+      const verifyReach = (point: Vector3, seconds: number) => {
+        const radius = Math.hypot(point.y, point.z)
+        if (!Number.isFinite(radius) || radius <= minimum + eps || radius >= maximum - eps)
+          throw reachFailure(detail, point, seconds)
+      }
+      if (path.kind === 'segment') {
+        a.x = b.x = 0
+        const segment = b.clone().sub(a)
+        const nearest = segment.lengthSq() ? Math.min(1, Math.max(0, -a.dot(segment) / segment.lengthSq())) : 0
+        const near = a.clone().addScaledVector(segment, nearest)
+        if (!(near.length() > minimum + eps)) throw reachFailure(detail, near, from + (to - from) * nearest)
+        const far = a.lengthSq() >= b.lengthSq() ? a : b
+        if (!(far.length() < maximum - eps)) throw reachFailure(detail, far, far === a ? from : to)
+      } else {
+        // The set-piece producer certifies a single fixed world axis and pivot.
+        // Use its actual mounted anchor and phase; no per-frame interpolation.
+        const worldAxis = new T.Vector3().setComponent(path.axis, Math.sign(path.rate))
+        const initial = new T.Vector3(...path.localPoint).applyQuaternion(new T.Quaternion(...startFrame.quaternion))
+        const axial = worldAxis.clone().multiplyScalar(initial.dot(worldAxis))
+        const radial = initial.clone().sub(axial)
+        const center = new T.Vector3(...path.pivot)
+          .sub(basePosition)
+          .add(axial)
+          .applyQuaternion(inverse)
+          .sub(offsets[0])
+        const u = radial.clone().applyQuaternion(inverse)
+        const v = worldAxis.clone().cross(radial).applyQuaternion(inverse)
+        const omega = Math.abs(path.rate)
+        const endAngle = (to - from) * omega
+        const pointAt = (phase: number) =>
+          center.clone().addScaledVector(u, Math.cos(phase)).addScaledVector(v, Math.sin(phase))
+        if (
+          !Number.isFinite(endAngle) ||
+          endAngle <= 0 ||
+          !(pointAt(0).distanceTo(a) <= eps) ||
+          !(pointAt(endAngle).distanceTo(b) <= eps)
+        )
+          throw reachFailure('declared turn cannot be represented by the adopted anchor', a, from)
+        // It suffices to check endpoints and first near/far extrema:
+        // both the normal coordinate and (for a circle) squared distance
+        // have just one sine/cosine pair, even over many complete revolutions.
+        const extrema = (cosine: number, sine: number) => {
+          const phase = Math.atan2(sine, cosine)
+          return [phase, phase + Math.PI].flatMap((raw) => {
+            const normalized = raw < 0 ? raw + 2 * Math.PI : raw
+            return normalized < endAngle ? [{ point: pointAt(normalized), seconds: from + normalized / omega }] : []
+          })
+        }
+        for (const { point, seconds } of extrema(u.x, v.x))
+          if (Math.abs(point.x) > eps)
+            throw reachFailure('the rotating target leaves the binding plane', point, seconds)
+        verifyReach(a, from)
+        verifyReach(b, to)
+        for (const { point, seconds } of extrema(center.dot(u), center.dot(v))) verifyReach(point, seconds)
+      }
       return {
         sample(seconds: number | null) {
           for (const read of life) read()
@@ -279,11 +325,12 @@ export function bindPlanarGraspSet(
   scene: Scene,
   instance: string,
   duration: number,
-  specs: readonly PlanarGrasp[]
+  specs: readonly PlanarGrasp[],
+  readPath: (ref: ResultRef) => GraspAnchorPath
 ) {
   const names = new Set<string>()
   type Binding = ReturnType<typeof bindPlanarGrasp>
-  type Member = { spec: PlanarGrasp; bound: Binding }
+  type Member = { spec: PlanarGrasp; bound: Binding; path: GraspAnchorPath }
   const owners = new Map<Object3D, Member[]>()
   const groups: Member[][] = []
   const bindings = [...specs]
@@ -295,14 +342,15 @@ export function bindPlanarGraspSet(
       const known = bound.joints.map((joint) => owners.get(joint)).find((owner) => owner !== undefined)
       if (known && !known[0]!.bound.joints.every((joint, i) => joint === bound.joints[i]))
         throw Error('E_POSE_GRASP: multiple writers for one joint in partially shared chains')
-      const member = { spec, bound }
+      const path = readPath(spec.support)
+      const member = { spec, bound, path }
       if (known) known.push(member)
       else {
         const chain = [member]
         groups.push(chain)
         for (const joint of bound.joints) owners.set(joint, chain)
       }
-      return bound
+      return { bound, path }
     })
   for (const members of groups) {
     if (members[0]!.bound.fixedBaseInputs.some((input) => owners.has(input)))
@@ -326,10 +374,12 @@ export function bindPlanarGraspSet(
     )
   }))
   return {
-    signature: bindings.map(({ signature }) => signature),
+    signature: bindings.map(({ bound, path }) => [bound.signature, path]),
     prepare(resolve: (ref: ResultRef) => Anchor) {
       const prepared = chains.map(({ members, activeAt }) => {
-        const schedule = new Map(members.map(({ spec, bound }) => [spec.id, bound.prepare(resolve(spec.support))]))
+        const schedule = new Map(
+          members.map(({ spec, bound, path }) => [spec.id, bound.prepare(resolve(spec.support), path)])
+        )
         return { activeAt, schedule, writer: schedule.get(members[0]!.spec.id)! }
       })
       const ownership = claimPose(
