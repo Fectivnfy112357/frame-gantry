@@ -356,7 +356,16 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const gaze =
         stance.gaze === undefined
           ? undefined
-          : bindStanceGaze(T, stance.id, actor.root, actor.head, stance.gaze, [fromSeconds, toSeconds], supportFor)
+          : bindStanceGaze(
+              T,
+              stance.id,
+              actor.root,
+              actor.head,
+              stance.gaze,
+              [fromSeconds, toSeconds],
+              supportFor,
+              actor.rig.joint
+            )
       const leg = actor.sides[foot === 'left' ? 0 : 1]!
       const sole = leg.shoe
       const effector = 'toe' + (foot === 'left' ? 'L' : 'R')
@@ -439,7 +448,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
               new T.Quaternion().fromArray(state.pose.joints[i]!.localRotation)
             ])
           ),
-          ...(head ? { head: head.rotation } : {})
+          ...(head ? head.rotations : {})
         })
         return () => {
           adoptActorRoot(actor.root, state.root)

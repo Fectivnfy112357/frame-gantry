@@ -1,4 +1,4 @@
-import { type DomainClock, localSecondsOf, createDomainClock } from '@framegantry/det'
+import { type DomainClock, createDomainClock } from '@framegantry/det'
 import type { DomainContact, ResultRef, ScreenProjection, SurfaceHit } from '@framegantry/schema'
 import { bindSceneObjectLifetime } from '../bindings.ts'
 import { projectScreenPoint } from '../camera/projection.ts'
@@ -278,7 +278,8 @@ export function bindShotPerformance(
         return () => adopted?.setFrame(clock)
       },
       gazeAt(id: string, clock: DomainClock) {
-        return adopted?.adoptedCharacter(id, localSecondsOf(createDomainClock(clock)))?.gaze
+        const source = createDomainClock(clock)
+        return adopted?.adoptedCharacter(id, source.projectSeconds - instanceStartSeconds)?.gaze
       },
       impacts: () => adopted?.impacts ?? [],
       waveSources: () => adopted?.waveSources ?? []

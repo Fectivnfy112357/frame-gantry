@@ -6,6 +6,7 @@ import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 import { createDomainMount } from '../../../packages/engine/compiler/src/domain-mount.ts'
 import { fixtureTheme } from '../../helpers/engine-fixtures.ts'
 import { domainContactSchema, type DomainContact } from '@framegantry/schema'
+import type { GazeReport } from '../../../packages/engine/scene3d/src/character/gaze.ts'
 
 const sdk = install({ THREE: T })
 const theme = fixtureTheme().semantic
@@ -970,6 +971,13 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     domain: ReturnType<typeof createDomainMount>
     movePalmDecoration?(): void
     recipientHead?(): InstanceType<typeof T.Quaternion>
+    readGaze?(seconds: number): {
+      gaze: GazeReport | undefined
+      head: number[]
+      neck: number[]
+      chest: number[]
+      forward: number[]
+    }
     take: { impacts: readonly DomainContact[] }
     received: DomainContact[][]
     at(seconds: number): { position: [number, number, number]; quaternion: number[]; visible: boolean }
@@ -982,7 +990,7 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     invalid?: 'water' | 'duplicate',
     spin = 0,
     held: 'no' | 'valid' | 'missing' = 'no',
-    gaze = false
+    gaze: boolean | 'neck' | 'neck-wide' | 'wrong-neck' | 'absent-neck' = false
   ): Promise<Mounted> {
     const o = host()
     const frames = fps * 5
@@ -1107,7 +1115,29 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
                                   [-0.1, 0.1],
                                   [-0.05, 0.05],
                                   [0, 0]
-                                ]
+                                ],
+                                ...(typeof gaze === 'string' && {
+                                  neck: {
+                                    joint:
+                                      gaze === 'wrong-neck'
+                                        ? 'chest'
+                                        : gaze === 'absent-neck'
+                                          ? 'missing-neck'
+                                          : 'neck',
+                                    limits:
+                                      gaze === 'neck-wide'
+                                        ? ([
+                                            [-1.5, 1.5],
+                                            [-1.5, 1.5],
+                                            [0, 0]
+                                          ] as const)
+                                        : ([
+                                            [-0.25, 0.25],
+                                            [-0.32, 0.32],
+                                            [0, 0]
+                                          ] as const)
+                                  }
+                                })
                               }
                             }
                           }
@@ -1153,6 +1183,22 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
               },
               recipientHead() {
                 return o.scene.getObjectByName('support-actor:recipient')!.getObjectByName('head')!.quaternion.clone()
+              },
+              readGaze(seconds: number) {
+                take.setFrame(at(seconds))
+                const actor = o.scene.getObjectByName('support-actor:recipient')!
+                const head = actor.getObjectByName('head')!
+                const neck = actor.getObjectByName('neck')!
+                const chest = actor.getObjectByName('chest')!
+                assert.equal(head.parent, neck)
+                head.updateWorldMatrix(true, false)
+                return {
+                  gaze: take.gazeAt('recipient', at(seconds)),
+                  head: head.quaternion.toArray(),
+                  neck: neck.quaternion.toArray(),
+                  chest: chest.quaternion.toArray(),
+                  forward: new T.Vector3().setFromMatrixColumn(head.matrixWorld, 2).normalize().toArray()
+                }
               }
             }),
         at(seconds: number) {
@@ -1197,6 +1243,47 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
       else near(turn, 0)
     }
     assert.deepEqual(looking.take.impacts, handoff.take.impacts)
+    const twoJoint = await mount(undefined, -0.1, 24, undefined, 0.6, 'valid', 'neck')
+    for (const t of [0.5, 0.36, 0.45, 0.5]) {
+      const headOnly = looking.readGaze!(t)
+      const rotated = twoJoint.readGaze!(t)
+      assert.ok(rotated.gaze && headOnly.gaze)
+      assert.equal(headOnly.gaze.joints, undefined)
+      assert.deepEqual(headOnly.neck, [0, 0, 0, 1])
+      assert.deepEqual(rotated.chest, headOnly.chest)
+      assert.notDeepEqual(rotated.neck, headOnly.neck)
+      assert.deepEqual(
+        rotated.gaze.joints?.map(({ joint }) => joint),
+        ['neck', 'head']
+      )
+      rotated.gaze.actualDirection.forEach((value, axis) => near(value, rotated.forward[axis]!))
+      const receipt = rotated.gaze.joints!
+      for (const [i, angles] of [rotated.neck, rotated.head].entries()) {
+        const actual = new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(angles), 'YXZ')
+        ;[actual.x, actual.y, actual.z].forEach((angle, axis) => near(angle, receipt[i]!.applied[axis]!))
+      }
+      assert.ok(rotated.gaze.radians < headOnly.gaze.radians)
+      assert.equal(rotated.gaze.satisfied, false)
+      assert.deepEqual(twoJoint.at(t), handoff.at(t))
+    }
+    const reachable = await mount(undefined, -0.1, 24, undefined, 0.6, 'valid', 'neck-wide')
+    const reached = reachable.readGaze!(0.375)
+    assert.equal(reached.gaze?.satisfied, true, JSON.stringify(reached.gaze))
+    assert.ok(reached.gaze!.radians < 1e-10)
+    const released = twoJoint.readGaze!(0.56)
+    assert.equal(released.gaze, undefined)
+    assert.deepEqual(released.neck, [0, 0, 0, 1])
+    assert.deepEqual(released.head, [0, 0, 0, 1])
+    assert.deepEqual(twoJoint.take.impacts, handoff.take.impacts)
+    await assert.rejects(
+      mount(undefined, -0.1, 24, undefined, 0.6, 'valid', 'wrong-neck'),
+      /E_CHARACTER_GAZE.*adopted parent/
+    )
+    await assert.rejects(
+      mount(undefined, -0.1, 24, undefined, 0.6, 'valid', 'absent-neck'),
+      /E_CHARACTER_GAZE.*no adopted neck joint/
+    )
+
     const receivedVelocity = (handoff.at(0.5).position[0] - handoff.at(0.49999).position[0]) / 0.00001
     const flightVelocity = (looking.at(0.50001).position[0] - looking.at(0.5).position[0]) / 0.00001
     assert.ok(Math.abs(flightVelocity - receivedVelocity) < 1e-5)
