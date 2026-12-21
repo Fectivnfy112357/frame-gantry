@@ -17,7 +17,7 @@
 
 [几何域](../../packages/engine/scene3d/src/geometry/index.ts) 含弧长、扫掠、阵列与附着。轨道滑动按局部轴、枢轴和行程限位返回矩阵；宿主应一次提交矩阵，饰物缩放由子节点负责。地形命中读取实际空间三角面，不用标量插值兜底。
 
-SceneDoc 地形可二选一：用 `terrain.colorBand` 的低／中／高主题色，或声明 `terrain.material.bands`。后者沿用 `material.frame`（Y 向上、米、表面拥有变换）和正的 `material.scale`；每带提供唯一 `id`、半开高度范围 `fromHeight` / `toHeight`、主题色 token `color`，可选最大坡度 `maxSlope`（0–1，取真实三角面的面积加权坡度）。高度以 `(顶点 Y - frame.origin[1]) / scale` 计算。带在范围中点达到峰值、向端点衰减为零，重叠带归一化后混合线性 RGB。没有有效带覆盖实际顶点时拒绝，不回退到另一套配色。分带不改物理高度、接触、几何缓存或网格；匹配命名缝边仍必须比较实际绘制的顶点位置和颜色。此入口不接受外部纹理、UV 或贴图。
+SceneDoc 地形可二选一：用 `terrain.colorBand` 的低／中／高主题色，或声明 `terrain.material.bands`。后者沿用 `material.frame`（Y 向上、米、表面拥有变换）和正的 `material.scale`；每带提供唯一 `id`、半开高度范围 `fromHeight` / `toHeight`、主题色 token `color`，可选最大坡度 `maxSlope`（0–1，取真实三角面的面积加权坡度）。高度由三角面上的局部 Y 样本按 `(Y - frame.origin[1]) / scale` 归一化。原生材质在三角面内逐像素求权重：分带在范围中点达到峰值、向端点衰减为零，重叠带按归一权重混合线性 RGB。无法证明三角面被有效分带覆盖时拒绝，不回退到另一套配色。分带不改物理高度和接触；命名缝边除了实际位置外，还要核对分带配置和边缘插值数据。此入口不接受外部纹理、UV 或贴图。
 
 SceneDoc 路径机位可用 `rail` 内联曲线，或以 `curveId` 引用同文档 `curves`；两者互斥。不与旧 `points/lookAt/loop` 混用。局部／世界距离口径需要明示，有界净空查采用地形，找不到地面或朝向不能表示时报错。垂直切向从同一曲线选择最近的有效切向，不从前一帧重建。
 
