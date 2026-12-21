@@ -178,7 +178,6 @@ export function createDirection(
     const surface = floor?.id ?? 'surface'
     let sampleGrasps: ReturnType<ReturnType<typeof bindPlanarGraspSet>['prepare']> | undefined
     let drops: ReturnType<typeof prepareSupportedDrop>[] = []
-    const propOwners = new WeakMap<DomainContact[], typeof drops>()
     const sources = () => [...players.waveSources(), ...drops.map((item) => item.waveSource)]
     let applyFrame: ((clock: DomainClock) => void) | null = null
     type GazeSample = ReturnType<typeof players.gazeAt>
@@ -246,11 +245,7 @@ export function createDirection(
         wetGround.mesh.name = 'contact-wetness:' + floor!.id
         scene.add(wetGround.mesh)
       }
-      players.mount()
-      // Consume only the endpoint proxies emitted by declared aquatic actions.
-      const waterBodies = players.aquaticPoints()
-      const interactionGroup = waterBodies.length ? surface + 'Contacts' : undefined
-      if (interactionGroup) o.entityGroup({ id: interactionGroup, entities: waterBodies })
+      const interactionGroup = players.mount(surface)
       const spray = s.spray
         ? mountSpray(
             T,
@@ -292,12 +287,12 @@ export function createDirection(
           frame >= durationFrames
         )
           throw Error('E_SHOT_FRAME')
-        players.verify()
+        const adoptCharacters = players.prepareFrame(clock)
         const seconds = localSecondsOf(clock)
         const adoptDrops = drops.map((item) => item.prepareSeconds(seconds))
         const adoptGrasps = sampleGrasps?.(clock)
         pieces?.setFrame(clock)
-        players.sample(clock)
+        adoptCharacters()
         adoptGrasps?.()
         for (const adoptDrop of adoptDrops) adoptDrop()
         spray?.atSeconds(seconds)
@@ -318,7 +313,6 @@ export function createDirection(
       throw Error('E_POSE_GRASP: expected a list of declared phases')
     if (players.exists || declaredDrops.length || s.planarGrasps?.length) {
       if (!o.domain || typeof o.domain.add !== 'function') throw new Error('E_DOMAIN_MOUNT: missing domain preparation')
-      players.publish()
       const declaredGrasps = (s.planarGrasps ?? []).map((grasp): PlanarGrasp => {
         if (
           !grasp?.rig ||
@@ -422,119 +416,91 @@ export function createDirection(
           }
         )
       }
-      o.domain.add(
-        {
-          identity: { instancePath: o.instancePath, objectId: 'cast', resultName: 'contacts' },
-          inputVersion: JSON.stringify({
-            ...players.identity,
-            drops: s.drops === undefined ? undefined : declaredDrops,
-            surface,
-            fps,
-            durationFrames,
-            contactPlane: plane && [plane.level, plane.size]
-          }),
-          cache: {
-            seed: players.seed,
-            units: 'm',
-            stepSeconds: 1 / fps,
-            assets: [],
-            solverVersion: 'performance-contacts-v7'
-          },
-          dependencies: requested.length ? [supportIdentity, ...(declaredGrasps.length ? [graspIdentity] : [])] : [],
-          control: [],
-          window,
-          execution: {
-            level: 'L0',
-            prepare: ([preparedSupports]: readonly unknown[]) => {
-              const readSupport = preparedSupports as typeof anchorFor | undefined
-              if (requested.length && typeof readSupport !== 'function')
-                throw Error('E_PIECE_SUPPORT: anchor producer did not prepare its dependency')
-              players.prepare(water, surface, readSupport)
-              const ids = new Set(players.contacts().map(({ id }) => id))
-              const preparedDrops: typeof drops = []
-              try {
-                for (const drop of declaredDrops) {
-                  if (
-                    typeof drop.id !== 'string' ||
-                    !drop.id ||
-                    ids.has(drop.id) ||
-                    !Number.isFinite(drop.fromSeconds) ||
-                    drop.fromSeconds < 0 ||
-                    drop.toSeconds > secondsLimit
-                  )
-                    throw Error('E_PROP_DECLARATION: duplicate prop or unsupported source interval')
-                  ids.add(drop.id)
-                  let support: RigidReader
-                  let motionDrop: SupportedDrop = drop
-                  if (drop.hold) {
-                    const handAt = ({ actorId, hand }: HandOwner, from: number, to: number) => {
-                      const binding = (hand === 'left' || hand === 'right') && players.hand(actorId, hand)
-                      if (!binding || from < binding.from || to > binding.to)
-                        throw Error(
-                          'E_PROP_HAND: ' + drop.id + ' / unsupported hand window for ' + actorId + '/' + hand
-                        )
-                      return binding.read
-                    }
-                    const stages = [
-                      { actorId: drop.hold.actorId, hand: drop.hold.hand, seconds: drop.fromSeconds },
-                      ...(drop.hold.transfers ?? [])
-                    ]
-                    let read: RigidReader | undefined
-                    const owners = stages.map((stage, i) => {
-                      const to = stages[i + 1]?.seconds ?? drop.releaseSeconds
-                      if (!Number.isFinite(stage.seconds) || !(stage.seconds < to))
-                        throw Error('E_PROP_HAND: transfers must be increasing within the hold window for ' + drop.id)
-                      const incoming = handAt(stage, stage.seconds, to)
-                      read = read
-                        ? prepareHandoff(T, drop.id, stage.seconds, read, incoming)
-                        : (seconds, side) =>
-                            attachedRigidFrame(T, incoming(seconds, side), {
-                              position: drop.offset,
-                              quaternion: drop.orientation ?? [0, 0, 0, 1],
-                              velocity: [0, 0, 0],
-                              angularVelocity: [0, 0, 0]
-                            })
-                      return { id: stage.actorId + '/' + stage.hand, from: stage.seconds, to, read }
-                    })
-                    const sample = prepareOwnership(drop.id, owners)
-                    support = (seconds, side) => sample(seconds, side).frame
-                    motionDrop = { ...drop, offset: [0, 0, 0], orientation: [0, 0, 0, 1] }
-                  } else support = readSupport!(drop.support)
-                  const object = k.build(drop.model).root
-                  object.name = 'supported-drop:' + drop.id
-                  // Keep staged resources in the host's teardown path. A
-                  // prepared value is still not visible until the whole mount.
-                  object.visible = false
-                  scene.add(object)
-                  preparedDrops.push(
-                    prepareSupportedDrop(T, motionDrop, object, scene, support, {
-                      scope: o.instancePath,
-                      surfaceId: surface,
-                      level: plane!.level,
-                      size: plane!.size
-                    })
-                  )
+      players.registerContacts({
+        water,
+        surface,
+        plane,
+        support: requested.length ? supportIdentity : undefined,
+        grasp: declaredGrasps.length ? graspIdentity : undefined,
+        motionIntent: s.drops === undefined ? undefined : declaredDrops,
+        prepareMotion(readSupport, ids, readHand) {
+          const preparedDrops: typeof drops = []
+          try {
+            for (const drop of declaredDrops) {
+              if (
+                typeof drop.id !== 'string' ||
+                !drop.id ||
+                ids.has(drop.id) ||
+                !Number.isFinite(drop.fromSeconds) ||
+                drop.fromSeconds < 0 ||
+                drop.toSeconds > secondsLimit
+              )
+                throw Error('E_PROP_DECLARATION: duplicate prop or unsupported source interval')
+              ids.add(drop.id)
+              let support: RigidReader
+              let motionDrop: SupportedDrop = drop
+              if (drop.hold) {
+                const handAt = ({ actorId, hand }: HandOwner, from: number, to: number) => {
+                  const binding = (hand === 'left' || hand === 'right') && readHand(actorId, hand)
+                  if (!binding || from < binding.from || to > binding.to)
+                    throw Error('E_PROP_HAND: ' + drop.id + ' / unsupported hand window for ' + actorId + '/' + hand)
+                  return binding.read
                 }
-              } catch (error) {
-                for (const drop of preparedDrops) drop.retire()
-                throw error
-              }
-              drops = preparedDrops
-              const contacts = sources().flatMap((group) => group.contacts)
-              propOwners.set(contacts, preparedDrops)
-              return contacts
-            },
-            release(prepared: DomainContact[]) {
-              const props = propOwners.get(prepared)
-              if (!props) return
-              propOwners.delete(prepared)
-              for (const drop of props) drop.retire()
-              if (drops === props) applyFrame = null
+                const stages = [
+                  { actorId: drop.hold.actorId, hand: drop.hold.hand, seconds: drop.fromSeconds },
+                  ...(drop.hold.transfers ?? [])
+                ]
+                let read: RigidReader | undefined
+                const owners = stages.map((stage, i) => {
+                  const to = stages[i + 1]?.seconds ?? drop.releaseSeconds
+                  if (!Number.isFinite(stage.seconds) || !(stage.seconds < to))
+                    throw Error('E_PROP_HAND: transfers must be increasing within the hold window for ' + drop.id)
+                  const incoming = handAt(stage, stage.seconds, to)
+                  read = read
+                    ? prepareHandoff(T, drop.id, stage.seconds, read, incoming)
+                    : (seconds, side) =>
+                        attachedRigidFrame(T, incoming(seconds, side), {
+                          position: drop.offset,
+                          quaternion: drop.orientation ?? [0, 0, 0, 1],
+                          velocity: [0, 0, 0],
+                          angularVelocity: [0, 0, 0]
+                        })
+                  return { id: stage.actorId + '/' + stage.hand, from: stage.seconds, to, read }
+                })
+                const sample = prepareOwnership(drop.id, owners)
+                support = (seconds, side) => sample(seconds, side).frame
+                motionDrop = { ...drop, offset: [0, 0, 0], orientation: [0, 0, 0, 1] }
+              } else support = readSupport!(drop.support!)
+              const object = k.build(drop.model).root
+              object.name = 'supported-drop:' + drop.id
+              // Keep staged resources in the host's teardown path. A
+              // prepared value is still not visible until the whole mount.
+              object.visible = false
+              scene.add(object)
+              preparedDrops.push(
+                prepareSupportedDrop(T, motionDrop, object, scene, support, {
+                  scope: o.instancePath,
+                  surfaceId: surface,
+                  level: plane!.level,
+                  size: plane!.size
+                })
+              )
+            }
+          } catch (error) {
+            for (const drop of preparedDrops) drop.retire()
+            throw error
+          }
+          drops = preparedDrops
+          return {
+            contacts: preparedDrops.flatMap(({ waveSource }) => waveSource.contacts),
+            retire() {
+              for (const drop of preparedDrops) drop.retire()
+              if (drops === preparedDrops) applyFrame = null
             }
           }
         },
-        finishScene
-      )
+        adopt: finishScene
+      })
     } else finishScene([])
     return result
   }
