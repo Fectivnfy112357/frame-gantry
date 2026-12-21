@@ -2,8 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { pathAtPhase } from '../../../packages/engine/authoring/src/geometry/spline.ts'
-import * as game from '@framegantry/game'
-import { PARTICLE_BUDGET, particlesAt, particlesAtPhase } from '../../../packages/engine/game/src/particles.ts'
+import { particlesAt, particlesAtPhase } from '../../../packages/engine/game/src/particles.ts'
 import { attachBoxEffects } from '../../../packages/engine/compiler/src/adapters/box-effects.ts'
 import { install } from '../../../packages/engine/authoring/src/vendor-entry.ts'
 
@@ -225,61 +224,5 @@ test('UT 共享时钟与按帧号采样逐帧一致，且乱序重取不变', ()
       particlesAt(field, frame),
       'hold=0 时共享时钟的读数必须与按帧号采样逐帧一致（帧 ' + frame + '）'
     )
-  }
-})
-
-// CPU monitor of the production wiring: use the actual host primitives, only record the sampler call.
-test('UT 粒子组件从宿主时钟读同秒，使用作者参考步长和公共预算', async () => {
-  const mod = (await import(
-    new URL('../../../components/shots/particle-storm/src/index.ts', import.meta.url).href
-  )) as {
-    default: { mount: (el: object, ctx: unknown) => void; drawAt: (ctx: unknown) => void }
-  }
-  const storm = mod.default
-  const calls: Parameters<typeof particlesAtPhase>[] = []
-  const R = {
-    panel: () => ({ x: 0, y: 0, w: 1, h: 1 }),
-    create: () => ({ width: 1, height: 1 }),
-    setPixel() {},
-    parseColor: () => ({ r: 0, g: 0, b: 0, a: 255 })
-  }
-  const primitives = {
-    ...game,
-    particlesAtPhase(...args: Parameters<typeof particlesAtPhase>) {
-      calls.push(args)
-      return game.particlesAtPhase(...args)
-    }
-  }
-  const sample = (fps: number, seconds: number) => ({
-    fps,
-    projectSeconds: 1 + seconds,
-    instanceStartFrame: fps,
-    localFrame: seconds * fps,
-    validFrames: fps * 3
-  })
-  for (const fps of [24, 30, 60, 120]) {
-    const el = {}
-    storm.mount(el, {
-      raster: R,
-      pixi: { color: () => '#000000', texture: () => ({ commit() {} }) },
-      dom: { tree() {} },
-      composition: { width: 1, height: 1 },
-      instanceSeed: 5,
-      clock: sample(fps, 0),
-      primitives
-    })
-    for (const seconds of [0.5, 0.375, 0.5, 2]) {
-      storm.drawAt({ el, frameIndex: 95, clock: sample(fps, seconds), primitives })
-    }
-  }
-  assert.equal(calls.length, 16, 'mount + three active samples per rate; the two-second boundary has expired')
-  for (let i = 0; i < calls.length; i++) {
-    const [field, referenceClock, tick, budget] = calls[i]!
-    assert.equal(field.seed, 5)
-    assert.equal(referenceClock.fps, 24)
-    assert.equal(referenceClock.frames, field.lifeFrames + 1)
-    assert.equal(referenceClock.holdSeconds, 0)
-    assert.equal(tick, [0, 12, 9, 12][i % 4])
-    assert.equal(budget, PARTICLE_BUDGET)
   }
 })

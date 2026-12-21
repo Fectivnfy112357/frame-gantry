@@ -1,0 +1,38 @@
+{
+  "manifestVersion": "1.2.0",
+  "id": "effect.engine-probe",
+  "version": "1.0.0",
+  "modality": "dom",
+  "granularity": "effect",
+  "inputs": [],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.surface"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "test fixture",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresThree": false,
+    "requiresWebGL": false,
+    "requiresPixi": false,
+    "perFrameRender": false
+  },
+  "drawContract": {
+    "perFrameRender": false,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

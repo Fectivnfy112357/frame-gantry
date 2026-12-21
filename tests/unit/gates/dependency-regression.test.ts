@@ -1,7 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { dependencyRegressionGate } from '../../../packages/engine/gates/src/publish/dependency-regression.ts'
 import { DEFAULT_THRESHOLDS } from '../../../packages/engine/schema/src/index.ts'
 
@@ -109,18 +107,4 @@ test('GT-G27-06 报告自称 pass 但某一项 fail → REPORT-INCONSISTENT bloc
   const bad = report({ seek: { status: 'fail' } })
   const vs = run(withBaseline(['package-lock.json'], bad))
   assert.ok(has(vs, 'G27/PUB-REPORT-INCONSISTENT', 'block'), JSON.stringify(vs))
-})
-
-test('GT-G27-07 模板不是可交付报告：占位符被 schema 拒绝', () => {
-  const template = JSON.parse(
-    readFileSync(join(process.cwd(), 'components/registry/regression-report.template.json'), 'utf8')
-  )
-  const vs = run(withBaseline(['package-lock.json'], template))
-  assert.ok(has(vs, 'G27/PUB-REPORT-MALFORMED', 'block'), JSON.stringify(vs))
-})
-
-test('GR-G27-03 仓库里的真实回归报告过 schema（不是只在测试里构造得出来）', () => {
-  const real = JSON.parse(readFileSync(join(process.cwd(), 'components/registry/regression-report.json'), 'utf8'))
-  const vs = run(withBaseline(['package-lock.json'], real))
-  assert.ok(has(vs, 'G27/PUB-OK', 'pass'), JSON.stringify(vs))
 })

@@ -95,9 +95,9 @@ test('CT-SCHEMA-09 包前缀只在 naming.ts 出现一次；package.json name �
       else if (name.name.endsWith('.ts')) files.push(p)
     }
   }
-  // M4 骨架搬迁：内核包在 packages/engine/，SDK 在 packages/sdk/。两处都要扫，且必须真扫到包——
+  // 核对引擎目录下的全部包，不能扫空——
   // 目录扫空会让下面的 deepEqual 空过，把「改名没覆盖到」变成静默变绿。
-  const PKG_ROOTS = ['packages/engine', 'packages/sdk']
+  const PKG_ROOTS = ['packages/engine']
   for (const pkgRoot of PKG_ROOTS) walk(join(root, pkgRoot))
   const hits = files.filter(
     (f) => !f.endsWith('naming.ts') && readFileSync(f, 'utf8').includes("'" + PACKAGE_SCOPE + "'")
@@ -112,12 +112,9 @@ test('CT-SCHEMA-09 包前缀只在 naming.ts 出现一次；package.json name �
       if (existsSync(file)) pkgs.push({ dir: d.name, file })
     }
   }
-  assert.equal(pkgs.length, 14, '必须真扫到 14 个包（packages/engine 12 + packages/sdk 2）')
-  // 目录名不总等于包名：packages/sdk/api 里的包仍叫 @framegantry/sdk（改名口径是旧作用域 → @framegantry/*）。
-  const PKG_NAME_OF_DIR: Record<string, string> = { api: 'sdk', cli: 'cli' }
+  assert.equal(pkgs.length, 12, '必须真扫到 12 个引擎包')
   for (const { dir, file } of pkgs) {
     const pkg = JSON.parse(readFileSync(file, 'utf8'))
-    const pkgName = PKG_NAME_OF_DIR[dir] ?? dir
-    assert.equal(pkg.name, PACKAGE_SCOPE + '/' + pkgName, 'package.json name 必须等于 PACKAGE_SCOPE + / + 包名')
+    assert.equal(pkg.name, PACKAGE_SCOPE + '/' + dir, 'package.json name 必须等于 PACKAGE_SCOPE + / + 包名')
   }
 })

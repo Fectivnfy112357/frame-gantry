@@ -8,7 +8,7 @@ import type { AssemblyDoc, ComponentManifest } from '@framegantry/schema'
 import type { AssemblyResolution } from '@framegantry/registry'
 import { compileAssembly, interpretAssembly } from '@framegantry/compiler'
 import { admitCapture, assertCaptureArgv, renderArtifact } from '@framegantry/runtime'
-import { loadTheme } from '@framegantry/sdk'
+import { engineComponentRoot, fixtureTheme } from '../helpers/engine-fixtures.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const scratch = join(root, 'out/assembly')
@@ -18,7 +18,7 @@ function doc(over: Partial<AssemblyDoc> = {}): AssemblyDoc {
     assemblyVersion: ASSEMBLY_VERSION,
     composition: { id: 'assembly-contract', width: 320, height: 180, fps: 30, durationFrames: 10, seed: 11 },
     theme: { base: 'dark-grid' },
-    components: [{ path: 'pulse', component: { id: 'effect.pulse', version: '1.0.0' }, stage: 'dom' }],
+    components: [{ path: 'pulse', component: { id: 'effect.engine-probe', version: '1.0.0' }, stage: 'dom' }],
     ...over
   } as AssemblyDoc
 }
@@ -30,9 +30,9 @@ async function compileInto(name: string, d: AssemblyDoc) {
   return compileAssembly(d, {
     root,
     outDir,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, d.theme.base, root),
+    theme: fixtureTheme(d.theme.base),
     themeId: d.theme.base
   })
 }
@@ -58,7 +58,7 @@ test('CT 显式求解声明传入宿主，挂载后检查实际候选', async ()
     components: [
       {
         path: 'pulse',
-        component: { id: 'effect.pulse', version: '1.0.0' },
+        component: { id: 'effect.engine-probe', version: '1.0.0' },
         stage: 'dom',
         solve: { level: 'L1', errorBound: 0.1 }
       }
@@ -158,10 +158,10 @@ test('CT 候选编译链：凭据封存可复算，篡改 bundle 后在接纳处
 test('CT 安装态来源与覆盖：项目根覆盖随包根，凭据记下真实来源', async () => {
   const projectRoot = join(scratch, 'ct02-project')
   rmSync(projectRoot, { recursive: true, force: true })
-  const dir = join(projectRoot, 'components', 'effects', 'pulse')
+  const dir = join(projectRoot, 'components', 'effects', 'engine-probe')
   mkdirSync(join(dir, 'src'), { recursive: true })
   const manifest = JSON.parse(
-    readFileSync(join(root, 'components', 'effects', 'pulse', 'manifest.json'), 'utf8')
+    readFileSync(join(engineComponentRoot, 'effects', 'engine-probe', 'manifest.json'), 'utf8')
   ) as ComponentManifest
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
   writeFileSync(join(dir, 'src', 'index.ts'), 'export default { mount() {}, drawAt() {}, unmount() {} }\n')
@@ -173,9 +173,9 @@ test('CT 安装态来源与覆盖：项目根覆盖随包根，凭据记下真�
   const compiled = await compileAssembly(doc({ theme: { base: 'dark-grid' } }), {
     root: projectRoot,
     outDir,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, 'dark-grid', root),
+    theme: fixtureTheme('dark-grid'),
     themeId: 'dark-grid'
   })
   const credential = readCaptureCredential(compiled.artifact)
@@ -193,14 +193,14 @@ test('CT 安装态来源与覆盖：项目根覆盖随包根，凭据记下真�
   )
   const html = readFileSync(compiled.artifact.entry, 'utf8')
   assert.equal(html.includes('stray-script'), false)
-  assert.equal(html.includes('components/pulse@'), true, '被引用的组件必须仍然注入，否则上面的断言是空操作')
+  assert.equal(html.includes('components/engine-probe@'), true, '被引用的组件必须仍然注入，否则上面的断言是空操作')
   // 生产解析器选的目录与解释器一致（不是两套各自的判断）
-  assert.equal(compiled.resolved.componentDirs.get('effect.pulse'), dir)
+  assert.equal(compiled.resolved.componentDirs.get('effect.engine-probe'), dir)
 })
 
 function resolutionFor(paths: string[]): AssemblyResolution {
   const manifest = JSON.parse(
-    readFileSync(join(root, 'components', 'effects', 'pulse', 'manifest.json'), 'utf8')
+    readFileSync(join(engineComponentRoot, 'effects', 'engine-probe', 'manifest.json'), 'utf8')
   ) as ComponentManifest
   return {
     ok: true,
@@ -208,21 +208,21 @@ function resolutionFor(paths: string[]): AssemblyResolution {
     components: paths.map((p) => ({
       declaredPath: p,
       instancePath: p,
-      id: 'effect.pulse',
+      id: 'effect.engine-probe',
       version: '1.0.0',
       stage: 'dom',
-      dir: join(root, 'components/effects/pulse'),
+      dir: join(engineComponentRoot, 'effects/engine-probe'),
       rootKind: 'project' as const,
       manifest
     })),
-    roots: [{ kind: 'project', path: join(root, 'components') }],
+    roots: [{ kind: 'project', path: engineComponentRoot }],
     extras: []
   }
 }
 
 const baseNodes = (extra: Record<string, unknown> = {}) => [
-  { path: 'trigger', component: { id: 'effect.pulse', version: '1.0.0' }, stage: 'dom', ...extra },
-  { path: 'result', component: { id: 'effect.pulse', version: '1.0.0' }, stage: 'dom' }
+  { path: 'trigger', component: { id: 'effect.engine-probe', version: '1.0.0' }, stage: 'dom', ...extra },
+  { path: 'result', component: { id: 'effect.engine-probe', version: '1.0.0' }, stage: 'dom' }
 ]
 
 test('CT 操作装配：缺证据与回因果都被拒，合法因果链通过', () => {

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { partInputFields } from '../../../packages/engine/authoring/src/geometry/part-surface.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -161,11 +160,6 @@ test('逐级裁剪跟随每个投影实例，隐藏的父件也能限制子件�
       assert.equal(clipped[at(100)], 255)
     }
   }
-})
-
-test('静帧与装配的部件输入保持一致', () => {
-  const spec = JSON.parse(readFileSync('components/atoms/part-pattern/manifest.json', 'utf8'))
-  assert.deepEqual([...partInputFields].sort(), spec.inputs.map((i: { name: string }) => i.name).sort())
 })
 test('取景只依赖基础投影，跨画幅后附着、局部色标和遮罩保持对齐', () => {
   const draw = (extra: Record<string, unknown>) =>

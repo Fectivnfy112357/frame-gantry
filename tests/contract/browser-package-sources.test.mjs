@@ -18,8 +18,7 @@ const options = {
 test('staged browser sources refuse missing real Three adapter runtime exports and identify each importer', async () => {
   const entry = 'packages/engine/compiler/src/adapters/three-page.ts'
   const { metafile } = await build({ ...options, entryPoints: [entry] })
-  // Use the real import edges of the shipped adapter. The rest of the packed
-  // graph is covered by checking all entries in package-sdk.
+  // Use the direct runtime import edges of the retained Three adapter.
   const stage = await mkdtemp(join(tmpdir(), 'package-browser-'))
   const scene = 'packages/engine/scene3d/'
   const sources = {

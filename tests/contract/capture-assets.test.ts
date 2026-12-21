@@ -8,7 +8,7 @@ import { ASSEMBLY_VERSION, sha256Hex } from '../../packages/engine/schema/src/in
 import type { AssemblyDoc } from '../../packages/engine/schema/src/index.ts'
 import { compileAssembly } from '../../packages/engine/compiler/src/assembly.ts'
 import { admitCapture } from '../../packages/engine/runtime/src/credential.ts'
-import { loadTheme } from '../../packages/sdk/api/src/theme-load.ts'
+import { engineComponentRoot, fixtureTheme } from '../helpers/engine-fixtures.ts'
 
 /**
  * CT-01（扩展判据主题：捕获绑定 / 资产面）：两个组件声明**同一条逻辑资产路径**但字节不同时，
@@ -112,9 +112,9 @@ test('CT 同名逻辑路径、不同字节：可按捕获凭据接纳（不是�
   const compiled = await compileAssembly(assemblyDoc(rootA, rootB), {
     root,
     outDir,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, 'dark-grid', root),
+    theme: fixtureTheme('dark-grid'),
     themeId: 'dark-grid'
   })
   // 两个组件各落一份（不同 componentId 目录），清单里 logicalPath 相同。
@@ -137,9 +137,9 @@ test('CT 同名路径里被替换一份：仍然拒绝（修复没有放宽判�
   const compiled = await compileAssembly(assemblyDoc(rootA, rootB), {
     root,
     outDir,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, 'dark-grid', root),
+    theme: fixtureTheme('dark-grid'),
     themeId: 'dark-grid'
   })
   const victim = compiled.artifact.assetFiles[1]

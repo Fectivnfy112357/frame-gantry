@@ -35,7 +35,7 @@ test('在同次字形准备上取点，保留真实内孔、离散字形块和�
     text: 'i O\nO',
     fontSize: 100,
     contourTolerance: 0.1,
-    font: font('../../../components/themes/font-present/assets/inter-present.woff2'),
+    font: font('../../fixtures/fonts/kerning-metrics.woff2'),
     targets: { count: 1000, transform }
   } as const
   const result = prepareTypography(input)

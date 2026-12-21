@@ -2,14 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { manifestKey } from '@framegantry/schema'
 import type { ComponentManifest, GateVerdict } from '@framegantry/schema'
 import { assetIntegrityGate } from '@framegantry/gates/pre/asset-integrity'
 import { parseGlb } from '../../src/tooling/scripts/blender/glb.mjs'
-import { pooledSpawnSync } from '../helpers/render-lock.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const work = join(root, 'out/gates/blender')
@@ -21,7 +20,6 @@ const sha256 = (buf: Buffer) => createHash('sha256').update(buf).digest('hex')
 // 构建/自检入口：连 PATH 也清掉，保证本机真装了 Blender 时也不会被解析到
 const withoutBlender = { ...process.env, BLENDER_BIN: '/nonexistent/blender-4.5.17', PATH: '/nonexistent' }
 // 渲染入口：只把环境变量指错。清掉 PATH 会连带影响 Chrome 发现，那是另一件事，不该混进这条判据
-const bogusBlenderOnly = { ...process.env, BLENDER_BIN: '/nonexistent/blender-4.5.17' }
 
 /** 造一份结构合法的最小 GLB（与 export.py 无关，只为驱动「产物 → 结构校验 → 哈希登记」这条链）。 */
 function minimalGlb(): Buffer {
@@ -256,61 +254,4 @@ test('CT-BLENDER-04 构建写回登记：sha256/bytes 与落盘一致，G5 通�
     blocked.some((v) => v.status === 'block'),
     'G5 must block after tampering'
   )
-})
-
-// 可移植自检读的是已提交产物本身（篡改副本会失败）
-test('CT-BLENDER-05 可移植自检对已提交模型资产做哈希与结构复核，篡改后失败', () => {
-  const dir = join(work, 'portable-assets')
-  rmSync(dir, { recursive: true, force: true })
-  const src = join(root, 'components/shots/asset3d')
-  const dst = join(dir, 'components/shots/asset3d')
-  mkdirSync(join(dst, 'assets'), { recursive: true })
-  copyFileSync(join(src, 'manifest.json'), join(dst, 'manifest.json'))
-  for (const a of JSON.parse(readFileSync(join(src, 'manifest.json'), 'utf8')).assets)
-    copyFileSync(join(src, a.path), join(dst, a.path))
-
-  const ok = runScript('verify-pipeline.mjs', ['--root', dir, '--lock', lockPath, '--sources', emptySources])
-  assert.equal(ok.status, 0, ok.stdout + ok.stderr)
-  assert.match(ok.stdout || '', /PASS ASSET-PORTABLE :: 1 committed model asset\(s\) consistent/)
-
-  const glb = join(dst, 'assets/knot-metal.glb')
-  const buf = readFileSync(glb)
-  buf[buf.length - 1] = (buf[buf.length - 1] as number) ^ 0xff
-  writeFileSync(glb, buf)
-  const bad = runScript('verify-pipeline.mjs', ['--root', dir, '--lock', lockPath, '--sources', emptySources])
-  assert.equal(bad.status, 1, 'tampered artifact must fail the portable check')
-  assert.match(bad.stdout || '', /FAIL ASSET-PORTABLE/)
-})
-
-// 渲染/校验/门禁路径不探测 Blender——把 BLENDER_BIN 指到不存在的路径，出片照样成立
-test('CT-BLENDER-06 渲染路径不探测 Blender：BLENDER_BIN 无效时仍出片', () => {
-  const out = 'out/gates/blender/render-without-asset-tool'
-  rmSync(join(root, out), { recursive: true, force: true })
-  const res = pooledSpawnSync(
-    process.execPath,
-    [
-      '--experimental-strip-types',
-      'packages/sdk/cli/src/index.ts',
-      'render',
-      '--assembly',
-      'tests/fixtures/assemblies/three-24.json',
-      '--out',
-      out,
-      '--json'
-    ],
-    { cwd: root, encoding: 'utf8', timeout: 600000, env: { ...bogusBlenderOnly, NODE_ENV: 'test' } }
-  )
-  const line = (res.stdout || '')
-    .trim()
-    .split('\n')
-    .find((l) => l.startsWith('{'))
-  assert.ok(line, (res.stdout || '') + (res.stderr || ''))
-  const payload = JSON.parse(line) as { frames: number; framesDir: string }
-  assert.equal(payload.frames, 24, 'rendering must not depend on Blender')
-  assert.equal(res.status, 12)
-  assert.ok(existsSync(payload.framesDir))
-  const log = existsSync(join(root, out, 'hyperframes.log'))
-    ? readFileSync(join(root, out, 'hyperframes.log'), 'utf8')
-    : ''
-  assert.doesNotMatch(log, /E_BLENDER|\[blender-(?:build|verify|export)\]/, 'the render path must not probe Blender')
 })

@@ -12,7 +12,7 @@ const cfg = require('../../../.dependency-cruiser.cjs') as {
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 /** M4 骨架搬迁后的源码根：内核包 + SDK + 组件库（与被测规则里的前缀一一对应）。 */
-const SOURCE_ROOTS = ['packages/engine', 'packages/sdk', 'components']
+const SOURCE_ROOTS = ['packages/engine']
 const ENGINE_PACKAGES = [
   'schema',
   'det',
@@ -48,11 +48,9 @@ function collect(dir: string, edges: Edge[], relBase = ''): Edge[] {
   return edges
 }
 
-/** 作用域名 → 磁盘目录。SDK 的两个包不在 packages/engine 下，不能在映射里压成同一层。 */
+/** 作用域名 → 当前引擎源码目录。 */
 function scopedPackageDir(pkg: string): string | null {
   if (ENGINE_PACKAGES.includes(pkg)) return 'packages/engine/' + pkg
-  if (pkg === 'sdk') return 'packages/sdk/api'
-  if (pkg === 'cli') return 'packages/sdk/cli'
   return null
 }
 
@@ -125,6 +123,8 @@ test('UT-DEP-01..08 十条依赖规则（8 条骨架 + 族下行与深导入）�
       )
       // 前缀可能指向目录（…/postprocess），也可能指向文件前缀（…/schema/src/project → project.ts）
       const literal = path.replace(/^\^/, '').split('(')[0]!.replace(/\/$/, '')
+      // Removed product roots are virtual negative cases below, not live source roots.
+      if (/^(?:packages\/sdk|components)(?:\/|$)/.test(literal)) continue
       const abs = join(root, literal)
       const resolvable =
         existsSync(abs) ||

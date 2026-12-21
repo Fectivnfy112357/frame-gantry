@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildHyperframesArgv, REQUIRED_FLAGS, resolveBrowserPath, classifyCaptureMode } from '@framegantry/runtime'
-import { renderArtifact } from '@framegantry/sdk'
+import { renderArtifact } from '../../../packages/engine/runtime/src/render-segments.ts'
 import { buildFixture } from '../../helpers/assembly.ts'
 import { RefuseError } from '@framegantry/schema'
 

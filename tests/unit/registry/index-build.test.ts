@@ -1,7 +1,6 @@
-import { fileURLToPath } from 'node:url'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -10,18 +9,18 @@ import {
   manifestDigest,
   checkIndexSync
 } from '../../../packages/engine/registry/src/index-build.ts'
+import { fixtureManifest } from '../../helpers/engine-fixtures.ts'
 import { findComponentDir, listComponents } from '../../../packages/engine/registry/src/loader.ts'
 
-const root = fileURLToPath(new URL('../../../', import.meta.url))
-const open = JSON.parse(readFileSync(root + 'components/shots/open/manifest.json', 'utf8'))
-
-/** 门禁夹具组件：只住在测试根（tests/fixtures/components），不是库成员。 */
-const FIXTURE_COMPONENTS = [
-  { id: 'shot.barrel', short: 'barrel', rel: 'tests/fixtures/components/shots/barrel' },
-  { id: 'shot.stallframe', short: 'stallframe', rel: 'tests/fixtures/components/shots/stallframe' },
-  { id: 'shot.rogue', short: 'rogue', rel: 'tests/fixtures/components/shots/rogue' },
-  { id: 'effect.rawprobe', short: 'rawprobe', rel: 'tests/fixtures/components/effects/rawprobe' }
-] as const
+const root = mkdtempSync(join(tmpdir(), 'fg-index-'))
+after(() => rmSync(root, { recursive: true, force: true }))
+const open = {
+  ...fixtureManifest('shot.open', 'dom', ['color.surface', 'color.text']),
+  license: { source: 'self', license: 'MIT', redistributable: true }
+}
+const parent = join(root, 'components/shots/open')
+mkdirSync(parent, { recursive: true })
+writeFileSync(join(parent, 'manifest.json'), JSON.stringify(open))
 
 test('canonicalJson 与键序无关 → digest 稳定', () => {
   const a = { b: 1, a: { d: 2, c: [1, 2] } }
@@ -88,28 +87,6 @@ test('tokenSummary 漂移也要报（不能只看 digest）', () => {
   )
 })
 
-test('UT-REGISTRY-MULTIROOT-01 解析：生产根与测试根都按 id 找到组件', () => {
-  assert.equal(findComponentDir(root, 'shot.open'), join(root, 'components/shots/open'))
-  for (const f of FIXTURE_COMPONENTS) {
-    assert.equal(findComponentDir(root, f.id), join(root, f.rel), f.id + ' 应解析到测试根')
-  }
-})
-
-test('UT-REGISTRY-MULTIROOT-02 索引：生产 registry 索引不含测试根夹具', () => {
-  const listed = listComponents(root).map((c) => c.id)
-  const entryIds = buildRegistryIndex(root, '2026-12-08T00:00:00.000Z').entries.map((e) => e.id)
-  const committed = JSON.parse(readFileSync(root + 'components/registry/index.json', 'utf8')) as {
-    entries: Array<{ id: string }>
-  }
-  for (const f of FIXTURE_COMPONENTS) {
-    assert.ok(!listed.includes(f.short), f.id + ' 不得出现在 listComponents（枚举只扫生产根）')
-    assert.ok(!entryIds.includes(f.id), f.id + ' 不得进重建索引')
-    assert.ok(!committed.entries.some((e) => e.id === f.id), f.id + ' 不得进提交的索引')
-  }
-  // 反向兜底：生产组件仍在，排除不是因为索引被搬空
-  assert.ok(entryIds.includes('shot.open'), '生产组件必须仍在索引里')
-})
-
 test('UT-REGISTRY-MULTIROOT-03 同一 id 生产根优先，测试根独有组件可解析但不进枚举', () => {
   const tmp = mkdtempSync(join(tmpdir(), 'fg-multiroot-'))
   const write = (rel: string, id: string) => {
@@ -161,8 +138,7 @@ test('UT-REGISTRY-LICENSE-01 缺许可时索引仍可重建并保持摘要一致
   const folder = join(dir, 'components/shots/open')
   try {
     mkdirSync(folder, { recursive: true })
-    const source = structuredClone(open)
-    delete source.license
+    const { license: _license, ...source } = open
     writeFileSync(join(folder, 'manifest.json'), JSON.stringify(source))
     const first = buildRegistryIndex(dir, '2026-12-13T00:00:00Z')
     assert.equal(first.entries.length, 1)

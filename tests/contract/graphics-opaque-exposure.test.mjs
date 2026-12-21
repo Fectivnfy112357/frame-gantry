@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { PNG } from 'pngjs'
-import { compileAssembly, loadTheme } from '@framegantry/sdk'
+import { compileAssembly } from '@framegantry/compiler'
+import { engineComponentRoot, fixtureTheme } from '../helpers/engine-fixtures.ts'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 
 test('真实 Three 亚帧提供逐像素不透明证明，混合与失效拒绝', { timeout: 45000 }, async () => {
@@ -23,7 +24,7 @@ test('真实 Three 亚帧提供逐像素不透明证明，混合与失效拒绝'
       {
         path: 'subject',
         stage: 'three',
-        component: { id: 'shot.orbit', version: '1.0.0' }
+        component: { id: 'shot.render-probe', version: '1.0.0' }
       }
     ]
   }
@@ -31,9 +32,9 @@ test('真实 Three 亚帧提供逐像素不透明证明，混合与失效拒绝'
     root,
     outDir: base,
     subframe: true,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, doc.theme.base, root),
+    theme: fixtureTheme(doc.theme.base),
     themeId: doc.theme.base
   })
   const browser = await puppeteer.launch({

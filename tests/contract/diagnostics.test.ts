@@ -173,28 +173,11 @@ test('CT 结构记录：版本不符不读；合法记录给四栏计数与冲�
 })
 
 test('CT 诊断入口不在渲染/创作路径上（静态调用面）', () => {
-  const files = ['packages/sdk/api/src/assembly-render.ts', 'packages/engine/compiler/src/assembly.ts']
+  const files = ['packages/engine/runtime/src/render-segments.ts', 'packages/engine/compiler/src/assembly.ts']
   for (const rel of files) {
     const text = readFileSync(join(root, rel), 'utf8')
     assert.equal(/from '\.\/inspect\.ts'|inspectFilm\s*\(/.test(text), false, rel + ' 不得把诊断接进渲染/创作路径')
   }
-})
-
-test('CT 用 CLI 入口跑一遍：JSON 报告可解析，退出码 0', () => {
-  const path = ensure()
-  const out = execFileSync(
-    process.execPath,
-    ['--experimental-strip-types', 'packages/sdk/cli/src/index.ts', 'inspect', '--media', path, '--json'],
-    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-  )
-  const report = JSON.parse(out.trim()) as {
-    coverage: { pct: number }
-    diagnosticsVersion: string
-    deviations: unknown[]
-  }
-  assert.ok(report.diagnosticsVersion.length > 0)
-  assert.ok(report.coverage.pct >= 0)
-  assert.ok(Array.isArray(report.deviations))
 })
 
 test('CT 黑场凭证契约常量与文档一致（不是随手写的字符串）', () => {

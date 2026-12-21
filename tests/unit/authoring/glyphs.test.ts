@@ -6,9 +6,7 @@ import { readGlyphOutlines, shapeGlyphRun } from '../../../packages/engine/autho
 import { outlineCoverage } from '../../helpers/outline-coverage.ts'
 import { compositeMaterials } from '../../../packages/engine/raster/src/material.ts'
 
-const data = readFileSync(
-  new URL('../../../components/themes/font-present/assets/inter-present.woff2', import.meta.url)
-)
+const data = readFileSync(new URL('../../fixtures/fonts/kerning-metrics.woff2', import.meta.url))
 const font = { id: 'inter-present', data, digest: createHash('sha256').update(data).digest('hex') }
 
 test('排版保留真实推进量、字形身份、基线和重复求解的一致性', () => {

@@ -11,7 +11,7 @@ import type { AssemblyDoc } from '../../packages/engine/schema/src/index.ts'
 import { compileAssembly, interpretAssembly } from '../../packages/engine/compiler/src/assembly.ts'
 import { readStructureRecord } from '../../packages/engine/schema/src/internal/structure-record.ts'
 import { resolveScale } from '../../packages/engine/authoring/src/motion/scale.ts'
-import { loadTheme } from '../../packages/sdk/api/src/theme-load.ts'
+import { engineComponentRoot, fixtureTheme } from '../helpers/engine-fixtures.ts'
 
 /** 装配接线——尺度参照 → 位姿（记录 confirmed）→ 宿主逐帧应用；() */
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -25,7 +25,7 @@ function doc(over: Partial<AssemblyDoc> = {}): AssemblyDoc {
     components: [
       {
         path: 'flight',
-        component: { id: 'shot.scale-flight', version: '1.0.0' },
+        component: { id: 'shot.render-probe', version: '1.0.0' },
         stage: 'three',
         slots: { speed: 12, altitude: 0.5 }
       }
@@ -54,15 +54,15 @@ async function compileInto(name: string, d: AssemblyDoc, subframe = false) {
     root,
     outDir,
     subframe,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, d.theme.base, root),
+    theme: fixtureTheme(d.theme.base),
     themeId: d.theme.base
   })
 }
 
 function flightResolution() {
-  const manifest = JSON.parse(readFileSync(join(root, 'components/shots/scale-flight/manifest.json'), 'utf8'))
+  const manifest = JSON.parse(readFileSync(join(engineComponentRoot, 'shots/render-probe/manifest.json'), 'utf8'))
   return {
     ok: true as const,
     faults: [],
@@ -70,15 +70,15 @@ function flightResolution() {
       {
         declaredPath: 'flight',
         instancePath: 'flight',
-        id: 'shot.scale-flight',
+        id: 'shot.render-probe',
         version: '1.0.0',
         stage: 'three' as const,
-        dir: join(root, 'components/shots/scale-flight'),
+        dir: join(engineComponentRoot, 'shots/render-probe'),
         rootKind: 'packaged' as const,
         manifest
       }
     ],
-    roots: [{ kind: 'packaged' as const, path: join(root, 'components') }],
+    roots: [{ kind: 'packaged' as const, path: engineComponentRoot }],
     extras: []
   }
 }

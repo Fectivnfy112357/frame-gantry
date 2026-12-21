@@ -8,106 +8,16 @@ import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { PNG } from 'pngjs'
 import { compileAssembly } from '@framegantry/compiler'
-import { loadTheme } from '@framegantry/sdk'
+import { engineComponentRoot, fixtureTheme, fixtureManifest } from '../helpers/engine-fixtures.ts'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
-
-test('真实装配的横竖图表服从面板并区分有限极值、零、缺失和折线断点', { timeout: 45000 }, async () => {
-  const root = process.cwd()
-  const n = Number.MAX_VALUE
-  const executablePath = findCaptureBrowser(process.env, homedir())
-  assert.ok(executablePath)
-  const browser = await puppeteer.launch({
-    executablePath,
-    args: ['--no-sandbox', '--allow-file-access-from-files', '--disable-gpu']
-  })
-  try {
-    for (const [width, height, panel] of [
-      [320, 180, null],
-      [128, 240, { x: 8, y: 21, w: 87, h: 202 }]
-    ]) {
-      const doc = {
-        assemblyVersion: 'qpa/1.1.0',
-        composition: { id: 'scale', width, height, fps: 24, durationFrames: 36, seed: 4 },
-        theme: { base: 'dark-grid' },
-        components: ['line', 'bar'].map((name) => ({
-          path: name,
-          stage: 'dom',
-          component: { id: 'dataviz.' + name + '-series', version: '1.0.0' },
-          slots: { series: [-n, null, 0, n] },
-          ...(panel ? { rect: panel } : {})
-        }))
-      }
-      const { artifact } = await compileAssembly(doc, {
-        root,
-        outDir: resolve('out/scale-page-' + width),
-        packagedComponentRoot: join(root, 'components'),
-        toolchainRoot: root,
-        theme: loadTheme(root, doc.theme.base, root),
-        themeId: doc.theme.base
-      })
-      const page = await browser.newPage()
-      try {
-        await page.setViewport({ width, height })
-        await page.goto(pathToFileURL(artifact.entry).href)
-        const result = await page.evaluate(async () => {
-          await window.__ready
-          window.__timelines.scale.time(3 / 24)
-          const svg = document.querySelector('[data-instance="line"] svg')
-          const bar = document.querySelector('[data-instance="bar"]')
-          return {
-            viewBox: svg.getAttribute('viewBox'),
-            command: svg.querySelector('path').getAttribute('d'),
-            styles: [...bar.querySelectorAll('div')]
-              .filter((node) => node.style.height.endsWith('px'))
-              .map((node) => [
-                node.style.display,
-                parseFloat(node.style.left),
-                parseFloat(node.style.top),
-                parseFloat(node.style.width),
-                parseFloat(node.style.height)
-              ])
-          }
-        })
-        const w = panel?.w ?? width,
-          h = panel?.h ?? height
-        const commands = [...result.command.matchAll(/([ML])([^ ]+) ([^ ]+)/g)].map(([_, c, x, y]) => [
-          c,
-          Number(x),
-          Number(y)
-        ])
-        assert.equal(result.viewBox, `0 0 ${w} ${h}`)
-        assert.deepEqual(
-          commands.map(([c]) => c),
-          ['M', 'M', 'L']
-        )
-        for (const [, x, y] of commands) assert.ok(x > 0 && y > 0 && x < w && y < h)
-        assert.ok(commands[0][2] > commands[1][2] && commands[1][2] > commands[2][2])
-        const [negative, absent, zero, positive] = result.styles.slice(-4)
-        assert.equal(absent[0], 'none')
-        assert.equal(zero[0], '')
-        assert.equal(zero[4], 0)
-        assert.ok(Math.abs(negative[2] - commands[1][2]) < 1e-3)
-        assert.ok(Math.abs(positive[2] - commands[2][2]) < 1e-3)
-        assert.ok(Math.abs(negative[4] - positive[4]) < 1e-3 && negative[4] > 0)
-        assert.ok(positive[1] + positive[3] <= w)
-        assert.ok(result.styles.length >= 7, 'zero axis and actual ticks are adopted')
-      } finally {
-        await page.close()
-      }
-    }
-  } finally {
-    await browser.close()
-  }
-})
 
 test('装配实装字形随画幅换行，保留字孔和正常舞台的裁剪边界', { timeout: 45000 }, async () => {
   const root = process.cwd()
   const project = resolve('out/reflow-project')
   const dir = join(project, 'components/dataviz/typography-probe')
   mkdirSync(join(dir, 'src'), { recursive: true })
-  const manifest = JSON.parse(readFileSync('components/dataviz/line-series/manifest.json', 'utf8'))
   const id = 'dataviz.typography-probe'
-  Object.assign(manifest, { id, inputs: [] })
+  const manifest = fixtureManifest(id, 'dom', ['color.accent'])
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest))
   const font = readFileSync('tests/fixtures/fonts/typography-regular.ttf')
   const digest = createHash('sha256').update(font).digest('hex')
@@ -178,9 +88,9 @@ test('装配实装字形随画幅换行，保留字孔和正常舞台的裁剪�
       const { artifact } = await compileAssembly(doc, {
         root: project,
         outDir: resolve('out/reflow-' + width),
-        packagedComponentRoot: join(root, 'components'),
+        packagedComponentRoot: engineComponentRoot,
         toolchainRoot: root,
-        theme: loadTheme(root, doc.theme.base, root),
+        theme: fixtureTheme(doc.theme.base),
         themeId: doc.theme.base
       })
       const page = await browser.newPage()

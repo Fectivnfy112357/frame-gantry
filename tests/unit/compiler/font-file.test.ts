@@ -4,7 +4,7 @@ import { brotliCompressSync, brotliDecompressSync } from 'node:zlib'
 import { test } from 'node:test'
 import { advanceWidth, coversCodepoint, readFontFacts } from '../../../packages/engine/compiler/src/font-file.ts'
 
-const WOFF2 = new URL('../../../components/themes/font-present/assets/inter-present.woff2', import.meta.url)
+const WOFF2 = new URL('../../fixtures/fonts/kerning-metrics.woff2', import.meta.url)
 
 test('UT-FONT-FACTS-01 真实 woff2：覆盖与单位可读，未覆盖码点如实判否', () => {
   const facts = readFontFacts(WOFF2)

@@ -4,18 +4,32 @@ import { createDomainMount } from '../../../packages/engine/compiler/src/domain-
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync, statSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { compileAssembly, loadTheme } from '@framegantry/sdk'
+import { compileAssembly } from '@framegantry/compiler'
+import { engineComponentRoot, fixtureTheme } from '../../helpers/engine-fixtures.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 async function compileFixture(name: string, out: string) {
   const dir = join(root, 'out/unit', out)
   rmSync(dir, { recursive: true, force: true })
-  const input = JSON.parse(readFileSync(join(root, 'tests/fixtures/assemblies', name + '.json'), 'utf8'))
+  const three = name === 'three-24'
+  const input = {
+    assemblyVersion: 'qpa/1.1.0',
+    composition: { id: 'wire', width: 320, height: 180, fps: 24, durationFrames: 24, seed: 2 },
+    theme: { base: 'engine-fixture' },
+    components: [
+      {
+        path: 'main',
+        stage: three ? 'three' : 'dom',
+        component: { id: three ? 'shot.render-probe' : 'effect.engine-probe', version: '1.0.0' }
+      }
+    ]
+  }
   const c = await compileAssembly(input, {
     root,
     outDir: dir,
-    theme: loadTheme(root, input.theme.base),
+    packagedComponentRoot: engineComponentRoot,
+    theme: fixtureTheme(input.theme.base),
     themeId: input.theme.base
   })
   return { c, html: readFileSync(c.artifact.entry, 'utf8'), dir }

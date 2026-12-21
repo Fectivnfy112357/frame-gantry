@@ -1,7 +1,7 @@
 import { sampleRuns } from '../../helpers/contract-runs.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readSceneProducerDeclaration, scanAssetReferenceCalls } from '@framegantry/compiler'
@@ -135,29 +135,6 @@ test('GR-G25-ASSETREF-04 字面量与字面量集合的成员访问 → 放行',
     [],
     JSON.stringify(ok)
   )
-})
-
-test('G25 validates the real Gorge producer registration, not dynamic ordinary asset arguments', () => {
-  const gorge = join(root, 'components/shots/scene-gorge')
-  const manifest = JSON.parse(readFileSync(join(gorge, 'manifest.json'), 'utf8'))
-  const used = readFileSync(join(gorge, 'src/index.ts'), 'utf8')
-  const fixture = { source: readFileSync(join(gorge, 'src/scene-inputs.json'), 'utf8'), assets: manifest.assets }
-  const isDynamic = ({ ruleId }: { ruleId: string }) => ruleId === 'G25/PUB-ASSET-REF-DYNAMIC'
-  assert.ok(!runWithSource('bound-gorge', used, fixture).some(isDynamic))
-  for (const [name, source, scene] of [
-    [
-      'undeclared-path',
-      used,
-      { ...fixture, assets: fixture.assets.filter(({ path }: { path: string }) => !path.includes('spire')) }
-    ],
-    [
-      'wrong-kind',
-      used,
-      { ...fixture, assets: fixture.assets.map((asset: { kind: string }) => ({ ...asset, kind: 'scene' })) }
-    ],
-    ['declared-and-dynamic', used + '\n export const invalid = (opts, name) => opts.asset(name)', fixture]
-  ] as const)
-    assert.ok(runWithSource(name, source, scene).some(isDynamic), name)
 })
 
 test('only the producer export from an emitted local binding can register assets; dead branches and regex are not adoption', async () => {

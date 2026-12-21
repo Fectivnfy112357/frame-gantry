@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { compileAssembly, loadTheme } from '@framegantry/sdk'
+import { compileAssembly } from '@framegantry/compiler'
+import { engineComponentRoot, fixtureTheme } from '../../helpers/engine-fixtures.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -14,7 +15,8 @@ async function compileWith(name: string, out: string) {
   const c = await compileAssembly(input, {
     root,
     outDir: dir,
-    theme: loadTheme(root, input.theme.base),
+    packagedComponentRoot: engineComponentRoot,
+    theme: fixtureTheme(input.theme.base),
     themeId: input.theme.base
   })
   return { c, html: readFileSync(c.artifact.entry, 'utf8'), dir }

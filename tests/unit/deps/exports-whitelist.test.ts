@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const PKG_GROUPS = ['packages/engine', 'packages/sdk']
+const PKG_GROUPS = ['packages/engine']
 
 interface Pkg {
   name: string
@@ -78,7 +78,6 @@ test('UT-EXPORTS-01 每个工作区包的 exports 是显式白名单：无通配
 test('UT-EXPORTS-02 仓内所有 @framegantry/<pkg>/<sub> 导入都在该包 exports 白名单内', () => {
   const specs = [
     ...collectSpecifiers(join(root, 'packages'), []),
-    ...collectSpecifiers(join(root, 'components'), []),
     ...collectSpecifiers(join(root, 'src'), []),
     ...collectSpecifiers(join(root, 'tests'), [])
   ]
@@ -148,11 +147,6 @@ test('UT-EXPORTS-05 深层导入不是靠 tsconfig paths 绕过的（paths 只�
   const paths = ts.compilerOptions?.paths ?? {}
   const keys = Object.keys(paths)
   assert.ok(keys.includes('@framegantry/*'), 'tsconfig paths 必须包含包作用域通配入口')
-  assert.deepEqual(
-    paths['@framegantry/sdk'],
-    ['packages/sdk/api/src/index.ts'],
-    'SDK 根 alias 只用于让当前 checkout 的包入口参与 typecheck'
-  )
   for (const key of keys) {
     assert.ok(
       key === '@framegantry/*' || /^@framegantry\/[^/]+$/.test(key),

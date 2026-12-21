@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFileSync, existsSync, statSync } from 'node:fs'
 import { join, extname } from 'node:path'
-import { compileAssembly, loadTheme } from '@framegantry/sdk'
+import { compileAssembly } from '@framegantry/compiler'
+import { engineComponentRoot, fixtureTheme } from '../helpers/engine-fixtures.ts'
 import { findCaptureBrowser, EXPECTED_GL_FLAGS } from '@framegantry/runtime'
 import puppeteer from 'puppeteer-core'
 
@@ -26,17 +27,19 @@ const MIME: Record<string, string> = {
 test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求均为 0', async () => {
   const outDir = join(root, 'out/gates/only-a')
   const input = JSON.parse(readFileSync(join(root, 'tests/fixtures/assemblies/contract-a.json'), 'utf8'))
+  input.components = [{ path: 'probe', stage: 'dom', component: { id: 'effect.engine-probe', version: '1.0.0' } }]
   const c = await compileAssembly(input, {
     root,
     outDir,
-    theme: loadTheme(root, input.theme.base),
+    packagedComponentRoot: engineComponentRoot,
+    theme: fixtureTheme(input.theme.base),
     themeId: input.theme.base
   })
 
   assert.equal(c.artifact.componentClosure.length, 1, 'closure must contain only the referenced component')
-  assert.equal(c.artifact.componentClosure[0]!.id, 'layout.two-column')
+  assert.equal(c.artifact.componentClosure[0]!.id, 'effect.engine-probe')
   assert.ok(
-    !existsSync(join(outDir, 'components', 'open@1.0.0.js')),
+    !existsSync(join(outDir, 'components', 'render-probe@1.0.0.js')),
     'unreferenced component bundle must not be emitted'
   )
 
@@ -82,10 +85,13 @@ test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求�
   const logged = serverLog.filter((p) => !p.startsWith('/favicon'))
   assert.ok(logged.includes('/index.html'), 'index.html must be requested: ' + logged.join(','))
   assert.ok(
-    logged.some((p) => p.endsWith('/two-column@1.0.0.js')),
+    logged.some((p) => p.endsWith('/engine-probe@1.0.0.js')),
     'referenced component must be requested: ' + logged.join(',')
   )
-  assert.ok(!logged.some((p) => /open@/.test(p)), 'B component module must not be requested: ' + logged.join(','))
+  assert.ok(
+    !logged.some((p) => /render-probe@/.test(p)),
+    'B component module must not be requested: ' + logged.join(',')
+  )
   assert.ok(!logged.some((p) => p.startsWith('/assets/')), 'no asset chain requests expected: ' + logged.join(','))
 
   // 导航文档本身走 navigation timing，不在 resource 列表里：两侧都排除后再比。

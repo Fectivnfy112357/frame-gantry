@@ -19,7 +19,7 @@ import {
 } from '../../packages/engine/schema/src/internal/structure-record.ts'
 import { compileAssembly } from '../../packages/engine/compiler/src/assembly.ts'
 import { solveCameraTrack } from '../../packages/engine/compiler/src/structure-record.ts'
-import { loadTheme } from '../../packages/sdk/api/src/theme-load.ts'
+import { engineComponentRoot, fixtureTheme } from '../helpers/engine-fixtures.ts'
 
 /**
  * CT / 05 / 06：结构记录的 （证据链延迟）、（实体/表象/去重）、（相机位姿与速度）。
@@ -41,10 +41,10 @@ function doc(over: Partial<AssemblyDoc> = {}): AssemblyDoc {
     composition: { id: 'installed-structure', width: 320, height: 180, fps: 24, durationFrames: 24, seed: 3 },
     theme: { base: 'dark-grid' },
     components: [
-      { path: 'a', component: { id: 'effect.pulse', version: '1.0.0' }, stage: 'dom' },
+      { path: 'a', component: { id: 'effect.engine-probe', version: '1.0.0' }, stage: 'dom' },
       {
         path: 'b',
-        component: { id: 'effect.pulse', version: '1.0.0' },
+        component: { id: 'effect.engine-probe', version: '1.0.0' },
         stage: 'dom',
         startFrame: 8,
         durationFrames: 16
@@ -61,9 +61,9 @@ async function compile(name: string, d: AssemblyDoc) {
   return compileAssembly(d, {
     root,
     outDir,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, d.theme.base, root),
+    theme: fixtureTheme(d.theme.base),
     themeId: d.theme.base
   })
 }

@@ -8,15 +8,21 @@ import puppeteer from 'puppeteer-core'
 import { PNG } from 'pngjs'
 import { createHash } from 'node:crypto'
 import { compileAssembly } from '@framegantry/compiler'
-import { loadTheme } from '@framegantry/sdk'
+import { engineComponentRoot, fixtureTheme, fixtureManifest } from '../helpers/engine-fixtures.ts'
 import { findCaptureBrowser } from '../../packages/engine/runtime/src/render-env.ts'
 
 const root = process.cwd()
-const example = join(root, 'packages/sdk/api/examples/scenery')
 const project = resolve('out/domain-mount-project')
 const component = join(project, 'components/shots/pool')
 mkdirSync(join(component, 'src'), { recursive: true })
-writeFileSync(join(component, 'manifest.json'), readFileSync(join(example, 'components/shots/pool/manifest.json')))
+const waterManifest = fixtureManifest('shot.pool', 'three', [
+  'color.surface',
+  'color.text',
+  'color.accent',
+  'color.muted'
+])
+waterManifest.randomness.usesSeed = true
+writeFileSync(join(component, 'manifest.json'), JSON.stringify(waterManifest))
 writeFileSync(
   join(component, 'src/index.ts'),
   `export default {
@@ -65,8 +71,7 @@ writeFileSync(
 )
 const hud = join(project, 'components/effects/hud')
 mkdirSync(join(hud, 'src'), { recursive: true })
-const hudManifest = JSON.parse(readFileSync(join(root, 'components/effects/pulse/manifest.json'), 'utf8'))
-hudManifest.id = 'effect.hud'
+const hudManifest = fixtureManifest('effect.hud', 'dom', ['color.surface', 'color.text', 'color.accent'])
 writeFileSync(join(hud, 'manifest.json'), JSON.stringify(hudManifest))
 writeFileSync(
   join(hud, 'src/index.ts'),
@@ -106,8 +111,7 @@ const gltf = JSON.stringify({
   scene: 0
 })
 writeFileSync(join(skeletonComponent, 'assets/actor.gltf'), gltf)
-const skeletonManifest = JSON.parse(readFileSync(join(example, 'components/shots/pool/manifest.json'), 'utf8'))
-skeletonManifest.id = 'shot.skeleton'
+const skeletonManifest = fixtureManifest('shot.skeleton', 'three')
 skeletonManifest.assets = [
   {
     path: 'assets/actor.gltf',
@@ -163,9 +167,20 @@ for (const dir of [skeletonComponent, goodSkeletonComponent]) {
     }
   })
 }
-const input = JSON.parse(readFileSync(join(example, 'pool.json'), 'utf8'))
-input.composition.width = 480
-input.composition.height = 270
+const input = {
+  assemblyVersion: 'qpa/1.1.0',
+  composition: { id: 'pool', width: 480, height: 270, fps: 24, durationFrames: 72, seed: 7 },
+  theme: { base: 'engine-fixture' },
+  components: [
+    {
+      path: 'pool',
+      stage: 'three',
+      component: { id: 'shot.pool', version: '1.0.0' },
+      startFrame: 0,
+      durationFrames: 72
+    }
+  ]
+}
 const browserPath = findCaptureBrowser(process.env, homedir())
 assert.ok(browserPath, 'capture browser required')
 
@@ -177,9 +192,9 @@ async function compile(level, name) {
   return compileAssembly(doc, {
     root: project,
     outDir,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, doc.theme.base, root),
+    theme: fixtureTheme(doc.theme.base),
     themeId: doc.theme.base
   })
 }
@@ -191,14 +206,14 @@ test('正式装配页面先准备真实接触事件再显示水面，不支持�
   const negative = await compile('L1', 'domain-mount-negative')
   const absentDoc = structuredClone(input)
   absentDoc.components = [
-    { path: 'pulse', stage: 'dom', component: { id: 'effect.pulse', version: '1.0.0' }, solve: { level: 'L0' } }
+    { path: 'pulse', stage: 'dom', component: { id: 'effect.engine-probe', version: '1.0.0' }, solve: { level: 'L0' } }
   ]
   const absent = await compileAssembly(absentDoc, {
     root: project,
     outDir: resolve('out/domain-mount-absent'),
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, absentDoc.theme.base, root),
+    theme: fixtureTheme(absentDoc.theme.base),
     themeId: absentDoc.theme.base
   })
   console.info('stage: launch browser')
@@ -291,9 +306,9 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
       await compileAssembly(doc, {
         root: project,
         outDir: resolve('out/domain-hud-' + index),
-        packagedComponentRoot: join(root, 'components'),
+        packagedComponentRoot: engineComponentRoot,
         toolchainRoot: root,
-        theme: loadTheme(root, doc.theme.base, root),
+        theme: fixtureTheme(doc.theme.base),
         themeId: doc.theme.base
       })
     )
@@ -316,9 +331,9 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
       await compileAssembly(doc, {
         root: project,
         outDir: resolve('out/domain-hud-locked-' + index),
-        packagedComponentRoot: join(root, 'components'),
+        packagedComponentRoot: engineComponentRoot,
         toolchainRoot: root,
-        theme: loadTheme(root, doc.theme.base, root),
+        theme: fixtureTheme(doc.theme.base),
         themeId: doc.theme.base
       })
     )
@@ -330,9 +345,9 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
       compileAssembly(doc, {
         root: project,
         outDir: resolve('out/domain-hud-invalid'),
-        packagedComponentRoot: join(root, 'components'),
+        packagedComponentRoot: engineComponentRoot,
         toolchainRoot: root,
-        theme: loadTheme(root, doc.theme.base, root),
+        theme: fixtureTheme(doc.theme.base),
         themeId: doc.theme.base
       }),
       pattern
@@ -360,9 +375,9 @@ test('HUD 先后声明都读取同一真实角色与最终相机投影', { timeo
   const absent = await compileAssembly(absentDoc, {
     root: project,
     outDir: resolve('out/domain-hud-absent'),
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, absentDoc.theme.base, root),
+    theme: fixtureTheme(absentDoc.theme.base),
     themeId: absentDoc.theme.base
   })
   const browser = await puppeteer.launch({
@@ -516,9 +531,9 @@ test('实际模型缺声明骨骼时首帧前拒绝并释放模型几何', { tim
   const compiled = await compileAssembly(doc, {
     root: project,
     outDir: resolve('out/domain-missing-bone'),
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, doc.theme.base, root),
+    theme: fixtureTheme(doc.theme.base),
     themeId: doc.theme.base
   })
   const validDoc = structuredClone(doc)
@@ -527,9 +542,9 @@ test('实际模型缺声明骨骼时首帧前拒绝并释放模型几何', { tim
   const valid = await compileAssembly(validDoc, {
     root: project,
     outDir: resolve('out/domain-valid-bone'),
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, validDoc.theme.base, root),
+    theme: fixtureTheme(validDoc.theme.base),
     themeId: validDoc.theme.base
   })
   const browser = await puppeteer.launch({
@@ -622,9 +637,9 @@ test('真实资产加载次序互换时跨实例标注保持同一结果', { tim
       await compileAssembly(doc, {
         root: project,
         outDir: resolve('out/domain-hud-load-' + index),
-        packagedComponentRoot: join(root, 'components'),
+        packagedComponentRoot: engineComponentRoot,
         toolchainRoot: root,
-        theme: loadTheme(root, doc.theme.base, root),
+        theme: fixtureTheme(doc.theme.base),
         themeId: doc.theme.base
       })
     )
@@ -760,9 +775,9 @@ test('真实水面与喷溅在 24/60 fps 的顺播、反序和冷跳转中响应
       const result = await compileAssembly(doc, {
         root: project,
         outDir: resolve('out', 'domain-contact-clock-' + fps),
-        packagedComponentRoot: join(root, 'components'),
+        packagedComponentRoot: engineComponentRoot,
         toolchainRoot: root,
-        theme: loadTheme(root, doc.theme.base, root),
+        theme: fixtureTheme(doc.theme.base),
         themeId: doc.theme.base
       })
       const forward = await read(result.artifact, cues)
@@ -837,9 +852,9 @@ test('完整不透明 Three 场景提供可见性，实际标注与遮挡像素�
   const { artifact } = await compileAssembly(doc, {
     root: project,
     outDir: resolve('out/domain-opaque-anchor'),
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, doc.theme.base, root),
+    theme: fixtureTheme(doc.theme.base),
     themeId: doc.theme.base
   })
   const browser = await puppeteer.launch({

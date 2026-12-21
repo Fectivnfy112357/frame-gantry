@@ -8,7 +8,7 @@ import { readStructureRecord } from '../../packages/engine/schema/src/internal/s
 import type { AssemblyDoc, ComponentManifest } from '../../packages/engine/schema/src/index.ts'
 import type { AssemblyResolution } from '../../packages/engine/registry/src/index.ts'
 import { compileAssembly, interpretAssembly } from '../../packages/engine/compiler/src/assembly.ts'
-import { loadTheme } from '../../packages/sdk/api/src/theme-load.ts'
+import { engineComponentRoot, fixtureTheme } from '../helpers/engine-fixtures.ts'
 
 /**
  * 加性扩展「一实体多表象」。
@@ -26,10 +26,10 @@ function doc(over: Partial<AssemblyDoc> = {}): AssemblyDoc {
     composition: { id: 'installed-r2', width: 320, height: 180, fps: 24, durationFrames: 24, seed: 3 },
     theme: { base: 'dark-grid' },
     components: [
-      { path: 'a', component: { id: 'effect.pulse', version: '1.0.0' }, stage: 'dom' },
+      { path: 'a', component: { id: 'effect.engine-probe', version: '1.0.0' }, stage: 'dom' },
       {
         path: 'b',
-        component: { id: 'effect.pulse', version: '1.0.0' },
+        component: { id: 'effect.engine-probe', version: '1.0.0' },
         stage: 'dom',
         startFrame: 8,
         durationFrames: 16
@@ -41,7 +41,7 @@ function doc(over: Partial<AssemblyDoc> = {}): AssemblyDoc {
 
 function resolutionFor(paths: string[]): AssemblyResolution {
   const manifest = JSON.parse(
-    readFileSync(join(root, 'components', 'effects', 'pulse', 'manifest.json'), 'utf8')
+    readFileSync(join(engineComponentRoot, 'effects', 'engine-probe', 'manifest.json'), 'utf8')
   ) as ComponentManifest
   return {
     ok: true,
@@ -49,14 +49,14 @@ function resolutionFor(paths: string[]): AssemblyResolution {
     components: paths.map((p) => ({
       declaredPath: p,
       instancePath: p,
-      id: 'effect.pulse',
+      id: 'effect.engine-probe',
       version: '1.0.0',
       stage: 'dom',
-      dir: join(root, 'components/effects/pulse'),
+      dir: join(engineComponentRoot, 'effects/engine-probe'),
       rootKind: 'project' as const,
       manifest
     })),
-    roots: [{ kind: 'project', path: join(root, 'components') }],
+    roots: [{ kind: 'project', path: engineComponentRoot }],
     extras: []
   }
 }
@@ -68,9 +68,9 @@ async function compileInto(name: string, d: AssemblyDoc) {
   return compileAssembly(d, {
     root,
     outDir,
-    packagedComponentRoot: join(root, 'components'),
+    packagedComponentRoot: engineComponentRoot,
     toolchainRoot: root,
-    theme: loadTheme(root, d.theme.base, root),
+    theme: fixtureTheme(d.theme.base),
     themeId: d.theme.base
   })
 }

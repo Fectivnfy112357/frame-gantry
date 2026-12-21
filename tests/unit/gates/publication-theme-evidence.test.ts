@@ -1,5 +1,6 @@
 import { sampleRuns, samplePublish } from '../../helpers/contract-runs.ts'
 import { fileURLToPath } from 'node:url'
+import { fixtureTheme } from '../../helpers/engine-fixtures.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
@@ -114,7 +115,7 @@ const THEME_EXTRA_PREFIXES = ['raster.', 'material.', 'post.dof.', 'line.']
 const THEME_PART_COLORS = new Set(['color.success', 'color.warning'])
 const THEME_EXTRA_KEYS = Object.keys(
   (
-    JSON.parse(readFileSync(join(root, 'components/themes/dark-grid/theme.json'), 'utf8')) as {
+    fixtureTheme('dark-grid') as {
       semantic: Record<string, string>
     }
   ).semantic
@@ -268,30 +269,20 @@ test('GT-G25-SRC-MISSING 目录在但没有源码 → needs-evidence（无法证
   assert.ok(!has(vs, 'G25/PUB-OK', 'pass'))
 })
 
-test('GN-G25-CONTRACT 契约报告没覆盖被审计组件 → needs-evidence（不得只看总量）', () => {
-  const c = mkCase('ct-missing', { indexMode: 'good' })
-  const pub = publishAll()
-  pub.contractTests[0]!.componentId = 'shot.other'
-  const vs = run25(c, { publish: pub })
-  assert.ok(has(vs, 'G25/PUB-CONTRACT-MISSING', 'needs-evidence'), JSON.stringify(vs))
-})
-
 const fixture = (file: string) => JSON.parse(readFileSync(join(root, 'tests/fixtures/gates', file), 'utf8'))
+const emptyLibrary = join(root, 'out/gates/c-unit/empty-library')
+mkdirSync(emptyLibrary, { recursive: true })
 const run29 = (over: any = {}) =>
   themeIsolationGate.run({
     stage: 'PUB',
     plan,
     project: { id: 'x', theme: { base: 'dark-grid' }, thresholds: DEFAULT_THRESHOLDS },
     manifestSet: new Map(),
-    root,
-    workDir: root,
+    root: emptyLibrary,
+    workDir: emptyLibrary,
     overrides: { forced: [], waivers: [], envDrift: false },
     artifact: { themeResolved: { id: 'dark-grid', tokens: G29_TOKENS } },
-    publish:
-      over.publish ??
-      (over.root
-        ? samplePublish(over.root)
-        : { contractTests: JSON.parse(readFileSync(join(root, 'components/registry/contract-tests.json'), 'utf8')) }),
+    publish: over.publish ?? (over.root ? samplePublish(over.root) : { contractTests: [] }),
     componentDirs: {},
     ...over
   }) as Array<{ ruleId: string; status: string }>
@@ -372,14 +363,6 @@ test('GR-G29-WAIVER 用真实路径登记的三要素 waiver 能命中（--lint-
   assert.ok(!has(waived, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(waived))
   assert.ok(has(waived, 'G29/PUB-OK', 'pass'), JSON.stringify(waived))
 })
-
-test('UT-G29-PATHS 真实库：collectLibrarySources 的每条路径都存在（机械核对）', async () => {
-  const { collectLibrarySources } = await import('../../../packages/engine/gates/src/publish/theme-isolation.ts')
-  const sources = collectLibrarySources(root)
-  assert.ok(sources.length >= 10, 'should scan the 10 library components')
-  const missing = sources.filter((s) => !existsSync(join(root, s.file))).map((s) => s.file)
-  assert.deepEqual(missing, [], '每个证据路径都必须指向真实文件')
-})
 test('GT-G29-08 组件里写 stroke-width 数值字面量 → PUB-THEME-LITERAL block', () => {
   const dir = join(root, 'out/gates/c-unit/lib-stroke-width')
   rmSync(dir, { recursive: true, force: true })
@@ -389,14 +372,6 @@ test('GT-G29-08 组件里写 stroke-width 数值字面量 → PUB-THEME-LITERAL 
   writeFileSync(join(comp, 'src/index.ts'), 'export default { mount(el) { el.style.strokeWidth = 5 } }')
   const vs = run29({ root: dir })
   assert.ok(has(vs, 'G29/PUB-THEME-LITERAL', 'block'), JSON.stringify(vs))
-})
-
-test('GR-G29-01 全库干净 → PUB-OK pass', () => {
-  const vs = run29({
-    publish: { contractTests: JSON.parse(readFileSync(join(root, 'components/registry/contract-tests.json'), 'utf8')) }
-  })
-  assert.deepEqual(blocks(vs), [], JSON.stringify(vs))
-  assert.ok(has(vs, 'G29/PUB-OK', 'pass'))
 })
 
 test('G29 用实际部件主题键；缺少已声明颜色时仍阻断', () => {
@@ -425,20 +400,6 @@ test('GT-G29-01 库内字面色值 → PUB-THEME-LITERAL block', () => {
 
 test('GN-G29-REPORT 缺运行证据不能放行', () => {
   assert.ok(has(run29({ publish: undefined }), 'G29/PUB-THEME-EVIDENCE', 'needs-evidence'))
-})
-test('GT-G29-PIXELS 主题变化但目标像素不变', () => {
-  const publish = {
-    contractTests: JSON.parse(
-      readFileSync(join(root, 'components/registry/contract-tests.json'), 'utf8')
-    ) as ReturnType<typeof samplePublish>['contractTests']
-  }
-  for (const side of ['pass', 'fail']) {
-    const pixels = fixture('theme-isolation/must-' + side + '/pixels.json')
-    for (const run of publish.contractTests[0]!.runs)
-      run.pixelDigest = pixels[run.theme === 'dark-grid' ? 0 : 1].repeat(64)
-    if (side === 'pass') assert.ok(has(run29({ publish }), 'G29/PUB-OK', 'pass'))
-  }
-  assert.ok(has(run29({ publish }), 'G29/PUB-THEME-EVIDENCE', 'block'))
 })
 test('GT-G25-CROSS 对角线与换名重复输入均阻断', () => {
   const c = mkCase('cross', { indexMode: 'good' })

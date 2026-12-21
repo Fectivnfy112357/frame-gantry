@@ -64,9 +64,11 @@ test('UT-REG-ROOT-01 项目级自定义根参与按 id 解析，且不进库成�
 test('UT-REG-ROOT-02 同一个 id 在多处出现时显式冲突，不静默遮蔽', () => {
   const s = freshScratch()
   // 与库内组件同名
-  writeComponent(s, 'hud', 'subtitle-bar', 'hud.subtitle-bar')
+  const extra = join(s, 'extra')
+  writeComponent(join(s, 'components'), 'hud', 'subtitle-bar', 'hud.subtitle-bar')
+  writeComponent(extra, 'hud', 'subtitle-bar', 'hud.subtitle-bar')
   assert.equal(
-    codeOf(() => findComponentDir(root, 'hud.subtitle-bar', [s])),
+    codeOf(() => findComponentDir(s, 'hud.subtitle-bar', [extra])),
     'E_COMPONENT_ID_CONFLICT'
   )
   // 两个自定义根提供同一个 id
@@ -90,7 +92,10 @@ test('UT-REG-ROOT-03 非法根各有明确错误码（不存在/非目录/库内
     'E_COMPONENT_ROOT_NOT_DIR'
   )
   assert.equal(
-    codeOf(() => resolveComponentRoots(root, ['components/atoms'])),
+    codeOf(() => {
+      mkdirSync(join(s, 'components/atoms'), { recursive: true })
+      return resolveComponentRoots(s, ['components/atoms'])
+    }),
     'E_COMPONENT_ROOT_INSIDE_LIBRARY'
   )
   const badGroup = join(s, 'bad-group')
@@ -125,17 +130,18 @@ test('UT-REG-ROOT-04 loadManifestSet 走自定义根，missing 为空；缺失�
 
 test('UT-REG-ROOT-07 package components supplement the project root while project components override same ids', () => {
   const s = freshScratch()
-  const packagedComponents = join(s, 'sdk-components')
+  const packagedComponents = join(s, 'provided-components')
+  writeComponent(join(s, 'components'), 'layouts', 'title-card', 'layout.title-card')
   writeComponent(packagedComponents, 'hud', 'package-only', 'hud.package-only')
   writeComponent(packagedComponents, 'layouts', 'title-card', 'layout.title-card')
 
   assert.equal(
-    findComponentDir(root, 'layout.title-card', [], packagedComponents),
-    join(root, 'components/layouts/title-card'),
+    findComponentDir(s, 'layout.title-card', [], packagedComponents),
+    join(s, 'components/layouts/title-card'),
     'project components/ must override the packaged copy with the same id'
   )
   assert.equal(
-    findComponentDir(root, 'hud.package-only', [], packagedComponents),
+    findComponentDir(s, 'hud.package-only', [], packagedComponents),
     join(packagedComponents, 'hud/package-only'),
     'components absent from the project must resolve from the installed package'
   )
@@ -156,7 +162,7 @@ test('UT-REG-ROOT-07 package components supplement the project root while projec
       slots: {}
     }
   ]
-  const resolved = loadManifestSet(root, nodes as never, [], packagedComponents)
+  const resolved = loadManifestSet(s, nodes as never, [], packagedComponents)
   assert.deepEqual(resolved.missing, [])
   assert.equal(resolved.set.size, 2)
 })

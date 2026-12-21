@@ -1,11 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import * as THREE_CORE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { ADDITION, Brush, Evaluator, INTERSECTION, SUBTRACTION } from 'three-bvh-csg'
 import { createModelDoc, ModelDocError } from '../../../packages/engine/scene3d/src/index.ts'
-import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 
 const THREE = { ...THREE_CORE, RoundedBoxGeometry }
 const csg = { Brush, Evaluator, ops: { union: ADDITION, subtract: SUBTRACTION, intersect: INTERSECTION } }
@@ -215,52 +213,6 @@ test('GR-MODELDOC-09 顶点的构造顺序稳定（同文档同版本逐位一�
   const g2 = (md.build(baseDoc).nodeIndex.box as any).geometry.attributes.position.array as Float32Array
   assert.equal(g1.length, g2.length)
   assert.deepEqual(Array.from(g1), Array.from(g2))
-})
-
-test('the official ModelDoc kit shares geometry without changing ordered local transforms or ray instance identities', () => {
-  const sdk = install({ THREE }).bind({
-    'color.text': '#e2e8f0',
-    'color.surface': '#0f172a',
-    'color.accent': '#38bdf8',
-    'color.muted': '#64748b'
-  })
-  for (const name of ['kart', 'mascot']) {
-    const doc = JSON.parse(
-      readFileSync(
-        new URL('../../../components/shots/modeldoc/assets/' + name + '.model.json', import.meta.url),
-        'utf8'
-      )
-    )
-    const scene = sdk.build(doc)
-    assert.equal(sdk.build(doc).digest, scene.digest)
-    const assembled = doc.nodes.filter((node: { type: string }) => node.type === 'instance')
-    assert.ok(assembled.length > 0)
-    for (const node of assembled) {
-      const mesh = scene.nodeIndex[node.id] as InstanceType<typeof THREE.InstancedMesh>
-      const source = scene.nodeIndex[node.source] as InstanceType<typeof THREE.Mesh>
-      assert.ok(mesh.isInstancedMesh)
-      assert.equal(mesh.count, node.transforms.length)
-      assert.equal(mesh.geometry, source.geometry)
-      assert.equal(mesh.material, source.material)
-      for (const [index, t] of node.transforms.entries()) {
-        const independent = new THREE.Object3D()
-        independent.position.fromArray(t.position ?? [0, 0, 0])
-        independent.rotation.fromArray(t.rotation ?? [0, 0, 0])
-        independent.scale.fromArray(t.scale ?? [1, 1, 1])
-        independent.updateMatrix()
-        const actual = new THREE.Matrix4()
-        mesh.getMatrixAt(index, actual)
-        assert.deepEqual(actual.elements, Array.from(Float32Array.from(independent.matrix.elements)))
-        const point = new THREE.Vector3().setFromMatrixPosition(actual)
-        mesh.updateWorldMatrix(true, false)
-        point.applyMatrix4(mesh.matrixWorld)
-        if (node.id === 'wheels') {
-          const ray = new THREE.Raycaster(point.clone().add(new THREE.Vector3(0, 10, 0)), new THREE.Vector3(0, -1, 0))
-          assert.equal(ray.intersectObject(mesh)[0]?.instanceId, index)
-        }
-      }
-    }
-  }
 })
 
 test('ModelDoc instance positions convert document units once while preserving default rotation and authored scale', () => {

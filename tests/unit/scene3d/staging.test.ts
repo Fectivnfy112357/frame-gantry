@@ -5,10 +5,6 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { prepareEffectWindow } from '../../../packages/engine/scene3d/src/environment/effect-window.ts'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { compileAssembly, loadTheme } from '@framegantry/sdk'
 
 const vendor = install({ THREE: T })
 const scene = vendor.bind({})
@@ -224,43 +220,6 @@ test('the adopted spray keeps particle centers across delivery rates and unrelat
   }
   assert.deepEqual(at(24, false), at(60, true))
 })
-
-test('抛光地面仅绑定平面反射和主题色，缺生产者时拒绝', () => {
-  const registrations: unknown[] = []
-  const bound = vendor.bind(
-    {},
-    {
-      planarReflection: (spec: unknown) => registrations.push(spec),
-      shader: (spec: unknown) => spec
-    }
-  )
-  const floor = bound.polishedFloor('stone', [10, 20], 'color.surface')
-  assert.deepEqual(registrations, [{ id: 'stone', surface: floor, normal: [0, 1, 0] }])
-  assert.deepEqual(Object.keys(floor.material.uniforms).sort(), ['uReflectedVP', 'uReflection', 'uTint'])
-  assert.equal(floor.material.uniforms.uTint.key, 'color.surface')
-  assert.throws(() => scene.polishedFloor('stone', [10, 20], 'color.surface'), /E_DOMAIN_MATERIAL_REFLECTION/)
-})
-
-for (const id of ['pool', 'gallery']) {
-  test(id + ' 示例通过 SDK 直接编译且保留正式画幅与时间轴', async () => {
-    const repo = fileURLToPath(new URL('../../../', import.meta.url))
-    const root = join(repo, 'packages/sdk/api/examples/scenery')
-    const input = JSON.parse(readFileSync(join(root, id + '.json'), 'utf8'))
-    const themeId = input.theme.base
-    const { plan, artifact } = await compileAssembly(input, {
-      root,
-      themeId,
-      theme: loadTheme(root, themeId),
-      outDir: join(repo, 'out/unit/staging', id)
-    })
-    assert.deepEqual(
-      [plan.compositionWidth, plan.compositionHeight, plan.fps, plan.durationFrames],
-      [1920, 1080, 24, 72]
-    )
-    assert.equal(plan.envRequirement.requiresThree, true)
-    assert.match(readFileSync(artifact.entry, 'utf8'), /scene3d\.min\.js/)
-  })
-}
 
 test('喷溅按同源接触去重，异源同刻事件逆序提交仍给出相同实例', () => {
   const track = (x: number) =>

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { fixtureManifest } from '../../helpers/engine-fixtures.ts'
 import {
   checkFieldConsumers,
   checkConsumerTableIntegrity,
@@ -9,9 +9,9 @@ import {
 } from '../../../packages/engine/registry/src/consumers.ts'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
-const open = JSON.parse(readFileSync(root + 'components/shots/open/manifest.json', 'utf8'))
+const open = { ...fixtureManifest('shot.open', 'dom', ['color.surface', 'color.text']) }
 
-test('GR-G25-01：真实组件的每个字段都有消费方', () => {
+test('GR-G25-01：组件清单的每个字段都有消费方', () => {
   assert.deepEqual(checkFieldConsumers(open), [])
 })
 

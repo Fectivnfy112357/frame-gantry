@@ -1,0 +1,51 @@
+{
+  "manifestVersion": "1.2.0",
+  "id": "shot.render-probe",
+  "version": "1.0.0",
+  "modality": "three",
+  "granularity": "shot",
+  "inputs": [
+    {
+      "name": "speed",
+      "type": "number",
+      "required": false,
+      "default": 12
+    },
+    {
+      "name": "altitude",
+      "type": "number",
+      "required": false,
+      "default": 0.5
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": [
+      "color.text"
+    ],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "test fixture",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {},
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresThree": true,
+    "requiresWebGL": true,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}
