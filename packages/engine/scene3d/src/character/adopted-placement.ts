@@ -7,7 +7,7 @@ import type { AdoptedCharacterSample } from './pose.ts'
  * place those painted matrices in a fixed similarity, but it may not make
  * an unknown parent motion count as a physical derivative.
  */
-export function bindFixedActorPlacement(T: typeof import('three'), root: InstanceType<typeof Three.Object3D>) {
+export function bindFixedActorBasis(T: typeof import('three'), root: InstanceType<typeof Three.Object3D>) {
   const identity = new T.Matrix4()
   let first: { parent: typeof root; matrix: InstanceType<typeof Three.Matrix4> } | undefined
   let retired = false
@@ -18,9 +18,11 @@ export function bindFixedActorPlacement(T: typeof import('three'), root: Instanc
     if (!root.parent) {
       if (first) retired = true
       if (retired || !matrix.equals(identity)) return null
-      return (value: AdoptedCharacterSample) => {
+      return () => {
         root.updateWorldMatrix(true, false)
-        return root.parent || !root.matrixWorld.equals(identity) ? null : value
+        return root.parent || !root.matrixWorld.equals(identity)
+          ? null
+          : { noTransform: true, point: (v: Vec3) => v, velocity: (v: Vec3) => v, orientation: new T.Quaternion() }
       }
     }
     if (!first) first = { parent: root.parent, matrix: matrix.clone() }
@@ -66,12 +68,27 @@ export function bindFixedActorPlacement(T: typeof import('three'), root: Instanc
     const linear = new T.Matrix3().setFromMatrix4(bound.matrix)
     const point = (source: Vec3): Vec3 => new T.Vector3(...source).applyMatrix4(bound.matrix).toArray()
     const velocity = (source: Vec3): Vec3 => new T.Vector3(...source).applyMatrix3(linear).toArray()
-    return (value: AdoptedCharacterSample): AdoptedCharacterSample | null => {
+    return () => {
       root.updateWorldMatrix(true, false)
       if (retired || root.parent !== bound.parent || !root.matrixWorld.equals(bound.matrix)) {
         retired = true
         return null
       }
+      return { noTransform, point, velocity, orientation }
+    }
+  }
+  return snapshot
+}
+
+export function bindFixedActorPlacement(T: typeof import('three'), root: InstanceType<typeof Three.Object3D>) {
+  const snapshot = bindFixedActorBasis(T, root)
+  return () => {
+    const basis = snapshot()
+    if (!basis) return null
+    return (value: AdoptedCharacterSample): AdoptedCharacterSample | null => {
+      const placed = basis()
+      if (!placed) return null
+      const { noTransform, point, velocity, orientation } = placed
       if (noTransform) return value
       const rootValue = value.root
       const out = {
@@ -101,5 +118,4 @@ export function bindFixedActorPlacement(T: typeof import('three'), root: Instanc
       return out
     }
   }
-  return snapshot
 }

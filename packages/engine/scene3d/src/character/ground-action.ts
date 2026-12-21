@@ -2,6 +2,7 @@ import { blendPose, clipAt, type ActionClip, type JointPose } from './blend.ts'
 import { hingePose } from './hinge-pose.ts'
 import { solveGaze } from './gaze.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
+import { xyzAngularVelocity } from './rig.ts'
 
 type GroundMode = 'stand' | 'walk' | 'sit'
 export type RiseAndWalk = Readonly<{
@@ -24,7 +25,19 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
   const euler = new T.Euler()
   const rotation = (x: number, y: number, z: number, order: 'XYZ' | 'YXZ' = 'XYZ') =>
     new T.Quaternion().setFromEuler(euler.set(x, y, z, order))
-  const swayAt = (seconds: number) => Math.sin(actor.phase + seconds * 1.45)
+  const swayPhase = (seconds: number) => actor.phase + seconds * 1.45
+  const swayAt = (seconds: number) => Math.sin(swayPhase(seconds))
+  type Angle = readonly [offset: number, swayGain: number]
+  type Rates = Map<string, InstanceType<(typeof T)['Vector3']>>
+  let rates: Rates | undefined
+  let swayVelocity = 0
+  const swayRotation = (id: string, sway: number, x: Angle, y: Angle = [0, 0], z: Angle = [0, 0]) => {
+    const rx = x[0] + x[1] * sway
+    const ry = y[0] + y[1] * sway
+    if (rates)
+      rates.set(id, xyzAngularVelocity(T, rx, ry, x[1] * swayVelocity, y[1] * swayVelocity, z[1] * swayVelocity))
+    return rotation(rx, ry, z[0] + z[1] * sway)
+  }
   const glanceLimits = [{ joint: 'head', yaw: 0.3, pitch: 0.19 }]
   const glanceDirection = new T.Vector3(0, 0, 1)
   const shoulderRoll = (side: number) => side * (0.095 + 0.055 * Math.sin(actor.phase))
@@ -42,14 +55,17 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
             const sway = swayAt(seconds)
             return gesture === 1
               ? {
-                  [armId]: rotation(-0.31 - 0.14 * sway, 0, shoulderRoll(dominant)),
-                  [elbowId]: rotation(-1.51 - 0.27 * sway, 0, 0)
+                  [armId]: swayRotation(armId, sway, [-0.31, -0.14], [0, 0], [shoulderRoll(dominant), 0]),
+                  [elbowId]: swayRotation(elbowId, sway, [-1.51, -0.27])
                 }
               : gesture === 2
-                ? { [armId]: rotation(0.32, 0, dominant * 0.68), [elbowId]: rotation(-0.72, 0, -dominant * 1.46) }
+                ? {
+                    [armId]: swayRotation(armId, sway, [0.32, 0], [0, 0], [dominant * 0.68, 0]),
+                    [elbowId]: swayRotation(elbowId, sway, [-0.72, 0], [0, 0], [-dominant * 1.46, 0])
+                  }
                 : {
-                    [armId]: rotation(-0.09, 0, shoulderRoll(dominant)),
-                    [elbowId]: rotation(-1.16 + 0.18 * sway, 0, 0)
+                    [armId]: swayRotation(armId, sway, [-0.09, 0], [0, 0], [shoulderRoll(dominant), 0]),
+                    [elbowId]: swayRotation(elbowId, sway, [-1.16, 0.18])
                   }
           }
         }
@@ -72,11 +88,9 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
     const gaze = solveGaze(T, actor.rig.id, [glance.x, glance.y, glance.z], glanceLimits).rotations.get('head')!
     const joints: Record<string, JointPose[string]> = {
       head: rotation(gaze.pitch, gaze.yaw, 0, 'YXZ'),
-      chest: rotation(
-        seated ? 0.16 + lean : walking ? 0.075 : 0.07 + lean + 0.026 * sway,
-        walking ? 0.095 * Math.cos(phase) : 0.05 * sway,
-        walking ? -0.04 * Math.sin(phase) : lean + 0.022 * sway
-      )
+      chest: walking
+        ? rotation(0.075, 0.095 * Math.cos(phase), -0.04 * Math.sin(phase))
+        : swayRotation('chest', sway, seated ? [0.16 + lean, 0] : [0.07 + lean, 0.026], [0, 0.05], [lean, 0.022])
     }
     const depth = depthAt(phase)
     for (const { side, arm, elbow, thigh, knee, foot } of actor.sides) {
@@ -92,8 +106,12 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
       joints[thigh.name] = rotation(first, 0, 0)
       joints[knee.name] = rotation(second, 0, 0)
       joints[foot.name] = rotation(-first - second, 0, 0)
-      joints[arm.name] = rotation(seated ? -0.48 : walking ? 0.43 * swing : 0.04 * sway + 0.12, 0, shoulderRoll(side))
-      joints[elbow.name] = rotation(seated ? -0.86 : walking ? -0.48 : -0.32 - 0.14 * sway, 0, 0)
+      joints[arm.name] = walking
+        ? rotation(0.43 * swing, 0, shoulderRoll(side))
+        : swayRotation(arm.name, sway, seated ? [-0.48, 0] : [0.12, 0.04], [0, 0], [shoulderRoll(side), 0])
+      joints[elbow.name] = walking
+        ? rotation(-0.48, 0, 0)
+        : swayRotation(elbow.name, sway, seated ? [-0.86, 0] : [-0.32, -0.14])
     }
     return joints
   }
@@ -117,12 +135,19 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
     weight: () => 1,
     sample: sampleBase
   }
-  return (seconds: number) => {
-    const sampled = clipAt(actor.rig.id, actor.rig.rest, clip, seconds)
-    const pose = gestureClip
-      ? blendPose(T, actor.rig.id, sampled.joints, [{ clip: gestureClip, seconds }]).pose
-      : sampled.joints
-    return { pose, pelvisY: depthAt(phaseAt(seconds)) + 0.07 }
+  return (seconds: number, recordRates = false) => {
+    const angular = recordRates && !walking ? new Map<string, InstanceType<(typeof T)['Vector3']>>() : undefined
+    rates = angular
+    if (rates) swayVelocity = 1.45 * Math.cos(swayPhase(seconds))
+    try {
+      const sampled = clipAt(actor.rig.id, actor.rig.rest, clip, seconds)
+      const pose = gestureClip
+        ? blendPose(T, actor.rig.id, sampled.joints, [{ clip: gestureClip, seconds }]).pose
+        : sampled.joints
+      return { pose, pelvisY: depthAt(phaseAt(seconds)) + 0.07, angular }
+    } finally {
+      rates = undefined
+    }
   }
 }
 
@@ -147,7 +172,7 @@ function mixGroundProfiles(a: ReturnType<ReturnType<typeof prepareGroundProfile>
   const pose = Object.fromEntries(
     Object.entries(a.pose).map(([name, rotation]) => [name, rotation.clone().slerp(b.pose[name]!, t)])
   )
-  return { pose, pelvisY: a.pelvisY + (b.pelvisY - a.pelvisY) * t }
+  return { pose, pelvisY: a.pelvisY + (b.pelvisY - a.pelvisY) * t, angular: undefined }
 }
 
 function easeWindow(seconds: number, [from, to]: readonly [number, number]) {
@@ -170,11 +195,11 @@ export function prepareRiseAndWalk(
     const { rise, walkIn } = intent
     const sample =
       seconds <= rise[0]
-        ? sit(seconds)
+        ? sit(seconds, seconds < rise[0])
         : seconds < rise[1]
           ? mixGroundProfiles(sit(seconds), stand(seconds), easeWindow(seconds, rise))
           : seconds <= walkIn[0]
-            ? stand(seconds)
+            ? stand(seconds, seconds > rise[1] && seconds < walkIn[0])
             : seconds < walkIn[1]
               ? mixGroundProfiles(stand(seconds), walk(walkingSeconds), easeWindow(seconds, walkIn))
               : walk(walkingSeconds)

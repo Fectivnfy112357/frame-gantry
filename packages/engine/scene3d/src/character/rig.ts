@@ -9,6 +9,22 @@ type Group = InstanceType<typeof Three.Group>
 export type Effector = Readonly<{ joint: string; offset: Vec3 }>
 export type Bone = Readonly<{ node: Group; parent: string | null; bind: Vec3 }>
 
+/** Parent-space angular velocity of a joint whose angles use the existing XYZ convention. */
+export function xyzAngularVelocity(
+  T: typeof import('three'),
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  dz: number
+) {
+  return new T.Vector3(
+    dx + Math.sin(y) * dz,
+    Math.cos(x) * dy - Math.sin(x) * Math.cos(y) * dz,
+    Math.sin(x) * dy + Math.cos(x) * Math.cos(y) * dz
+  )
+}
+
 /** Transport the analytic local joint rates along the committed FK chain.
  * Each rate is expressed in its joint's parent; scale precedes the rotation. */
 export function adoptedEffectorMotion(

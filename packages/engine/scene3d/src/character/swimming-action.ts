@@ -1,7 +1,7 @@
 import { clipAt, type ActionClip, type JointPose } from './blend.ts'
 import type { Vec3 } from '../model-doc.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
-import { adoptedEffectorMotion } from './rig.ts'
+import { adoptedEffectorMotion, xyzAngularVelocity } from './rig.ts'
 
 type Actor = ReturnType<ReturnType<typeof bindHumanAppearance>>
 
@@ -65,12 +65,6 @@ export function prepareSwimmingAction(
     const phase = cycleAt(seconds)
     const pull = (1 - Math.cos(phase)) * 0.5
     const pullRate = Math.sin(phase) * rate * 0.5
-    const angular = (x: number, y: number, dx: number, dy: number, dz: number) =>
-      new T.Vector3(
-        dx + Math.sin(y) * dz,
-        Math.cos(x) * dy - Math.sin(x) * Math.cos(y) * dz,
-        Math.sin(x) * dy + Math.cos(x) * Math.cos(y) * dz
-      )
     const atCusp = (v: number, phase: number) => Math.abs(v) <= Number.EPSILON * 8 * Math.max(1, Math.abs(phase))
     return actor.sides.flatMap(({ side, arm, elbow, hand, palm, thigh, knee, foot, shoe }) => {
       const wave = phase + (side < 0 ? Math.PI : 0)
@@ -83,7 +77,8 @@ export function prepareSwimmingAction(
       const omega = new Map([
         [
           arm,
-          angular(
+          xyzAngularVelocity(
+            T,
             shoulder,
             0,
             breast ? 1.46 * pullRate : rate,
@@ -94,7 +89,8 @@ export function prepareSwimmingAction(
         [elbow, new T.Vector3(breast ? -1.3 * pullRate : sin > 0 ? -1.18 * cos * rate : 0, 0, 0)],
         [
           thigh,
-          angular(
+          xyzAngularVelocity(
+            T,
             upperLeg,
             0,
             breast ? -0.55 * pullRate : side * 0.63 * Math.cos(kick) * rate,

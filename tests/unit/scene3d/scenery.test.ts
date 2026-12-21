@@ -324,3 +324,68 @@ test('mounted ground observation reads the adopted rig without guessing parent o
   mount.setTime(0)
   assert.equal(mount.adoptedCharacter('walker', 0).root.sourceVelocity, null)
 })
+
+test('seated and standing holds publish the adopted hand velocities from the same pose curves', () => {
+  const color = new T.MeshBasicMaterial()
+  const scene = new T.Scene()
+  const kit = vendor.bind({ 'color.accent': '#ff0000' }, { readScene: () => scene })
+  for (const seed of [0, 1, 2, 3, 4, 8]) {
+    const group = kit.character.crowd([
+      {
+        seed,
+        height: 1.72,
+        label: 'subject',
+        pose: 'sit',
+        position: [0, 0, 0],
+        facing: 0.3,
+        speed: 1,
+        path: [
+          [0, 0, 0],
+          [0, 0, 2]
+        ],
+        riseAndWalk: { rise: [0.5, 1], walkIn: [1.5, 2] },
+        skin: color,
+        hair: color,
+        outfit: color,
+        trim: color
+      }
+    ])
+    const parent = new T.Group()
+    parent.position.set(3, 1, 2)
+    parent.rotation.y = 0.37
+    parent.scale.setScalar(1.7)
+    scene.add(parent)
+    parent.add(group.root)
+    const sample = (t: number) => {
+      group.setTime(t)
+      return group.adoptedCharacter('subject', t)
+    }
+    for (const time of [0.25, 1.25]) {
+      const h = 1e-5
+      const next = sample(time + h)
+      const prev = sample(time - h)
+      const mid = sample(time)
+      let positive = 0
+      for (const [i, { worldVelocity }] of mid.endpoints.entries()) {
+        assert.ok(worldVelocity)
+        const a = new T.Vector3(...prev.endpoints[i].worldPoint)
+        const b = new T.Vector3(...next.endpoints[i].worldPoint)
+        assert.ok(
+          b
+            .sub(a)
+            .multiplyScalar(0.5 / h)
+            .distanceTo(new T.Vector3(...worldVelocity)) < 1e-8
+        )
+        if (Math.hypot(...worldVelocity) > 1e-4) positive++
+      }
+      assert.equal(positive, 2)
+      assert.deepEqual(sample(time), mid)
+    }
+    for (const time of [0.5, 0.75, 1, 1.5, 1.75, 2, 2.3])
+      assert.ok(sample(time).endpoints.every((e: { worldVelocity: unknown }) => e.worldVelocity === null))
+    sample(1.25)
+    parent.position.x += 1
+    assert.ok(sample(1.25).endpoints.every((e: { worldVelocity: unknown }) => e.worldVelocity === null))
+    scene.remove(parent)
+  }
+})

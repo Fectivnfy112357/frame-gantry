@@ -3,6 +3,8 @@ import type { PoseSample, Quat, Vec3 } from '@framegantry/schema'
 import { adoptActorRoot, prepareCrowdRoot, prepareRisingCrowdRoot } from '../motion/actor-root.ts'
 import { prepareGroundAction, prepareRiseAndWalk, type RiseAndWalk } from './ground-action.ts'
 import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
+import { bindFixedActorBasis } from './adopted-placement.ts'
+import { adoptedEffectorMotion } from './rig.ts'
 
 export type CrowdRow = Readonly<{
   from: Vec3
@@ -151,7 +153,7 @@ type GroundObservation = Readonly<{
     sourceVelocity: Vec3 | null
   }
   joints: PoseSample['joints']
-  endpoints: readonly { pointId: string; worldPoint: Vec3; worldVelocity: null }[]
+  endpoints: readonly { pointId: string; worldPoint: Vec3; worldVelocity: Vec3 | null }[]
 }>
 
 /** 根据指定步速与支撑脚解膝关节。停步后姿态固定，足底不继续滑行。 */
@@ -165,6 +167,10 @@ export function bindGroundCrowd(
     body = bindHumanAppearance(T)
   const members = new Set<string>()
   const reads = new Map<string, (seconds: number) => GroundObservation>()
+  const prepareBasis = actors.some((actor) => actor.riseAndWalk !== undefined)
+    ? bindFixedActorBasis(T, root)
+    : undefined
+  let adoptedBasis: ReturnType<NonNullable<typeof prepareBasis>>
   let time: number | undefined
   for (const [index, actor] of actors.entries()) {
     const authored = actor.label
@@ -211,12 +217,13 @@ export function bindGroundCrowd(
     const identity = identities?.[index] ?? label
     actor.root.name = identity
     root.add(actor.root)
-    const targets = actor.sides.flatMap(({ side, palm, shoe }) => {
+    const targets = actor.sides.flatMap(({ side, hand, palm, foot, shoe }) => {
       const suffix = side < 0 ? 'L' : 'R'
       return [
-        { name: 'palm' + suffix, offset: [0, palm.position.y, 0] as Vec3 },
+        { name: 'palm' + suffix, joint: hand, offset: [0, palm.position.y, 0] as Vec3 },
         {
           name: 'toe' + suffix,
+          joint: foot,
           offset: [0, shoe.position.y - shoe.scale.y, shoe.position.z + shoe.scale.z * 0.5] as Vec3
         }
       ]
@@ -312,6 +319,13 @@ export function bindGroundCrowd(
           throw Error('E_CHARACTER_SAMPLE_STALE: ' + identity + ' / ' + jointId)
       }
       const captured = actor.rig.capturePositions(seconds, targets)
+      const angular = adoptedPose.angular
+      const hold = motion?.velocity?.every((value) => value === 0) === true
+      const basis = angular && hold ? adoptedBasis?.() : null
+      const rates =
+        basis && angular
+          ? new Map([...angular].map(([joint, velocity]) => [actor.rig.joint(joint), velocity]))
+          : undefined
       return {
         objectId: identity,
         seconds,
@@ -324,11 +338,27 @@ export function bindGroundCrowd(
           sourceVelocity: motion?.velocity ?? null
         },
         joints: captured.joints,
-        endpoints: targets.map(({ name }, i) => ({
-          pointId: name,
-          worldPoint: captured.points[i]!,
-          worldVelocity: null
-        }))
+        endpoints: targets.map(({ name, joint, offset }, i) => {
+          const worldPoint = captured.points[i]!
+          let worldVelocity: Vec3 | null = null
+          if (basis && rates) {
+            const local = adoptedEffectorMotion(T, actor.root, joint, offset, [0, 0, 0], (node) => rates.get(node))
+            if (local) {
+              const predicted = basis.point(local.expectedPoint)
+              const velocity = basis.velocity(local.velocity)
+              // Same floating-point point-match contract as capturePose; the
+              // derivative must certify the actual adopted FK point.
+              const tolerance =
+                Number.EPSILON * 32 * Math.max(1, ...worldPoint.map(Math.abs), ...predicted.map(Math.abs))
+              if (
+                [...predicted, ...velocity].every(Number.isFinite) &&
+                predicted.every((value, axis) => Math.abs(value - worldPoint[axis]!) <= tolerance)
+              )
+                worldVelocity = velocity
+            }
+          }
+          return { pointId: name, worldPoint, worldVelocity }
+        })
       }
     })
     return (seconds: number) => {
@@ -338,7 +368,9 @@ export function bindGroundCrowd(
   function setTime(seconds: number) {
     if (!Number.isFinite(seconds)) throw new Error('E_ACTOR_TIME')
     time = undefined
+    adoptedBasis = null
     samples.forEach((sample) => sample(seconds))
+    adoptedBasis = prepareBasis?.() ?? null
     time = seconds
   }
   setTime(0)

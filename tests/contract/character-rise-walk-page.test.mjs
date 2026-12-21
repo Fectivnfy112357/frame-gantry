@@ -146,7 +146,15 @@ export default {
         point.observed.endpoints.map(({ pointId }) => pointId),
         ['palmL', 'toeL', 'palmR', 'toeR']
       )
-      assert.ok(point.observed.endpoints.every(({ worldVelocity }) => worldVelocity === null))
+      if (t === 0.25 || t === 1.25) {
+        const rates = Object.fromEntries(
+          point.observed.endpoints.map(({ pointId, worldVelocity }) => [pointId, worldVelocity])
+        )
+        assert.ok(Math.hypot(...rates.palmL) > 1e-4)
+        assert.ok(Math.hypot(...rates.palmR) > 1e-4)
+        assert.deepEqual(rates.toeL, [0, 0, 0])
+        assert.deepEqual(rates.toeR, [0, 0, 0])
+      } else assert.ok(point.observed.endpoints.every(({ worldVelocity }) => worldVelocity === null))
 
       assert.deepEqual(point, await fast(t))
       assert.ok(Math.abs(point.root[0] - Math.min(2, Math.max(0, t - 1.5))) < 1e-9)
