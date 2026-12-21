@@ -1,6 +1,6 @@
 # 项目质量参数与阈值
 
-CLI 用 `--quality` 读取 JSON。SDK 把相同对象交给 `compileAssembly` 的 `quality` 选项。字段均可选，未知字段按 [质量配置定义](../../packages/engine/schema/src/quality.ts) 拒绝。
+调用方将质量对象交给 [`compileAssembly`](../../packages/engine/compiler/src/assembly.ts) 的 `quality` 选项。字段均可选，未知字段按 [质量配置定义](../../packages/engine/schema/src/quality.ts) 拒绝。
 
 ```json
 {
@@ -10,17 +10,17 @@ CLI 用 `--quality` 读取 JSON。SDK 把相同对象交给 `compileAssembly` �
 }
 ```
 
-示例数值只约束传入该文件的项目。
+示例数值只约束使用该对象的项目，不是全局默认值。
 
 | 参数 | 作用 |
 |---|---|
 | `maxInstances` | 实例总数上限，取正整数。 |
 | `maxPerComponent` | 为各组件单独设定正整数上限。 |
-| `maxPixelFrames` | 限制整次渲染的像素帧预算。 |
-| `isolatePath` | 指定需隔离的实例。输出使用 PNG 序列。 |
+| `maxPixelFrames` | 限制整次渲染的像素帧预算，取正整数。 |
+| `isolatePath` | 指定需隔离的实例路径；必须唯一匹配一个实例。 |
 | `screenStep` | `free` 保留角度，数值步长必须为正且能整除 180°。 |
-| `colors` | 键为 `组件标识@版本#区域标识`。每项给出 `maxDelta`（0 到 255）、`maxOutlierRatio`（0 到 1），需要方向时用 `axis` 指定 `x` 或 `y`。 |
-| `audio` | 输出须选 MP4。填写音源 `src`、目标 `lufs`（−70 到 −5）、真峰值上限 `truePeakDbtp`（−9 到 0）和非负响度容差 `toleranceLu`。 |
+| `colors` | 校验器按 `组件标识@版本#区域标识` 查找配置。每项给出 `maxDelta`（0 到 255）、`maxOutlierRatio`（0 到 1），需要方向时用 `axis` 指定 `x` 或 `y`。 |
+| `audio` | 填写非空音源 `src`、目标 `lufs`（−70 到 −5）、真峰值上限 `truePeakDbtp`（−9 到 0）和非负响度容差 `toleranceLu`。 |
 
 ## 如何解释缺省值
 

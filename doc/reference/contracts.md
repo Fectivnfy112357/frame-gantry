@@ -1,34 +1,30 @@
 # 组件清单与编译契约
 
-调用方向 SDK 提交 [装配文档](../../packages/sdk/api/docs/assembly-sdk.md)。这里描述引擎如何把装配解析成可检查的项目与渲染计划。下列接口列出字段形状，类型定义与运行时约束见 [schema 源码](../../packages/engine/schema/src/index.ts)。
+调用方将 [装配文档](../../packages/engine/schema/src/assembly.ts) 交给私有工作区包 `@framegantry/compiler` 的 `compileAssembly`，并提供资产及组件来源。这里描述引擎如何把装配解析成可检查的项目与渲染计划。下列接口列出字段形状，类型定义与运行时约束见 [schema 源码](../../packages/engine/schema/src/index.ts)。
 
-静帧设计由 [二维静帧接口](../../packages/sdk/api/docs/assembly-sdk.md#生成二维部件静帧) 接收，不新增装配字段或组件类型。组件挂载时可把已声明的槽位值传给二维部件求解器，逐帧查询不暴露该求解器。
+静帧设计由 [二维静帧接口](../../packages/engine/authoring/src/geometry/illustration.ts) 接收，不新增装配字段或组件类型。组件挂载时可把已声明的槽位值传给二维部件求解器，逐帧查询不暴露该求解器。
 
-组件可[核对队形路径的最小间距](../../packages/sdk/api/docs/assembly-sdk.md#核对队形路径的间距)，只读取同一次挂载中的队形采样，不增加装配字段或跨实例结果。
+静帧的采样策略、构图、姿态和种子属于 `IllustrationDesign`。它们不写入冻结的 Project、RenderPlan 或 manifest。捕获期间宿主报告的挂载、就绪与绘制失败通过调用异常传播，错误传播见 [捕获执行](../../packages/engine/runtime/src/index.ts)。
 
-`describe().namespaces[].examples` 列出相对仓库根或安装包根的示例目录。打包时按目录复制示例，连杆参数与装配文档分开提供。
+Three 的 [镜头配置](../../packages/engine/scene3d/src/direction.ts) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。装配尺度镜的独立位置、方向锁和裁剪许可由[装配编译器](../../packages/engine/compiler/src/assembly.ts)解释；它们不改变 ScreenProjection 的结果形状。 镜头的可选主体焦点列表使用既有 ResultRef，全部在同一活动 Three 画布内读该次主绘制已确认的 ScreenProjection 及其绑定网格的同秒世界范围；有限范围采样无法证明时返回未知，不增加结果字段。 SceneDoc 轨道只允许在当前文档用 `curveId` 寻址 `curves`，不向装配或结果协议新增引用类型；内联轨道与引用互斥，曲线自己的形状不会被镜头覆写。
 
-静帧的采样策略、构图、姿态和种子属于 `IllustrationDesign`。它们不写入冻结的 Project、RenderPlan 或 manifest。捕获期间宿主报告的挂载、就绪与绘制失败通过调用异常传播，错误字段见同一手册。
+组件可选声明 [SceneDoc 水域固定中心旋转](../../packages/engine/scene3d/src/scene-doc.ts)。运动接触与水域查询共享实例源秒；静止点交付既有 DomainContact 形状，装配和跨实例引用不变。
 
-Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。装配尺度镜的独立位置、方向锁和裁剪许可由[装配 SDK](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)解释；它们不改变 ScreenProjection 的结果形状。 镜头的可选主体焦点列表使用既有 ResultRef，全部在同一活动 Three 画布内读该次主绘制已确认的 ScreenProjection 及其绑定网格的同秒世界范围；有限范围采样无法证明时返回未知，不增加结果字段。 SceneDoc 轨道只允许在当前文档用 `curveId` 寻址 `curves`，不向装配或结果协议新增引用类型；内联轨道与引用互斥，曲线自己的形状不会被镜头覆写。
+SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太阳提供。仅约束该日光的影子生产，不新增装配字段；见[引擎源码](../../packages/engine/scene3d/src/direction.ts)。
 
-组件可选声明 [SceneDoc 水域固定中心旋转](../../packages/sdk/api/docs/assembly-sdk.md#查询场景运算)。运动接触与水域查询共享实例源秒；静止点交付既有 DomainContact 形状，装配和跨实例引用不变。
+可选棚拍布光由组件绑定本挂载的刚性主体。实际主视图和绘制范围决定主／补／轮廓光，主视图和反射共用本帧描述。灯位范围无解不会退回固定位置。它不改变装配或日光声明；见[引擎源码](../../packages/engine/scene3d/src/direction.ts)。
 
-SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太阳提供。仅约束该日光的影子生产，不新增装配字段；见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。
+箱体支撑范围可在三维组件挂载时通过[步态镜头参数](../../packages/engine/scene3d/src/direction.ts)声明，只在本镜头读取选中的已挂载表面；不改变装配、RenderPlan 或跨实例结果契约。
 
-可选棚拍布光由组件绑定本挂载的刚性主体。实际主视图和绘制范围决定主／补／轮廓光，主视图和反射共用本帧描述。灯位范围无解不会退回固定位置。它不改变装配或日光声明；见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。
-
-箱体支撑范围可在三维组件挂载时通过[步态镜头参数](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)声明，只在本镜头读取选中的已挂载表面；不改变装配、RenderPlan 或跨实例结果契约。
-
-[局部图层效果](../../packages/sdk/api/docs/assembly-sdk.md#局部图层效果)由组件向原生矢量、栅格、Pixi 纹理或 Three 场景合成声明。有序裁剪和模糊只读取当前图层；泛光另需当前挂载显式的发光源。缺来源显式拒绝，装配和跨实例结果不新增字段。
+[局部图层效果](../../packages/engine/compiler/src/index.ts)由组件向原生矢量、栅格、Pixi 纹理或 Three 场景合成声明。有序裁剪和模糊只读取当前图层；泛光另需当前挂载显式的发光源。缺来源显式拒绝，装配和跨实例结果不新增字段。
 
 `ModelDoc` 接收已确定的几何节点与变体；`tool`、`params` 不属于模型文档契约，写入会以 `E_MODEL_UNKNOWN_FIELD` 指向该字段。
 
-独立装配机位沿用既有 `camera.plan` 字段；出片适用条件、采样方式与冲突行为见[装配相机路径](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)。[按已测事实挑选相机](../../packages/sdk/api/docs/assembly-sdk.md#按已测事实挑选相机)只输出既有相机计划，不改装配契约。 镜头的全幅曝光和具名 Three 图层／可选矩形曝光互斥，输入属于镜头，唯一颜色写入属于宿主合成；见[装配相机路径](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)。
+独立装配机位沿用既有 `camera.plan` 字段；出片适用条件、采样方式与冲突行为见[装配相机路径](../../packages/engine/compiler/src/assembly.ts)。[按已测事实挑选相机](../../packages/engine/compiler/src/assembly.ts)只输出既有相机计划，不改装配契约。 镜头的全幅曝光和具名 Three 图层／可选矩形曝光互斥，输入属于镜头，唯一颜色写入属于宿主合成；见[装配相机路径](../../packages/engine/compiler/src/assembly.ts)。
 
-离线 SDK 可用现有操作的必看声明、已绑定投影和实际绘制证据补选未锁定方向。作者锁定机位也要证明必看对象；缺席、遮挡或不能证明时拒绝捕获。详见[按已测事实挑选相机](../../packages/sdk/api/docs/assembly-sdk.md#按已测事实挑选相机)。仍不修改装配格式、硬切范围或运行时片段契约。 现有 SDK 运行入口可根据可复核的旧出片收据显式短改一句旁白；无源、越锁或接缝失证不发布。
+机位选择使用现有操作的必看声明、已绑定投影和实际绘制证据补选未锁定方向。作者锁定机位也要证明必看对象；缺席、遮挡或不能证明时拒绝捕获。详见[按已测事实挑选相机](../../packages/engine/compiler/src/assembly.ts)。仍不修改装配格式、硬切范围或运行时片段契约。
 
-二维部件图案通过已有清单槽装配。其轮廓、表面带、可选浮雕采样框架与接触来源只在组件挂载时计算；共享承托面模式在同一个组件内统一正交投影，并按栅格样本的深度合成，不跨组件，不新增 Project、RenderPlan 或组件清单字段。见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。
+二维部件图案通过已有清单槽装配。其轮廓、表面带、可选浮雕采样框架与接触来源只在组件挂载时计算；共享承托面模式在同一个组件内统一正交投影，并按栅格样本的深度合成，不跨组件，不新增 Project、RenderPlan 或组件清单字段。见[引擎源码](../../packages/engine/authoring/src/geometry/illustration.ts)。
 
 二维部件以 `series` 接收标量或双侧半宽剖面、排布变化和纹带。共享组的 `attach` 只可引用前面的组，引用按实际实例数展开，隐藏组也计入预算。该关系仅在同一组件内部有效，不产生跨实例的结果引用。
 
@@ -40,9 +36,9 @@ SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太�
 
 Three 组件挂载期的群体入口为 `ctx.scene3d.character.crowd(actors)`。显式 `label` 在群体内唯一；重复时报 `E_CHARACTER_CROWD_ID`。角色根和关节由已绑定计算写入，镜头只读实际采用的末端；Assembly 无新字段。
 
-`atom.part-pattern` 的可选 `linkages` 沿用 `series` 槽。共享目标先在承托坐标内解出两段和可选的定向末段，再由组的 `link` 选段。求解仅在同一组件挂载期间有效，不能向外传递关节结果。具体限制见[接触点绑定](../../packages/sdk/api/docs/assembly-sdk.md#让关节部件跟随接触点)。
+二维部件求解器的可选 `linkages` 沿用 `series` 槽。共享目标先在承托坐标内解出两段和可选的定向末段，再由组的 `link` 选段。求解仅在同一组件挂载期间有效，不能向外传递关节结果。具体限制见[接触点绑定](../../packages/engine/authoring/src/geometry/part-surface.ts)。
 
-`localPreviewInstance` 是 SDK 编译选项，不写入装配、项目或渲染计划。它只额外返回 `localPreviewEntry`，不会替换成片的 `artifact.entry`。见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#本地交互预览)。
+`localPreviewInstance` 是引擎编译选项，不写入装配、项目或渲染计划。它只额外返回 `localPreviewEntry`，不会替换成片的 `artifact.entry`。见[引擎源码](../../packages/engine/compiler/src/index.ts)。
 
 ## 组件清单字段
 
@@ -75,7 +71,7 @@ Three 组件挂载期的群体入口为 `ctx.scene3d.character.crowd(actors)`。
 
 ## 项目输入
 
-`ProjectInput` 是检查器读取的内部结构。CLI 的 `--assembly` 参数接受装配文档。
+`ProjectInput` 是检查器读取的内部结构。装配输入由编译入口解析，调用方不应把装配文档与内部 `ProjectInput` 混用。
 
 ```ts
 export interface ProjectInput {
@@ -159,9 +155,9 @@ export interface PlanComponent {
 
 `results@0.4.0` 的数据形状由 [results.ts](../../packages/engine/schema/src/results.ts) 定义。跨实例引用只含 `instancePath`、`objectId` 与 `resultName`；组件实例的可选 `resultRefs` 用消费方名称映射这些引用。同实例对象仍在镜头内绑定。绑定和采样的可用性不由声明本身保证。
 
-## SDK 本地媒体
+## 本地媒体编译选项
 
-`compileAssembly` 的一次性 `mediaLayer` 只绑定已声明实例与现有清单资产，沿用装配起止和捕获凭据，不进入 Project、Assembly 或 RenderPlan 的冻结字段。支持范围、参数及错误行为见[离线本地视频平面](../../packages/sdk/api/docs/assembly-sdk.md#离线本地视频平面)。成片编码用同一绝对时钟算帧、样本及区间，静态图层不代替实际解码验证。
+`compileAssembly` 的一次性 `mediaLayer` 只绑定已声明实例与现有清单资产，沿用装配起止和捕获凭据，不进入 Project、Assembly 或 RenderPlan 的冻结字段。支持范围、参数及错误行为见[离线本地视频平面](../../packages/engine/compiler/src/assembly.ts)。成片编码用同一绝对时钟算帧、样本及区间，静态图层不代替实际解码验证。
 
 ## 版本变更
 
