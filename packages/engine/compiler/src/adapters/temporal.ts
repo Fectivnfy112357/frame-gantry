@@ -125,16 +125,27 @@ export function ownPreviousTemporalSample<T>() {
   }
   return {
     clear,
+    abort() {
+      current = undefined
+    },
     begin() {
       const previous = committed
-      // A failed or unsampled output breaks sequence continuity. Retain the
-      // previous sample only in the current draw's ephemeral transaction.
-      committed = null
+      // Reading a predecessor is not adoption. Keep the last accepted sample
+      // intact until the new composition submits or actually invalidates it.
       const attempt = Symbol()
       current = attempt
-      return (epoch: string, query: TemporalWindow, value: T) => {
+      function requireAttempt() {
         if (current !== attempt) refuse('history publication needs the active output submission')
-        current = undefined
+      }
+      function stageEmpty() {
+        requireAttempt()
+        return () => {
+          requireAttempt()
+          clear()
+        }
+      }
+      function stage(epoch: string, query: TemporalWindow, value: T) {
+        requireAttempt()
         if (!epoch.trim()) refuse('history needs an explicit mount-local shot/cut epoch')
         const streamKey = epochKey(epoch, query.cutAtSourceSeconds)
         // Live observations have only a committed predecessor, never a prewarm
@@ -148,9 +159,15 @@ export function ownPreviousTemporalSample<T>() {
         )
           refuse('live history can only read a previously submitted sample')
         const verdict = decideHistory(query, streamKey, previous?.identity ?? null, Infinity)
-        committed = { identity: { streamKey, samples: [{ ...query.source }] }, value }
-        return { verdict, previous: verdict.usable ? previous?.value : undefined }
+        const snapshot = { identity: { streamKey, samples: [{ ...query.source }] }, value }
+        return () => {
+          requireAttempt()
+          current = undefined
+          committed = snapshot
+          return { verdict, previous: verdict.usable ? previous?.value : undefined }
+        }
       }
+      return { stage, stageEmpty }
     }
   }
 }

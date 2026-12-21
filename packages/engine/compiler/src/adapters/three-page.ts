@@ -362,7 +362,7 @@ export interface ThreeAdapterApi {
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
   render(frameIndex?: number, absolute?: number, fps?: number): (() => void) | undefined
-  discardSubmittedFocus(): void
+  cancelFocusAttempt(invalidate: boolean): void
   sceneExposureWrite(): Readonly<ShotExposureIntent & { frame: number }> | undefined
   colorWrite(): Readonly<ColorWritePoint & { applied: boolean }> | undefined
   /** The selected encoding route; a declaration alone is not an applied exposure or grade. */
@@ -1785,8 +1785,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       colorWrite: () => gradeReceipt,
       colorOutputWritePoint: () => colorWrites.writer('scene'),
       sceneExposureWrite: () => sceneExposureReceipt,
-      discardSubmittedFocus() {
-        focusHistory?.clear()
+      cancelFocusAttempt(invalidate: boolean) {
+        if (invalidate) focusHistory?.clear()
+        else focusHistory?.abort()
       },
       render(f = 0, absolute = f, fps = Number.NaN) {
         // Paint-only probes must not replace or consume the main output history.
@@ -1914,19 +1915,25 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           localEmission?.endFrame()
           channels.endFrame()
         }
-        if (!adoptedFocus || !publishFocus) return
-        const { scope, epochStartSeconds, predecessorSeconds, mark } = adoptedFocus
+        if (!publishFocus) return
+        const mark = adoptedFocus?.mark
+        const publish = publishFocus(
+          adoptedFocus && mark
+            ? {
+                frame: absolute,
+                scope: adoptedFocus.scope,
+                epochStartSeconds: adoptedFocus.epochStartSeconds,
+                predecessorSeconds: adoptedFocus.predecessorSeconds,
+                sourceSeconds: mark.sourceSeconds,
+                subject: mark.subject
+              }
+            : null
+        )
         // Only the composition host can certify that all its renderers and
         // final composition accepted the output. A witness never has a token.
         return () => {
-          const transition = publishFocus({
-            frame: absolute,
-            scope,
-            epochStartSeconds,
-            predecessorSeconds,
-            sourceSeconds: mark.sourceSeconds,
-            subject: mark.subject
-          })
+          const transition = publish()
+          if (!mark) return
           win.console.info(
             '__renderSdk:camera-focus ' + JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...mark })
           )

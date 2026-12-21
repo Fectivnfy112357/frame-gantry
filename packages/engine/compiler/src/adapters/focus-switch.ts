@@ -32,12 +32,19 @@ export function createSubmittedFocusHistory() {
   const samples = ownPreviousTemporalSample<SubmittedFocus>()
   return {
     clear: samples.clear,
+    abort: samples.abort,
     begin() {
-      const commit = samples.begin()
-      return (next: SubmittedFocus) => {
+      const active = samples.begin()
+      return (next: SubmittedFocus | null) => {
         // Fractional witness/render samples are not a published film frame.
-        if (!Number.isSafeInteger(next.frame)) return null
-        const { previous } = commit(
+        if (!next || !Number.isSafeInteger(next.frame)) {
+          const empty = active.stageEmpty()
+          return () => {
+            empty()
+            return null
+          }
+        }
+        const commit = active.stage(
           next.scope,
           {
             source: { seconds: next.sourceSeconds, subsample: 0 },
@@ -48,8 +55,11 @@ export function createSubmittedFocusHistory() {
           },
           next
         )
-        if (!previous || next.frame !== previous.frame + 1 || sameSubject(previous.subject, next.subject)) return null
-        return { fromFrame: previous.frame, frame: next.frame, from: previous.subject, to: next.subject }
+        return () => {
+          const { previous } = commit()
+          if (!previous || next.frame !== previous.frame + 1 || sameSubject(previous.subject, next.subject)) return null
+          return { fromFrame: previous.frame, frame: next.frame, from: previous.subject, to: next.subject }
+        }
       }
     }
   }

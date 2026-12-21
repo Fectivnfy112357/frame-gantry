@@ -699,13 +699,19 @@ function bootstrap(
             ')(COMP_W,COMP_H,window.__renderSdkVector && window.__renderSdkVector.isVectorLayerHost,window.__renderSdkVector && window.__renderSdkVector.vectorLayerFill);'
         ]
       : []),
+    ...(wantsFocus ? ['  var submittingFocusFrame=false;'] : []),
     preview
       ? '  function drawAt(f, previewInput, previewTarget, previewRuleState, previewReverse, previewMotion) {'
       : '  function drawAt(f) {',
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; if(draining) return;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
-    ...(wantsFocus ? ['    var acceptedFocus=[]; try {'] : []),
+    ...(wantsFocus
+      ? [
+          '    if(submittingFocusFrame) throw Object.assign(new Error("E_DOMAIN_TEMPORAL_REENTRANT: composition already submitting a frame"),{code:"E_DOMAIN_TEMPORAL_REENTRANT"});',
+          '    submittingFocusFrame=true; var acceptedFocus=[]; try {'
+        ]
+      : []),
     ...(subframe
       ? [
           sealResponse
@@ -816,10 +822,10 @@ function bootstrap(
       : []),
     ...(wantsFocus
       ? [
-          '    acceptedFocus.forEach(function(adopt){if(adopt)adopt();});',
+          '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; acceptedFocus.forEach(function(adopt){if(adopt)adopt();});',
           '    } catch(err) { ' +
             (cameraWitness ? 'if(CAMERA_WITNESS_FRAME!==f) ' : '') +
-            'Object.values(components).forEach(function(o){if(o.threeApi)o.threeApi.discardSubmittedFocus();}); throw err; }'
+            'Object.values(components).forEach(function(o){if(o.threeApi)o.threeApi.cancelFocusAttempt(Boolean(GRAPHICS_FAILURE));}); throw err; } finally { submittingFocusFrame=false; }'
         ]
       : []),
     '  }',
@@ -935,6 +941,11 @@ function bootstrap(
   if (cameraWitness)
     lines.push(
       '  window.__framegantryCameraWitness=function(frame,requests){',
+      ...(wantsFocus
+        ? [
+            '    if(submittingFocusFrame) throw Object.assign(new Error("E_DOMAIN_TEMPORAL_REENTRANT: composition already submitting a frame"),{code:"E_DOMAIN_TEMPORAL_REENTRANT"});'
+          ]
+        : []),
       '    if(!Number.isSafeInteger(frame)||frame<0||frame>=DURATION||!window.__renderSdk.ready?.ok||!CAMERA_TRACK||!CAMERA_TRACK[frame]) throw new Error("E_CAMERA_WITNESS: frame unavailable");',
       '    CAMERA_WITNESS_FRAME=frame; try { drawAt(frame); CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var view=CAMERA_TRACK[frame];',
       '    return {frame:frame,position:view.position,target:view.target,fov:view.fov,roll:view.roll||0,observations:requests.map(function(q){',

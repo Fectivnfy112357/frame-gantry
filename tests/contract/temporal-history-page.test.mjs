@@ -61,7 +61,16 @@ test(
         const mesh=new T.Mesh(new T.PlaneGeometry(.16,.16),
           new T.MeshBasicMaterial({color:'#ffffff'}));
         mesh.frustumCulled=false; mesh.position.x=1.4;
-        mesh.onBeforeRender=()=>{ if(window.refuseLateCanvas)throw new Error('late canvas draw refused'); };
+        mesh.onBeforeRender=()=>{
+          if(window.reenterLateCanvas){
+            window.reenterLateCanvas=false;
+            const timeline=window.__timelines['native-temporal'];
+            const time=timeline.time();
+            try { timeline.time(3 / 24,true); timeline.eventCallback('onUpdate')(); }
+            finally { timeline.time(time,true); }
+          }
+          if(window.refuseLateCanvas)throw new Error('late canvas draw refused');
+        };
         o.scene.add(mesh);
       }
     }`
@@ -146,11 +155,12 @@ test(
       return page
     }
 
-    async function seek(page, frame, failure = false, witness = false) {
+    async function seek(page, frame, failure = false, witness = false, reenter = false) {
       return page.evaluate(
-        ({ id, FPS, frame, failure, witness }) => {
+        ({ id, FPS, frame, failure, witness, reenter }) => {
           window.focusNotes.length = 0
           window.refuseLateCanvas = failure
+          window.reenterLateCanvas = reenter
           const timeline = window.__timelines[id]
           const before = window.__renderSdk.renderCounts.cast
           let rejected
@@ -168,10 +178,11 @@ test(
           return {
             rejected,
             painted: window.__renderSdk.renderCounts.cast - before,
+            frame: window.__renderSdk.frame,
             records: window.focusNotes.map((line) => JSON.parse(line.slice(line.indexOf(' ') + 1)))
           }
         },
-        { id, FPS, frame, failure, witness }
+        { id, FPS, frame, failure, witness, reenter }
       )
     }
 
@@ -183,18 +194,13 @@ test(
       assert.match(failed.rejected ?? '', /late canvas draw refused/)
       assert.equal(failed.painted, 1, 'the real focus canvas had rendered before the other renderer failed')
       assert.deepEqual(failed.records, [])
-      const after = await seek(page, 3)
-      assert.deepEqual(
-        after.records.map(({ subject, fromFrame }) => [subject?.objectId, fromFrame]),
-        [['other', undefined]]
-      )
-      const failedAgain = await seek(page, 2, true)
-      assert.deepEqual(failedAgain.records, [])
       const retry = await seek(page, 2)
       assert.equal(retry.rejected, undefined, JSON.stringify(retry))
       assert.deepEqual(
-        retry.records.map(({ subject, fromFrame }) => [subject?.objectId, fromFrame]),
-        [['foreground', undefined]]
+        retry.records.map((record) =>
+          record.fromFrame === undefined ? record.subject?.objectId : [record.fromFrame, record.frame]
+        ),
+        ['foreground', [1, 2]]
       )
       const witness = await seek(page, 2, false, true)
       assert.equal(witness.painted, 1)
@@ -209,6 +215,18 @@ test(
       )
       const cold = await open()
       assert.deepEqual((await seek(cold, 3)).records, [accepted.records[0]])
+      const skipped = await open()
+      await seek(skipped, 1)
+      assert.deepEqual((await seek(skipped, 2, true)).records, [])
+      assert.deepEqual((await seek(skipped, 3)).records, [accepted.records[0]])
+      const nested = await open()
+      await seek(nested, 1)
+      const reentered = await seek(nested, 2, false, false, true)
+      assert.match(reentered.rejected ?? '', /E_DOMAIN_TEMPORAL_REENTRANT/)
+      assert.equal(reentered.frame, 2, 'nested update must not publish its frame')
+      assert.equal(reentered.painted, 1, 'only the outer focus renderer drew')
+      assert.deepEqual(reentered.records, [])
+      assert.deepEqual((await seek(nested, 2)).records, retry.records)
     } finally {
       await browser.close()
     }
