@@ -8,6 +8,8 @@
 
 Three 的 [镜头配置](../../packages/engine/scene3d/src/direction.ts) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。装配尺度镜的独立位置、方向锁和裁剪许可由[装配编译器](../../packages/engine/compiler/src/assembly.ts)解释；它们不改变 ScreenProjection 的结果形状。 镜头的可选主体焦点列表使用既有 ResultRef，全部在同一活动 Three 画布内读该次主绘制已确认的 ScreenProjection 及其绑定网格的同秒世界范围；有限范围采样无法证明时返回未知，不增加结果字段。 SceneDoc 轨道只允许在当前文档用 `curveId` 寻址 `curves`，不向装配或结果协议新增引用类型；内联轨道与引用互斥，曲线自己的形状不会被镜头覆写。
 
+同一输出同时声明尺度机位和独立计划机位时，只有能证明同一实际视角的声明才合并成一次提交；相冲突时同时指出两个来源，不按声明顺序择一。Three 焦点切换记录在所有画布及最终合成成功后才提交。同镜头失败帧不成为下一帧的历史，重试仍可读取符合条件的上一成功帧；取证不写记录，同步重入拒绝。它不提供跨段像素历史。
+
 原生场景可选声明 [SceneDoc 水域固定中心旋转或有限平移](../../packages/engine/scene3d/src/scene-doc.ts)。运动接触与水域查询共享实例源秒；静止点交付既有 DomainContact 形状，装配和跨实例引用不变。
 
 [三维天气挂载](../../packages/engine/scene3d/src/environment/mounted-weather.ts)不需要水域。既有 `precipitation(input, ground, roofs)` 仍使用竖直雨和显式挂载的静止遮蔽物；可选第四参数 `{ wind, nozzle }` 把有界风场及真实喷口接到同一落点查询。降水在发射时采样水平风速，寿命内沿所得速度求交；不是随着雨滴移动积分阵风，也不生成水体接触。声明喷口时，发射中心改用其世界位置，初速方向取其向下的局部向量经实际世界变换后的单位方向。锚点离开当前场景或固定喷口变换改变时拒绝采样。 `environment.flow(input, nozzle)` 复用相同的喷口定位，但按流发射器独立演化。 `environment.canopy({ root, crown, wind })` 在实际树冠锚点读取弯曲参数，返回根与冠的位置，不代替几何域变形或挪动树根。均使用源秒，不改装配字段。
