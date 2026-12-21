@@ -587,12 +587,13 @@ function bootstrap(
               ', FOCUS_CUTS=' +
               JSON.stringify(plan.cuts.filter(({ kind }) => kind === 'hard').map(({ frame }) => frame)) +
               ';',
+            '  function focusCut(intent,f){return FOCUS_CUTS.reduce(function(last,frame){return frame>=intent.from&&frame<=f?Math.max(last,frame):last;},-1);}',
             '  function focusFor(o){ var entries=SUBJECT_FOCUS.filter(function(e){return e.owner===o.inst.p;}); if(!entries.length)return; var at=function(f){return entries.find(function(e){return f>=e.from&&f<e.to;});}; return {active:function(f){return !!at(f);},read:function(f){return readSubjectFocus(o,at(f),f);}}; }',
             '  function readSubjectFocus(o,intent,f){ var previous=CAMERA_WITNESS_FRAME, previousOwner=CAMERA_TRACKING_OWNER; CAMERA_WITNESS_FRAME=f; CAMERA_TRACKING_OWNER=o.inst.p; try { CAMERA_PROJECTIONS=new WeakMap(); DOMAIN_MOUNT.resetViewReads(); var subject=null,distance=null,dof,tracked; var adopted=o.threeApi.cameraPaintView(f);',
             '    if(adopted) for(var entry of intent.ordered){ var observedDistance,witness; var found=DOMAIN_MOUNT.readCertifiedView(o.inst.p,entry.name,f/FPS,function(raw){var r=raw&&CAMERA_PROJECTIONS.get(raw);if(!r||r.owner!==o.inst.p||r.view!==adopted||r.shape!==JSON.stringify(raw)||r.visibility.kind!=="visible"||!r.tracked)return false; observedDistance=r.axisDistance; witness=r.tracked; return true;}); if(!found)continue;',
             '      if(found.viewId!==o.inst.p||witness.bounds.objectId!==entry.ref.objectId||witness.bounds.seconds!==f/FPS-o.inst.s/FPS||found.viewport.width!==o.threeApi.renderer.domElement.width||found.viewport.height!==o.threeApi.renderer.domElement.height||!Number.isFinite(observedDistance)||observedDistance<=0)throw new Error("E_DOMAIN_CAMERA_FOCUS_SOURCE: invalid adopted focus at "+o.inst.p+"/"+entry.name);',
             '      subject=entry.ref; distance=observedDistance; tracked=witness; dof=AUTHORING_API.cameraDof({focus:distance,range:intent.range,aperture:intent.aperture}); break; }',
-            '    var cut=FOCUS_CUTS.reduce(function(last,frame){return frame>=intent.from&&frame<=f?Math.max(last,frame):last;},-1); var epoch=Math.max(intent.from,cut), source=function(frame){return frame/FPS-o.inst.s/FPS;}; return {dof:dof,scope:JSON.stringify([intent.from,intent.to,epoch]),epochStartSeconds:source(epoch),predecessorSeconds:f-1>=epoch?source(f-1):null,mark:{key:JSON.stringify([intent.from,intent.to,cut,subject]),cut:cut===f,subject:subject,distance:distance,sourceSeconds:source(f),bounds:tracked&&tracked.bounds,pixel:tracked&&tracked.pixel}};',
+            '    var cut=focusCut(intent,f); var epoch=Math.max(intent.from,cut), source=function(frame){return frame/FPS-o.inst.s/FPS;}; return {dof:dof,scope:JSON.stringify([intent.from,intent.to,epoch]),epochStartSeconds:source(epoch),predecessorSeconds:f-1>=epoch?source(f-1):null,mark:{key:JSON.stringify([intent.from,intent.to,cut,subject]),cut:cut===f,subject:subject,distance:distance,sourceSeconds:source(f),bounds:tracked&&tracked.bounds,pixel:tracked&&tracked.pixel}};',
             '  }finally{CAMERA_WITNESS_FRAME=previous;CAMERA_TRACKING_OWNER=previousOwner;} }'
           ].join(' ')
         ]
@@ -699,7 +700,7 @@ function bootstrap(
             ')(COMP_W,COMP_H,window.__renderSdkVector && window.__renderSdkVector.isVectorLayerHost,window.__renderSdkVector && window.__renderSdkVector.vectorLayerFill);'
         ]
       : []),
-    ...(wantsFocus ? ['  var submittingFocusFrame=false;'] : []),
+    ...(wantsFocus ? ['  var submittingFocusFrame=false, focusPass="normal";'] : []),
     preview
       ? '  function drawAt(f, previewInput, previewTarget, previewRuleState, previewReverse, previewMotion) {'
       : '  function drawAt(f) {',
@@ -721,7 +722,7 @@ function bootstrap(
       : []),
     ...(exposureOverlay ? ['    composeExposure.restoreDisplay();'] : []),
     '    if (VEHICLE_CAPTURE && (f < VEHICLE_CAPTURE.from || f >= VEHICLE_CAPTURE.to)) throw new Error("E_DOMAIN_VEHICLE_CAPTURE: frame outside prepared window " + f);',
-    '    window.__renderSdk.frame = f;',
+    '    ' + (wantsFocus ? 'if(focusPass==="normal") ' : '') + 'window.__renderSdk.frame = f;',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
     ...(shotExposure?.length ? ['    var sceneExposure = SHOT_EXPOSURE_AT(SHOT_EXPOSURE,f);'] : []),
@@ -781,7 +782,7 @@ function bootstrap(
             (cameraWitness
               ? '(CAMERA_WITNESS_FRAME===f?o.threeApi.renderCameraWitness:o.threeApi.render)'
               : 'o.threeApi.render') +
-            '(f-o.inst.s,f,FPS)' +
+            (wantsFocus ? '(f-o.inst.s,f,FPS,focusPass)' : '(f-o.inst.s,f,FPS)') +
             (wantsFocus ? ')' : '') +
             '; if(o.pixiApi) o.pixiApi.render(f-o.inst.s); } } catch(err) { drawFailure(o,f,err); }'
         ]
@@ -792,7 +793,7 @@ function bootstrap(
             (cameraWitness
               ? 'CAMERA_WITNESS_FRAME===f?o.threeApi.renderCameraWitness:o.threeApi.render'
               : 'o.threeApi.render') +
-            ')(f-o.inst.s,f,FPS)' +
+            (wantsFocus ? ')(f-o.inst.s,f,FPS,focusPass)' : ')(f-o.inst.s,f,FPS)') +
             (wantsFocus ? ')' : '') +
             '; if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }'
         ]),
@@ -800,16 +801,22 @@ function bootstrap(
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
     ...(shotExposure?.length
       ? [
-          '        var adoptedExposure=o.threeApi && o.threeApi.sceneExposureWrite(); if(adoptedExposure && adoptedExposure.frame===f) console.info("__renderSdk:shot-exposure " + JSON.stringify({instance:o.inst.p,apply:"three-scene-composite",...adoptedExposure}));'
+          '        var adoptedExposure=o.threeApi && o.threeApi.sceneExposureWrite(); if(' +
+            (wantsFocus ? 'focusPass==="normal" && ' : '') +
+            'adoptedExposure && adoptedExposure.frame===f) console.info("__renderSdk:shot-exposure " + JSON.stringify({instance:o.inst.p,apply:"three-scene-composite",...adoptedExposure}));'
         ]
       : []),
     // DET-007 的观测通道：按实例标记绝对帧号，draws 与 renders 按页面累计
     ...(subframe
       ? [
-          '        console.info((verifyExposure?"__renderSdk:exposure-render ":"__renderSdk:render-count ") + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));'
+          '        ' +
+            (wantsFocus ? 'if(focusPass==="normal") ' : '') +
+            'console.info((verifyExposure?"__renderSdk:exposure-render ":"__renderSdk:render-count ") + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));'
         ]
       : [
-          '        console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));'
+          '        ' +
+            (wantsFocus ? 'if(focusPass==="normal") ' : '') +
+            'console.info("__renderSdk:render-count " + JSON.stringify({ instance: o.inst.p, frame: f, draws: o.draws, renders: o.renders }));'
         ]),
     '      }',
     '    }',
@@ -822,13 +829,28 @@ function bootstrap(
       : []),
     ...(wantsFocus
       ? [
-          '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; acceptedFocus.forEach(function(adopt){if(adopt)adopt();});',
+          '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; if(focusPass!=="normal"&&acceptedFocus.filter(Boolean).length!==1)throw Object.assign(new Error("E_DOMAIN_TEMPORAL_HISTORY: no single accepted native subject-focus submission"),{code:"E_DOMAIN_TEMPORAL_HISTORY"}); acceptedFocus.forEach(function(adopt){if(adopt)adopt();}); if(focusPass==="strict")window.__renderSdk.frame=f;',
           '    } catch(err) { ' +
             (cameraWitness ? 'if(CAMERA_WITNESS_FRAME!==f) ' : '') +
             'Object.values(components).forEach(function(o){if(o.threeApi)o.threeApi.cancelFocusAttempt(Boolean(GRAPHICS_FAILURE));}); throw err; } finally { submittingFocusFrame=false; }'
         ]
       : []),
     '  }',
+    ...(wantsFocus
+      ? [
+          '  window.__framegantrySubmitFocusedFrame=function(frame,prefix){',
+          '    function refuse(reason){throw Object.assign(new Error("E_DOMAIN_TEMPORAL_HISTORY: "+reason),{code:"E_DOMAIN_TEMPORAL_HISTORY"});}',
+          '    if(submittingFocusFrame||focusPass!=="normal")throw Object.assign(new Error("E_DOMAIN_TEMPORAL_REENTRANT: composition already submitting a frame"),{code:"E_DOMAIN_TEMPORAL_REENTRANT"});',
+          '    if(GRAPHICS_FAILURE)throw GRAPHICS_FAILURE; if(draining||!window.__renderSdk.ready?.ok||!Number.isSafeInteger(frame))refuse("a ready native integral frame is required");',
+          '    var intent=SUBJECT_FOCUS.find(function(row){return frame>=row.from&&frame<row.to;}); if(!intent)refuse("no adopted subject-focus view at frame "+frame);',
+          '    var epoch=Math.max(intent.from,focusCut(intent,frame)); if(prefix!==undefined&&(!Array.isArray(prefix)||prefix.length!==2||prefix[0]!==frame-1||prefix[1]!==frame||frame<=epoch))refuse("prefix must be ["+(frame-1)+","+frame+") strictly within the same active focus epoch starting at "+epoch);',
+          '    function snapshotCounters(){var host=window.__renderSdk; return {draw:{...host.drawCounts},paint:{...host.renderCounts},owners:Object.values(components).map(function(o){return [o,o.draws,o.renders];})};}',
+          '    function restoreCounters(prior){var host=window.__renderSdk; function restore(target,source){Object.keys(target).forEach(function(k){delete target[k];});Object.assign(target,source);} restore(host.drawCounts,prior.draw);restore(host.renderCounts,prior.paint);prior.owners.forEach(function(row){row[0].draws=row[1];row[0].renders=row[2];});}',
+          '    var prior=snapshotCounters(); try { if(prefix!==undefined){ focusPass="prewarm"; drawAt(prefix[0]); restoreCounters(prior); } focusPass="strict"; drawAt(frame); return {frame:frame,history:frame===epoch?"epoch-start":prefix===undefined?"committed":"prewarmed"};',
+          '    } catch(err) { restoreCounters(prior); if(err?.code==="E_DOMAIN_TEMPORAL_HISTORY"&&frame>epoch)err.message+="; required output prefix ["+(frame-1)+","+frame+")"; throw err; } finally { Object.values(components).forEach(function(o){if(o.threeApi)o.threeApi.clearFocusPrefix();}); focusPass="normal"; }',
+          '  };'
+        ]
+      : []),
     // mount 可以是异步：返回的 Promise 必须被收集，失败归因到组件，不吞掉
     '  var mounts = [];',
     '  for (var pf = 0; pf < PRIM_FAILURES.length; pf++) mounts.push(Promise.reject(new Error("primitive registration failed: " + PRIM_FAILURES[pf])));',

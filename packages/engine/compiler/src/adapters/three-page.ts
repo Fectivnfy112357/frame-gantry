@@ -1,6 +1,7 @@
 import { hasPaintAncestry, paintAncestry } from './paint-ancestry.ts'
 import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
 import { createSubmittedFocusHistory } from './focus-switch.ts'
+import type { FocusHistoryMode } from './temporal.ts'
 import {
   cameraDepthAttachment,
   cameraDrawStorage,
@@ -362,7 +363,8 @@ export interface ThreeAdapterApi {
    * frameIndex 必须传相对帧号（不是「第几次调用」）：颗粒/任何随帧变化的参数只能由帧号算，
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
-  render(frameIndex?: number, absolute?: number, fps?: number): (() => void) | undefined
+  render(frameIndex?: number, absolute?: number, fps?: number, focusMode?: FocusHistoryMode): (() => void) | undefined
+  clearFocusPrefix(): void
   cancelFocusAttempt(invalidate: boolean): void
   sceneExposureWrite(): Readonly<ShotExposureIntent & { frame: number }> | undefined
   colorWrite(): Readonly<ColorWritePoint & { applied: boolean }> | undefined
@@ -1796,9 +1798,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (invalidate) focusHistory?.clear()
         else focusHistory?.abort()
       },
-      render(f = 0, absolute = f, fps = Number.NaN) {
+      clearFocusPrefix() {
+        focusHistory?.clearPrefix()
+      },
+      render(f = 0, absolute = f, fps = Number.NaN, requestedHistory: FocusHistoryMode = 'normal') {
+        const ownsHistory = requestedHistory === 'normal' || focusReader?.active(absolute)
         // Paint-only probes must not replace or consume the main output history.
-        const publishFocus = witnessFrame === undefined ? focusHistory?.begin() : undefined
+        const publishFocus =
+          witnessFrame === undefined && ownsHistory ? focusHistory?.begin(requestedHistory) : undefined
         gradeReceipt = undefined
         sceneExposureReceipt = undefined
         exposureFrame = undefined
@@ -1940,7 +1947,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         // final composition accepted the output. A witness never has a token.
         return () => {
           const transition = publish()
-          if (!mark) return
+          if (!mark || requestedHistory === 'prewarm') return
           win.console.info(
             '__renderSdk:camera-focus ' + JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...mark })
           )

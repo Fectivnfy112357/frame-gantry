@@ -69,10 +69,11 @@ test(
             try { timeline.time(3 / 24,true); timeline.eventCallback('onUpdate')(); }
             finally { timeline.time(time,true); }
           }
-          if(window.refuseLateCanvas)throw new Error('late canvas draw refused');
+          if(window.refuseLateCanvas || window.refuseFocusFrame===el.frame)throw new Error('late canvas draw refused');
         };
         o.scene.add(mesh);
-      }
+      },
+      drawAt({el,frameIndex}) { el.frame=frameIndex; }
     }`
     )
     const ref = (objectId) => ({ instancePath: 'cast', objectId, resultName: 'eye' })
@@ -93,13 +94,14 @@ test(
             id: 'temporal',
             unit: 'declared-scene-unit',
             shots: [
-              {
-                span: [0, 8],
-                rig: 'dolly',
-                lookAt: { kind: 'point', at: [0, 0, 0] },
-                dof: { range: 1, aperture: 7, subjects: [ref('foreground'), ref('other')] }
-              }
-            ]
+              [0, 6],
+              [6, 8]
+            ].map((span) => ({
+              span,
+              rig: 'dolly',
+              lookAt: { kind: 'point', at: [0, 0, 0] },
+              dof: { range: 1, aperture: 7, subjects: [ref('foreground'), ref('other')] }
+            }))
           }
         }
       },
@@ -122,6 +124,7 @@ test(
       await page.evaluateOnNewDocument(() => {
         const info = console.info
         window.focusNotes = []
+        window.nativeFocusFrames = []
         console.info = function (line, ...rest) {
           if (String(line).startsWith('__renderSdk:camera-focus')) window.focusNotes.push(line)
           info.call(this, line, ...rest)
@@ -140,8 +143,14 @@ test(
                   ...runtime,
                   create(...args) {
                     const api = runtime.create(...args)
-                    if (args[1].instancePath === 'cast')
+                    if (args[1].instancePath === 'cast') {
                       window.castWitness = (frame, fps) => api.renderCameraWitness(frame, frame, fps)
+                      const render = api.render
+                      api.render = (...samples) => {
+                        window.nativeFocusFrames.push([samples[1], samples[3] ?? 'normal'])
+                        return render.apply(api, samples)
+                      }
+                    }
                     return api
                   }
                 }
@@ -186,6 +195,39 @@ test(
       )
     }
 
+    function strict(page, frame, prefix, failFrame) {
+      return page.evaluate(
+        ({ frame, prefix, failFrame }) => {
+          const read = () => ({
+            frame: window.__renderSdk.frame,
+            paint: window.__renderSdk.renderCounts.cast,
+            draw: window.__renderSdk.drawCounts.cast
+          })
+          const before = read()
+          window.focusNotes.length = 0
+          window.nativeFocusFrames.length = 0
+          window.refuseFocusFrame = failFrame
+          let result, error
+          try {
+            result = window.__framegantrySubmitFocusedFrame(frame, prefix)
+          } catch (e) {
+            error = { message: e.message, code: e.code }
+          } finally {
+            window.refuseFocusFrame = undefined
+          }
+          return {
+            before,
+            after: read(),
+            result,
+            error,
+            native: window.nativeFocusFrames.slice(),
+            records: window.focusNotes.map((line) => JSON.parse(line.slice(line.indexOf(' ') + 1)))
+          }
+        },
+        { frame, prefix, failFrame }
+      )
+    }
+
     try {
       const page = await open()
       const previous = await seek(page, 1)
@@ -227,6 +269,53 @@ test(
       assert.equal(reentered.painted, 1, 'only the outer focus renderer drew')
       assert.deepEqual(reentered.records, [])
       assert.deepEqual((await seek(nested, 2)).records, retry.records)
+      const strictPage = await open()
+      const missing = await strict(strictPage, 4)
+      assert.equal(missing.error?.code, 'E_DOMAIN_TEMPORAL_HISTORY')
+      assert.match(missing.error.message, /required output prefix \[3,4\)/)
+      assert.deepEqual(missing.after, missing.before)
+      assert.deepEqual(missing.records, [])
+      const prewarmed = await strict(strictPage, 4, [3, 4])
+      assert.deepEqual(prewarmed.result, { frame: 4, history: 'prewarmed' })
+      assert.deepEqual(prewarmed.native, [
+        [3, 'prewarm'],
+        [4, 'strict']
+      ])
+      assert.equal(prewarmed.after.frame, 4)
+      assert.equal(prewarmed.after.paint, prewarmed.before.paint + 1)
+      assert.equal(prewarmed.after.draw, prewarmed.before.draw + 1)
+      assert.deepEqual(
+        prewarmed.records.map((row) => row.frame),
+        [4, 4]
+      )
+      assert.equal(prewarmed.records[1].fromFrame, 3)
+      const nextStrict = await strict(strictPage, 5)
+      assert.deepEqual(nextStrict.result, { frame: 5, history: 'committed' })
+      assert.equal(nextStrict.records[1].fromFrame, 4)
+      const crossing = await strict(strictPage, 6, [5, 6])
+      assert.equal(crossing.error?.code, 'E_DOMAIN_TEMPORAL_HISTORY')
+      assert.match(crossing.error.message, /within the same active focus epoch starting at 6/)
+      assert.deepEqual(crossing.native, [])
+      const cut = await strict(strictPage, 6)
+      assert.deepEqual(cut.result, { frame: 6, history: 'epoch-start' })
+      assert.deepEqual(
+        cut.records.map((row) => row.frame),
+        [6]
+      )
+      assert.equal(cut.records[0].cut, true)
+      const failurePage = await open()
+      await seek(failurePage, 1)
+      for (const failFrame of [3, 4]) {
+        const late = await strict(failurePage, 4, [3, 4], failFrame)
+        assert.match(late.error?.message ?? '', /late canvas draw refused/)
+        assert.deepEqual(late.after, late.before)
+        assert.deepEqual(late.records, [])
+        const stillCold = await strict(failurePage, 4)
+        assert.equal(stillCold.error?.code, 'E_DOMAIN_TEMPORAL_HISTORY')
+      }
+      const kept = await strict(failurePage, 2)
+      assert.deepEqual(kept.result, { frame: 2, history: 'committed' })
+      assert.equal(kept.records[1].fromFrame, 1)
     } finally {
       await browser.close()
     }

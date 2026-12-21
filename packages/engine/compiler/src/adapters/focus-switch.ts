@@ -1,4 +1,4 @@
-import { ownPreviousTemporalSample } from './temporal.ts'
+import { ownPreviousTemporalSample, type FocusHistoryMode } from './temporal.ts'
 
 type Subject = { instancePath: string; objectId: string; resultName: string } | null
 
@@ -33,11 +33,16 @@ export function createSubmittedFocusHistory() {
   return {
     clear: samples.clear,
     abort: samples.abort,
-    begin() {
-      const active = samples.begin()
+    clearPrefix: samples.clearPrefix,
+    begin(mode: FocusHistoryMode = 'normal') {
+      const active = samples.begin(mode)
       return (next: SubmittedFocus | null) => {
         // Fractional witness/render samples are not a published film frame.
         if (!next || !Number.isSafeInteger(next.frame)) {
+          if (mode !== 'normal')
+            throw Object.assign(new Error('focus history needs a mounted integral adopted view'), {
+              code: 'E_DOMAIN_TEMPORAL_HISTORY'
+            })
           const empty = active.stageEmpty()
           return () => {
             empty()

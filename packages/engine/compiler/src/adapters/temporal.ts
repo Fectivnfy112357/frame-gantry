@@ -1,3 +1,5 @@
+export type FocusHistoryMode = 'normal' | 'strict' | 'prewarm'
+
 type Sample = Readonly<{ seconds: number; subsample: number }>
 type StreamIdentity = Readonly<{
   recordVersion: string
@@ -117,19 +119,25 @@ export function temporalVerdict(q: TemporalQuery) {
  * unmount; a new page/segment starts with an empty stream.
  */
 export function ownPreviousTemporalSample<T>() {
-  let committed: Readonly<{ identity: HistorySamples; value: T }> | null = null
+  type Published = Readonly<{ identity: HistorySamples; value: T }>
+  let committed: Published | null = null
   let current: symbol | undefined
+  let prefix: Published | null = null
   function clear() {
     current = undefined
     committed = null
+    prefix = null
   }
   return {
     clear,
     abort() {
       current = undefined
     },
-    begin() {
-      const previous = committed
+    clearPrefix() {
+      prefix = null
+    },
+    begin(mode: FocusHistoryMode = 'normal') {
+      const previous = mode === 'strict' ? (prefix ?? committed) : committed
       // Reading a predecessor is not adoption. Keep the last accepted sample
       // intact until the new composition submits or actually invalidates it.
       const attempt = Symbol()
@@ -159,12 +167,20 @@ export function ownPreviousTemporalSample<T>() {
         )
           refuse('live history can only read a previously submitted sample')
         const verdict = decideHistory(query, streamKey, previous?.identity ?? null, Infinity)
+        if (mode === 'strict' && query.required.length && !verdict.usable)
+          refuse(
+            'required focus history is absent; prewarm source seconds [' +
+              verdict.warmup.map(({ seconds }) => seconds).join(',') +
+              '] before ' +
+              query.source.seconds
+          )
         const snapshot = { identity: { streamKey, samples: [{ ...query.source }] }, value }
         return () => {
           requireAttempt()
           current = undefined
-          committed = snapshot
-          return { verdict, previous: verdict.usable ? previous?.value : undefined }
+          if (mode === 'prewarm') prefix = snapshot
+          else committed = snapshot
+          return { verdict, previous: mode !== 'prewarm' && verdict.usable ? previous?.value : undefined }
         }
       }
       return { stage, stageEmpty }
