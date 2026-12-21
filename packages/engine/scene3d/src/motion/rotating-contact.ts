@@ -36,16 +36,19 @@ const validId = (value: unknown) => typeof value === 'string' && value.trim().le
 /** Certified shape class: a stationary world point and a rigid open-bottom
  * rectangle rotating about its fixed vertical pivot at a declared constant rate.
  * Each side reduces to a sinusoid, so its complete root set is enumerable. */
-export function prepareRotatingFootprintContacts(input: {
-  identity: Pick<DomainContact, 'subjectId' | 'partId' | 'surfaceId'>
-  source: Span
-  point: Vec3
-  pivot: Vec3
-  halfSize: readonly [number, number]
-  level: number
-  radiansPerSecond: number
-  maxRoots: number
-}) {
+export function prepareRotatingFootprintContacts(
+  input: {
+    identity: Pick<DomainContact, 'subjectId' | 'partId' | 'surfaceId'>
+    source: Span
+    point: Vec3
+    pivot: Vec3
+    halfSize: readonly [number, number]
+    level: number
+    radiansPerSecond: number
+    maxRoots: number
+  },
+  initialYaw = 0
+) {
   if (
     !exactRecord(input, [
       'identity',
@@ -75,7 +78,7 @@ export function prepareRotatingFootprintContacts(input: {
   } = input
   const [hx, hz] = input.halfSize
   if (
-    ![from, to, ...point, ...pivot, hx, hz, level, w].every(Number.isFinite) ||
+    ![from, to, ...point, ...pivot, hx, hz, level, w, initialYaw].every(Number.isFinite) ||
     !(to > from) ||
     !(hx > 0) ||
     !(hz > 0) ||
@@ -89,12 +92,16 @@ export function prepareRotatingFootprintContacts(input: {
   const { subjectId, partId, surfaceId } = identity
   const duration = to - from
   const sweep = w * duration
-  const dx = point[0] - pivot[0],
-    dz = point[2] - pivot[2]
-  const radius = Math.hypot(dx, dz)
+  const worldX = point[0] - pivot[0],
+    worldZ = point[2] - pivot[2]
+  const c0 = Math.cos(initialYaw),
+    s0 = Math.sin(initialYaw)
+  const dx = c0 * worldX - s0 * worldZ,
+    dz = s0 * worldX + c0 * worldZ
+  const radius = Math.hypot(worldX, worldZ)
   if (![duration, sweep, radius].every(Number.isFinite) || Math.abs(sweep / tau) >= Number.MAX_SAFE_INTEGER)
     throw Error('E_CONTACT_MOTION: unrepresentable source span')
-  if (w === 0)
+  if (w === 0 && initialYaw === 0)
     return bindWindow(
       prepareAffineContacts({
         identity: { subjectId: identity.subjectId, partId: identity.partId },
@@ -120,7 +127,7 @@ export function prepareRotatingFootprintContacts(input: {
   const boundX = binary64Units(hx)
   const boundZ = binary64Units(hz)
   if (localX * localX + localZ * localZ >= boundX * boundX + boundZ * boundZ) return bindWindow(() => [])
-  const phase = Math.atan2(dz, dx)
+  const phase = Math.atan2(worldZ, worldX) + initialYaw
   type Root = { t: number; axis: 0 | 2; sign: 1 | -1 }
   const roots: Root[] = []
   const phaseAt = (t: number) => phase + w * t
@@ -180,6 +187,8 @@ export function prepareRotatingFootprintContacts(input: {
     if (seconds >= to || (t > 0 && seconds === from) || (records.length && seconds <= records.at(-1)!.event.seconds))
       throw Error('E_CONTACT_TIME: aliased rotating crossing')
     const relativeVelocity = velocity(worldPoint).map((n) => (n === 0 ? 0 : -n)) as Vec3
+    if (![...worldPoint, ...worldNormal, ...relativeVelocity].every(Number.isFinite))
+      throw Error('E_CONTACT_MOTION: unrepresentable crossing receipt')
     records.push(
       Object.freeze({
         event: Object.freeze({
@@ -189,7 +198,7 @@ export function prepareRotatingFootprintContacts(input: {
           kind,
           seconds,
           worldPoint: Object.freeze(worldPoint) as Vec3,
-          worldNormal: Object.freeze(worldNormal) as Vec3,
+          worldNormal: Object.freeze(worldNormal.map((n) => (n === 0 ? 0 : n))) as Vec3,
           relativeVelocity: Object.freeze(relativeVelocity) as Vec3,
           crossingIndex
         }),
@@ -207,10 +216,22 @@ export function prepareRotatingFootprintContacts(input: {
     else if (xGap <= zGap) {
       // Match affine slab tie order at the same source pose.
       const sign = dx <= 0 ? -1 : 1
-      record('enter', 0, [pivot[0] + sign * hx, point[1], point[2]], [sign, 0, 0], true)
+      record(
+        'enter',
+        0,
+        [pivot[0] + c0 * sign * hx + s0 * dz, point[1], pivot[2] - s0 * sign * hx + c0 * dz],
+        [sign * c0, 0, -sign * s0],
+        true
+      )
     } else {
       const sign = dz <= 0 ? -1 : 1
-      record('enter', 0, [point[0], point[1], pivot[2] + sign * hz], [0, 0, sign], true)
+      record(
+        'enter',
+        0,
+        [pivot[0] + c0 * dx + s0 * sign * hz, point[1], pivot[2] - s0 * dx + c0 * sign * hz],
+        [sign * s0, 0, sign * c0],
+        true
+      )
     }
   }
   let prior = initialInside
@@ -223,7 +244,7 @@ export function prepareRotatingFootprintContacts(input: {
     if (!(mid > face.t && mid < next)) throw Error('E_CONTACT_MOTION: unresolved crossing spacing')
     const after = inside(mid)
     if (after !== prior) {
-      const a = w * face.t
+      const a = initialYaw + w * face.t
       const c = Math.cos(a),
         s = Math.sin(a)
       const normal: Vec3 = face.axis === 0 ? [face.sign * c, 0, -face.sign * s] : [face.sign * s, 0, face.sign * c]

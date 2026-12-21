@@ -1,6 +1,7 @@
 import { ID, fail, int, isObject, onlyKeys, num, token, vec } from '../validate.ts'
 import { centeredWaterFootprint } from './water-footprint.ts'
 import { WATER_WAVE_LIFE_SECONDS } from './wave-window.ts'
+import type { Vec3 } from '@framegantry/schema'
 
 /** 网格只求长波、冲击和实体接触。短波的解析坡度逐像素求值，开销与波源数量无关。 */
 export const WATER_VERT = `
@@ -66,6 +67,9 @@ void main(){
 #endif
   p.y += h;
   vNormalW = vec3(-dhdx, 1.0, -dhdz);
+#ifdef FG_WATER_ROTATION
+  vNormalW = mat3(modelMatrix) * vNormalW;
+#endif
   vec4 wp = modelMatrix * vec4(p, 1.0);
   vWorld = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
@@ -184,7 +188,50 @@ void main(){
 }
 `
 
-const WATER_KEYS = ['reflection', 'level', 'size', 'color', 'amplitude', 'wavelength', 'angularSpeed', 'segments']
+const WATER_KEYS = [
+  'reflection',
+  'level',
+  'size',
+  'color',
+  'amplitude',
+  'wavelength',
+  'angularSpeed',
+  'segments',
+  'rotation'
+]
+
+/** Horizontal, fixed-pivot motion distinct from the visual wave phase. */
+export type WaterRotation = {
+  initialYaw: number
+  radiansPerSecond: number
+  stationaryPoints: { id: string; point: Vec3; maxRoots: number }[]
+}
+
+function parseRotation(raw: unknown, where: string): WaterRotation {
+  if (!isObject(raw)) fail('E_DOMAIN_WATER_MOTION', where, 'expected fixed-center yaw declaration')
+  onlyKeys(raw, ['initialYaw', 'radiansPerSecond', 'stationaryPoints'], where)
+  const initialYaw = num(raw.initialYaw, where + '/initialYaw', { min: -Math.PI, max: Math.PI })
+  const radiansPerSecond = num(raw.radiansPerSecond, where + '/radiansPerSecond')
+  if (!Array.isArray(raw.stationaryPoints))
+    fail('E_DOMAIN_WATER_MOTION', where + '/stationaryPoints', 'expected declared stationary world points')
+  const seen = new Set<string>()
+  const stationaryPoints = Array.from(raw.stationaryPoints, (entry, i) => {
+    const path = where + '/stationaryPoints/' + i
+    if (!isObject(entry)) fail('E_DOMAIN_WATER_MOTION', path, 'expected stationary point declaration')
+    onlyKeys(entry, ['id', 'point', 'maxRoots'], path)
+    const id = entry.id
+    if (typeof id !== 'string' || !ID.test(id) || seen.has(id))
+      fail('E_DOMAIN_WATER_MOTION', path + '/id', 'expected unique point identity')
+    seen.add(id)
+    return {
+      id,
+      point: vec(entry.point, 3, path + '/point') as Vec3,
+      maxRoots: int(entry.maxRoots, path + '/maxRoots', 0, Number.MAX_SAFE_INTEGER)
+    }
+  })
+  stationaryPoints.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  return { initialYaw, radiansPerSecond, stationaryPoints }
+}
 
 export interface WaterBodySpec {
   /** 水面世界高度（米） */
@@ -198,6 +245,7 @@ export interface WaterBodySpec {
   /** 角速度（弧度/秒）；相位 = 局部秒 × 它，不按视频帧数放大，不做跨帧累加 */
   angularSpeed: number
   segments?: number
+  rotation?: WaterRotation
 }
 export interface WaterChannelDemands {
   reflection?: { kind: 'planar'; id: string; scale?: number }
@@ -228,6 +276,7 @@ export function parseWaterAsset(
     if (r.scale !== undefined)
       channelDemands.reflection.scale = num(r.scale, where + '/reflection/scale', { positive: true, max: 1 })
   }
+  if (raw.rotation !== undefined) body.rotation = parseRotation(raw.rotation, where + '/rotation')
   if (raw.amplitude !== undefined) body.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
   if (raw.wavelength !== undefined) body.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
   if (raw.segments !== undefined) body.segments = int(raw.segments, where + '/segments', 8, 256)

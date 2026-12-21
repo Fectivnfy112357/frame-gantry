@@ -13,6 +13,8 @@ import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { createAtmosphere, SKY_VERT, SKY_FRAG } from './environment/atmosphere.ts'
 import { prepareWaterWaves } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
+import { prepareWaterRotation } from './environment/water-rotation.ts'
+import type { AffineContact } from './motion/contact.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import {
   WATER_VERT,
@@ -671,6 +673,8 @@ export interface BuiltScene {
   water: {
     mesh: any
     surface: ReturnType<typeof createWaterSurface>
+    /** Whole-source receipts, including initial overlap and exit; never shader-derived. */
+    rotationContacts?: readonly AffineContact[]
     setFrame(clock: DomainClock): void
     phaseAt(clock: DomainClock): number
   } | null
@@ -822,20 +826,73 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     fog?: { color: any }
   ): BuiltScene['water'] {
     if (!clock) fail('E_SCENE_FPS', '/clock', 'water phase needs the project clock')
-    const fps = createDomainClock(clock).fps
+    const initialClock = createDomainClock(clock)
+    const { fps } = initialClock
     const footprint = centeredWaterFootprint(w.size)
-    const effects = prepareWaterWaves(waveSources, w.level, footprint.contains)
+    if (w.rotation && (waveSources !== undefined || interactionGroup !== undefined))
+      fail(
+        'E_DOMAIN_WATER_MOTION',
+        '/water/rotation',
+        'stationary-point rotation cannot consume static-plane interaction tracks'
+      )
+    const rotation = w.rotation && prepareWaterRotation(w.rotation, w.size, w.level, initialClock.validFrames / fps)
+    const effects = prepareWaterWaves(
+      rotation ? rotation.waveSources : waveSources,
+      rotation
+        ? rotation.localImpact
+        : ({ worldPoint: [x, y, z] }) => {
+            if (y !== w.level) fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
+            return footprint.contains(x, z) ? [x, z] : null
+          }
+    )
     const seg = w.segments ?? 32
     const geo = new THREE.PlaneGeometry(w.size[0], w.size[1], seg, seg)
     geo.rotateX(-Math.PI / 2)
     const mesh = new THREE.Mesh(geo, null)
     mesh.name = 'water'
     mesh.position.y = w.level
+    let mountedYaw = rotation?.yawAt(localSecondsOf(initialClock)) ?? 0
+    mesh.rotation.y = mountedYaw
+    const worldBasis = rotation && new THREE.Matrix4()
+    const sourcePose = rotation && {
+      matrix: new THREE.Matrix4(),
+      euler: new THREE.Euler(),
+      quaternion: new THREE.Quaternion()
+    }
+    function checkRotatingMount() {
+      if (!worldBasis) return
+      const adopted = readWater()
+      owner.updateWorldMatrix(true, false)
+      if (
+        !worldBasis.equals(owner.matrixWorld) ||
+        !adopted.matrixAutoUpdate ||
+        !adopted.matrixWorldAutoUpdate ||
+        adopted.position.x !== 0 ||
+        adopted.position.y !== w.level ||
+        adopted.position.z !== 0 ||
+        adopted.rotation.x !== 0 ||
+        adopted.rotation.y !== mountedYaw ||
+        adopted.rotation.z !== 0 ||
+        adopted.scale.x !== 1 ||
+        adopted.scale.y !== 1 ||
+        adopted.scale.z !== 1
+      )
+        fail(
+          'E_DOMAIN_WATER_MOTION',
+          '/water/rotation',
+          'water pose is owned by its source clock, not a render transform'
+        )
+    }
     mesh.receiveShadow = true
     const surface = createWaterSurface({
       size: w.size,
       angularSpeed: w.angularSpeed,
-      poseAt() {
+      poseAt(seconds) {
+        if (rotation && sourcePose) {
+          checkRotatingMount()
+          const q = sourcePose.quaternion.setFromEuler(sourcePose.euler.set(0, rotation.yawAt(seconds), 0))
+          return sourcePose.matrix.makeRotationFromQuaternion(q).setPosition(0, w.level, 0)
+        }
         const adopted = readWater()
         adopted.updateWorldMatrix(true, false)
         return adopted.matrixWorld
@@ -853,12 +910,13 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         : {})
     })
     const r = reflection
-    let mat
-    if (r || interactionGroup !== undefined) {
+    const mat = (() => {
+      if (!r && interactionGroup === undefined)
+        return new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
       const graphics = opts.graphics
       if (!graphics) fail('E_SCENE_SHAPE', '/water', 'missing shader producer')
       if (r) graphics.planarReflection({ id: r.id, scale: r.scale, surface: mesh, normal: [0, 1, 0] })
-      mat = graphics.shader({
+      return graphics.shader({
         vertex: (interactionGroup !== undefined ? '#define FG_CONTACTS\n' : '') + WATER_VERT,
         fragment: (r ? '#define FG_PLANAR\n' : '') + WATER_FRAG,
         uniforms: {
@@ -873,7 +931,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
             : {})
         }
       })
-    } else mat = new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG })
+    })()
     if (fog) {
       mat.fog = true
       Object.assign(mat.uniforms, THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
@@ -883,6 +941,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       })
     }
     const waves = Array.from({ length: effects.peak }, () => new THREE.Vector4(0, 0, -1, 0))
+    if (rotation) mat.defines.FG_WATER_ROTATION = 1
     if (waves.length) {
       mat.defines.FG_IMPACTS = waves.length
       mat.uniforms.uImpacts = { value: waves }
@@ -903,21 +962,37 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const sourceSecondsAt = (input: DomainClock): number => {
       const clock = createDomainClock(input)
       if (clock.fps !== fps) fail('E_SCENE_FPS', '/fps', 'sample fps must match the project fps')
+      if (
+        rotation &&
+        (clock.instanceStartFrame !== initialClock.instanceStartFrame ||
+          clock.validFrames !== initialClock.validFrames ||
+          clock.localFrame < 0 ||
+          clock.localFrame >= initialClock.validFrames)
+      )
+        fail('E_DOMAIN_WATER_MOTION', '/clock', 'sample must belong to the prepared water source')
       return localSecondsOf(clock)
     }
     owner.add(mesh)
     const readWater = bindSceneObjectLifetime(mesh, owner, 'water')
+    function setFrame(clock: DomainClock) {
+      readWater()
+      const seconds = sourceSecondsAt(clock)
+      if (rotation) {
+        checkRotatingMount()
+        mountedYaw = rotation.yawAt(seconds)
+        mesh.rotation.y = mountedYaw
+      }
+      mat.uniforms.uPhase.value = surface.phaseAt(seconds)
+      let slot = effects.forEachAt(seconds, (index, x, z, age, strength) => waves[index]!.set(x, z, age, strength))
+      while (slot < waves.length) waves[slot++]!.z = -1
+    }
+    if (rotation) setFrame(initialClock)
     return {
       mesh,
       surface,
+      ...(rotation && { rotationContacts: rotation.contacts }),
       phaseAt: (clock: DomainClock) => surface.phaseAt(sourceSecondsAt(clock)),
-      setFrame(clock: DomainClock) {
-        readWater()
-        const seconds = sourceSecondsAt(clock)
-        mat.uniforms.uPhase.value = surface.phaseAt(seconds)
-        let slot = effects.forEachAt(seconds, (index, x, z, age, strength) => waves[index]!.set(x, z, age, strength))
-        while (slot < waves.length) waves[slot++]!.z = -1
-      }
+      setFrame
     }
   }
 

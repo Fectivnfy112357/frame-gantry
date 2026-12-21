@@ -447,6 +447,7 @@ describe('Installed package acceptance', () => {
     ['terrain rail clears committed geometry and adopts roll under seek', 'terrain-camera-rail-sdk.mjs'],
     ['wet surface ownership survives cuts without cross-scene leakage', 'rain-ownership-sdk.mjs'],
     ['bounded rotating footprint and a stationary subject', 'rotating-footprint-sdk.mjs'],
+    ['rotating water couples real crossings to source-time waves', 'rotating-water-sdk.mjs'],
     ['terrain material binds and checks independently authored edges', 'terrain-material-sdk.mjs'],
     ['a finite floor adopts one authored restitution independently of view and seeking', 'floor-rebound-sdk.mjs'],
     ['character clips are independent of seek order', 'character-clips-sdk.mjs'],
