@@ -383,3 +383,44 @@ test('bound assembly view uses one arc preparation per shot and preserves closed
   ]
   assert.throws(() => browser.bindCameraPlan(bad)(2.75), /E_AUTHORING_CAMERA_SPLINE/)
 })
+
+test('monotone interpolation preserves flat knots exactly and stays inside rising and falling segments', () => {
+  const level = 1 / 13
+  const evaluateKey = (points: number[], t: number) =>
+    authoring['anim.key']({
+      keys: points.map((value, at) => ({ at, value })),
+      at: t * (points.length - 1),
+      interp: 'monotone'
+    }).value
+  const evaluateCurve = (points: number[], t: number) => authoring['anim.curve']({ points, kind: 'monotone', t }).value
+  for (const evaluate of [evaluateKey, evaluateCurve]) {
+    assert.equal(evaluate([level, level], 0.2), level)
+    assert.equal(evaluate([2, level, level, -1], 0.4), level)
+    const next = 0.07692307692307694
+    // Adjacent representable values: the Hermite sum used to go past either segment's start.
+    for (const sign of [-1, 1]) {
+      assert.equal(evaluate([sign * level, sign * next], 0.009), sign * level)
+      assert.equal(evaluate([sign * next, sign * level], 0.02), sign * next)
+    }
+    const points = [-2, 0.123, 3, 2.8, 0]
+    assert.equal(evaluate(points, 0), points[0])
+    assert.equal(evaluate(points, 1), points[4])
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const a = points[i]!
+      const b = points[i + 1]!
+      let previous = a
+      for (let k = 1; k <= 40; k += 1) {
+        const value = evaluate(points, (i + k / 40) / (points.length - 1))
+        assert.ok(Math.min(a, b) <= value && value <= Math.max(a, b))
+        assert.ok(a < b ? previous < value : previous > value)
+        previous = value
+      }
+      assert.equal(previous, b)
+    }
+  }
+  const keys = [
+    { at: 0, value: 0 },
+    { at: 1, value: 1 }
+  ]
+  assert.ok(authoring['anim.key']({ keys, at: 0.7, interp: 'spring' }).value > 1)
+})

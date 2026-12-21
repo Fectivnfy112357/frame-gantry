@@ -35,6 +35,8 @@ function springEase(t: number): number {
 }
 
 function monotoneAt(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  if (t === 0 || p1 === p2) return p1
+  if (t === 1) return p2
   // Fritsch–Carlson：区间斜率受相邻差分约束，保证不过冲
   const d0 = p1 - p0
   const d1 = p2 - p1
@@ -50,7 +52,9 @@ function monotoneAt(p0: number, p1: number, p2: number, p3: number, t: number): 
   const mm2 = bound(m2, d1, d2)
   const t2 = t * t
   const t3 = t2 * t
-  return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * mm1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * mm2
+  const value = (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * mm1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * mm2
+  // Rounded polynomial terms can sum past an endpoint despite the slope bounds.
+  return Number.isFinite(value) ? clamp(value, Math.min(p1, p2), Math.max(p1, p2)) : value
 }
 
 type KeySample = {
