@@ -21,12 +21,12 @@
     "test": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/unit/**/*.test.ts\" \"tests/contract/**/*.test.ts\" \"tests/contract/**/*.test.mjs\"",
     "test:gates": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/gates/**/*.test.ts\" \"tests/gates/**/*.test.mjs\"",
     "depcruise": "depcruise --config .dependency-cruiser.cjs packages/engine",
-    "gen:schema": "node src/tooling/scripts/gen-schema.mjs",
-    "spec:sync": "node --experimental-strip-types src/tooling/scripts/spec-sync.mjs",
-    "md:lint": "node src/tooling/scripts/md-table-lint.mjs",
+    "gen:schema": "node scripts/schema/gen-schema.mjs",
+    "spec:sync": "node --experimental-strip-types scripts/schema/spec-sync.mjs",
+    "md:lint": "node scripts/docs/md-table-lint.mjs",
     "test:contract": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/contract/**/*.test.ts\" \"tests/contract/**/*.test.mjs\"",
-    "authoring:catalog": "node --experimental-strip-types src/tooling/scripts/authoring-catalog.mjs",
-    "docs:check": "node src/tooling/scripts/docs-check.mjs"
+    "authoring:catalog": "node --experimental-strip-types scripts/schema/authoring-catalog.mjs",
+    "docs:check": "node scripts/docs/docs-check.mjs"
   },
   "dependencies": {
     "@thi.ng/pixel-dither": "^1.1.207",

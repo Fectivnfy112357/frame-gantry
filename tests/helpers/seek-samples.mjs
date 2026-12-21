@@ -1,4 +1,4 @@
-import { rngStream } from '../../../packages/engine/det/src/rng.ts'
+import { rngStream } from '../../packages/engine/det/src/rng.ts'
 
 export function sampleFrames(plan, randomCount = 2) {
   const frames = new Set([0, plan.durationFrames - 1])

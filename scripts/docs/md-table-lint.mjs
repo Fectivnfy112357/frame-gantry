@@ -5,10 +5,6 @@
 //  3) 单元格里不得出现连续分隔符 `||`——它通常意味着该行被空格或空行截断了。
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 
-const gapFile = new URL('../data/md-lint-known-gaps.json', import.meta.url)
-const knownList = existsSync(gapFile) ? (JSON.parse(readFileSync(gapFile, 'utf8')).gaps ?? []) : []
-const isKnown = (file, line) => knownList.some((g) => g.file === file && g.line === line)
-
 const files = process.argv.slice(2)
 // 无参时扫文档体系的全部位置：仓根 + doc/（递归）。改扫描范围要同一次改这里与 docs-check。
 function defaultTargets() {
@@ -25,7 +21,6 @@ function defaultTargets() {
 }
 const targets = files.length ? files : defaultTargets()
 let bad = 0
-let known = 0
 let tables = 0
 
 // 只按未被反斜线转义的竖线分列：\| 是单元格内的字面竖线（GFM 要求表格里的竖线转义，
@@ -100,15 +95,11 @@ for (const file of targets) {
       continue
     }
     if (cellCount(line) !== expected) {
-      if (isKnown(file, i + 1)) {
-        known++
-        continue
-      }
       bad++
       console.error(file + ':' + (i + 1) + ' 列数 ' + cellCount(line) + ' != 表头 ' + expected)
     }
   }
   closeBlock()
 }
-console.log('[md-table-lint] tables=' + tables + ' mismatches=' + bad + ' knownGaps=' + known)
+console.log('[md-table-lint] tables=' + tables + ' mismatches=' + bad)
 process.exit(bad === 0 ? 0 : 1)

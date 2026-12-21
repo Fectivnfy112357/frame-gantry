@@ -120,16 +120,7 @@ export interface PublishAudit {
 
 export const HOST_PACKAGES: ReadonlyArray<string> = ['three', 'pixi.js', 'gsap', 'hyperframes']
 
-/**
- * 框架源码的根（G25⑥ 的判定对象）。
- *
- * 引擎内核包与 SDK 现在都在 packages/ 下（packages/engine/<pkg>/、packages/sdk/{api,cli}/），
- * 所以判据只认 `packages/` 一个根：新旧基准读到的都是同一个前缀，不再需要双写。
- *
- * 不写成裸前缀之外的东西：components/** 是组件库（合法的组件改动就在里面），
- * src/tooling/** 是脚本。把整棵 src/ 都算成框架源码等于把判据从「改了多少框架源码」改成
- * 「改了多少文件」，那不是收敛前缀，是换判据。
- */
+/** G25⑥ 只统计 packages/ 下的框架源码，排除仓库维护脚本和测试工具。 */
 export const FRAMEWORK_SOURCE_PREFIXES: readonly string[] = ['packages/']
 
 /** G25⑥：为适配新题材改框架源码的次数 = 触及框架源码根（packages/**）的 diff 文件数。 */

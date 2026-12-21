@@ -116,7 +116,7 @@ function makeFrames(dir: string, count: number, w: number, h: number) {
 }
 
 // node --test 会把 cwd 切到测试文件所在目录：必须用绝对路径引用探针
-const child = (dir: string) => [join(root, 'src/tooling/scripts/scan-memory-probe.mjs'), dir]
+const child = (dir: string) => [join(root, 'tests/helpers/scan-memory-probe.mjs'), dir]
 
 test('UT-VAL-02 240 帧 1080p 单遍扫描峰值 RSS < 300MB（对照架构实测 6.72GB）', () => {
   const dir = join(root, 'out/mem/1080p')

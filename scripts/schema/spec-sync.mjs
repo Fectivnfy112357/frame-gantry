@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url'
 // 本地自测与发布检查共享字段解析器。
-import { compareDocsToSchema } from '../../../packages/engine/gates/src/publish/contract-sync.ts'
+import { compareDocsToSchema } from '../../packages/engine/gates/src/publish/contract-sync.ts'
 
-const root = fileURLToPath(new URL('../../../', import.meta.url))
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const sync = compareDocsToSchema(root)
 
 if (!sync.available) {

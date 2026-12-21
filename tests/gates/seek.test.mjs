@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sampleFrames, compareSamples } from '../../src/tooling/scripts/seek-samples.mjs'
+import { sampleFrames, compareSamples } from '../helpers/seek-samples.mjs'
 
 const plan = { durationFrames: 48, seed: 7, cuts: [{ frame: 10, endFrame: 15 }] }
 const samples = sampleFrames(plan)
