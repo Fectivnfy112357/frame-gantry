@@ -1,6 +1,6 @@
-/** 组合顺序决定输出，例如运动先对齐节拍，再求曲线与弹簧叠加，最后裁剪值域。组件按帧查询同一结果，不维护跨帧状态。 */
+/** 组合顺序决定输出，例如运动先对齐节拍，再求曲线与弹簧叠加；输出不统一截断。组件按帧查询同一结果，不维护跨帧状态。 */
 import { createDomainClock, ease, progressOf, type DomainClock } from '@framegantry/det'
-import type { FigureDoc, ShapeDoc } from '@framegantry/schema'
+import type { FigureDoc, MotionDoc, ShapeDoc } from '@framegantry/schema'
 import { fail } from './errors.ts'
 import { at, type Poly } from './types.ts'
 import { pointInPoly } from './geometry/geom.ts'
@@ -12,7 +12,7 @@ import {
   type CameraKind,
   type Vec3
 } from './motion/camera.ts'
-import { animKey, type AnimInterp, type KeyFrame } from './motion/anim.ts'
+import { animKey, INTERPS, type AnimInterp, type KeyFrame } from './motion/anim.ts'
 import { celRamp } from './shading/ramp.ts'
 
 /** 求解器接受的部件：schema 的 ShapePart + 作者面可选字段（unit / frontIn）。 */
@@ -312,7 +312,7 @@ function clamp01(v: number): number {
 export interface MotionTrack {
   target: string
   keys: KeyFrame[]
-  interp?: AnimInterp
+  interp?: AnimInterp | NonNullable<MotionDoc['tracks'][number]['interp']>
   spring?: { stiffness: number; damping: number; mass?: number }
 }
 
@@ -378,7 +378,12 @@ export function motionSolve(doc: MotionDocLike, input: DomainClock): Record<stri
     const unique = new Map<number, KeyFrame>()
     for (const k of keys) unique.set(k.at, k)
     const ordered = [...unique.values()].sort((a, b) => a.at - b.at)
-    const solved = animKey({ keys: ordered, at: frame, ...(track.interp ? { interp: track.interp } : {}) })
+    // The stored document's interpolation enum is a contract, not the low-level animKey enum.
+    // Resolve it once here; authored smooth uses the existing non-overshooting scalar curve.
+    const interp = track.interp === 'step' ? 'hold' : track.interp === 'smooth' ? 'monotone' : track.interp
+    if (interp !== undefined && !INTERPS.includes(interp))
+      fail('E_AUTHORING_ANIM_INTERP', path + '/interp', 'unknown motion interpolation')
+    const solved = animKey({ keys: ordered, at: frame, ...(interp ? { interp } : {}) })
     let value = solved.value
     if (track.spring) {
       const { stiffness, damping, mass = 1 } = track.spring

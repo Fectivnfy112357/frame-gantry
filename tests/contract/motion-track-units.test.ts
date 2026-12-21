@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { install } from '../../packages/engine/authoring/src/vendor-entry.ts'
 import { motionSolve } from '../../packages/engine/authoring/src/solve.ts'
 import { motionDocSchema } from '../../packages/engine/schema/src/docs/motion.ts'
 import { SCHEMA_VERSION } from '../../packages/engine/schema/src/version.ts'
@@ -95,4 +96,31 @@ test('nonrepresentable beat grids reject at the authored beat or track location'
   assert.throws(() => sample(Number.MIN_VALUE, 0), /E_AUTHORING_SOLVE_BEATS.*beats\/bpm/)
   assert.throws(() => sample(60, Number.MAX_VALUE), /E_AUTHORING_SOLVE_BEATS.*beats\/offsetSeconds/)
   assert.throws(() => motionSolve({ tracks: [null as never] }, clock(0)), /E_AUTHORING_SOLVE_MOTION.*tracks\/0/)
+})
+
+test('the engine vendor samples frozen step and smooth tracks without rewriting authored keys', () => {
+  const { query } = install({})
+  const asset = motionDocSchema.parse({
+    kind: 'motion',
+    id: 'native-motion',
+    schemaVersion: SCHEMA_VERSION,
+    variants: {},
+    tracks: [
+      { target: 'step', keys: keys(0, 1), interp: 'step' },
+      { target: 'smooth', keys: keys(0, 1), interp: 'smooth' },
+      { target: 'linear', keys: keys(0, 1) }
+    ]
+  })
+  const original = structuredClone(asset)
+  // For two keys the existing monotone curve has zero endpoint tangents.
+  // At t=1/4 its Hermite basis gives 5/32, not the linear value 1/4.
+  const expected = { step: 0, smooth: 5 / 32, linear: 1 / 4 }
+  assert.deepEqual(query.motion(asset, clock(6)), expected)
+  assert.deepEqual(query.motion(asset, clock(48)), { step: 1, smooth: 1, linear: 1 })
+  assert.deepEqual(query.motion(asset, clock(6)), expected)
+  assert.deepEqual(asset, original)
+  assert.throws(
+    () => query.motion({ tracks: [asset.tracks[0], { ...asset.tracks[1], interp: 'nonsense' }] }, clock(0)),
+    /E_AUTHORING_ANIM_INTERP.*tracks\/1\/interp/
+  )
 })

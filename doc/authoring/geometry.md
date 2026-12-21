@@ -21,7 +21,9 @@
 | `shapeSolve` | 部件轮廓 → 色阶对账 → 图层按 `order` 稳定排序 → 单元并集 → 逐格归属（后写覆盖先写） | `form.*` / `cel.*` |
 | `cameraSolve` | 按 `span` 选镜 → ease 映射弧长 `s` → 位姿（`camera.path` 或 `camera.rig`）→ `dof` 校验 | `camera.*` |
 | `stageAssemble` | 构件盒体 → 阵列变换 → 材质档 → 灯光骨架 | `geo.*` / `material.*` / `light.rig` |
-| `motionSolve` | 节拍吸附 → 曲线求值 → 弹簧叠加 → 值域裁剪（顺序变了结果就变） | `anim.*` |
+| `motionSolve` | 节拍吸附 → 曲线求值 → 弹簧叠加；查询不做最终写入裁剪 | `anim.*` |
+
+`MotionDoc` 的关键帧仍只接受 0–1。引擎查询按当前项目时钟取样：`step` 在下一关键帧前保持原值，`smooth` 使用原生不过冲单调曲线，两端保持端点值后再按原规则叠加显式弹簧。目标名是调用方的槽名，不定义单位、透明度、坐标轴或空间朝向。
 
 `StageDoc.instances`、`stageAssemble` 和 `geo.array` 使用同一阵列输入。`count` 为正整数，`origin` 默认为 `[0, 0, 0]`。默认线性阵列需要三维 `step`。环形阵列例如 `{"kind":"ring","count":6,"radius":3}` 在 XZ 平面等角分布，要求正半径，可省略 `step`。
 
