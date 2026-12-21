@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./internal": "./src/internal.ts",
     "./internal/drawn-bounds": "./src/geometry/drawn-bounds.ts",
-    "./internal/shadow-binding": "./src/lighting/shadow-binding.ts"
+    "./internal/shadow-binding": "./src/lighting/shadow-binding.ts",
+    "./internal/studio": "./src/lighting/studio.ts"
   }
 }

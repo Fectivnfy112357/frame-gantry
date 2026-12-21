@@ -646,6 +646,7 @@ function bootstrap(
     // 受控着色入口：宿主注入当前实例的主题访问检查
     '      shader: function (spec) { return o.threeApi.shader(spec,o.theme) }, planarReflection:o.threeApi.planarReflection, entityGroup:o.threeApi.entityGroup,',
     '      light: function (kind) { return o.threeApi.light(kind) },',
+    '      studioLighting: o.threeApi.studioLighting,',
     '      post: function (kind) { return o.threeApi.post(kind) },',
     '      boxEffects: function (spec) { try { return o.threeApi.attachBoxEffects(spec); } catch (e3b) { fatal(e3b); return null; } },',
     // 受控矢量原子层：声明 → 受控原子 → 受控栅格表面 → 可信纹理进 three
