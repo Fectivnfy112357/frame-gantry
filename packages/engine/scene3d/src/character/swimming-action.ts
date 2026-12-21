@@ -1,6 +1,7 @@
 import { clipAt, type ActionClip, type JointPose } from './blend.ts'
 import type { Vec3 } from '../model-doc.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
+import { adoptedEffectorMotion } from './rig.ts'
 
 type Actor = ReturnType<ReturnType<typeof bindHumanAppearance>>
 
@@ -123,32 +124,13 @@ export function prepareSwimmingAction(
       ]
       return candidates.flatMap(({ name, joint, offset, smooth }) => {
         if (!smooth) return []
-        const point = new T.Vector3(...offset)
-        const velocity = new T.Vector3()
-        let node: typeof actor.root | null = joint
-        while (node) {
-          if (!node.matrixAutoUpdate) return []
-          point.multiply(node.scale).applyQuaternion(node.quaternion)
-          velocity.multiply(node.scale).applyQuaternion(node.quaternion)
+        const motion = adoptedEffectorMotion(T, actor.root, joint, offset, rootVelocity, (node) =>
           // YXZ root roll is about the already yawed and pitched local Z.
-          const spin =
-            node === actor.root
-              ? new T.Vector3(0, 0, breast ? 0 : 0.28 * Math.cos(phase) * rate).applyQuaternion(node.quaternion)
-              : omega.get(node as typeof arm)
-          if (spin) velocity.add(spin.clone().cross(point))
-          point.add(node.position)
-          if (node === actor.root)
-            return [
-              {
-                name,
-                offset,
-                expectedPoint: point.toArray(),
-                velocity: velocity.add(new T.Vector3(...rootVelocity)).toArray()
-              }
-            ]
-          node = node.parent
-        }
-        return []
+          node === actor.root
+            ? new T.Vector3(0, 0, breast ? 0 : 0.28 * Math.cos(phase) * rate).applyQuaternion(node.quaternion)
+            : omega.get(node)
+        )
+        return motion ? [{ name, offset, ...motion }] : []
       })
     })
   }

@@ -116,3 +116,44 @@ test('crawl withholds only the effectors on a non-differentiable stroke boundary
   assert.deepEqual(names(2 * Math.PI + Math.PI / 6), ['palmL', 'palmR'])
   assert.equal(names(2 * Math.PI + Math.PI / 12).length, 4)
 })
+
+test('dive adoption publishes both exact palms and all differentiable toes across crouch, takeoff and reverse seek', () => {
+  const actor = bindHumanAppearance(T)({ ...props, label: 'athlete' })
+  const action = prepareDiveAction(T, actor, {
+    id: 'athlete',
+    launch: [0, 1, 0],
+    velocity: [1, 2, 2],
+    takeoffSeconds: 0.5,
+    fps: 60,
+    level: 0,
+    diveKeepouts: []
+  })
+  const endpoints = (seconds: number) => {
+    action.apply(seconds)
+    return actor.sides.map(({ foot, shoe }) =>
+      foot.localToWorld(new T.Vector3(0, shoe.position.y - shoe.scale.y, shoe.position.z + shoe.scale.z * 0.5))
+    )
+  }
+  const delta = 1e-6
+  for (const t of [0.25, 0.5631, 0.82, 1.25, 0.5631, 0.25]) {
+    const prior = endpoints(t - delta)
+    const next = endpoints(t + delta)
+    const physical = endpoints(t)
+    const sample = action.apply(t).adopted?.value
+    assert.ok(sample)
+    assert.equal(sample.root.seconds, t)
+    assert.deepEqual(
+      sample.sample.endpoints.map((endpoint) => endpoint.pointId),
+      ['palmL', 'palmR', 'toeL', 'toeR']
+    )
+    for (const [i, endpoint] of sample.sample.endpoints.slice(2).entries()) {
+      assert.ok(physical[i]!.distanceTo(new T.Vector3(...endpoint.worldPoint)) < 1e-10)
+      const independent = next[i]!.sub(prior[i]!).multiplyScalar(1 / (2 * delta))
+      assert.ok(
+        independent.distanceTo(new T.Vector3(...endpoint.worldVelocity)) < 1e-6,
+        [t, endpoint.pointId, endpoint.worldVelocity, independent.toArray()].join(' / ')
+      )
+    }
+  }
+  assert.equal(action.apply(0.5).adopted, undefined, 'undefined derivative at takeoff is not reported as zero')
+})

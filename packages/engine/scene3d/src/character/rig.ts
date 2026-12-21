@@ -9,6 +9,35 @@ type Group = InstanceType<typeof Three.Group>
 export type Effector = Readonly<{ joint: string; offset: Vec3 }>
 export type Bone = Readonly<{ node: Group; parent: string | null; bind: Vec3 }>
 
+/** Transport the analytic local joint rates along the committed FK chain.
+ * Each rate is expressed in its joint's parent; scale precedes the rotation. */
+export function adoptedEffectorMotion(
+  T: typeof import('three'),
+  root: Group,
+  joint: Group,
+  offset: Vec3,
+  rootVelocity: Vec3,
+  angular: (node: Group) => InstanceType<typeof Three.Vector3> | undefined
+) {
+  const point = new T.Vector3(...offset)
+  const velocity = new T.Vector3()
+  let node: Group | null = joint
+  while (node) {
+    if (!node.matrixAutoUpdate) return
+    point.multiply(node.scale).applyQuaternion(node.quaternion)
+    velocity.multiply(node.scale).applyQuaternion(node.quaternion)
+    const spin = angular(node)
+    if (spin) velocity.add(spin.clone().cross(point))
+    point.add(node.position)
+    if (node === root)
+      return {
+        expectedPoint: point.toArray() as Vec3,
+        velocity: velocity.add(new T.Vector3(...rootVelocity)).toArray() as Vec3
+      }
+    node = node.parent
+  }
+}
+
 export function bindRig(
   T: typeof import('three'),
   id: string,

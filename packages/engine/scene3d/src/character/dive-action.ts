@@ -13,6 +13,7 @@ import {
 } from './terminal-clearance.ts'
 import type { DiveConstraint } from './dive-constraint-sources.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
+import { adoptedEffectorMotion } from './rig.ts'
 
 type Actor = ReturnType<ReturnType<typeof bindHumanAppearance>>
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
@@ -232,6 +233,7 @@ export function prepareDiveAction(
   // local channels are clips; outside each window use its pre/settled pose.
   const head = actor.head.name
   const feet = actor.sides.map(({ foot }) => foot.name)
+  const legLength = actor.dimensions.upperLeg + actor.dimensions.lowerLeg
   const sampleLegs = (legAngle: number) =>
     Object.fromEntries(
       actor.sides.flatMap(({ thigh, knee, foot }) => [
@@ -249,7 +251,7 @@ export function prepareDiveAction(
       mode: 'override',
       weight: () => 1,
       sample(t) {
-        return sampleLegs(-Math.acos(clamp(1 - crouchAt(t) / (actor.dimensions.upperLeg + actor.dimensions.lowerLeg))))
+        return sampleLegs(-Math.acos(clamp(1 - crouchAt(t) / legLength)))
       }
     },
     {
@@ -330,13 +332,32 @@ export function prepareDiveAction(
       const local = parent ? points.map((point) => parent.worldToLocal(new T.Vector3(...point)).toArray()) : points
       return { point: midpoint(local[0]!, local[1]!), verify }
     }
-    const captured = actor.rig.capturePose(
-      seconds,
-      offsets.map((effector, index) => {
-        const expected = palmTrack(palms[index]!, root, angularAt(angular))
-        return { ...effector, expectedPoint: expected.point, velocity: expected.velocity }
-      })
-    )
+    const rootSpin = new T.Vector3(...angularAt(angular))
+    const palmReceipts = offsets.map((effector, index) => {
+      const expected = palmTrack(palms[index]!, root, angularAt(angular))
+      return { ...effector, expectedPoint: expected.point, velocity: expected.velocity }
+    })
+    const footReceipts = actor.sides.flatMap(({ side, thigh, knee, foot, shoe }) => {
+      // The ankle clip changes rate discontinuously at its end. Palms are
+      // still differentiable there; do not invent a toe velocity.
+      if (t === preset.ankleSeconds) return []
+      const cosine = clamp(1 - bend / legLength)
+      const sine = Math.sqrt((1 - cosine) * (1 + cosine))
+      const isCrouching = t > -preset.crouchSeconds && t < 0
+      if (isCrouching && (sine === 0 || bend === legLength)) return []
+      const legRate = isCrouching && bend < legLength ? rootVelocity[1] / (scale * legLength * sine) : 0
+      const footRate = t > 0 && t < preset.ankleSeconds ? -preset.ankleRadians / preset.ankleSeconds : legRate
+      const offset: Vec3 = [0, shoe.position.y - shoe.scale.y, shoe.position.z + shoe.scale.z * 0.5]
+      const motion = adoptedEffectorMotion(T, actor.root, foot, offset, root.worldVelocity, (node) =>
+        node === actor.root
+          ? rootSpin
+          : node === thigh || node === knee || node === foot
+            ? new T.Vector3(node === thigh ? legRate : node === knee ? -2 * legRate : footRate, 0, 0)
+            : undefined
+      )
+      return motion ? [{ name: side < 0 ? 'toeL' : 'toeR', offset, ...motion }] : []
+    })
+    const captured = actor.rig.capturePose(seconds, [...palmReceipts, ...footReceipts])
     const [first, second] = captured.value.endpoints
     return {
       point: midpoint(first!.worldPoint, second!.worldPoint),

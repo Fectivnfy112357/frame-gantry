@@ -376,6 +376,21 @@ export function prepareTerrainGait(
       parent?.updateWorldMatrix(true, false)
       if (publish && t !== fromSeconds && (!parent || parent.matrixWorld.equals(worldBasis))) {
         const targets = resolved.flatMap(({ endpoint }) => (endpoint ? [endpoint] : []))
+        // Strictly inside the common reach interval, pelvis correction is
+        // locally constant zero. Outside it, this solver has no derivative
+        // of the active moving constraint; withhold palms, not their rates.
+        if (lower < 0 && upper > 0 && targets.length === resolved.length) {
+          for (const { side, palm } of actor.sides) {
+            const name = side < 0 ? 'palmL' : 'palmR'
+            const offset: Vec3 = [0, palm.position.y, 0]
+            targets.push({
+              name,
+              offset,
+              expectedPoint: actor.rig.endpoint(name, offset).toArray(),
+              velocity: root.worldVelocity
+            })
+          }
+        }
         const captured = actor.rig.capturePose(t, targets)
         publish({
           verify: captured.verify,

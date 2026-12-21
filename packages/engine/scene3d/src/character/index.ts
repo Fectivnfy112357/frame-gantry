@@ -445,12 +445,19 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
           adoptActorRoot(actor.root, state.root)
           rotations()
           const solved = state.pose.endpoints[0]!
-          // This support action only writes the planted leg. The two adopted
-          // palms have constant local articulation and are carried rigidly by
-          // the solved root; their offset is the actual mounted FK endpoint.
-          const palms = actor.sides.map(({ side, palm }) => {
-            const name = side < 0 ? 'palmL' : 'palmR'
-            const offset: Vec3 = [0, palm.position.y, 0]
+          // The opposite leg and both palms retain their local pose;
+          // carry their actual offsets with the solved root derivative.
+          const freeLeg = actor.sides[foot === 'left' ? 1 : 0]!
+          const movingEndpoints = [
+            ...actor.sides.map(({ side, palm }) => ({
+              name: side < 0 ? 'palmL' : 'palmR',
+              offset: [0, palm.position.y, 0] as Vec3
+            })),
+            {
+              name: foot === 'left' ? 'toeR' : 'toeL',
+              offset: [0, freeLeg.shoe.position.y - freeLeg.shoe.scale.y, freeLeg.shoe.position.z] as Vec3
+            }
+          ].map(({ name, offset }) => {
             const point = actor.rig.endpoint(name, offset)
             return {
               name,
@@ -470,7 +477,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
               expectedPoint: solved.worldPoint,
               velocity: solved.worldVelocity
             },
-            ...palms
+            ...movingEndpoints
           ])
           const actual = adopted.value.endpoints[0]!
           contact.position.copy(root.worldToLocal(new T.Vector3(...actual.worldPoint)))

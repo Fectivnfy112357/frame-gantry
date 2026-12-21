@@ -76,7 +76,7 @@ test('两只手的真实网格末端与入水事件重合，改变跳台和起�
   assert.deepEqual(doubled.impacts[0]!.worldPoint, e.worldPoint)
 })
 
-test('the adopted dive publishes each real palm and exact flight velocity, but no invented derivative at the takeoff', () => {
+test('the adopted dive publishes each real palm and toe velocity, but no invented derivative at the takeoff', () => {
   const check = (fps: number) => {
     const clock = (t: number) => clockAt(t * fps, fps, fps * 4)
     const group = performers({ ...spec, clock: clock(0), dives: [{ ...dive, takeoff: fps / 2 }] })
@@ -88,7 +88,7 @@ test('the adopted dive publishes each real palm and exact flight velocity, but n
     function read(t: number) {
       const marker = point(t)
       const adopted = group.adoptedCharacter(dive.id, source(t))!
-      const palms = adopted.sample.endpoints
+      const palms = adopted.sample.endpoints.slice(0, 2)
       assert.deepEqual(
         palms.map(({ pointId }) => pointId),
         ['palmL', 'palmR']
@@ -102,6 +102,10 @@ test('the adopted dive publishes each real palm and exact flight velocity, but n
     }
     const moving = read(0.75)
     assert.equal(moving.phase, 'flight')
+    assert.deepEqual(
+      moving.sample.endpoints.map(({ pointId }) => pointId),
+      ['palmL', 'palmR', 'toeL', 'toeR']
+    )
     assert.ok(
       new T.Vector3(...moving.root.worldVelocity).distanceTo(
         new T.Vector3(dive.velocity[0], dive.velocity[1] - 9.81 * 0.25, dive.velocity[2])
@@ -111,14 +115,14 @@ test('the adopted dive publishes each real palm and exact flight velocity, but n
     const dt = 0.00001
     const before = read(0.75 - dt),
       after = read(0.75 + dt)
-    for (const [i, palm] of moving.sample.endpoints.entries()) {
+    for (const [i, endpoint] of moving.sample.endpoints.entries()) {
       const a = new T.Vector3(...before.sample.endpoints[i]!.worldPoint)
       const b = new T.Vector3(...after.sample.endpoints[i]!.worldPoint)
       assert.ok(
         b
           .sub(a)
           .multiplyScalar(1 / (2 * dt))
-          .distanceTo(new T.Vector3(...palm.worldVelocity)) < 1e-7
+          .distanceTo(new T.Vector3(...endpoint.worldVelocity)) < 1e-7
       )
     }
     assert.equal(read(0.25).phase, 'prelaunch')
@@ -741,6 +745,17 @@ test('moving and turning carriers keep actual soles locked across replay and rej
       assert.ok(new T.Vector3(...actual.worldVelocity).distanceTo(new T.Vector3(...physical.worldVelocity)) < 1e-12)
       assert.notDeepEqual(adopted.root.worldVelocity, actual.worldVelocity)
       assert.deepEqual(actual.worldPoint, sole.toArray())
+      const freeSide = id === 'ramp' ? 'R' : 'L'
+      const freeToe = adopted.sample.endpoints.find(({ pointId }) => pointId === 'toe' + freeSide)!
+      const free = body.getObjectByName('foot' + freeSide)
+      const freeShoe = free.children[0]
+      const freeWorld = free.localToWorld(new T.Vector3(0, freeShoe.position.y - freeShoe.scale.y, freeShoe.position.z))
+      assert.deepEqual(freeToe.worldPoint, freeWorld.toArray())
+      const freeOffset = freeWorld.sub(new T.Vector3(...physical.position))
+      const freeVelocity = new T.Vector3(...physical.worldAngularVelocity)
+        .cross(freeOffset)
+        .add(new T.Vector3(...physical.worldVelocity))
+      assert.ok(new T.Vector3(...freeToe.worldVelocity).distanceTo(freeVelocity) < 1e-12)
       for (const side of ['L', 'R']) {
         const receipt = adopted.sample.endpoints.find((sample) => sample.pointId === 'palm' + side)!
         const hand = body.getObjectByName('hand' + side)
@@ -905,7 +920,7 @@ test('bound gait publishes real sole velocities for planted and swinging feet on
   assert.equal(current.phase, 'gait')
   assert.deepEqual(
     current.sample.endpoints.map((e) => e.pointId),
-    ['toeL', 'toeR']
+    ['toeL', 'toeR', 'palmL', 'palmR']
   )
   assert.deepEqual(current.sample.endpoints[1]!.worldVelocity, [0, 0, 0])
   current.sample.endpoints[0]!.worldVelocity.forEach((v, i) =>
@@ -913,6 +928,12 @@ test('bound gait publishes real sole velocities for planted and swinging feet on
       Math.abs(v - (right.sample.endpoints[0]!.worldPoint[i]! - left.sample.endpoints[0]!.worldPoint[i]!) / 2e-5) < 1e-7
     )
   )
+  for (const endpoint of current.sample.endpoints.slice(2)) {
+    const prior = left.sample.endpoints.find(({ pointId }) => pointId === endpoint.pointId)!
+    const future = right.sample.endpoints.find(({ pointId }) => pointId === endpoint.pointId)!
+    const measured = new T.Vector3(...future.worldPoint).sub(new T.Vector3(...prior.worldPoint)).multiplyScalar(5e4)
+    assert.ok(measured.distanceTo(new T.Vector3(...endpoint.worldVelocity)) < 1e-7)
+  }
   assert.deepEqual(read(0.625), current)
   assert.deepEqual(mount(60)(0.625), current)
   assert.deepEqual(
