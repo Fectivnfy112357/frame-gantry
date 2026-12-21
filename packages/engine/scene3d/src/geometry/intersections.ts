@@ -37,7 +37,7 @@ function drawingRanges(source: any, material: any) {
   return ranges.length ? ranges : null
 }
 
-function selectedTriangleRanges(source: any, material: any) {
+export function selectedTriangleRanges(source: any, material: any) {
   const ranges = drawingRanges(source, material)
   if (!ranges) return []
   // Adjacent, duplicate and overlapping material groups identify the same
@@ -253,7 +253,7 @@ function surfaceIndex(THREE: any, source: any, material: any): SurfaceIndex | nu
   return prepared
 }
 
-function sourceTriangle(THREE: any, source: any, faceId: number) {
+export function sourceTriangle(THREE: any, source: any, faceId: number) {
   const vertex = (corner: number) => {
     const row = faceId * 3 + corner
     return new THREE.Vector3().fromBufferAttribute(

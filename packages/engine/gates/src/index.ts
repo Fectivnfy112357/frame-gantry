@@ -14,6 +14,9 @@ import type {
   InputTrust
 } from '@framegantry/schema'
 import { WARN_RULE_WHITELIST } from '@framegantry/schema'
+export { verifyDelivery } from './post/delivery.ts'
+export { verifyRevision } from './mid/revision.ts'
+export { worldFrameVerdicts, worldMediaVerdicts, type WorldChecks } from './world-evidence.ts'
 import type { FrameStageResult } from '@framegantry/runtime'
 import { assertRemediation } from './messages.ts'
 import { gatesForStage, stageGateIds, implementedGateIds } from './registry.ts'
@@ -32,6 +35,7 @@ export interface Waiver {
 }
 
 export interface GateContext {
+  worldChecks?: import('./world-evidence.ts').WorldChecks
   stage: GateStage
   plan: RenderPlan
   project: NormalizedProject

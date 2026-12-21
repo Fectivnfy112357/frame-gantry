@@ -1,7 +1,7 @@
 import { RefuseError } from '@framegantry/schema/internal/errors'
 import { createDomainScheduler, type ResolvedDomainNode } from '@framegantry/authoring/internal'
 import { prepareDeclaredSolvers, type SolverInterpretation } from './domain-solve.ts'
-import { resolveDomainBindings, type Producer, type Consumer } from './bindings.ts'
+import { resolveDomainBindings, type Producer, type Consumer, type orderReferences } from './bindings.ts'
 
 export function createDomainMount(
   solveRequirements: SolverInterpretation['solveRequirements'],
@@ -163,9 +163,9 @@ export function createDomainMount(
       if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
       bindings.push(consumer)
     },
-    order(paths: readonly string[]) {
+    order(paths: readonly string[], extra: Parameters<typeof orderReferences>[1] = []) {
       if (!resolved) throw new Error('E_DOMAIN_NOT_READY: bindings not ready')
-      return bindings.length ? resolved.order(paths) : [...paths]
+      return bindings.length || extra.length ? resolved.order(paths, extra) : [...paths]
     },
     read(instancePath: string, name: string, seconds: number) {
       if (!resolved) throw new Error('E_DOMAIN_NOT_READY: bindings not ready')

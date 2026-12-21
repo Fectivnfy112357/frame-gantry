@@ -3,7 +3,7 @@ import { join, resolve, dirname } from 'node:path'
 import { sha256Hex } from '@framegantry/schema'
 import { makeVerdict } from '../index.ts'
 import type { Gate, GateContext } from '../index.ts'
-import { DENY_LOG_PATTERNS } from '@framegantry/runtime'
+import { DENY_LOG_PATTERNS, validArchive, parseRenderMetaText } from '@framegantry/runtime'
 
 export const renderLogGate: Gate = {
   id: 'G12',
@@ -67,14 +67,26 @@ export const renderLogGate: Gate = {
         counts.every((n) => Number.isSafeInteger(n) && n >= 0) && counts.reduce((a, b) => a + b, 0) === meta.length
       const jobs = new Set<string>()
       let offset = 0
-      for (const count of validBoundaries ? counts : [meta.length]) {
-        const observed = meta.slice(offset, offset + count).filter((e) => e.compositionHash)
+      for (const [index, count] of (validBoundaries ? counts : [meta.length]).entries()) {
+        const events = meta.slice(offset, offset + count)
+        const observed = events.filter((e) => e.compositionHash)
         offset += count
         const job = observed[0]?.renderJobId
         const compiled =
           debugRoot && job && /^[a-zA-Z0-9-]+$/.test(job) ? join(debugRoot, '.debug', job, 'compiled/index.html') : null
-        const hash = compiled && existsSync(compiled) ? sha256Hex(readFileSync(compiled)).slice(0, 16) : null
+        const archive = stage.archives?.[index]
+        const archived =
+          archive &&
+          validArchive(archive, ctx.artifact.hostHtmlDigest, job) &&
+          JSON.stringify(parseRenderMetaText(readFileSync(archive.trace.path, 'utf8'))) === JSON.stringify(events)
+        const actual = compiled && existsSync(compiled) ? sha256Hex(readFileSync(compiled)) : null
+        const hash = (actual ?? (archived ? archive.compiled.sha256 : null))?.slice(0, 16) ?? null
         const mismatch =
+          (!stage.archives && stage.renderLog.text?.includes('[Browser] __renderSdk:session ')) ||
+          (!!stage.archives &&
+            (!archived ||
+              stage.archives.length !== counts.length ||
+              (actual !== null && actual !== archive.compiled.sha256))) ||
           !sourceOk ||
           !validBoundaries ||
           (job !== undefined && jobs.has(job)) ||

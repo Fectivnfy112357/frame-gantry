@@ -12,6 +12,19 @@ export function terrainMeshInput(t: TerrainSpec) {
 
 export function prepareTerrainMesh(THREE: any, t: ReturnType<typeof terrainMeshInput>): PreparedTerrain {
   const heights = buildHeightField(t)
+  const geometry = terrainGridGeometry(THREE, t, heights)
+  const data = geometry.toJSON().data
+  geometry.dispose()
+  return { heights: [...heights], data }
+}
+
+// 种子地形和实测高程必须采用同一顶点次序和 b-c 剖分。原种子路径保留原算术顺序。
+export function terrainGridGeometry(
+  THREE: any,
+  t: { segments: number; size: [number, number] },
+  heights: Float32Array,
+  origin: [number, number] = [-t.size[0] / 2, -t.size[1] / 2]
+) {
   const n = t.segments
   // This uses one common source for the visible surface and physical samples.
   const count = (n + 1) * (n + 1)
@@ -19,9 +32,9 @@ export function prepareTerrainMesh(THREE: any, t: ReturnType<typeof terrainMeshI
   for (let iy = 0; iy <= n; iy++) {
     for (let ix = 0; ix <= n; ix++) {
       const i = iy * (n + 1) + ix
-      positions[i * 3] = (ix / n) * t.size[0] - t.size[0] / 2
+      positions[i * 3] = (ix / n) * t.size[0] + origin[0]
       positions[i * 3 + 1] = heights[i] as number
-      positions[i * 3 + 2] = (iy / n) * t.size[1] - t.size[1] / 2
+      positions[i * 3 + 2] = (iy / n) * t.size[1] + origin[1]
     }
   }
   const indices = new Uint32Array(n * n * 6)
@@ -44,9 +57,7 @@ export function prepareTerrainMesh(THREE: any, t: ReturnType<typeof terrainMeshI
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setIndex(new THREE.BufferAttribute(indices, 1))
   geometry.computeVertexNormals()
-  const data = geometry.toJSON().data
-  geometry.dispose()
-  return { heights: [...heights], data }
+  return geometry
 }
 
 /** Triangle slope in the adopted terrain's local metre frame, reduced to vertex

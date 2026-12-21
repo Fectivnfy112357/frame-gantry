@@ -19,6 +19,14 @@
  * 不一致**不得择一补值**，原样记冲突并把该字段降级为「已声明未证实」。
  */
 import { digestOf } from '../digest.ts'
+export {
+  issueDeliveryChecks,
+  hasIssuedDeliveryChecks,
+  issueRevisionChecks,
+  hasIssuedRevisionChecks,
+  type DeliveryChecks,
+  type RevisionChecks
+} from './evidence.ts'
 
 /** 记录版本。与 fingerprint、捕获凭据、装配契约各自独立记版。 */
 export const STRUCTURE_RECORD_VERSION = 'qps/1.0.0'

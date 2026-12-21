@@ -58,7 +58,7 @@ const MIME: Record<string, string> = {
  * 于是「同一份工程，渲染段有货、探针段就绪失败」——判据在两种传输下结论不同。
  * 这里把探针段也改成同一种传输（本地静态服务），不去改判据、也不把「未观测」写成通过。
  */
-export async function serveWorkDir(root: string): Promise<{ url: string; close(): Promise<void> }> {
+export async function serveWorkDir(root: string, probe?: string): Promise<{ url: string; close(): Promise<void> }> {
   const absRoot = resolve(root)
   const server = createServer((req, res) => {
     const rawPath = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/')
@@ -72,11 +72,16 @@ export async function serveWorkDir(root: string): Promise<{ url: string; close()
       const stat = statSync(target)
       if (!stat.isFile()) throw new Error('not a file')
       const ext = target.slice(target.lastIndexOf('.')).toLowerCase()
+      const source = readFileSync(target)
+      const body =
+        probe && target === resolve(probe)
+          ? Buffer.from(source.toString().replace('/*FG_CAPTURE_SESSION*/{"mode":"preview"}', '{"mode":"probe"}'))
+          : source
       res.writeHead(200, {
         'content-type': MIME[ext] ?? 'application/octet-stream',
-        'content-length': stat.size
+        'content-length': body.length
       })
-      res.end(readFileSync(target))
+      res.end(body)
     } catch {
       res.writeHead(404)
       res.end('not found')
@@ -150,7 +155,7 @@ export async function prepareContactAudio(artifact: BuildArtifact, plan: RenderP
   const timeLimit = plan.thresholds.readinessTimeoutMs
   const { browser } = await launchProbe({})
   try {
-    const served = await serveWorkDir(dirname(artifact.entry))
+    const served = await serveWorkDir(dirname(artifact.entry), artifact.entry)
     let page: Awaited<ReturnType<typeof browser.newPage>> | undefined
     try {
       page = await browser.newPage()
@@ -247,7 +252,7 @@ export async function captureIsolatedFocusFrame(
   let context: Awaited<ReturnType<typeof browser.createBrowserContext>> | undefined
   let timedOut = false
   const run = async () => {
-    served = await serveWorkDir(dirname(entry))
+    served = await serveWorkDir(dirname(entry), entry)
     const base = served.url
     const remaining = timeoutMs - (performance.now() - start)
     if (remaining <= 0) refuse('capture timed out')
@@ -352,7 +357,7 @@ export async function openCameraWitness() {
       timeLimit: number,
       frames: ReadonlyArray<{ frame: number; requests: CameraWitnessRequest[] }>
     ): Promise<CameraWitnessFrame[]> {
-      const served = await serveWorkDir(dirname(indexHtml))
+      const served = await serveWorkDir(dirname(indexHtml), indexHtml)
       let page: Awaited<ReturnType<typeof browser.newPage>> | undefined
       try {
         page = await browser.newPage()
@@ -442,7 +447,7 @@ export async function probeFonts(families: string[]): Promise<ProbeReport['fonts
 
 export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
   const { browser, chromeVersion } = await launchProbe(opts)
-  const served = await serveWorkDir(opts.indexHtml.replace(/[^/]*$/, '') || '.')
+  const served = await serveWorkDir(opts.indexHtml.replace(/[^/]*$/, '') || '.', opts.indexHtml)
   try {
     const page = await browser.newPage()
     const url = served.url + '/' + basename(opts.indexHtml)

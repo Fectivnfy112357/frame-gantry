@@ -5,6 +5,7 @@
  * 同 (spec, x, y) 任意时刻同值（乱序取点与顺序填充一致）。
  */
 
+export { prepareWorldField, type WorldFieldSpec } from './world-field.ts'
 export interface FieldSpec {
   /** 整数种子；同一 seed 给出同一个场 */
   seed?: number

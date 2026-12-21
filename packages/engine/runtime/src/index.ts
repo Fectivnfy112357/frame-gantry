@@ -34,6 +34,7 @@ import type { RenderCountRecord } from './render-counts.ts'
 export * from './argv.ts'
 export * from './chrome-lock.ts'
 export * from './capture.ts'
+export { validArchive, type CaptureArchive } from './capture-archive.ts'
 export * from './watchdog.ts'
 export * from './meta.ts'
 export * from './requests.ts'
@@ -47,8 +48,13 @@ export * from './credential.ts'
 export * from './backends.ts'
 export * from './layers.ts'
 export * from './contact-audio.ts'
+export * from './world-query.ts'
+export * from './world-comparison.ts'
+export * from './delivery.ts'
+export type { SequenceSelection } from './sequence.ts'
 
 export interface RenderOptions {
+  records?: { path: string; budget?: number }
   layer?: import('@framegantry/schema/internal/layers').CaptureLayerId
   workers: number
   startFrame?: number
@@ -72,6 +78,7 @@ export interface RenderOptions {
 }
 
 export interface FrameStageResult {
+  archives?: import('./capture-archive.ts').CaptureArchive[]
   frames: FrameSet
   renderEnv: RenderEnv
   graphics?: ReturnType<typeof graphicsObservations>
@@ -164,13 +171,22 @@ export async function renderFrames(
       ? opts.endFrame - opts.startFrame + 1
       : plan.durationFrames
   const firstFrameBudget = {
-    frames: frameCount * (plan.reproStrategy === 'none' ? 1 : 2),
+    // 独占归档、对外帧序列和交付副本可能位于不支持写时复制的文件系统。
+    frames: frameCount * (plan.reproStrategy === 'none' ? 1 : 2) * (opts.records ? 3 : 1),
     usableBytes:
       volume.bavail * volume.bsize * Number(plan.thresholds?.diskSafetyFactor ?? DEFAULT_THRESHOLDS.diskSafetyFactor)
   }
+  if (
+    opts.records &&
+    (!Number.isSafeInteger(firstFrameBudget.frames * plan.compositionWidth * plan.compositionHeight * 4) ||
+      firstFrameBudget.usableBytes <= 0)
+  )
+    throw new SdkError('E_DISK', 'invalid capture storage estimate')
   const totalTimeoutMs =
     opts.totalTimeoutMs ?? plan.thresholds?.totalTimeoutMs ?? defaultTotalTimeoutMs(plan.durationFrames, plan.fps)
   const driver = await spawnHyperframes(argv, {
+    records: opts.records,
+    usableRecordBytes: Math.floor(firstFrameBudget.usableBytes / 2),
     binPath: opts.binPath,
     browserPath: bp.path,
     cwd: dirname(artifact.entry),

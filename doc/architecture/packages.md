@@ -12,10 +12,14 @@
 | `packages/engine/game` | 固定步仿真、规则、碰撞、轨迹、精灵及输入 |
 | `packages/engine/registry` | 调用方的组件根、清单与实例解析；索引与时间归属 |
 | `packages/engine/compiler` | 装配编译、资产闭包、页面、浏览器通道和渲染适配器 |
-| `packages/engine/runtime` | 浏览器探测、就绪、帧与分段捕获、进度和恢复 |
+| `packages/engine/runtime` | 浏览器探测、就绪、帧与分段捕获、进度、恢复和只读运行查询 |
 | `packages/engine/postprocess` | 合成、调色、音频混合、编码、媒体探测 |
 | `packages/engine/validator` | 只读帧分析、颜色与连续性统计、问题归因 |
 | `packages/engine/gates` | 检查调度、源证据、输入输出与交付证据判定 |
+
+`runtime` 通过 `postprocess` 包根的媒体时钟和 `selectAudioWindow` 把工程绝对时刻换算成交付样本窗，核验分层合成、输入序列与媒体回执。离线射线复算按需加载 `scene3d` 的归档求交模块。调用方将选片请求交给后期，再把独立核验结论交给运行端。后期不反向读取捕获现场。
+
+`compiler` 从 `det` 取得双向播放时钟，在无需 Three 的宿主中通过 `scene3d` 内部纯值模块准备运动。`scene3d` 复用 `raster` 的场插值和 `game` 的点数上限。`gates` 从 `runtime` 取得已发布记录，委托 `validator` 核对独立参照，交付与修订的签发记录通过 `schema` 内部入口供接纳方核对。
 
 ## 包以外的代码
 

@@ -76,12 +76,20 @@ export interface HeightField {
 }
 
 export function heightFieldOf(t: TerrainSpec, heights = buildHeightField(t)): HeightField {
+  return sampledHeightField(t, heights)
+}
+
+export function sampledHeightField(
+  t: Pick<TerrainSpec, 'segments' | 'size'>,
+  heights: Float32Array,
+  origin: [number, number] = [-t.size[0] / 2, -t.size[1] / 2]
+): HeightField {
   const n = t.segments
   const w = t.size[0]
   const h = t.size[1]
   const heightAt = (x: number, z: number): number => {
-    const u = Math.min(Math.max((x + w / 2) / w, 0), 1) * n
-    const v = Math.min(Math.max((z + h / 2) / h, 0), 1) * n
+    const u = Math.min(Math.max((x - origin[0]) / w, 0), 1) * n
+    const v = Math.min(Math.max((z - origin[1]) / h, 0), 1) * n
     const ix = Math.min(Math.floor(u), n - 1)
     const iy = Math.min(Math.floor(v), n - 1)
     const fx = u - ix

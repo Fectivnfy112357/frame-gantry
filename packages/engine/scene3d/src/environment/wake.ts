@@ -15,7 +15,8 @@ export function sampleWake(
   { fps, lastFrame, contacts, initial, at, planeHeightAt, relativeVelocity }: WakeTrack,
   intervalSeconds: number,
   depth: number,
-  contains: (point: Vec3) => boolean
+  contains: (point: Vec3) => boolean,
+  movement: 'world' | 'relative' = 'world'
 ): WakeSample[] {
   const intervalFrames = fps * intervalSeconds
   if (!Number.isFinite(intervalFrames) || intervalFrames <= 0 || !Number.isFinite(depth) || depth < 0)
@@ -50,15 +51,17 @@ export function sampleWake(
       )
         continue
       const velocity = p.map((v, j) => ((v - prev[j]!) * fps) / intervalFrames) as Vec3
-      if (Math.hypot(velocity[0], velocity[2]) === 0) continue
+      if (movement === 'world' && Math.hypot(velocity[0], velocity[2]) === 0) continue
       const worldPoint: Vec3 = [p[0], height, p[2]]
       if (!contains(worldPoint)) continue
+      const relative = relativeVelocity(worldPoint, velocity)
+      if (movement === 'relative' && Math.hypot(relative[0], relative[2]) === 0) continue
       events.push({
         contact: start,
         emissionIndex: index,
         seconds: frame / fps,
         worldPoint,
-        relativeVelocity: relativeVelocity(worldPoint, velocity)
+        relativeVelocity: relative
       })
     }
   }

@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./internal": "./src/internal.ts",
+    "./internal/world-motion": "./src/motion/world-motion.ts",
+    "./internal/archived-ray": "./src/geometry/archived-ray.ts",
     "./internal/drawn-bounds": "./src/geometry/drawn-bounds.ts",
     "./internal/shadow-binding": "./src/lighting/shadow-binding.ts",
     "./internal/studio": "./src/lighting/studio.ts"

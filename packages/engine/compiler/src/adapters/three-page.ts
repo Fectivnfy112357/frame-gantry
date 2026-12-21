@@ -1,3 +1,5 @@
+import { mountOptics } from './optics.ts'
+import { registerHostView, transitionInputs, transitionColor } from './transition.ts'
 import { hasPaintAncestry, paintAncestry } from './paint-ancestry.ts'
 import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
 import { createSubmittedFocusHistory } from './focus-switch.ts'
@@ -23,6 +25,9 @@ import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import { adoptedView, renderWithAdoptedView } from './adopted-view.ts'
 import { bindDirectionalShadows } from '@framegantry/scene3d/internal/shadow-binding'
 import { bindStudioLighting, type StudioLightingSpec } from './studio-lighting.ts'
+import { mountLamps } from './lamp-stage.ts'
+import { bindMedium } from './optical-medium.ts'
+import { effectUse } from './effect-use.ts'
 import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
@@ -335,6 +340,7 @@ export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
   componentCamera: unknown
+  optics?: ReturnType<typeof mountOptics>
   retainResource(resource: {
     dispose(): void
     addEventListener(type: 'dispose', listener: () => void): void
@@ -342,7 +348,7 @@ export interface ThreeAdapterApi {
   }): void
   ownsOpaqueUpload(): boolean
   onBeforePaintFromView(update: (view: PaintView) => void): void
-  lockView(track?: CameraPose, fractional?: boolean, exposure?: ShotExposureIntent): void
+  lockView(track?: CameraPose, fractional?: boolean, exposure?: ShotExposureIntent, absolute?: number): void
   renderer: unknown
   /** 受控材质：只接受已声明 token；未知 token 返回 null（不回落默认色） */
   /** 受控材质：颜色取 token，粗糙度/金属度取 material.*（组件不传数字） */
@@ -354,6 +360,7 @@ export interface ThreeAdapterApi {
   /** 受控灯光：kind ∈ key/fill/ambient；强度与颜色取 light.*；只有 key 投影 */
   light(kind: string): any
   studioLighting(spec: StudioLightingSpec): void
+  registerFinish(mesh: any, slot: number, material: any, radius?: number): () => void
   /** 受控后处理参数：取值来自 post.*，返回实际生效值 */
   post(kind: string): Record<string, number>
   layerEffects(effects: readonly SpatialLayerEffect[], sources?: { emissive: readonly object[] }): void
@@ -393,6 +400,7 @@ export interface ThreeAdapterApi {
     viewport: { width: number; height: number }
   ): number | null
   cameraPaintView(absolute: number): CameraPaintView | null
+  worldView(absolute: number): (CameraPaintView & { width: number; height: number; draws: number }) | null
   cameraSubjectBounds(mesh: unknown): { min: readonly number[]; max: readonly number[] } | null
   /** Replaces render for this exposure sample. Never claims a previous render. */
   renderOpaqueExposure(frameIndex: number, absolute: number, fps: number): ThreeOpaqueExposureFrame | undefined
@@ -464,6 +472,9 @@ const COMPOSITE_FRAG = [
   'uniform sampler2D uScene;',
   'uniform sampler2D uBloom;',
   'uniform sampler2D uDepth;',
+  '#ifdef FG_TRANSITION',
+  transitionInputs,
+  '#endif',
   'uniform vec2 uTexel;',
   'uniform float uStrength;',
   'uniform float uSceneExposureGain;',
@@ -520,6 +531,9 @@ const COMPOSITE_FRAG = [
   '  vec4 base = sceneAt(vUv);',
   '#else',
   '  vec4 base = texture2D(uScene,vUv);',
+  '#endif',
+  '#ifdef FG_TRANSITION',
+  transitionColor,
   '#endif',
   '  vec3 col = base.rgb;',
   // 只计入局部深度凹陷，忽略远景轮廓和透明背景。Bloom 不参与遮暗。
@@ -618,12 +632,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     cfg: ThreeInstanceConfig,
     cameraPoses?: readonly CameraPose[] | null,
     focusReader?: SubjectFocusReader,
-    depthWitness?: boolean
+    depthWitness?: boolean,
+    worldWitness?: boolean
   ): ThreeAdapterApi
 } {
   // 组件可在挂载期间直接向场景添加对象。仅在释放时核对其余实例的实际引用，
   // 同时覆盖已加载但尚未加入场景的资产，不在采样热路径扫描场景。
   const owners = new Set<() => Set<unknown>>()
+  const effectOwner = effectUse((row) => win.console.info('__renderSdk:effect-capacity ' + JSON.stringify(row)))
   let activeRenderer: unknown
   function unreferenced(resources: Iterable<any>) {
     const remaining = new Set(resources)
@@ -649,9 +665,23 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     cfg: ThreeInstanceConfig,
     cameraPoses?: readonly CameraPose[] | null,
     focusReader?: SubjectFocusReader,
-    depthWitness = false
+    depthWitness = false,
+    worldWitness = false
   ): ThreeAdapterApi {
-    const trackDof = !!focusReader || cameraPoses?.some((pose) => pose.depthOfField !== undefined) === true
+    const capacity = effectOwner(cfg)
+    const focusTrack = cfg.effects?.views.some((v) => !!v.focus)
+    if (
+      cfg.effects?.views.length &&
+      (cfg.camera.orthographicHeight !== undefined || cameraPoses?.length || focusReader)
+    )
+      throw Error('E_SHOT_VIEW: competing or orthographic view ' + cfg.instancePath)
+    if (
+      focusTrack &&
+      (cfg.post.sampling || cfg.post.glass || cfg.post.occlusionRadius || !THREE.DepthTexture || cfg.captureAlpha)
+    )
+      throw Error('E_SHOT_VIEW: incompatible focus ' + cfg.instancePath)
+    const trackDof =
+      focusTrack || !!focusReader || cameraPoses?.some((pose) => pose.depthOfField !== undefined) === true
     const orthographic = cfg.camera.orthographicHeight
     const { sampling, glass, occlusionRadius } = cfg.post
     const sampled = !!(sampling || glass || occlusionRadius)
@@ -769,6 +799,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     renderer.shadowMap.type = THREE.PCFShadowMap
 
     const scene = new THREE.Scene()
+    registerHostView(scene)
     const shadows = bindDirectionalShadows(THREE, scene)
     // 透明捕获不写 scene.background：它就是被烘进这一块的主题底色。清屏 alpha 置 0，
     // 这一块只交出几何体的覆盖，背景交给 backdrop 层——这是「独立调色」成立的前提。
@@ -791,6 +822,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     // 组件写候选机位；主视图、镜像与投影使用宿主提交的机位。
     const camera = makeCamera()
     const componentCamera = makeCamera()
+    const optics = cfg.effects
+      ? mountOptics(THREE, scene, componentCamera, cfg, capacity?.add, { renderer, select: selectTarget })
+      : undefined
     const trackCameraDefaults = makeCamera()
     const finalView = adoptedView(camera, cfg.instancePath)
 
@@ -807,7 +841,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       : 1
     const dof = cfg.post.enabled && cfg.post.dof?.aperture ? cfg.post.dof : null
     const occlusion = cfg.post.enabled ? (cfg.post.occlusion ?? 0) : 0
-    const needsDepth = trackDof || !!dof || occlusion > 0 || (depthWitness && cfg.post.enabled)
+    const needsDepth =
+      trackDof ||
+      !!dof ||
+      occlusion > 0 ||
+      (depthWitness && cfg.post.enabled) ||
+      !!cfg.effects?.cuts.some((c) => c.kind === 'portal')
     // The existing theme settings describe a symmetric in-focus span with a
     // max blur. Convert to the shared interval once, without changing that look.
     const themeDepth = dof
@@ -898,6 +937,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     // 趟 4：合成（泛光 + 可选景深 + 暗角 + 颗粒 + 映射/编码 + 可选场景调色）
     const compositeUniforms: Record<string, { value: unknown }> = {
+      ...optics?.transition?.uniforms,
       uScene: { value: null },
       uBloom: { value: null },
       uDepth: { value: null },
@@ -938,6 +978,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       (bloom ? '#define FG_BLOOM\n' : '') +
         (orthographic ? '#define FG_ORTHOGRAPHIC\n' : '') +
         (glass ? '#define FG_GLASS\n' : '') +
+        (optics?.transition ? '#define FG_TRANSITION\n' : '') +
         COMPOSITE_FRAG
     )
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
@@ -991,6 +1032,21 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       }
     }
 
+    const shaft = cfg.effects?.lamps.some((l) => l.kind === 'shaft')
+    const makeMedium = (kind: 'screen' | 'shaft') =>
+      bindMedium(
+        {
+          T: THREE,
+          renderer,
+          cfg,
+          ledger: channels,
+          select: selectTarget,
+          pass,
+          draw: (s) => renderer.render(s, quadCamera)
+        },
+        kind
+      )
+    let medium = shaft ? makeMedium('shaft') : undefined
     const post = cfg.post.enabled
       ? bindPostTargets<any>({
           ledger: channels,
@@ -999,7 +1055,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           ...(bloom ? { bloomSize: { width: halfW, height: halfH } } : {}),
           needsDepth,
           allocate({ width, height }, depth) {
-            if (!depth) return rt(width, height)
+            if (!depth && !medium) return rt(width, height)
             const attachment = new THREE.DepthTexture(width, height)
             try {
               return rt(width, height, { ...(hdrOptions ?? {}), depthTexture: attachment })
@@ -1099,6 +1155,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
 
     // 受控灯光登记表：组件只能拿到这里创建出来的灯
     const lights: Record<string, any> = {}
+    const lamps = cfg.effects?.lamps.length && optics ? mountLamps(THREE, scene, cfg, optics) : undefined
+    const finishes = new Map<any, { mesh: any; slot: number; material: any; radius?: number }>()
     let studio: ReturnType<typeof bindStudioLighting> | undefined
     function refuseMixedStudio() {
       throw Object.assign(
@@ -1161,6 +1219,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         ...(camera.matrixWorldInverse?.elements ?? [])
       ]
     }
+    let worldPaint: { absolute: number; viewKey: string; view: CameraPaintView; draws: number } | undefined
     let cameraPaint:
       | {
           absolute: number
@@ -1213,7 +1272,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     let witnessFrame: number | undefined
     let focusFrame: number | undefined
     function renderMainView(view: unknown, absolute: number) {
-      if (!localLayer && !sceneSampler && (witnessFrame === absolute || focusFrame === absolute))
+      if (!localLayer && !sceneSampler && (worldWitness || witnessFrame === absolute || focusFrame === absolute))
         recordMainPaint(absolute, () => drawView(view))
       else drawView(view)
     }
@@ -1254,6 +1313,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         !drawRenderer.clippingPlanes?.length &&
         (gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision ?? 0) >= 23
       let supported = Boolean(mainStorage)
+      let singleDraw = true
       let meshInventory = true
       let size = 0
       let firstMainView: string | undefined
@@ -1261,7 +1321,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       renderer.renderBufferDirect = function (...args) {
         const [view, drawScene, geometry, material, drawable, group] = args
         const object = drawable as { isMesh?: boolean; geometry?: unknown } | undefined
-        const inMain = !drawingEmission && view === camera && drawScene === scene
+        // 透射预趟使用同一相机和场景，写入独立颜色与深度。仅其后的主目标绘制计入世界视图。
+        const auxiliary =
+          worldWitness &&
+          view === camera &&
+          drawScene === scene &&
+          renderer.getRenderTarget?.() !== (witnessedTarget ?? null)
+        if (auxiliary) singleDraw = false
+        const inMain = !drawingEmission && !auxiliary && view === camera && drawScene === scene
         if (inMain && !object?.isMesh) meshInventory = false
         const main = inMain && object?.isMesh
         function checkDrawStorage() {
@@ -1328,12 +1395,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (!checkDrawStorage()) supported = false
         if (!main || !object) return
         if (!gl || !cameraUsesFullRaster(gl, cfg.width, cfg.height)) supported = false
+        if (group || draws.has(object)) singleDraw = false
         if (
           !before ||
-          group ||
           geometry !== object.geometry ||
           info.render.calls !== count + 1 ||
-          draws.has(object) ||
           !cameraPaintState(object, material).every((value, i) => Object.is(value, before[i]))
         ) {
           supported = false
@@ -1353,7 +1419,19 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const finalStorage = cameraDrawStorage(gl)
         if (!mainStorage || !finalStorage || !sameCameraDrawStorage(mainStorage, finalStorage)) supported = false
         const submittedKey = paintViewKey(submitted)
-        if (supported && submitted && submittedKey && firstMainView === submittedKey)
+        // 多材质组可以证明共同使用的机位，不能据此签发逐网格的唯一绘制或可见性证明。
+        if (
+          worldWitness &&
+          supported &&
+          submitted &&
+          submittedKey &&
+          firstMainView === submittedKey &&
+          size &&
+          attachment.valid &&
+          attachment.main
+        )
+          worldPaint = { absolute, viewKey: submittedKey, view: submitted, draws: size }
+        if (singleDraw && supported && submitted && submittedKey && firstMainView === submittedKey)
           cameraPaint = {
             absolute,
             draws,
@@ -1404,6 +1482,44 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return finalView.read()
       },
       componentCamera,
+      registerFinish(mesh, slot, material, radius) {
+        ensureLive()
+        if (
+          radius !== undefined &&
+          (shaft ||
+            Array.isArray(mesh.material) ||
+            !material.transmission ||
+            [...finishes.values()].some((f) => f.radius !== undefined))
+        )
+          throw Error('E_SURFACE_FINISH: incompatible screen reader')
+        if (material.transmission > 0) {
+          if (
+            sampled ||
+            focusTrack ||
+            shaft ||
+            cfg.effects?.cuts.length ||
+            cfg.captureAlpha ||
+            [...finishes.values()].some((f) => f.material.transmission > 0)
+          )
+            throw Error('E_SURFACE_FINISH: incompatible glass readers')
+        }
+        for (const texture of [material.normalMap, material.anisotropyMap, material.iridescenceThicknessMap]) {
+          if (!texture) continue
+          if (!textures.has(texture) || !(renderer as any).initTexture) throw Error('E_SURFACE_FINISH: foreign texture')
+          ;(renderer as any).initTexture(texture)
+          if (gl && gl.getError() !== gl.NO_ERROR) throw Error('E_SURFACE_FINISH: texture upload failed')
+          ensureLive()
+        }
+        if (radius !== undefined && !medium) {
+          capacity?.screen()
+          medium = makeMedium('screen')
+        }
+        finishes.set(material, { mesh, slot, material, radius })
+        return () => {
+          finishes.delete(material)
+        }
+      },
+      optics,
       retainResource(resource) {
         ensureLive()
         if (owned.has(resource)) return
@@ -1419,12 +1535,16 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         ensureLive()
         viewUpdates.add(update)
       },
-      lockView(track, fractional, exposure) {
+      lockView(track, fractional, exposure, absolute) {
+        const shot = optics?.sample(absolute!, trackCameraDefaults)
+        if (shot && track) throw Error('E_SHOT_VIEW: competing adopted camera ' + cfg.instancePath)
+        if (shot) track = shot
         ensureLive()
         // Lock may repeat at the very same source second. An unsuccessful lock
         // or a not-yet-rendered view cannot vouch for the previous draw.
         finalView.invalidate()
         cameraPaint = undefined
+        worldPaint = undefined
         exposureFrame = undefined
         gradeReceipt = undefined
         sceneExposure = undefined
@@ -1462,6 +1582,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           camera.updateProjectionMatrix()
         }
         camera.updateMatrixWorld(true)
+        optics?.project(camera)
         if (track?.depthOfField && !needsDepth)
           throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: no depth composite at ' + cfg.instancePath)
         finalView.publish()
@@ -1847,17 +1968,22 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             new THREE.TextureLoader().load(
               url,
               (tex: any) => {
-                // 通道决定色彩空间：颜色通道是 sRGB，数据通道保持线性
-                tex.colorSpace =
-                  channel === 'albedo' || channel === 'emissive' ? THREE.SRGBColorSpace : THREE.NoColorSpace
-                tex.needsUpdate = true
-                if (disposed || gl?.isContextLost()) {
-                  reject(loadError('texture', url, 'context disposed'))
-                  for (const resource of unreferenced([tex])) resource.dispose()
-                  return
+                // 异步回调已经离开 Promise 构造器。先核本代所有权，上传准备失败也要结束就绪等待。
+                try {
+                  if (disposed || gl?.isContextLost()) throw new Error('context disposed')
+                  tex.colorSpace =
+                    channel === 'albedo' || channel === 'emissive' ? THREE.SRGBColorSpace : THREE.NoColorSpace
+                  tex.needsUpdate = true
+                  textures.set(tex, channel)
+                  resolve(tex)
+                } catch (error) {
+                  reject(Object.assign(loadError('texture', url, error), { cause: error }))
+                  cleanup(
+                    win.console,
+                    cfg.instancePath,
+                    unreferenced([tex]).map((resource) => () => resource.dispose())
+                  )
                 }
-                textures.set(tex, channel)
-                resolve(tex)
               },
               undefined,
               (err: unknown) => reject(loadError('texture', url, err))
@@ -1916,6 +2042,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         sceneExposureReceipt = undefined
         exposureFrame = undefined
         cameraPaint = undefined
+        worldPaint = undefined
         focusFrame = focusReader?.active(absolute) ? absolute : undefined
         activeFrame = absolute
         ensureLive()
@@ -1961,7 +2088,21 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               throw new Error('E_DOMAIN_LIGHT_DIRECTION: ' + cfg.instancePath + '/' + kind + ' has no finite direction')
           }
           studio?.update(finalView.read())
-          shadows.update(camera, renderer.shadowMap.enabled === true)
+          for (const { mesh, slot, material } of finishes.values()) {
+            let root = mesh
+            while (root.parent) root = root.parent
+            if (
+              root !== scene ||
+              (Array.isArray(mesh.material) ? mesh.material[slot] : mesh.material) !== material ||
+              (material.transmission > 0 && sceneExposure)
+            )
+              throw Error('E_SURFACE_FINISH: stale or incompatible reader')
+          }
+          const volume = lamps?.update(camera, absolute, !!(studio || lights.key))
+          const frost = [...finishes.values()].find((f) => f.radius !== undefined)
+          if (medium && (sceneExposure || multisampleCount || focus || mirrors.hasActiveViews() || localLayer))
+            throw Error('E_OPTICAL_MEDIUM: incompatible view or exposure')
+          shadows.update(camera, renderer.shadowMap.enabled === true, lamps?.required)
           mirrors.render()
           finalView.read()
           ensureLive()
@@ -1981,7 +2122,37 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               compositeUniforms.uNear!.value = (camera as any).near
               compositeUniforms.uFar!.value = (camera as any).far
               if (focusFrame === undefined) applyFocus(focus)
-              const output = post.draw()
+              const paint = () => {
+                const visible = frost?.material.visible
+                try {
+                  if (frost) frost.material.visible = false
+                  return post.draw()
+                } finally {
+                  if (frost) frost.material.visible = visible
+                }
+              }
+              const produce = () =>
+                optics?.transition ? optics.transition.render(absolute, camera, renderer, selectTarget, paint) : paint()
+              const output = optics ? optics.paint(absolute, camera, renderer, produce) : produce()
+              if (medium) {
+                integrated = medium.draw(
+                  output.scene,
+                  camera,
+                  frost && { mesh: frost.mesh, material: frost.material, radius: frost.radius! },
+                  volume
+                )
+                win.console.info(
+                  '__renderSdk:medium ' +
+                    JSON.stringify({
+                      instance: cfg.instancePath,
+                      frame: absolute,
+                      resident: medium.resident,
+                      coverage: medium.coverage(),
+                      radius: frost?.radius,
+                      steps: volume?.cue.steps
+                    })
+                )
+              }
               if (focusFrame !== undefined && focusReader) {
                 const adopted = focusReader.read(absolute)
                 applyFocus(adopted.dof)
@@ -2024,6 +2195,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           finalView.read()
           // WebGL may lose the context during a pass without throwing. Do not record that draw.
           ensureLive()
+          optics?.report(camera, absolute)
+          if (lamps)
+            win.console.info(
+              '__renderSdk:lamps ' + JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...lamps.report() })
+            )
           const receipt = colorSample?.report()[0]
           if (receipt?.applied) {
             if (grade) gradeReceipt = Object.freeze(receipt)
@@ -2035,6 +2211,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           throw error
         } finally {
           integrated = undefined
+          lamps?.restore()
           if (sceneSampler) compositeUniforms.uScene!.value = null
           emission?.endFrame()
           localEmission?.endFrame()
@@ -2104,6 +2281,17 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         if (localLayer) return null
         if (cameraPaint?.absolute !== absolute || cameraPaint.viewKey !== paintViewKey(measurePaintView())) return null
         return cameraPaint.view
+      },
+      worldView(absolute) {
+        ensureLive()
+        // 使用本次实际提交的主画面矩阵，不能将作者交给 lockView 的草稿当作实测。
+        if (
+          !worldWitness ||
+          worldPaint?.absolute !== absolute ||
+          worldPaint.viewKey !== paintViewKey(measurePaintView())
+        )
+          return null
+        return { ...worldPaint.view, width: cfg.width, height: cfg.height, draws: worldPaint.draws }
       },
       cameraSubjectBounds(candidate) {
         const mesh = candidate as any
@@ -2301,6 +2489,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       dispose() {
         if (disposed) return
         disposed = true
+        optics?.dispose()
+        lamps?.dispose()
+        capacity?.dispose()
+        finishes.clear()
         focusHistory?.clear()
         gradeReceipt = undefined
         bindings.clear()
@@ -2334,6 +2526,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         shaders.clear()
       }
     }
+    capacity?.mount()
     owners.add(collect)
     return api
   }

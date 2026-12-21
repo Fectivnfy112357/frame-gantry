@@ -6,6 +6,7 @@
  * 只有引擎内部（compiler 的装配线）与取证脚本消费。
  */
 export { anchorRoute, type AnchorRouteInput } from './geometry/anchor-route.ts'
+export { catalogEntries } from './catalog.ts'
 export { composeIllustration, prepareIllustrationPaint, type IllustrationDesign } from './geometry/illustration.ts'
 export { arcSegmentAt, buildArcLength, locateArcLength } from './geometry/arc-length.ts'
 export { bindCameraPlan } from './solve.ts'

@@ -1,4 +1,5 @@
 import { registerGate } from './registry.ts'
+import { withWorldChecks, worldFrameVerdicts, worldMediaVerdicts } from './world-evidence.ts'
 import { projectSchemaGate } from './pre/project-schema.ts'
 import { slotValuesGate } from './pre/slot-values.ts'
 import { themeContractGate } from './pre/theme-contract.ts'
@@ -53,9 +54,9 @@ export function registerAllGates(): void {
     capturedBackendGate,
     renderLogGate,
     themeUsageGate,
-    frameIntegrityGate,
+    withWorldChecks(frameIntegrityGate, worldFrameVerdicts),
     renderProgressGate,
-    mediaIntegrityGate,
+    withWorldChecks(mediaIntegrityGate, worldMediaVerdicts),
     frameContinuityGate,
     sceneCutsGate,
     regionColorsGate,

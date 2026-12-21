@@ -2,8 +2,42 @@ import { rngStream } from '@framegantry/det'
 import type { Vec3 } from '@framegantry/schema'
 import { ModelDocError } from '../model-doc.ts'
 import type { bindSurfaceQueries } from './surface-selection.ts'
+import type { mountedDeformation } from './deformed-surface.ts'
 
-export interface ScatterSpec {
+type Distribution = {
+  densityField?: { unit: string; sampleAt(p: Vec3, seconds: number): number | number[] }
+  seconds?: number
+  slopeDegrees?: readonly [number, number]
+  alignNormal?: boolean
+}
+
+function filter(spec: Distribution, normal: Vec3, root: Vec3, draw: number) {
+  const [a, b] = spec.slopeDegrees ?? [0, 180]
+  const slope = (Math.acos(Math.min(1, Math.max(-1, normal[1]))) * 180) / Math.PI
+  if (![a, b, slope].every(Number.isFinite) || a < 0 || a > b || b > 180) throw Error('E_SCATTER_INPUT: invalid slope')
+  if (slope < a || slope > b) return 'slope'
+  if (spec.densityField) {
+    if (spec.densityField.unit !== '1' || !Number.isFinite(spec.seconds))
+      throw Error('E_SCATTER_INPUT: expected scalar density and source time')
+    const v = spec.densityField.sampleAt(root, spec.seconds!)
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1)
+      throw Error('E_SCATTER_INPUT: density outside [0,1]')
+    if (draw >= v) return 'density'
+  }
+  return null
+}
+function pose(T: any, root: Vec3, normal: Vec3, yaw: number, align?: boolean) {
+  const m = new T.Matrix4().makeRotationY(yaw)
+  if (align)
+    m.premultiply(
+      new T.Matrix4().makeRotationFromQuaternion(
+        new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...normal))
+      )
+    )
+  return m.setPosition(...root)
+}
+
+export interface ScatterSpec extends Distribution {
   /** Integer lattice coordinates, half-open on the upper boundaries; adjacent tiles must share the lattice. */
   cells: { x: readonly [number, number]; z: readonly [number, number] }
   surface: Pick<ReturnType<typeof bindSurfaceQueries>, 'support'>
@@ -80,7 +114,7 @@ export function scatterOn(T: any, spec: ScatterSpec) {
   }
 
   const instances: { id: string; root: Vec3; matrix: any }[] = []
-  const rejected: { id: string; reason: 'no-surface' | 'excluded'; by?: string }[] = []
+  const rejected: { id: string; reason: 'no-surface' | 'excluded' | 'slope' | 'density'; by?: string }[] = []
   for (let z = z0; z < z1; z++) {
     for (let x = x0; x < x1; x++) {
       const selected = cellAt(x, z)
@@ -116,10 +150,88 @@ export function scatterOn(T: any, spec: ScatterSpec) {
         rejected.push({ id, reason: 'excluded', by: obstacle.id })
         continue
       }
-      const matrix = new T.Matrix4().makeRotationY(yaw).setPosition(...root)
+      if (spec.densityField || spec.slopeDegrees) {
+        const reason = filter(spec, hit.worldNormal, root, rngStream(seed, 'surface-scatter:' + id).at(4))
+        if (reason) {
+          rejected.push({ id, reason })
+          continue
+        }
+      }
+      const matrix = pose(T, root, hit.worldNormal, yaw, spec.alignNormal)
       instances.push({ id, root, matrix })
     }
     rows.delete(z - 1)
   }
   return { instances, rejected }
+}
+
+type Snapshot = ReturnType<ReturnType<typeof mountedDeformation>>['at']
+
+/** 面积累计分布只在参考形状上构造。后续保持面和重心，重采样由作者显式更换版号。 */
+export function scatterArea(
+  T: any,
+  spec: Distribution & {
+    surface: ReturnType<Snapshot>
+    count: number
+    seed: number
+    revision: string
+    exclude?: ScatterSpec['exclude']
+  }
+) {
+  const { surface, count, seed, revision, exclude = [] } = spec
+  if (!revision?.trim() || !Number.isSafeInteger(count) || count <= 0 || !Number.isFinite(seed))
+    throw Error('E_SCATTER_INPUT: invalid area request')
+  const faces = surface
+    .triangles()
+    .sort((a, b) => (a.surfaceId < b.surfaceId ? -1 : a.surfaceId > b.surfaceId ? 1 : a.faceId - b.faceId))
+  let sum = 0
+  const ends = faces.map((f) => (sum += f.area))
+  if (!Number.isFinite(sum) || sum <= 0) throw Error('E_SCATTER_INPUT: empty reference area')
+  for (const { min, max, id } of exclude)
+    if (
+      !id ||
+      min.length !== 3 ||
+      max.length !== 3 ||
+      ![...min, ...max].every(Number.isFinite) ||
+      min.some((x, i) => x > max[i]!)
+    )
+      throw Error('E_SCATTER_EXCLUDE')
+  const selected: { id: string; anchor: Parameters<typeof surface.attach>[0]; yaw: number }[] = []
+  const rejected = []
+  for (let i = 0; i < count; i++) {
+    const id = revision + ':' + i
+    const draw = rngStream(seed, 'area-scatter:' + id)
+    const x = draw.at(0) * sum
+    let lo = 0,
+      hi = ends.length - 1
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (ends[mid]! <= x) lo = mid + 1
+      else hi = mid
+    }
+    const u = Math.sqrt(draw.at(1)),
+      v = draw.at(2)
+    const anchor = { ...faces[lo]!, barycentric: [1 - u, u * (1 - v), u * v] as Vec3 }
+    const { worldPoint: root, worldNormal } = surface.attach(anchor)
+    const reason = exclude.some(({ min, max }) => root.every((n, k) => n >= min[k]! && n <= max[k]!))
+      ? 'excluded'
+      : filter(spec, worldNormal, root, draw.at(3))
+    if (reason) rejected.push({ id, reason })
+    else selected.push({ id, anchor, yaw: draw.at(4) * 2 * Math.PI })
+  }
+  const align = spec.alignNormal
+  return {
+    rejected,
+    at(current: ReturnType<Snapshot>) {
+      return selected.map(({ id, anchor, yaw }) => {
+        const { worldPoint: root, worldNormal } = current.attach(anchor)
+        return {
+          id,
+          anchor: { ...anchor, barycentric: [...anchor.barycentric] as Vec3 },
+          root,
+          matrix: pose(T, root, worldNormal, yaw, align)
+        }
+      })
+    }
+  }
 }

@@ -1,4 +1,34 @@
 import { compileScenePreparations, type CompiledScenePreparations } from './scene-preparations.ts'
+import { registerCapabilities } from './capabilities.ts'
+export { describeCapabilities, findCapabilities, type CapabilityQuery } from './capabilities.ts'
+export {
+  readWorldSources,
+  prepareSlotRevision,
+  acceptSlotRevision,
+  restoreSlotRevision,
+  type SlotRevision
+} from './world-sources.ts'
+import { compiledWorld, type CompiledWorld } from './world-definition.ts'
+import { compiledEffects, type compileEffects, type ShutterCue } from './shot-effects.ts'
+import { checkEffectCapacity } from './shot-capacity.ts'
+export type { ShotEffects, ViewCue, TransitionCue } from './shot-effects.ts'
+const exposureWindows = new WeakMap<object, ShutterCue[]>()
+export function exposureScale(artifact: object, frame: number) {
+  return (
+    exposureWindows.get(artifact)?.find((c) => c.target === 'scene' && c.span[0] <= frame && c.span[1] > frame)
+      ?.scale ?? 1
+  )
+}
+export type { WorldDefinition, CompiledWorld } from './world-definition.ts'
+export {
+  prepareWorldRecords,
+  prepareWorldTimeline,
+  type WorldManifest,
+  type WorldObservation,
+  type WorldState,
+  type WorldRead,
+  type WorldMotionInput
+} from './world-timeline.ts'
 import { realpathSync, mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join, basename } from 'node:path'
 import { createRequire } from 'node:module'
@@ -20,6 +50,7 @@ import { threeConfigFor, THREE_VENDOR_FILE, THREE_ADAPTER_FILE, THREE_VENDOR_ENT
 import { SCENE3D_VENDOR_FILE, SCENE3D_ADAPTER_ENTRY, SCENE3D_THREE_SHIM } from './adapters/scene3d.ts'
 import {
   pixiConfigFor,
+  assertPixiPackages,
   PIXI_CORE_VENDOR_FILE,
   PIXI_FILTERS_VENDOR_FILE,
   PIXI_ADAPTER_FILE,
@@ -155,7 +186,14 @@ export {
 } from './primitives/index.ts'
 export type { CompileFault } from './host-template.ts'
 
+const worldManifests = new WeakMap<BuildArtifact, CompiledWorld>()
+export function readWorldManifest(artifact: BuildArtifact): CompiledWorld | undefined {
+  return worldManifests.get(artifact)
+}
+
 export interface CompileOptions {
+  [compiledEffects]?: ReturnType<typeof compileEffects>
+  [compiledWorld]?: CompiledWorld
   mediaLayer?: LocalMediaLayer
   localPreviewInstance?: string
   cameraWitness?: boolean
@@ -376,6 +414,17 @@ export async function compilePlan(
   )
   writeFileSync(join(workDir, 'vendor/domain-mount.min.js'), domain.text)
   vendorScripts.push('./vendor/domain-mount.min.js')
+  const world = opts[compiledWorld]
+  const effects = opts[compiledEffects]
+  if (world) {
+    const module = await bundleVendor(
+      join(toolchainRoot, 'packages/engine/compiler/src/world-mount.ts'),
+      '__renderSdkWorld',
+      { toolchainRoot }
+    )
+    writeFileSync(join(workDir, 'vendor/world-mount.min.js'), module.text)
+    vendorScripts.push('./vendor/world-mount.min.js')
+  }
   const unique: Array<{ key: string; id: string; dir: string }> = []
   const seen = new Set<string>()
   for (const inst of instances) {
@@ -444,6 +493,13 @@ export async function compilePlan(
         'E_PIXI_VENDOR_MISSING: ' + PIXI_CORE_DIST + ' not found (run npm ci so the locked pixi.js build is present)'
       )
     copyFileSync(pixiCore, join(workDir, PIXI_CORE_VENDOR_FILE))
+    assertPixiPackages(
+      (id) => {
+        const root = installedPackageRoot(toolchainRoot, id)
+        return root ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) : null
+      },
+      readFileSync(pixiCore).equals(readFileSync(join(workDir, PIXI_CORE_VENDOR_FILE)))
+    )
     const pixiFilters = await bundleVendor(
       { contents: PIXI_FILTERS_ENTRY, resolveDir: toolchainRoot },
       'PIXI_FILTERS',
@@ -525,6 +581,15 @@ export async function compilePlan(
 
   const hostInstances = instances.map((inst) => {
     const m = manifests.get(manifestKey(inst.id, inst.version))
+    // 各世界视图独立投影到自己的画布，设计空间到实例盒的变换仅由宿主 CSS 施加一次。
+    const instanceEffects = effects?.instances.get(inst.instancePath)
+    const worldView =
+      instanceEffects?.views.length ||
+      instanceEffects?.cuts.length ||
+      instanceEffects?.lamps.length ||
+      world?.sources.some((s) => s.readers.some((r) => r.instancePath === inst.instancePath))
+    const viewport = worldView ? plan.components.find((c) => c.instancePath === inst.instancePath)?.rect : undefined
+    const design = worldView ? m?.layout : undefined
     const needsThree = m?.capabilities.requiresThree === true || m?.modality === 'three'
     const needsPixi = m?.capabilities.requiresPixi === true || m?.modality === 'pixi'
     // 声明了 pixi 通道但计划没要求注入 vendor：编译期失败，不产出「注入了却拿不到 ctx.pixi」的页面
@@ -562,12 +627,15 @@ export async function compilePlan(
       // 缺 token 时 threeConfigFor 抛 E_THREE_TOKEN_MISSING：让编译期失败，而不是渲染出「默认外观」
       ...(needsThree
         ? {
-            three: threeConfigFor(opts.theme, {
-              instancePath: inst.instancePath,
-              width: plan.compositionWidth,
-              height: plan.compositionHeight,
-              grade: sceneGrade
-            })
+            three: {
+              ...threeConfigFor(opts.theme, {
+                instancePath: inst.instancePath,
+                width: design?.designWidth ?? viewport?.w ?? plan.compositionWidth,
+                height: design?.designHeight ?? viewport?.h ?? plan.compositionHeight,
+                grade: sceneGrade
+              }),
+              ...(instanceEffects ? { effects: instanceEffects } : {})
+            }
           }
         : {}),
       ...(needsPixi
@@ -589,6 +657,7 @@ export async function compilePlan(
     }
   })
 
+  if (effects) checkEffectCapacity(hostInstances)
   // 声明文本：项目里写在实例 slots 里的字符串（组件运行时可能再拼，那部分由页面侧按实际文本判）。
   const declaredTexts: string[] = []
   for (const inst of instances) collectSlotText(inst.slots, 0, declaredTexts)
@@ -628,6 +697,7 @@ export async function compilePlan(
     ? opts.responseTrack
     : undefined
   const hostInput = {
+    ...(world ? { world } : {}),
     ...(videoLayer ? { videoLayer } : {}),
     ...(opts.quality?.screenStep !== undefined ? { screenStep: opts.quality.screenStep } : {}),
     plan,
@@ -794,6 +864,8 @@ export async function compilePlan(
     artifact
   })
 
+  if (world) worldManifests.set(artifact, world)
+  registerCapabilities(artifact, hostInput)
   // 作用链只在这里解算一次，编码期读同一份（不产生第二条链）。
   attachGradeChain(artifact, gradeChain)
 
@@ -916,8 +988,10 @@ export async function compilePlan(
   const displayReference = opts.displayReferenceInstances ?? []
   const displayPaths = new Set(displayReference)
   const shutters = new Map<string, number>()
-  if (opts.instanceShutter !== undefined) {
-    const scales = opts.instanceShutter
+  const windows = effects?.shutters ?? []
+  const timedDom = windows.flatMap((c) => (c.target === 'scene' ? [] : c.target.dom))
+  if (opts.instanceShutter !== undefined || timedDom.length) {
+    const scales = opts.instanceShutter === undefined ? {} : opts.instanceShutter
     if (
       !opts.subframe ||
       !scales ||
@@ -926,7 +1000,10 @@ export async function compilePlan(
       ![null, Object.prototype].includes(Object.getPrototypeOf(scales))
     )
       throw new Error('E_EXPOSURE_INSTANCE: expected an instance scale map on a subframe page')
-    for (const [path, scale] of Object.entries(scales)) {
+    for (const [path, scale] of Object.entries({
+      ...scales,
+      ...Object.fromEntries(timedDom.map((path) => [path, 1]))
+    })) {
       const target = hostInstances.find((i) => i.instancePath === path)
       if (
         !Number.isFinite(scale) ||
@@ -944,6 +1021,7 @@ export async function compilePlan(
         Object.keys(target.resultRefs ?? {}).length ||
         opts.solveRequirements?.some((s) => s.instancePath === path) ||
         opts.worldOwners?.some((s) => s.instancePath === path) ||
+        world?.sources.some((s) => s.readers.some((r) => r.instancePath === path)) ||
         hostInstances.some((i) => Object.values(i.resultRefs ?? {}).some((r) => r.instancePath === path))
       )
         throw new Error('E_EXPOSURE_INSTANCE: expected an independent DOM instance and scale in [0,1] at ' + path)
@@ -987,7 +1065,16 @@ export async function compilePlan(
         ...(shutters.size
           ? {
               instances: hostInstances.map((i) =>
-                shutters.has(i.instancePath) ? { ...i, shutterScale: shutters.get(i.instancePath) } : i
+                shutters.has(i.instancePath)
+                  ? {
+                      ...i,
+                      shutterScale: timedDom.includes(i.instancePath)
+                        ? windows
+                            .filter((c) => c.target !== 'scene' && c.target.dom.includes(i.instancePath))
+                            .map(({ span, scale }) => ({ span, scale }))
+                        : shutters.get(i.instancePath)
+                    }
+                  : i
               )
             }
           : {}),
@@ -998,6 +1085,7 @@ export async function compilePlan(
       ? renderHostHtml({ ...exposureInput, exposureDisplayPaths: displayPaths, exposureOverlay: true })
       : undefined
     attachExposurePage(artifact, exposureFile, overlay, { ...(source ? { source } : {}), integerOnly })
+    if (windows.length) exposureWindows.set(artifact, windows)
   }
 
   return artifact

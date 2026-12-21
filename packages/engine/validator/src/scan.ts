@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { PNG } from 'pngjs'
 import { DEFAULT_THRESHOLDS, sha256Hex } from '@framegantry/schema'
 import type { FrameRef } from './frame-source.ts'
+export * from './world-observation.ts'
 
 export interface FrameStats {
   frame: number
