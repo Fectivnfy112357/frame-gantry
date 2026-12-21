@@ -1,4 +1,3 @@
-import { partInputFields } from '../../../packages/engine/authoring/src/geometry/part-surface.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { composeIllustration, prepareIllustrationPaint } from '@framegantry/authoring/internal'
