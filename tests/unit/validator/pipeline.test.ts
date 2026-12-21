@@ -14,6 +14,7 @@ import { attributeFrame } from '@framegantry/validator'
 import { selfError } from '@framegantry/validator'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
+const colorThemeRoot = fileURLToPath(new URL('../../fixtures/gates/region-colors/theme-root/', import.meta.url))
 
 function writeFrames(dir: string, n: number, colorAt: (i: number) => [number, number, number], w = 8, h = 8): string {
   rmSync(dir, { recursive: true, force: true })
@@ -374,12 +375,13 @@ test('GT-G20-INSTANCE 仅第二个实例全黑，G20 与校验器归因一致', 
   const vs = await regionColorsGate.run({
     stage: 'P',
     root,
+    packagedComponentRoot: colorThemeRoot,
     workDir: root,
     plan: p,
     manifestSet: manifests,
     regionStats: scan.regions,
     frameStats: scan.frames,
-    project: { id: 'x', theme: { base: 'dark-grid' }, thresholds: DEFAULT_THRESHOLDS },
+    project: { id: 'x', theme: { base: 'g20-fixture' }, thresholds: DEFAULT_THRESHOLDS },
     overrides: { forced: [], waivers: [], envDrift: false }
   } as never)
   assert.deepEqual(
