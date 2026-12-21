@@ -23,11 +23,13 @@ SceneDoc 路径机位可用 `rail` 内联曲线，或以 `curveId` 引用同文�
 
 [人物姿态](../../packages/engine/scene3d/src/character/pose.ts) 读取运动域的根样本，沿父子链求出真实骨骼末端；不会把根速度冒充手足速度。起跳等不可微边界或缺少骨盆修正速度时不编造导数。地形步态采用已绑定的支撑或真实地形射线，已选中的足点在本支撑窗保持。根与双足的可达约束矛盾则拒绝。群体属于 [`character` 域](../../packages/engine/scene3d/src/character/index.ts)，不是全局几何工具。
 
+原生站姿的 `gaze.rig.neck: { joint, limits }` 为选填项，`joint` 必须命中被采用骨架中直接拥有头骨的颈部关节；各局部轴上下限以弧度计，先解颈、再解头，最终从实际骨骼读注视方向和误差。省略时仍只控制头；不改变躯干和手足。
+
 ## 水、降雨与材质
 
 [`waterTrack`](../../packages/engine/scene3d/src/motion/water-contact-track.ts) 从分段线性静水轨迹生成接触，事件带主体、部位、表面、源秒和稳定穿越序号。波源和喷溅读同一事件；尾迹只进入水面，不进入喷溅；初始浸没不伪造一次冲击。重复事件必须对得上同一完整轨迹来源与版本。域外请求不得生成新波纹。
 
-固定中心匀速旋转的水域支持显式静止点。真实移动边界的入离事件经运动域产生，水面用同一源秒的姿态计算波源和画面；不把已有静水面的轨迹输入混进旋转水域。此范围不含通用平移、倾斜、共享跨段检查点或流体折射。
+可在原生 SceneDoc 中为有限水域二选一声明固定中心匀速旋转，或声明 `water.translation: { offset, velocity, stationaryPoints }`。平移的初始偏移以米计、速度以米／源秒计；旋转和平移不叠加。显式静止点的入离由运动域求解，水面在同一源秒采用实际网格姿态，并在事件发生时把波源换算到水域局部坐标。不要混入静水轨迹或静态绘制波源。这不支持任意轨迹、移动父节点、倾斜、共享跨段检查点或流体折射。
 
 [雨区覆盖](../../packages/engine/scene3d/src/environment/wet-coverage.ts) 可在世界 XZ 平面查询有效秒窗的矩形雨区与遮蔽。 [实体降水](../../packages/engine/scene3d/src/environment/precipitation.ts) 与材质覆盖是不同通道；前者对实际采用的静态地面／屋檐求落点，不承诺移动屋檐、风驱动雨滴或树冠拦截。[材质遮罩](../../packages/engine/scene3d/src/materials/masks.ts) 按实例、对象和表面绑定覆盖；湿润只改变相应材质，不改变几何或催生水波。
 
