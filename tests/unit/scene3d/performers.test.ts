@@ -866,6 +866,75 @@ test('swim reports the adopted painted root and its source-time derivative, not 
   }
 })
 
+test('a fixed mounted aquatic placement carries painted roots, FK endpoints and derivatives exactly once', () => {
+  const fps = 24
+  const clock = (seconds: number) => clockAt(seconds * fps, fps, 4 * fps + 1)
+  const make = () =>
+    performers({
+      ...spec,
+      clock: clock(0),
+      dives: [{ ...dive, takeoff: 12 }],
+      swimmers: [{ id: 'swim', from: [0, 0.4, 2], to: [2, 0.4, 4] }]
+    })
+  const ordinary = make()
+  const placed = make()
+  const scene = new T.Scene()
+  const holder = new T.Group()
+  holder.position.set(4, 3, -2)
+  holder.rotation.y = Math.PI / 3
+  holder.scale.setScalar(1.75)
+  holder.add(placed.root)
+  scene.add(holder)
+  const seconds = 0.75
+  ordinary.setFrame(clock(seconds))
+  placed.setFrame(clock(seconds))
+  const source = clock(seconds).projectSeconds - clock(0).projectSeconds
+  const point = (v: Vec3) => new T.Vector3(...v).applyMatrix4(holder.matrixWorld)
+  const linear = new T.Matrix3().setFromMatrix4(holder.matrixWorld)
+  const delta = (v: Vec3) => new T.Vector3(...v).applyMatrix3(linear)
+  const near = (a: Vec3, b: InstanceType<typeof T.Vector3>) => {
+    assert.ok(new T.Vector3(...a).distanceTo(b) < 1e-10, JSON.stringify({ a, b: b.toArray() }))
+  }
+  for (const id of ['swim', dive.id]) {
+    const original = ordinary.adoptedCharacter(id, source)!
+    const actual = placed.adoptedCharacter(id, source)!
+    assert.ok(actual && original)
+    assert.equal(actual.phase, original.phase)
+    assert.deepEqual(actual.sample.joints, original.sample.joints)
+    near(actual.root.position, point(original.root.position))
+    near(actual.root.worldVelocity, delta(original.root.worldVelocity))
+    near(placed.adoptedPoint(id, source), point(ordinary.adoptedPoint(id, source)))
+    assert.ok(
+      new T.Quaternion(...actual.root.quaternion).angleTo(
+        holder.quaternion.clone().multiply(new T.Quaternion(...original.root.quaternion))
+      ) < 1e-7
+    )
+    assert.ok(original.sample.endpoints.length > 1)
+    original.sample.endpoints.forEach((endpoint, i) => {
+      const moved = actual.sample.endpoints[i]!
+      assert.equal(moved.pointId, endpoint.pointId)
+      near(moved.worldPoint, point(endpoint.worldPoint))
+      near(moved.worldVelocity, delta(endpoint.worldVelocity))
+    })
+  }
+  assert.deepEqual(placed.impacts, ordinary.impacts, 'presentation placement is not the water contact author')
+  placed.setFrame(clock(0.5))
+  assert.equal(placed.adoptedCharacter(dive.id, 0.5), null, 'a source derivative kink remains unavailable')
+  placed.setFrame(clock(seconds))
+  holder.position.x += 2
+  assert.equal(placed.adoptedCharacter('swim', source), null, 'unknown parent motion cannot own a velocity')
+  placed.setFrame(clock(seconds))
+  assert.equal(placed.adoptedCharacter(dive.id, source), null)
+  const sheared = make()
+  const stretched = new T.Group()
+  stretched.scale.set(2, 1, 1)
+  sheared.root.rotation.y = Math.PI / 4
+  stretched.add(sheared.root)
+  scene.add(stretched)
+  sheared.setFrame(clock(seconds))
+  assert.equal(sheared.adoptedCharacter('swim', source), null, 'shear cannot be represented as a world quaternion')
+})
+
 test('bound gait publishes real sole velocities for planted and swinging feet on the source clock', () => {
   const mount = (fps: number) => {
     const clock = (s: number) => clockAt(s * fps, fps, 2 * fps + 1)

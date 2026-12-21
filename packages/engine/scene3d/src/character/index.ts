@@ -22,6 +22,7 @@ import { bindSceneObjectLifetime } from '../bindings.ts'
 import { endpointResidual } from './constraint-window.ts'
 import type { AdoptedCharacter } from './pose.ts'
 import { bindStanceGaze, type StanceGaze } from './gaze.ts'
+import { bindFixedActorPlacement } from './adopted-placement.ts'
 
 export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
   return {
@@ -183,6 +184,8 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
     const swimProjectionRoots = new Map<string, () => InstanceType<typeof T.Object3D>>()
     const adoptedDives = new Map<string, ReturnType<ReturnType<typeof prepareDiveAction>['apply']>>()
     const worldBasis = new T.Matrix4()
+    const snapshotAquaticPlacement = bindFixedActorPlacement(T, root)
+    let readAquaticPlacement: ReturnType<typeof snapshotAquaticPlacement> = null
     const contacts: { id: string; object: any }[] = []
     const aquaticContacts: typeof contacts = []
     const impacts: DomainContact[] = [],
@@ -584,6 +587,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       const f = clock.localFrame
       const seconds = localSecondsOf(clock)
       adoptedSourceSeconds = undefined
+      readAquaticPlacement = null
       adoptedStances.clear()
       adoptedGait = undefined
       adoptedDives.clear()
@@ -593,6 +597,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       for (const sample of samples) sample(f, seconds)
       for (const adopt of adoptStances) adopt()
       sync()
+      if (adoptedDives.size || adoptedSwims.size) readAquaticPlacement = snapshotAquaticPlacement()
       // Match the scheduler's source-time conversion, including nonzero start
       // frames. A failed adoption invalidates the last publication.
       adoptedSourceSeconds = clock.projectSeconds - initialClock.instanceStartFrame / fps
@@ -622,11 +627,8 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       if (stance) return structuredClone(stance.value)
       const flight = adoptedDives.get(id)?.adopted ?? adoptedSwims.get(id)
       if (!flight) return null
-      // The aquatic solution is expressed in the adopted scene basis.
-      // A render-only outer transform supplies no physical time derivative.
-      // Projection follows that transform, but the motion receipt cannot.
-      root.updateWorldMatrix(true, false)
-      return root.matrixWorld.equals(worldBasis) ? structuredClone(flight.value) : null
+      const placed = readAquaticPlacement?.(flight.value)
+      return placed ? structuredClone(placed) : null
     }
     function adoptedPoint(id: string, sourceSeconds: number): Vec3 {
       const marker = adoptedEndpoint(id, sourceSeconds)
@@ -637,7 +639,7 @@ export function createCharacterMount(T: any, world?: PerformanceSeedScope) {
       if (dive) return root.localToWorld(new T.Vector3(...dive.point)).toArray()
       // Screen placement follows the painted actor, not the separate water contact.
       const readSwimRoot = swimProjectionRoots.get(id)
-      if (readSwimRoot) return readSwimRoot().getWorldPosition(new T.Vector3()).toArray()
+      if (readSwimRoot) return root.localToWorld(readSwimRoot().getWorldPosition(new T.Vector3())).toArray()
       return marker.getWorldPosition(new T.Vector3()).toArray()
     }
     return {
