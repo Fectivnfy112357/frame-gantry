@@ -109,7 +109,7 @@ test('scene palette composes the fixed sequence in linear Three colors without m
   const mesh = new THREE.BufferGeometry()
   mesh.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0.25, 1, 0, 0.75, 0, 0, 0.5, 1], 3))
   mesh.setIndex([0, 1, 2, 1, 3, 2])
-  const got = shadeTerrainGeometry(mesh, heights, 1, [low, mid, high], new THREE.Color())
+  const got = shadeTerrainGeometry(mesh, heights, 1, { palette: [low, mid, high], scratch: new THREE.Color() })
   mesh.dispose()
   assert.deepEqual([...got], [0, 0, 0, 0.275, 0.1375, 0, 0.55, 0.4125, 0.275, 0.55, 0.275, 0].map(Math.fround))
   assert.deepEqual([...heights], [0, 0.25, 0.75, 0.5])

@@ -2,6 +2,7 @@ import { WATER_VERT } from '../../../packages/engine/scene3d/src/environment/wat
 import { scenePreparationInputs } from '../../../packages/engine/scene3d/src/scene-doc.ts'
 import { sceneInputSignature } from '../../../packages/engine/scene3d/src/scene-preparation.ts'
 import { prepareTerrainMesh, terrainMeshInput } from '../../../packages/engine/scene3d/src/terrain/mesh.ts'
+import type { TerrainColorBand } from '../../../packages/engine/scene3d/src/materials/terrain.ts'
 import { sampleWake } from '../../../packages/engine/scene3d/src/environment/wake.ts'
 import { beamPose } from '../../../packages/engine/scene3d/src/geometry/alignment.ts'
 import { routeSamples, createCurveQuery } from '../../../packages/engine/scene3d/src/geometry/route.ts'
@@ -1737,6 +1738,87 @@ test('terrain material binds each adopted surface without moving its physical sa
     () => sceneApi.build({ ...base, terrain: { ...geometry, material: { ...declaration, frame: undefined } } }),
     /material\/frame/
   )
+})
+
+test('programmatic terrain bands blend actual vertex colors, scale independently and preserve physical support', () => {
+  const input = sceneDoc({ entities: [], water: null })
+  const { colorBand, ...geometry } = input.terrain as Record<string, unknown>
+  const bands = [
+    { id: 'soil', fromHeight: -3, toHeight: 7, color: 'color.surface' },
+    { id: 'stone', fromHeight: -2, toHeight: 14, color: 'color.text' }
+  ]
+  const make = (scale: number, boundary = 'joint', profile: readonly TerrainColorBand[] = bands) => ({
+    ...input,
+    terrain: {
+      ...geometry,
+      material: {
+        surfaceId: 'terrain',
+        frame: { origin: [0, -1, 0], axis: 'y-up', units: 'm', transformOwner: 'surface' },
+        scale,
+        boundaries: { east: boundary },
+        bands: profile
+      }
+    }
+  })
+  const a = sceneApi.build(make(1))
+  const b = sceneApi.build(make(2))
+  const peer = sceneApi.build(make(1))
+  const wrongKey = sceneApi.build(make(1, 'other'))
+  const ordinary = sceneApi.build(input)
+  const ground = a.terrain!
+  const positions = ground.mesh.geometry.getAttribute('position')
+  const vertex = 0
+  const height = positions.getY(vertex) + 1
+  const weights = bands.map(
+    ({ fromHeight, toHeight }) => 1 - Math.abs((2 * (height - fromHeight)) / (toHeight - fromHeight) - 1)
+  )
+  const low: number[] = new THREE_CORE.Color(TOKENS['color.surface']).toArray()
+  const high: number[] = new THREE_CORE.Color(TOKENS['color.text']).toArray()
+  const rgb = (terrain: typeof ground) => {
+    const attr = terrain.mesh.geometry.getAttribute('color')
+    return [attr.getX(vertex), attr.getY(vertex), attr.getZ(vertex)]
+  }
+  assert.deepEqual(
+    rgb(ground),
+    low.map((c, i) =>
+      Math.fround(
+        c * (weights[0]! / (weights[0]! + weights[1]!)) + high[i]! * (weights[1]! / (weights[0]! + weights[1]!))
+      )
+    )
+  )
+  const noStoneOnSlopes = sceneApi.build(make(1, 'joint', [bands[0]!, { ...bands[1]!, maxSlope: 0 }]))
+  assert.deepEqual(rgb(noStoneOnSlopes.terrain!), low.map(Math.fround))
+  assert.notDeepEqual(rgb(ground), rgb(b.terrain!))
+  assert.notDeepEqual(rgb(ground), rgb(ordinary.terrain!))
+  for (const terrain of [b.terrain!, ordinary.terrain!]) {
+    assert.equal(terrain.digest, ground.digest)
+    assert.equal(terrain.heightAt(0.4, -0.7), ground.heightAt(0.4, -0.7))
+    assert.deepEqual(
+      terrain.raySurface([0.4, 8, -0.7], [0, -1, 0], 10),
+      ground.raySurface([0.4, 8, -0.7], [0, -1, 0], 10)
+    )
+  }
+  const scene = new THREE_CORE.Scene()
+  scene.add(a.root)
+  for (const other of [peer, b, wrongKey]) {
+    other.root.scale.x = -1
+    other.root.position.x = ground.size[0]
+    scene.add(other.root)
+  }
+  assert.doesNotThrow(() => ground.verifyMaterialBoundary!('east', peer.terrain!, 'east'))
+  assert.throws(() => ground.verifyMaterialBoundary!('east', b.terrain!, 'east'), /blended colors disagree/)
+  assert.throws(() => ground.verifyMaterialBoundary!('east', wrongKey.terrain!, 'east'), /joint and other/)
+  const dual = make(1)
+  assert.throws(
+    () => sceneApi.build({ ...dual, terrain: { ...dual.terrain, colorBand } }),
+    /choose colorBand or material.bands/
+  )
+  assert.throws(() => sceneApi.build(make(1, 'joint', [bands[0]!, bands[0]!])), /unique band id/)
+  assert.throws(
+    () => sceneApi.build(make(1, 'joint', [{ ...bands[0]!, fromHeight: 90, toHeight: 91 }])),
+    /no positive weight/
+  )
+  assert.throws(() => sceneApi.build(make(1, 'joint', [{ ...bands[0]!, color: 'color.unknown' }])), /color.unknown/)
 })
 
 test('independent authored terrain edges must match their key, adopted positions and blended colors', () => {

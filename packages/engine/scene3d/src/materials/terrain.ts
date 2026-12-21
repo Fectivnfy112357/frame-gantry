@@ -12,6 +12,8 @@ export interface TerrainMaterial {
   /** Vertical metres spanning the three authored color bands. */
   scale: number
   boundaries: Partial<Record<TerrainEdge, string>>
+  /** Tent-band bounds in units of scale above the surface origin. */
+  bands?: readonly TerrainColorBand[]
 }
 
 type BoundarySource = {
@@ -174,6 +176,11 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
 }
 
 type Band = Readonly<{ id: string; fromHeight: number; toHeight: number; maxSlope?: number }>
+export type TerrainColorBand = Band & Readonly<{ color: string }>
+type LinearColor = Readonly<{ r: number; g: number; b: number }>
+type TerrainProfile =
+  | Readonly<{ palette: readonly [any, any, any]; scratch: any }>
+  | Readonly<{ bands: readonly (Band & { color: LinearColor })[] }>
 type Cell = Readonly<{ id: string; chunkKey: string }>
 type Coverage = Readonly<{ band: string; at: (world: Vector) => number | null }>
 
@@ -226,6 +233,30 @@ function terrainFrameOf(surfaceId: string, frame: TerrainFrame) {
   }
 }
 
+/** One tent profile for hit-based samples and every rendered vertex. */
+function bandWeights(
+  bands: readonly Band[],
+  height: number,
+  slope: number,
+  row: Float64Array,
+  coverage?: (band: Band) => number
+): number {
+  let sum = 0
+  for (let i = 0; i < bands.length; i++) {
+    const band = bands[i]!
+    if (height < band.fromHeight || height >= band.toHeight || (band.maxSlope !== undefined && slope > band.maxSlope)) {
+      row[i] = 0
+      continue
+    }
+    const fraction = (height - band.fromHeight) / (band.toHeight - band.fromHeight)
+    const ramp = 1 - Math.abs(2 * fraction - 1)
+    const weight = coverage ? ramp * coverage(band) : ramp
+    row[i] = weight
+    sum += weight
+  }
+  return sum
+}
+
 /** Reads the spatial owner's hit without changing it. Coverage callbacks are already bound by the mask owner. */
 export function terrainShading(
   { surfaceId, frame, mapping, textureScale, bands, cells, chunkKeys, normalize, coverage = [] }: TerrainShadingInput,
@@ -272,6 +303,7 @@ export function terrainShading(
   const weights: { cell: string; chunkKey: string; band: string; weight: number }[] = []
   const samples: { cell: string; chunkKey: string; mappingWeights: Vector; local: Vector }[] = []
   const masks = new Map(coverage.map((mask) => [mask.band, mask.at]))
+  const row = new Float64Array(bands.length)
   for (const cell of cells) {
     const path = cell.chunkKey + '/' + cell.id
     const key = JSON.stringify([cell.chunkKey, cell.id])
@@ -285,20 +317,23 @@ export function terrainShading(
     const local = coordinates.mappingAt(hit.worldPoint as Vector, textureScale)
     if (!validVector(local)) fail(surfaceId, path, 'mapping coordinates exceed finite range')
     const slope = Math.hypot(normal[0], normal[2])
-    const row = bands.map((band) => {
-      if (height < band.fromHeight || height >= band.toHeight || (band.maxSlope !== undefined && slope > band.maxSlope))
-        return 0
-      const fraction = (height - band.fromHeight) / (band.toHeight - band.fromHeight)
-      const ramp = 1 - Math.abs(2 * fraction - 1)
-      const mask = masks.get(band.id)
-      if (!mask) return ramp
-      const amount = mask(hit.worldPoint as Vector)
-      if (amount === null) return 0
-      if (!Number.isFinite(amount) || amount < 0 || amount > 1)
-        fail(surfaceId, path + '/' + band.id, 'invalid coverage')
-      return ramp * amount
-    })
-    const sum = row.reduce((a, b) => a + b, 0)
+    const sum = bandWeights(
+      bands,
+      height,
+      slope,
+      row,
+      masks.size
+        ? (band) => {
+            const mask = masks.get(band.id)
+            if (!mask) return 1
+            const amount = mask(hit.worldPoint as Vector)
+            if (amount === null) return 0
+            if (!Number.isFinite(amount) || amount < 0 || amount > 1)
+              fail(surfaceId, path + '/' + band.id, 'invalid coverage')
+            return amount
+          }
+        : undefined
+    )
     if (!Number.isFinite(sum) || sum <= 0 || (!normalize && Math.abs(sum - 1) > Number.EPSILON * row.length))
       fail(surfaceId, path, 'expected a nonempty ' + (normalize ? 'band set' : 'unit weight sum') + ', got ' + sum)
     bands.forEach(({ id }, i) =>
@@ -318,13 +353,12 @@ export function terrainShading(
   return { surfaceId, weights, mapping, alignedChunks: [...chunkKeys], samples }
 }
 
-/** The three-token palette shades the same adopted vertices that are used for physical contact. */
+/** Shade only the adopted vertices, without changing physical contact. */
 export function shadeTerrainGeometry(
   geometry: Parameters<typeof terrainVertexSlopes>[0],
   heights: Float32Array,
   heightScale: number,
-  palette: readonly [any, any, any],
-  color: any,
+  profile: TerrainProfile,
   material?: TerrainMaterial
 ): Float32Array {
   const vertices = geometry.getAttribute('position')
@@ -337,8 +371,36 @@ export function shadeTerrainGeometry(
   }
   const slopes = terrainVertexSlopes(geometry)
   const coordinates = material && terrainFrameOf(material.surfaceId, material.frame)
-  const [low, mid, high] = palette
   const colors = new Float32Array(heights.length * 3)
+  if ('bands' in profile) {
+    if (!material || !coordinates || !profile.bands.length)
+      fail('terrain', 'bands', 'programmatic shading needs its own surface frame and bands')
+    const row = new Float64Array(profile.bands.length)
+    for (let i = 0; i < heights.length; i++) {
+      const height = coordinates.heightAt(vertices.getY(i)) / material.scale
+      const sum = bandWeights(profile.bands, height, slopes[i]!, row)
+      if (!Number.isFinite(height) || !Number.isFinite(sum) || sum <= 0)
+        fail('terrain', 'bands/vertices/' + i, 'no positive weight on the adopted vertex')
+      let r = 0
+      let g = 0
+      let b = 0
+      for (let j = 0; j < row.length; j++) {
+        const weight = row[j]! / sum
+        const color = profile.bands[j]!.color
+        r += color.r * weight
+        g += color.g * weight
+        b += color.b * weight
+      }
+      colors[i * 3] = r
+      colors[i * 3 + 1] = g
+      colors[i * 3 + 2] = b
+    }
+    return colors
+  }
+  const {
+    palette: [low, mid, high],
+    scratch: color
+  } = profile
   const representedHeight = Math.fround(heightScale)
   for (let i = 0; i < heights.length; i++) {
     const y = vertices.getY(i)

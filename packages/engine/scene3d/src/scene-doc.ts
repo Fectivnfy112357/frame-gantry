@@ -5,6 +5,7 @@ import {
   bindTerrainMaterialBoundary,
   shadeTerrainGeometry,
   type TerrainMaterial,
+  type TerrainColorBand,
   type TerrainEdge
 } from './materials/terrain.ts'
 import { bindTerrainQueries } from './terrain/query.ts'
@@ -73,7 +74,7 @@ export interface TerrainSpec {
   /** 整数种子：同种子同参数 → 同高度数组 */
   seed: number
   /** 色带：只允许 token 名，按高度与坡度混合（换主题地形配色跟着变） */
-  colorBand: { low: string; mid: string; high: string }
+  colorBand?: { low: string; mid: string; high: string }
   material?: TerrainMaterial
 }
 
@@ -190,7 +191,7 @@ const ENTITY_KEYS = ['id', 'model', 'transform', 'physics', 'group', 'tags']
 
 function normalizeTerrainMaterial(raw: unknown, path: string): TerrainMaterial {
   if (!isObject(raw)) fail('E_SCENE_TERRAIN_MATERIAL', path, 'expected a material declaration')
-  onlyKeys(raw, ['surfaceId', 'frame', 'scale', 'boundaries'], path)
+  onlyKeys(raw, ['surfaceId', 'frame', 'scale', 'boundaries', 'bands'], path)
   if (raw.surfaceId !== 'terrain')
     fail('E_SCENE_TERRAIN_MATERIAL', path + '/surfaceId', 'expected owned terrain surface, got ' + raw.surfaceId)
   const frame = raw.frame
@@ -214,6 +215,33 @@ function normalizeTerrainMaterial(raw: unknown, path: string): TerrainMaterial {
       boundaries[edge] = key
     }
   }
+  let bands: TerrainColorBand[] | undefined
+  if (raw.bands !== undefined) {
+    if (!Array.isArray(raw.bands) || !raw.bands.length)
+      fail('E_SCENE_TERRAIN_MATERIAL', path + '/bands', 'expected a nonempty list of authored color bands')
+    const ids = new Set<string>()
+    bands = raw.bands.map((band: unknown, i: number) => {
+      const where = path + '/bands/' + i
+      if (!isObject(band)) fail('E_SCENE_TERRAIN_MATERIAL', where, 'expected a band declaration')
+      onlyKeys(band, ['id', 'fromHeight', 'toHeight', 'color', 'maxSlope'], where)
+      if (typeof band.id !== 'string' || !ID.test(band.id) || ids.has(band.id))
+        fail('E_SCENE_TERRAIN_MATERIAL', where + '/id', 'expected a unique band id')
+      ids.add(band.id)
+      const fromHeight = num(band.fromHeight, where + '/fromHeight')
+      const toHeight = num(band.toHeight, where + '/toHeight')
+      if (!(toHeight > fromHeight) || !Number.isFinite(toHeight - fromHeight))
+        fail('E_SCENE_TERRAIN_MATERIAL', where + '/toHeight', 'the band must span a finite positive interval')
+      const maxSlope =
+        band.maxSlope === undefined ? undefined : num(band.maxSlope, where + '/maxSlope', { min: 0, max: 1 })
+      return {
+        id: band.id,
+        fromHeight,
+        toHeight,
+        color: token(band.color, where + '/color'),
+        ...(maxSlope === undefined ? {} : { maxSlope })
+      }
+    })
+  }
   return {
     surfaceId: 'terrain',
     frame: {
@@ -223,7 +251,8 @@ function normalizeTerrainMaterial(raw: unknown, path: string): TerrainMaterial {
       transformOwner: 'surface'
     },
     scale: num(raw.scale, path + '/scale', { positive: true }),
-    boundaries
+    boundaries,
+    ...(bands === undefined ? {} : { bands })
   }
 }
 
@@ -236,15 +265,18 @@ function normalizeTerrain(raw: unknown, where: string): TerrainSpec {
   const segments = int(raw.segments, where + '/segments', 8, 256)
   const heightScale = num(raw.heightScale, where + '/heightScale', { positive: true, max: 500 })
   const seed = int(raw.seed, where + '/seed', 0, 0x7fffffff)
+  const material = raw.material === undefined ? undefined : normalizeTerrainMaterial(raw.material, where + '/material')
+  const base = { size, segments, heightScale, seed, ...(material === undefined ? {} : { material }) }
   const bandRaw = raw.colorBand
+  if (material?.bands) {
+    if (bandRaw !== undefined)
+      fail('E_SCENE_TERRAIN_MATERIAL', where + '/colorBand', 'choose colorBand or material.bands, never both')
+    return base
+  }
   if (!isObject(bandRaw)) fail('E_SCENE_SHAPE', where + '/colorBand', 'colorBand must be an object')
   onlyKeys(bandRaw, ['low', 'mid', 'high'], where + '/colorBand')
   return {
-    size,
-    segments,
-    heightScale,
-    seed,
-    ...(raw.material === undefined ? {} : { material: normalizeTerrainMaterial(raw.material, where + '/material') }),
+    ...base,
     colorBand: {
       low: token(bandRaw.low, where + '/colorBand/low'),
       mid: token(bandRaw.mid, where + '/colorBand/mid'),
@@ -795,11 +827,27 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const field = heightFieldOf(t, heights)
     const n = t.segments
     const geo = new THREE.BufferGeometryLoader().parse({ data: value.data })
-    const low = tokenColor(opts, t.colorBand.low, '/terrain/colorBand/low')
-    const mid = tokenColor(opts, t.colorBand.mid, '/terrain/colorBand/mid')
-    const high = tokenColor(opts, t.colorBand.high, '/terrain/colorBand/high')
     try {
-      const colors = shadeTerrainGeometry(geo, heights, t.heightScale, [low, mid, high], new THREE.Color(), t.material)
+      const bands = t.material?.bands
+      const palette = t.colorBand
+      const profile = bands
+        ? {
+            bands: bands.map((band, i) => ({
+              ...band,
+              color: tokenColor(opts, band.color, '/terrain/material/bands/' + i + '/color')
+            }))
+          }
+        : palette
+          ? {
+              palette: [
+                tokenColor(opts, palette.low, '/terrain/colorBand/low'),
+                tokenColor(opts, palette.mid, '/terrain/colorBand/mid'),
+                tokenColor(opts, palette.high, '/terrain/colorBand/high')
+              ] as const,
+              scratch: new THREE.Color()
+            }
+          : fail('E_SCENE_TERRAIN_MATERIAL', '/terrain', 'expected exactly one shading profile')
+      const colors = shadeTerrainGeometry(geo, heights, t.heightScale, profile, t.material)
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     } catch (error) {
       geo.dispose()
