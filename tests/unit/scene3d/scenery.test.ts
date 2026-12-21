@@ -186,3 +186,81 @@ test('crowd can mount and seek finite positions even when a path derivative over
   setTime(0)
   assert.deepEqual(actor.position.toArray(), [0, 0, 0])
 })
+
+test('the rising actor follows a continuous tangent through the reverse heading branch', () => {
+  const color = new T.MeshBasicMaterial()
+  const intent: GroundActor = {
+    seed: 8,
+    height: 1.72,
+    label: 'actor',
+    pose: 'sit',
+    position: [0, 0, 0],
+    facing: 0,
+    speed: 1,
+    path: [
+      [0, 0, 0],
+      [1, 0, -2],
+      [0, 0, -4]
+    ],
+    riseAndWalk: { rise: [0.4, 0.8], walkIn: [1, 5] },
+    skin: color,
+    outfit: color,
+    hair: color,
+    trim: color
+  }
+  const withRise = kit.character.crowd([intent])
+  const ordinary = kit.character.crowd([{ ...intent, pose: 'walk', riseAndWalk: undefined }])
+  const mid = 1 + new T.CatmullRomCurve3(intent.path!.map((point) => new T.Vector3(...point))).getLength() / 2
+  const dt = 1e-5
+  function read(mount: typeof withRise, t: number) {
+    mount.setTime(t)
+    const actor = mount.root.getObjectByName('actor')!
+    return {
+      root: actor.getWorldPosition(new T.Vector3()),
+      foot: actor.getObjectByName('footL')!.getWorldPosition(new T.Vector3()),
+      heading: actor.getWorldQuaternion(new T.Quaternion())
+    }
+  }
+  const before = read(withRise, mid - dt)
+  const after = read(withRise, mid + dt)
+  const plainA = read(ordinary, mid - dt - 1)
+  const plainB = read(ordinary, mid + dt - 1)
+  assert.deepEqual(before.root.toArray(), plainA.root.toArray())
+  assert.deepEqual(after.root.toArray(), plainB.root.toArray())
+  assert.ok(before.foot.distanceTo(after.foot) < 1e-4)
+  assert.ok(before.heading.angleTo(after.heading) < 1e-4)
+  assert.ok(plainA.heading.angleTo(plainB.heading) < 1e-4)
+  assert.deepEqual(read(withRise, mid - dt), before)
+  assert.deepEqual(read(kit.character.crowd([intent]), mid + dt), after)
+  const end = read(withRise, 5)
+  const plainEnd = read(ordinary, 4)
+  assert.deepEqual(end.root.toArray(), plainEnd.root.toArray())
+  assert.ok(end.heading.angleTo(plainEnd.heading) < 0.001)
+  assert.throws(
+    () =>
+      kit.character.crowd([
+        {
+          ...intent,
+          path: [
+            [0, 0, 0],
+            [0, 2, 0]
+          ]
+        }
+      ]),
+    /E_CHARACTER_RISE_WALK_HEADING/
+  )
+  assert.throws(
+    () =>
+      kit.character.crowd([
+        {
+          ...intent,
+          path: [
+            [0, 0, 0],
+            [0, 0, 2],
+            [0, 0, 0]
+          ]
+        }
+      ]),
+    /E_CHARACTER_RISE_WALK_HEADING/
+  )
+})

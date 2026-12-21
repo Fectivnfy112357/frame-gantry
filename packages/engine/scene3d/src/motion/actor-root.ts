@@ -1,5 +1,6 @@
 import type { RootSample, Vec3 } from '@framegantry/schema'
 import { prepareConstantAcceleration, rootSampleAt } from './trajectory.ts'
+import { continuousPathHeading, cubicDifferences, cubicTangent } from './path-heading.ts'
 
 type Three = typeof import('three')
 type ActorPlacement = Pick<RootSample, 'position' | 'quaternion'>
@@ -40,27 +41,14 @@ function curveVelocity(curve: InstanceType<Three['CatmullRomCurve3']>, speed: nu
   const distances = curve.getLengths()
   const divisions = distances.length - 1
   const segments = curve.points.length - 1
-  const differences = Array.from({ length: segments }, (_, segment) => {
-    const points = [0, 1, 2, 3].map((point) => curve.getPoint((segment + point / 3) / segments))
-    const [a, b, c] = points.slice(1).map((point, index) => point.clone().sub(points[index]!))
-    const d1 = a!
-    const d2 = b!.sub(a!)
-    const d3 = c!.sub(a!).addScaledVector(d2, -2)
-    return [d1, d2, d3] as const
-  })
+  const differences = cubicDifferences(curve)
   return (t: number): Vec3 => {
     const bin = Math.min(Math.floor(t * divisions), divisions - 1)
     const distance = distances[bin + 1]! - distances[bin]!
     // One-sided convention at the instantaneous arc-map advance over a repeated sample.
     if (distance <= 0) return [0, 0, 0]
     const segment = Math.min(Math.floor(t * segments), segments - 1)
-    const u = 3 * (t * segments - segment)
-    const [a, b, c] = differences[segment]!
-    return a
-      .clone()
-      .multiplyScalar(3)
-      .addScaledVector(b, 3 * (u - 0.5))
-      .addScaledVector(c, (3 * u * u - 6 * u + 2) / 2)
+    return cubicTangent(differences[segment]!, t * segments - segment)
       .toArray()
       .map((value: number) => (value / distance) * (segments / divisions) * speed) as Vec3
   }
@@ -83,26 +71,35 @@ export function prepareCrowdRoot(
   const duration = length === undefined ? undefined : length / speed
   const initialRotation = yawRotation(T, facing)
   let velocityAt: ReturnType<typeof curveVelocity> | undefined
-  function at(seconds: number): { poseSeconds: number; placement: ActorPlacement; parameter: number } {
+  function pathAt(seconds: number) {
     if (!curve || duration === undefined)
-      return {
-        poseSeconds: seconds,
-        placement: { position: origin.toArray(), quaternion: [...initialRotation] },
-        parameter: 0
-      }
+      return { poseSeconds: seconds, position: origin.toArray() as Vec3, parameter: 0, u: 0 }
     const poseSeconds = Math.max(0, Math.min(seconds, duration))
-    // Keep the established arc-length map (including its endpoint heading).
     const u = Math.min(1, (poseSeconds * speed) / length!)
-    const tangent = curve.getTangentAt(u)
     const parameter = curve.getUtoTmapping(u)
-    const position = curve.getPoint(parameter).add(origin).toArray() as Vec3
-    const quaternion = yawRotation(T, Math.atan2(tangent.x, tangent.z))
+    return { poseSeconds, position: curve.getPoint(parameter).add(origin).toArray() as Vec3, parameter, u }
+  }
+  function at(seconds: number): { poseSeconds: number; placement: ActorPlacement; parameter: number } {
+    const { poseSeconds, position, parameter, u } = pathAt(seconds)
+    const tangent = curve?.getTangentAt(u)
+    const quaternion = tangent
+      ? yawRotation(T, Math.atan2(tangent.x, tangent.z))
+      : ([...initialRotation] as RootSample['quaternion'])
     return { poseSeconds, placement: { position, quaternion }, parameter }
   }
+
   return {
     placementAt(seconds: number) {
       const { poseSeconds, placement } = at(seconds)
       return { poseSeconds, placement }
+    },
+    prepareContinuousHeading() {
+      if (!curve) throw Error('E_CHARACTER_RISE_WALK_HEADING: ' + id + ' / path required')
+      const heading = continuousPathHeading(curve, id)
+      return (seconds: number) => {
+        const { poseSeconds, position, parameter } = pathAt(seconds)
+        return { poseSeconds, position, yaw: heading(parameter) }
+      }
     },
     rootAt(seconds: number) {
       const { placement, parameter } = at(seconds)
@@ -134,17 +131,21 @@ export function prepareRisingCrowdRoot(
   path: readonly Vec3[],
   [from, to]: readonly [number, number]
 ) {
-  const motion = prepareCrowdRoot(T, id, position, facing, speed, path)
-  const restHeading = new T.Quaternion(...yawRotation(T, facing))
+  const motion = prepareCrowdRoot(T, id, position, facing, speed, path).prepareContinuousHeading()
+  const initial = motion(0).yaw
+  const q = yawRotation(T, facing)
+  const restYaw = Math.atan2(2 * q[1] * q[3], 1 - 2 * q[1] * q[1])
+  // Choose the starting arc once. In particular, later path samples must
+  // never switch which way an actor is turning through a half-revolution.
+  const initialDelta = Math.atan2(Math.sin(initial - restYaw), Math.cos(initial - restYaw))
   return (seconds: number) => {
-    const sample = motion.placementAt(Math.max(0, seconds - from))
-    if (seconds >= to) return sample
-    const t = Math.max(0, (seconds - from) / (to - from))
+    const sample = motion(Math.max(0, seconds - from))
+    const t = Math.min(1, Math.max(0, (seconds - from) / (to - from)))
     const blend = t * t * (3 - 2 * t)
-    const quaternion = restHeading
-      .clone()
-      .slerp(new T.Quaternion(...sample.placement.quaternion), blend)
-      .toArray()
-    return { ...sample, placement: { ...sample.placement, quaternion } }
+    const yaw = restYaw + (initialDelta + (sample.yaw - initial)) * blend
+    return {
+      poseSeconds: sample.poseSeconds,
+      placement: { position: sample.position, quaternion: yawRotation(T, yaw) }
+    }
   }
 }

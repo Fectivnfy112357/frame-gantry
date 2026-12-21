@@ -35,6 +35,16 @@ export default {
     ];
     window.riseErrors=cases.map((input)=>{try{o.scene3d.character.crowd([input]);return false;}catch(e){return /E_CHARACTER_RISE_WALK/.test(e.message);}});
     const group=o.scene3d.character.crowd([intent]);
+    const curved=o.scene3d.character.crowd([{...intent,label:'curved',seed:8,height:1.72,position:[0,0,0],
+      path:[[0,0,0],[1,0,-2],[0,0,-4]],riseAndWalk:{rise:[.4,.8],walkIn:[1,5]}}]);
+    const curveActor=curved.root.getObjectByName('curved'), curveHip=curveActor.getObjectByName('hip');
+    const curveFoot=curveActor.getObjectByName('footL');
+    curveHip.children.find((item)=>item.isMesh).onAfterRender=(_renderer,_scene,camera)=>{
+      if(camera.isPerspectiveCamera) window.curveSample={source:el.source,heading:curveActor.quaternion.toArray(),
+        root:curveActor.position.toArray(),foot:curveFoot.getWorldPosition(new T.Vector3()).toArray()};
+    };
+    el.curved=curved;
+    o.scene.add(curved.root);
     el.group=group;
     o.scene.add(group.root);
     const actor=group.root.getObjectByName('performer');
@@ -50,6 +60,7 @@ export default {
   drawAt({el,clock}) {
     el.source=clock.localFrame/clock.fps;
     el.group.setTime(el.source);
+    el.curved.setTime(el.source);
   }
 }`
   )
@@ -89,15 +100,20 @@ export default {
     await page.goto(pathToFileURL(artifact.entry).href)
     await page.evaluate(() => window.__ready)
     assert.deepEqual(await page.evaluate(() => window.riseErrors), [true, true, true, true])
-    return (source) =>
-      page.evaluate((source) => {
-        window.riseSample = null
-        const tl = window.__timelines.rising
-        tl.time(source + 0.25, true)
-        tl.eventCallback('onUpdate')()
-        if (!window.riseSample) throw new Error('no actual hip draw')
-        return window.riseSample
-      }, source)
+    return (source, curved = false) =>
+      page.evaluate(
+        ({ source, curved }) => {
+          window.riseSample = null
+          window.curveSample = null
+          const tl = window.__timelines.rising
+          tl.time(source + 0.25, true)
+          tl.eventCallback('onUpdate')()
+          const actual = curved ? window.curveSample : window.riseSample
+          if (!actual) throw new Error('no actual hip draw')
+          return actual
+        },
+        { source, curved }
+      )
   }
   try {
     const slow = await mount(24)
@@ -124,6 +140,12 @@ export default {
       assert.ok(Math.hypot(...next.heading.map((v, axis) => v - prev.heading[axis])) < 0.025)
     }
     for (const t of [...read].reverse()) assert.deepEqual(await slow(t), snapshots.get(t))
+    const curvedA = await fast(3.25, true)
+    const curvedB = await fast(3.275, true)
+    assert.ok(Math.hypot(...curvedA.heading.map((v, i) => v - curvedB.heading[i])) < 0.075)
+    assert.ok(Math.hypot(...curvedA.foot.map((v, i) => v - curvedB.foot[i])) < 0.075)
+    assert.deepEqual(await slow(3.25, true), curvedA)
+    assert.deepEqual(await fast(3.25, true), curvedA)
     const cold = await mount(24)
     assert.deepEqual(await cold(1.75), snapshots.get(1.75))
   } finally {
