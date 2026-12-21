@@ -1,8 +1,0 @@
-{
-  "outputs": {
-    "screen": {
-      "kind": "screenProjection",
-      "objectIds": ["plate"]
-    }
-  }
-}

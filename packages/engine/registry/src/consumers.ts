@@ -157,7 +157,7 @@ export function checkFieldConsumers(m: Record<string, unknown>): ConsumerViolati
 /** 门禁引用仅接受实际发出的规则名或同族前缀。 */
 const GATE_REF = /^G\d+[a-z]?\//
 // 语料不含 tests：测试里的字符串（尤其是本校验自己的反例）不能证明消费方在产物里真实存在
-const CORPUS_DIRS = ['packages/engine', 'packages/sdk', 'components', 'src/tooling']
+const CORPUS_DIRS = ['packages/engine', 'src/tooling']
 const CORPUS_SKIP = new Set(['packages/engine/registry/src/consumers.ts'])
 
 interface ResolveContext {

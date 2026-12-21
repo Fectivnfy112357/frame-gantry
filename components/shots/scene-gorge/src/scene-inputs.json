@@ -1,7 +1,0 @@
-{
-  "scene": "assets/scene.json",
-  "models": {
-    "spire": "assets/spire.model.json",
-    "boulder": "assets/boulder.model.json"
-  }
-}

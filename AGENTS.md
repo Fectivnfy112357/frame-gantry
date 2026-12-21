@@ -2,6 +2,10 @@
 
 本文件约定如何在仓库中工作。使用说明、实现设计、字段表和检查判据统一从 [文档目录](doc/README.md) 进入。
 
+## 当前交付边界
+
+本分支只保留 `packages/engine/`。SDK、内置组件和项目 CLI 已移除，将独立重构。引擎从调用方接收工程、组件和主题；`tests/fixtures/` 是验证引擎输入契约的数据，不是随产品提供的组件库。设计、原计划和历史记录保留为参考，不视为现行 SDK 或 CLI 入口。日常基线为 `npm run build`、`npm run typecheck` 和保留的引擎自测。
+
 ## 开工与工作树
 
 - 核对目标目录、当前分支和 `git status --short`。已有改动先确认归属，不能覆盖用户文件。
@@ -29,19 +33,19 @@
 | 变更 | 同次完成 |
 |---|---|
 | 新增能力 | 明确通用场景和可观察结果，先核对 [范围](doc/guides/scope.md) 与 [包职责](doc/architecture/packages.md)，补对应模块说明和正反测试。不得为样片开特例 |
-| 组件、主题、原语 | 按 [组件开发](doc/guides/components.md) 更新清单、消费方、能力目录、测试和生成物。组件不得直接引用内核或宿主 |
+| 外部组件、主题或引擎原语契约 | 更新真实引擎消费方、测试和生成物；外部组件不得直接引用内核或宿主 |
 | 检查判据 | 写清独立证据、失败语义和执行阶段。同步实现、注册、[质量检查文档](doc/quality/evidence.md)、两侧夹具和自测。缺失信号的否定断言还需能触发信号的正例 |
-| CLI、SDK 或字段 | 同步 [随包手册](packages/sdk/api/docs/assembly-sdk.md)、[契约](doc/reference/contracts.md)、使用示例、错误行为和 [版本说明](doc/reference/releases.md) |
+| 引擎契约字段 | 同步 [契约](doc/reference/contracts.md)、使用示例、错误行为和 [版本说明](doc/reference/releases.md) |
 | 新增包或改变依赖方向 | 更新 [包目录](doc/architecture/packages.md)。依赖边界由 `.dependency-cruiser.cjs` 执行，包名前缀由 `packages/engine/schema/src/naming.ts` 维护 |
 | 文档 | 按读者任务选择模块，每项事实只有一个维护位置。新增、移动和合并页面时同步导航、链接及读取它的脚本和测试 |
 
 `doc/` 下按使用指南、架构、画面制作、渲染、质量检查和参考资料分组。根目录只放本规范。安装说明跟随 SDK，夹具自述就近放置。过程稿、阶段表、个人环境和一次性评审记录不作为项目规范。引用用相对链接直接指向当前文件，不复制另一处的章节号。
 
-组件索引用 `npm run registry:index`，交叉报告用 `npm run registry:contracts`，JSON Schema 用 `npm run gen:schema`。不要手改生成物。冻结快照的变动另按授权规则处理。
+JSON Schema 用 `npm run gen:schema`，引擎创作成员目录用 `npm run authoring:catalog`。不要手改生成物。冻结快照的变动另按授权规则处理。
 
 ## 验证和交付
 
-- 按 [开发自测](doc/guides/testing.md) 选取受影响用例。纯文档运行 `npm run md:lint`、`npm run docs:check`、`npm run docs:cases`。改字段表加 `npm run spec:sync`。修改代码检查类型、lint、格式和实际行为。
+- 按 [开发自测](doc/guides/testing.md) 选取受影响用例。纯文档运行 `npm run md:lint`。改字段表加 `npm run spec:sync`。修改代码检查类型、lint、格式和实际行为。
 - 修改多套测试共用的生产模块、脚本或依赖时集中跑适用的完整套件一次。相同输入复用已有结果。失败时先说明要复测的行为和停止条件，修复后仅重跑受影响部分。
 - 实验分支验证新技术时，保留可复查的证据和结论。正式实现按所在模块的契约和测试要求落地，不把实验脚本直接搬上主干。
 - 缺证据、缺阈值或未执行都不能当成通过。结论须给出实际命令、退出码、用例数、耗时，说明跳过项、原因及未覆盖风险。测试通过但现象仍在时按真实入口复现。开发自测不替代正式验收。

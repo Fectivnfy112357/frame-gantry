@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 从成员定义生成能力目录，供 SDK 查询参数、默认值和错误码。
+// 从成员定义生成能力目录，记录引擎成员的参数、默认值和错误码。
 import { writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

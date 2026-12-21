@@ -1,9 +1,0 @@
-{
-  "primitive": "composite.camera",
-  "args": [
-    {
-      "move": "static",
-      "progress": 0
-    }
-  ]
-}

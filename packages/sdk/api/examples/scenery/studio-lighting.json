@@ -1,8 +1,0 @@
-{
-  "assemblyVersion": "qpa/1.1.0",
-  "composition": { "id": "studio-proof", "width": 360, "height": 240, "fps": 24, "durationFrames": 24, "seed": 2 },
-  "theme": { "base": "dark-grid", "overrides": { "post.grain.amount": "0" } },
-  "components": [
-    { "path": "studio", "stage": "three", "component": { "id": "shot.studio", "version": "1.0.0" }, "durationFrames": 24 }
-  ]
-}

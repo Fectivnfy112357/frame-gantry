@@ -20,7 +20,7 @@ function defaultTargets() {
       else if (e.name.endsWith('.md')) out.push(p)
     }
   }
-  for (const dir of ['doc', 'tests/fixtures', 'packages/sdk/api/docs']) if (existsSync(dir)) walk(dir)
+  for (const dir of ['doc', 'tests/fixtures']) if (existsSync(dir)) walk(dir)
   return out
 }
 const targets = files.length ? files : defaultTargets()

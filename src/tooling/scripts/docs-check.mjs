@@ -11,8 +11,8 @@ const ROOT_ENTRY = 'AGENTS.md'
 // 夹具说明不是文档体系的一部分，显式放行而不是让它绕过整条命令（M1 后夹具在 tests/fixtures/）
 const ALLOWED_FIXTURE_README = /^tests[\\/]fixtures[\\/].*[\\/]README\.md$/
 
-// M4 骨架搬迁后的包根：内核包 packages/engine/<name>，SDK packages/sdk/<name>（api、cli）。
-const PKG_ROOTS = ['packages/engine', 'packages/sdk']
+// 此分支只注册引擎包。
+const PKG_ROOTS = ['packages/engine']
 function countPackages() {
   let n = 0
   for (const pkgRoot of PKG_ROOTS) {
@@ -233,7 +233,7 @@ if (!existsSync(mapAbs)) {
   errors.push(mapRel + '  不存在\n    改法：代码落点由它拥有，删掉它等于让「改动落到哪」无人可查')
 } else {
   const mapText = readFileSync(mapAbs, 'utf8')
-  // 内核包在 packages/engine/<name>，SDK 在 packages/sdk/<name>（api、cli）。两处都是「一个子目录一个包」。
+  // 引擎包在 packages/engine/<name>，一个子目录对应一个包。
   const listed = new Set()
   for (const line of mapText.split('\n')) {
     const m = line.match(/^\|\s*`(packages\/engine|packages\/sdk)\/([a-z0-9-]+)\/?`\s*\|/)

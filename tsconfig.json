@@ -18,20 +18,13 @@
     ],
     "baseUrl": ".",
     "paths": {
-      // Keep TypeScript bound to this checkout: the shared node_modules workspace link points at main.
-      // This exact package-root alias does not map subpaths or change package.json exports.
-      "@framegantry/sdk": [
-        "packages/sdk/api/src/index.ts"
-      ],
       "@framegantry/*": [
-        "packages/engine/*/src/index.ts",
-        "packages/sdk/*/src/index.ts"
+        "packages/engine/*/src/index.ts"
       ]
     }
   },
   "include": [
     "packages/engine/*/src/**/*.ts",
-    "packages/sdk/*/src/**/*.ts",
     "tests/**/*.ts"
   ],
   // 门禁夹具是输入，不是库代码：里面故意有违规源码（barrel 整包导入等）。
