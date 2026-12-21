@@ -18,6 +18,7 @@ import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import { adoptedView, renderWithAdoptedView } from './adopted-view.ts'
 import { bindDirectionalShadows } from '@framegantry/scene3d/internal/shadow-binding'
+import { bindStudioLighting, type StudioLightingSpec } from './studio-lighting.ts'
 import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
@@ -338,6 +339,7 @@ export interface ThreeAdapterApi {
   shader(spec: CustomShaderSpec, theme?: Record<string, string>): unknown
   /** 受控灯光：kind ∈ key/fill/ambient；强度与颜色取 light.*；只有 key 投影 */
   light(kind: string): any
+  studioLighting(spec: StudioLightingSpec): void
   /** 受控后处理参数：取值来自 post.*，返回实际生效值 */
   post(kind: string): Record<string, number>
   /**
@@ -983,6 +985,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
 
     // 受控灯光登记表：组件只能拿到这里创建出来的灯
     const lights: Record<string, any> = {}
+    let studio: ReturnType<typeof bindStudioLighting> | undefined
+    function refuseMixedStudio() {
+      throw Object.assign(
+        new Error('E_DOMAIN_STUDIO_INTENT: ' + cfg.instancePath + ': studio and manual key/fill cannot share a mount'),
+        { code: 'E_DOMAIN_STUDIO_INTENT' }
+      )
+    }
 
     // 资产加载登记：一开始就进 __renderSdkAssetLoads，宿主按它把「所有资产加载」并进 __ready。
     // 组件即使不 await 也不会被漏掉；失败由 allSettled 读到（不是静默）。
@@ -1469,8 +1478,17 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         multisampleCount = samples
         win.console.info('__renderSdk:msaa ' + JSON.stringify({ instance: cfg.instancePath, samples }))
       },
+      studioLighting(spec) {
+        ensureLive()
+        if (lights.key || lights.fill) refuseMixedStudio()
+        studio ??= bindStudioLighting(THREE as unknown as typeof import('three'), scene, cfg, (light) =>
+          owned.add(light)
+        )
+        studio.prepare(spec)
+      },
       light(kind) {
         ensureLive()
+        if (studio?.active() && (kind === 'key' || kind === 'fill')) refuseMixedStudio()
         if (!KNOWN_LIGHT_KINDS.has(kind)) return null
         if (lights[kind]) return lights[kind]
         const spec = (cfg.light as Record<string, { intensity: number; color: string } | undefined>)[kind]
@@ -1733,6 +1751,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             if (!(length > 0 && Number.isFinite(length)))
               throw new Error('E_DOMAIN_LIGHT_DIRECTION: ' + cfg.instancePath + '/' + kind + ' has no finite direction')
           }
+          studio?.update(finalView.read())
           shadows.update(camera, renderer.shadowMap.enabled === true)
           mirrors.render()
           finalView.read()
@@ -2040,6 +2059,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         const exclusive = unreferenced(collect()).filter((resource) => !releasedShaders.has(resource))
         const resources: any[] = [
           shadows,
+          { dispose: () => studio?.release() },
           ...exclusive,
           channels,
           { dispose: () => emission?.releaseUnused() },

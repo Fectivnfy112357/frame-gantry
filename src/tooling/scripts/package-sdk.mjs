@@ -97,6 +97,7 @@ try {
       'scene3d/src/three-global-shim.ts',
       'scene3d/src/geometry/drawn-bounds.ts',
       'scene3d/src/lighting/shadow-binding.ts',
+      'scene3d/src/lighting/studio.ts',
       'authoring/src/vendor-entry.ts',
       'authoring/src/internal.ts',
       'raster/src/browser.ts',

@@ -16,6 +16,8 @@ Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头�
 
 SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太阳提供。仅约束该日光的影子生产，不新增装配字段；见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。
 
+可选棚拍布光由组件绑定本挂载的刚性主体。实际主视图和绘制范围决定主／补／轮廓光，主视图和反射共用本帧描述。灯位范围无解不会退回固定位置。它不改变装配或日光声明；见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。
+
 箱体支撑范围可在三维组件挂载时通过[步态镜头参数](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)声明，只在本镜头读取选中的已挂载表面；不改变装配、RenderPlan 或跨实例结果契约。
 
 `ModelDoc` 接收已确定的几何节点与变体；`tool`、`params` 不属于模型文档契约，写入会以 `E_MODEL_UNKNOWN_FIELD` 指向该字段。
