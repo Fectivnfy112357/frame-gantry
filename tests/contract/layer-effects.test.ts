@@ -105,3 +105,39 @@ test('the native raster effect consumes only its live mount output and crops act
   const own = b.api.create(1, 1, [12, 9, 8, 127])
   assert.deepEqual([...b.api.bytes(b.api.crop(own, foreignCrop))], [12, 9, 8, 127])
 })
+
+test('raster executes ordered linear premultiplied effects on the live owner’s signed output', () => {
+  const a = bindRasterPage('target')
+  const b = bindRasterPage('target')
+  const src = a.api.create(12, 8, [0, 255, 0, 0])
+  for (let y = 1; y < 7; y++) for (let x = 2; x < 6; x++) a.api.setPixel(src, x, y, [255, 0, 0, 128])
+  const crop = { kind: 'crop', rect: [5, 0, 6, 8] } as const
+  const blur = { kind: 'blur', footprintPx: 4 } as const
+  assert.equal(a.applyEffects(src, []).image, src)
+  assert.equal(a.applyEffects(src, [{ ...blur, footprintPx: 0 }]).image, src)
+  const before = a.applyEffects(src, [crop, blur])
+  const after = a.applyEffects(src, [blur, crop])
+  assert.deepEqual([before.x, before.y, before.image!.width, before.image!.height], [5, 0, 6, 8])
+  assert.deepEqual([after.x, after.y, after.image!.width, after.image!.height], [5, 0, 6, 8])
+  // y=3 sees three vertical kernel weights (4 + 6 + 4), and
+  // x=5 sees 6 horizontally after crop or 4+6 before crop.
+  assert.deepEqual(a.api.pixelAt(before.image!, 0, 3), [255, 0, 0, 42])
+  assert.deepEqual(a.api.pixelAt(after.image!, 0, 3), [255, 0, 0, 70])
+  assert.equal(a.applyEffects(src, [{ kind: 'crop', rect: [25, 0, 3, 8] }, blur]).image, null)
+  assert.throws(() => b.applyEffects(src, [blur]), /source has no readable output/)
+  const glow = { kind: 'glow', footprintPx: 4, gain: 1 } as const
+  assert.throws(() => a.applyEffects(src, [glow]), /glow requires source emissive/)
+  assert.throws(() => a.applyEffects(src, [{ ...glow, gain: Number.MAX_VALUE }]), /representable by its native shader/)
+  assert.throws(() => a.applyEffects(src, [glow], b.api.create(12, 8)), /source has no readable output/)
+  const emitter = a.api.create(12, 8)
+  a.api.setPixel(emitter, 9, 3, [0, 255, 0, 255])
+  const lit = a.applyEffects(src, [glow], emitter).image!
+  assert.deepEqual(a.api.pixelAt(lit, 7, 3), [0, 255, 0, 24])
+  assert.deepEqual(a.api.pixelAt(lit, 0, 3), [0, 0, 0, 0])
+  const bright = a.applyEffects(src, [{ ...glow, gain: 3e38 }], emitter).image!
+  assert.deepEqual(a.api.pixelAt(bright, 7, 3), [0, 255, 0, 255])
+  assert.deepEqual(a.api.pixelAt(bright, 0, 3), [0, 0, 0, 0])
+  assert.deepEqual(a.api.pixelAt(src, 2, 3), [255, 0, 0, 128])
+  a.dispose()
+  assert.throws(() => a.applyEffects(lit, [blur]), /owner has been disposed/)
+})

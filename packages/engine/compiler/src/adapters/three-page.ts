@@ -11,6 +11,8 @@ import {
   type CameraDepthAttachment
 } from './camera-depth-attachment.ts'
 import { emissivePass } from './emissive-pass.ts'
+import { threeLayerEffects } from './three-layer-effects.ts'
+import type { SpatialLayerEffect } from './layer-effects.ts'
 import { createChannelLedger } from './channel-ledger.ts'
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { bindPostTargets } from './post-targets.ts'
@@ -344,6 +346,7 @@ export interface ThreeAdapterApi {
   studioLighting(spec: StudioLightingSpec): void
   /** 受控后处理参数：取值来自 post.*，返回实际生效值 */
   post(kind: string): Record<string, number>
+  layerEffects(effects: readonly SpatialLayerEffect[], sources?: { emissive: readonly object[] }): void
   /**
    * 模型加载（GLTFLoader）：优先单文件 .glb（贴图内嵌）；返回 glTF 结果（.scene + .animations）。
    * 失败必须 reject：宿主把它并进 __ready，缺模型时明确报错而不是静默出空帧。
@@ -862,6 +865,21 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const drawView = (view: any) =>
       renderWithAdoptedView(THREE, scene, view, cfg.instancePath, finalView.read, () => renderer.render(scene, view))
     const emission = bloom ? emissivePass(THREE, scene, renderer, cfg.instancePath) : undefined
+    let localLayer: ReturnType<typeof threeLayerEffects> | undefined
+    let localEmission: ReturnType<typeof emissivePass> | undefined
+    let localMarkers: readonly object[] = []
+    let firstDraw = false
+    const layerError = (reason: string) =>
+      Object.assign(new Error(cfg.instancePath + '/Three layer: ' + reason), { code: 'E_DOMAIN_LAYER_EFFECT' })
+    function requireLayerEmitters() {
+      for (const marker of localMarkers as readonly any[]) {
+        let parent = marker
+        while (parent && parent !== scene) parent = parent.parent
+        const materials = Array.isArray(marker.material) ? marker.material : [marker.material]
+        if (!parent || !materials.some((m: any) => m?.isMeshStandardMaterial === true && m.emissive?.isColor))
+          throw layerError('emissive source must be an adopted native mesh of this layer with an emissive material')
+      }
+    }
     let drawingEmission = false
     const channels = createChannelLedger()
     let renderAttempt = 0
@@ -916,8 +934,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               if (multisampleCount) target.samples = multisampleCount
               selectTarget(target, 'main')
               const view = finalView.read()
-              if (emission) emission.adoptMain(view, target, () => renderMainView(view, activeFrame))
-              else renderMainView(view, activeFrame)
+              const paintLayer = () =>
+                localEmission
+                  ? localEmission.adoptMain(view, target, () => renderMainView(view, activeFrame))
+                  : renderMainView(view, activeFrame)
+              if (emission) emission.adoptMain(view, target, paintLayer)
+              else paintLayer()
             } finally {
               activePostScene = undefined
             }
@@ -1341,6 +1363,44 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         sceneExposure = exposure
         focus = track?.depthOfField
       },
+      layerEffects(effects, sources) {
+        ensureLive()
+        if (firstDraw || localLayer) throw layerError('declare one effect chain at mount, before the first draw')
+        if (Array.isArray(effects) && effects.length === 0) return
+        const markers = sources?.emissive ?? []
+        if (
+          !Array.isArray(markers) ||
+          markers.some((marker) => !marker || typeof marker !== 'object' || !(marker as any).isMesh)
+        )
+          throw layerError('emissive needs explicit native mesh sources from this mount')
+        const maxSize = Number(gl?.getParameter(gl.MAX_TEXTURE_SIZE))
+        const configured = threeLayerEffects(
+          THREE,
+          cfg.instancePath,
+          cfg.width,
+          cfg.height,
+          maxSize,
+          effects,
+          markers.length > 0
+        )
+        if (!configured.active) return
+        if (!post || !gl) throw layerError('native scene composite attachment is unavailable')
+        localLayer = configured
+        if (configured.glow) {
+          localMarkers = Object.freeze([...new Set(markers)])
+          const adopted = new Set(localMarkers)
+          localEmission = emissivePass(THREE, scene, renderer, cfg.instancePath, (marker) => adopted.has(marker))
+        }
+        if (!cfg.captureAlpha && canvas.style) {
+          // Opaque drawing buffers cannot carry the crop's alpha to the page.
+          // Clip this managed canvas only (never the holder or its neighbors).
+          const { x, y, width, height } = configured.bounds
+          if (!width || !height) canvas.style.clipPath = 'inset(0 100% 0 0)'
+          else if (x || y || width !== cfg.width || height !== cfg.height)
+            canvas.style.clipPath =
+              'inset(' + y + 'px ' + (cfg.width - x - width) + 'px ' + (cfg.height - y - height) + 'px ' + x + 'px)'
+        }
+      },
       renderer,
       material(token, options) {
         ensureLive()
@@ -1718,6 +1778,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         focusFrame = focusReader?.active(absolute) ? absolute : undefined
         activeFrame = absolute
         ensureLive()
+        firstDraw = true
+        if (localEmission) requireLayerEmitters()
         finalView.read()
         if (sceneExposure && !(absolute >= sceneExposure.from && absolute < sceneExposure.end))
           throw new Error(
@@ -1788,7 +1850,26 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               renderer.setRenderTarget(null)
             }
             // 合成到屏幕：屏幕永远是最后一次目标。
-            const composite = () => renderer.render(compositeScene, quadCamera)
+            const paintComposite = () => renderer.render(compositeScene, quadCamera)
+            const composite = () => {
+              if (!localLayer) return paintComposite()
+              const view = finalView.read()
+              localLayer.render(
+                renderer,
+                selectTarget,
+                paintComposite,
+                localEmission
+                  ? (target) => {
+                      drawingEmission = true
+                      try {
+                        localEmission!.draw(view, target, () => drawView(view))
+                      } finally {
+                        drawingEmission = false
+                      }
+                    }
+                  : undefined
+              )
+            }
             if (colorSample) colorSample.apply(sceneColorPoint.id, sceneColorPoint.stage, composite)
             else composite()
           } else {
@@ -1806,6 +1887,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
         } finally {
           emission?.endFrame()
+          localEmission?.endFrame()
           channels.endFrame()
         }
         if (adoptedFocus) {
@@ -1861,6 +1943,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return cameraPaint?.maximumDepth?.(rectangle) ?? null
       },
       cameraPaintView(absolute) {
+        if (localLayer) return null
         if (cameraPaint?.absolute !== absolute || cameraPaint.viewKey !== paintViewKey(measurePaintView())) return null
         return cameraPaint.view
       },
@@ -1888,6 +1971,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return bounds && { min: bounds.min, max: bounds.max }
       },
       renderOpaqueExposure(f, absolute, fps) {
+        if (localLayer) throw layerError('opaque exposure sampling cannot certify a locally filtered layer')
         if (focusReader?.active(absolute))
           throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: subject focus requires the adopted depth composite')
         const renderDraw = renderer.renderBufferDirect
@@ -2072,6 +2156,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           ...exclusive,
           channels,
           { dispose: () => emission?.releaseUnused() },
+          { dispose: () => localEmission?.releaseUnused() },
+          localLayer,
           lutTexture,
           depthReduction,
           quadGeo,

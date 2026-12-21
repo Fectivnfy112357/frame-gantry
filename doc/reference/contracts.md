@@ -20,6 +20,8 @@ SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太�
 
 箱体支撑范围可在三维组件挂载时通过[步态镜头参数](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)声明，只在本镜头读取选中的已挂载表面；不改变装配、RenderPlan 或跨实例结果契约。
 
+[局部图层效果](../../packages/sdk/api/docs/assembly-sdk.md#局部图层效果)由组件向原生矢量、栅格、Pixi 纹理或 Three 场景合成声明。有序裁剪和模糊只读取当前图层；泛光另需当前挂载显式的发光源。缺来源显式拒绝，装配和跨实例结果不新增字段。
+
 `ModelDoc` 接收已确定的几何节点与变体；`tool`、`params` 不属于模型文档契约，写入会以 `E_MODEL_UNKNOWN_FIELD` 指向该字段。
 
 独立装配机位沿用既有 `camera.plan` 字段；出片适用条件、采样方式与冲突行为见[装配相机路径](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)。[按已测事实挑选相机](../../packages/sdk/api/docs/assembly-sdk.md#按已测事实挑选相机)只输出既有相机计划，不改装配契约。 镜头的全幅曝光和具名 Three 图层／可选矩形曝光互斥，输入属于镜头，唯一颜色写入属于宿主合成；见[装配相机路径](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)。
