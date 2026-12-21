@@ -1,9 +1,11 @@
 import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
 import {
   prepareStudioIntent,
+  preservesStudioDirection,
   privateShadowLayer,
   requireStudioSourceDistance,
   solveStudioLights,
+  studioRelativePosePrecision,
   type StudioIntent,
   type StudioRole
 } from '@framegantry/scene3d/internal/studio'
@@ -221,11 +223,12 @@ export function bindStudioLighting(
       const delta = actualPosition.sub(actualTarget)
       const length = Math.hypot(delta.x, delta.y, delta.z)
       requireStudioSourceDistance(next.role, intent.sourceRange, length)
-      // Reject ill-conditioned scene transforms instead of publishing an
-      // appreciably shifted target or a different direction. The error
-      // budget scales with the local light spacing, not with world position.
-      const localPrecision = 64 * Number.EPSILON * length
+      // Check the direction against the authored world direction, not a
+      // previously rounded direction. Relative pose precision depends on
+      // the light spacing, not the absolute coordinates of the scene root.
+      const localPrecision = studioRelativePosePrecision * length
       if (
+        !preservesStudioDirection([delta.x / length, delta.y / length, delta.z / length], next.direction) ||
         actualTarget.distanceTo(new THREE.Vector3(...next.target)) > localPrecision ||
         delta.distanceTo(new THREE.Vector3(...next.position).sub(new THREE.Vector3(...next.target))) > localPrecision
       )

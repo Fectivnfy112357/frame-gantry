@@ -81,6 +81,19 @@ export function requireStudioSourceDistance(role: StudioRole, range: StudioInten
     refuse('E_DOMAIN_STUDIO_RANGE', role + ' realized source distance is outside the declared range')
 }
 
+// For two unit directions, squared chord length is 2 * (1 - dot).
+// Compare the chord without subtracting near-equal dots, at the rounding scale
+// of a normalized dot product. This is numerical precision, not an authored
+// angle tolerance or an error scaled by absolute world coordinates.
+const directionChordSquared = 16 * Number.EPSILON
+export const studioRelativePosePrecision = Math.sqrt(directionChordSquared)
+export function preservesStudioDirection(actual: Readonly<Vec3>, expected: Readonly<Vec3>) {
+  const x = actual[0] - expected[0]
+  const y = actual[1] - expected[1]
+  const z = actual[2] - expected[2]
+  return x * x + y * y + z * z <= directionChordSquared
+}
+
 /** Produce light descriptions only. The host installs them once per main-view
  * sample; a mirror or a secondary render never solves a competing light rig. */
 export function solveStudioLights(
@@ -118,9 +131,10 @@ export function solveStudioLights(
     const direction = unitDirection(right.clone().multiplyScalar(x).addScaledVector(up, key.y).addScaledVector(back, z))
     if (!direction) refuse('E_DOMAIN_STUDIO_DIRECTION', role + ' has no representable source direction')
     const extent = Math.max(...corners.map((point) => new T.Vector3(...point).sub(center).dot(direction)))
-    // Stay outside the subject. An authored range may already lie outside its
-    // support plane; otherwise use the centre of the remaining feasible span.
-    const distance = minimum > extent ? minimum : extent + (maximum - extent) / 2
+    // Choose the interior of the feasible span when possible, rather than
+    // risking roundoff at an authored endpoint on ordinary translated scenes.
+    const lower = Math.max(minimum, extent)
+    const distance = lower + (maximum - lower) / 2
     if (!finite(extent) || !(distance > extent && distance >= minimum && distance <= maximum))
       refuse('E_DOMAIN_STUDIO_RANGE', role + ' source range does not clear the subject')
     const position = center.clone().addScaledVector(direction, distance)
@@ -136,11 +150,14 @@ export function solveStudioLights(
       Math.sign(actualDirection.dot(back)) !== Math.sign(z)
     )
       refuse('E_DOMAIN_STUDIO_RANGE', role + ' source position cannot be represented in the adopted world')
+    const authored = direction.toArray()
+    if (!preservesStudioDirection(actualDirection.toArray(), authored))
+      refuse('E_DOMAIN_STUDIO_DIRECTION', role + ' source cannot preserve the authored direction in the adopted world')
     plan.push({
       role,
       position: position.toArray(),
       target,
-      direction: actualDirection.toArray(),
+      direction: authored,
       intensity,
       color: palette[role],
       castShadow: role === 'key' && keyCastsShadow && intensity > 0
