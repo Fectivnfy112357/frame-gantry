@@ -1512,3 +1512,147 @@ test('disposal observes an already started asynchronous retirement and its own r
     }
   }
 })
+
+test('close synchronously owns retirement; a same-stack public drain observes its pending failure', async () => {
+  const scheduler = createDomainScheduler()
+  const started = signalGate()
+  const finish = signalGate()
+  const rejected = new Error('current release failed')
+  const releases = { old: 0, current: 0 }
+  await scheduler.prepare([
+    reviewNode(
+      'res',
+      'old',
+      () => ({}),
+      () => {
+        releases.old++
+      }
+    )
+  ])
+  await scheduler.prepare([
+    reviewNode(
+      'res',
+      'new',
+      () => ({}),
+      async () => {
+        releases.current++
+        started.resolve()
+        await finish.promise
+        throw rejected
+      }
+    )
+  ])
+  const close = scheduler.dispose()
+  const drain = scheduler.releaseRetired()
+  const outcome = Promise.allSettled([close, drain])
+  let settled = false
+  void close.then(
+    () => {
+      settled = true
+    },
+    () => {
+      settled = true
+    }
+  )
+  try {
+    assert.equal(drain, close)
+    await started.promise
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(settled, false)
+    assert.equal(scheduler.dispose(), close)
+  } finally {
+    finish.resolve()
+    await outcome
+  }
+  const [one, two] = await outcome
+  assert.equal(one!.status, 'rejected')
+  assert.equal(two!.status, 'rejected')
+  assert.equal((one as PromiseRejectedResult).reason, (two as PromiseRejectedResult).reason)
+  assert.deepEqual((one as PromiseRejectedResult).reason.errors, [rejected])
+  assert.deepEqual(releases, { old: 1, current: 1 })
+})
+
+test(
+  'release can observe a closing handle but directly returning it refuses the dependency cycle',
+  { timeout: 1000 },
+  async () => {
+    for (const returning of [false, true]) {
+      const scheduler = createDomainScheduler()
+      let seen: Promise<void> | undefined
+      let releases = 0
+      await scheduler.prepare([
+        reviewNode(
+          'res',
+          'same',
+          () => ({}),
+          () => {
+            releases++
+            seen = scheduler.dispose()
+            if (returning) return seen
+          }
+        )
+      ])
+      const close = scheduler.dispose()
+      if (returning) {
+        await assert.rejects(close, (error: unknown) => {
+          assert.ok(error instanceof AggregateError)
+          assert.equal(error.errors.length, 1)
+          assert.match(String(error.errors[0]), /E_DOMAIN_RELEASE_CYCLE/)
+          return true
+        })
+      } else await close
+      assert.equal(seen, close)
+      assert.equal(releases, 1)
+    }
+  }
+)
+
+test('release failure after a timed-out borrower returns its lease remains separately observable after close', async () => {
+  const scheduler = createDomainScheduler()
+  const unblock = signalGate()
+  const started = signalGate()
+  const error = new Error('late lease release failed')
+  const base = reviewNode(
+    'res',
+    'old',
+    () => ({}),
+    () => {
+      started.resolve()
+      throw error
+    }
+  )
+  const task: ResolvedDomainNode = {
+    ...reviewNode('async', 'old', () => null),
+    dependencies: [base.identity],
+    execution: {
+      level: 'L2',
+      fps: 1,
+      budgetMs: 5,
+      maxTableBytes: 100,
+      maxBytesPerFrame: 10,
+      abortable: true,
+      async bake(_, signal) {
+        await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+        await unblock.promise
+        throw new Error('cancelled')
+      }
+    }
+  }
+  try {
+    await assert.rejects(scheduler.prepare([base, task]), /E_DOMAIN_L2_TIMEOUT/)
+    const close = scheduler.dispose()
+    await close
+    unblock.resolve()
+    await started.promise
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    await assert.rejects(scheduler.releaseRetired(), (failure: unknown) => {
+      assert.ok(failure instanceof AggregateError)
+      assert.deepEqual((failure.errors[0] as AggregateError).errors, [error])
+      return true
+    })
+    assert.equal(scheduler.dispose(), close)
+    assert.equal(scheduler.releaseRetired(), close)
+  } finally {
+    unblock.resolve()
+  }
+})

@@ -401,10 +401,16 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (released.has(item.value)) return
       released.add(item.value)
     }
-    await item.release(item.value)
+    const completion = item.release(item.value)
+    if (disposal !== undefined && completion === disposal)
+      throw new Error('E_DOMAIN_RELEASE_CYCLE: a release cannot await its own scheduler disposal')
+    // Only the exact closing promise is detectable here; a release must not
+    // indirectly await its owner through another promise either.
+    await completion
   }
   let disposed = false
   let disposal: Promise<void> | undefined
+  let disposalSettled = false
   const activeRetirements = new Set<Promise<void>>()
   function trackRetirement(work: () => Promise<void>) {
     // Register before invoking user release hooks. The tracking observer
@@ -516,7 +522,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
     }
   }
-  async function releaseRetired() {
+  function claimRetired() {
     // This is called after the host commits new bindings. Retire cached downstream
     // results that still name older inputs, before releasing their upstream resources.
     const obsolete = [...cache].filter(([, entry]) => !isCurrent(entry.stamp))
@@ -528,13 +534,28 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (item.release) retired.push({ value: item.value, release: item.release })
     }
     approvedRetirements.unshift(...retired.splice(0).reverse())
-    await reclaimApproved()
+    return claimApproved()
   }
-  async function reclaimApproved() {
-    if (!approvedRetirements.length && !delayedReleaseErrors.length) return
-    const pending = approvedRetirements.splice(0)
-    const errors = delayedReleaseErrors.splice(0)
-    await trackRetirement(() => releaseBatch(pending, errors))
+  function claimApproved() {
+    return { pending: approvedRetirements.splice(0), errors: delayedReleaseErrors.splice(0) }
+  }
+  function runClaim({ pending, errors }: ReturnType<typeof claimApproved>) {
+    if (!pending.length && !errors.length) return Promise.resolve()
+    return trackRetirement(() => releaseBatch(pending, errors))
+  }
+  function reclaimApproved() {
+    return runClaim(claimApproved())
+  }
+  function releaseRetired() {
+    if (disposal) {
+      // A timed-out producer can return its still-valid borrow after close.
+      // A follow-up drain can report a late release failure, never claim
+      // ownership of the closing batch or change its already settled result.
+      if (disposalSettled && delayedReleaseErrors.length)
+        return runClaim({ pending: [], errors: delayedReleaseErrors.splice(0) })
+      return disposal
+    }
+    return runClaim(claimRetired())
   }
   async function releaseBatch(pending: Retirement[], errors: unknown[]) {
     // Entries enter this queue only after a host commit, or if they were never published.
@@ -573,9 +594,11 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       // this disposal's own drain. Timed-out work with a live borrow retains
       // its lease and reclaims separately when it eventually settles.
       const pending = [...activeRetirements]
-      // Publish the disposal promise before invoking more release hooks.
+      const closeClaim = claimRetired()
+      // The close owns the queue synchronously. Publish its promise before
+      // invoking release hooks; later public drains observe the same result.
       disposal = Promise.resolve().then(async () => {
-        const results = await Promise.allSettled([...pending, releaseRetired()])
+        const results = await Promise.allSettled([...pending, runClaim(closeClaim)])
         const errors = results.flatMap((result) => {
           if (result.status === 'fulfilled') return []
           const error = result.reason
@@ -585,6 +608,10 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
         })
         if (errors.length) throw new AggregateError(errors, 'E_DOMAIN_RELEASE: scheduler disposal failed')
       })
+      const settled = () => {
+        disposalSettled = true
+      }
+      void disposal.then(settled, settled)
       return disposal
     },
     async prepare(request: readonly ResolvedDomainNode[]) {
