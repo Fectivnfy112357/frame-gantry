@@ -110,6 +110,19 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
   assert.notDeepEqual(warmVisibleChange, sheltered)
   canopy.material.visible = true
   assert.deepEqual(landingAt(), sheltered, 'the same mesh resumes the original contact set')
+  const wetPosition = canopy.geometry.attributes.position.clone()
+  wetPosition.setY(0, wetPosition.getY(0) + 0.5)
+  canopy.geometry.morphAttributes.position = [wetPosition]
+  canopy.updateMorphTargets()
+  assert.deepEqual(landingAt(), sheltered, 'an inactive deformation does not change the base triangles')
+  canopy.morphTargetInfluences[0] = 1
+  assert.throws(landingAt, /E_SURFACE_RAY.*stationary-rain\/roof\/0/, 'warm query refuses the unsupported deformation')
+  canopy.morphTargetInfluences[0] = 0
+  rain.falling.emitter.sampleAt(9)
+  canopy.morphTargetInfluences[0] = 1
+  assert.throws(landingAt, /E_SURFACE_RAY.*stationary-rain\/roof\/0/, 'cold query refuses the identical deformation')
+  canopy.morphTargetInfluences[0] = 0
+  assert.deepEqual(landingAt(), sheltered, 'restoring the static mesh gives the original same-second contacts')
   // Keep the very same adopted scene; the old binding used only this fact
   // and would cast against the changed footprint with an unchanged mask.
   canopy.scale.x = 2

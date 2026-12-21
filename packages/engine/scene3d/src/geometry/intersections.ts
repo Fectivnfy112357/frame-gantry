@@ -37,6 +37,21 @@ function drawingRanges(source: any, material: any) {
   return ranges.length ? ranges : null
 }
 
+/** Check the same admitted geometry even when a consumer can reuse a ray result. */
+export function requireStaticRaySurface(mesh: any, surfaceId: string) {
+  if (
+    !surfaceId ||
+    !mesh?.isMesh ||
+    mesh.isSkinnedMesh ||
+    mesh.isInstancedMesh ||
+    !mesh.geometry?.attributes?.position ||
+    !mesh.geometry.attributes.normal ||
+    !mesh.matrixWorld ||
+    mesh.morphTargetInfluences?.some((weight: number) => weight !== 0)
+  )
+    throw new Error('E_SURFACE_RAY: ' + surfaceId + ' has no stationary ray surface')
+}
+
 /** 基于已提交的静态网格变换采样；距离按世界米排序，不用默认高度代替未命中。 */
 export function raySurface(
   THREE: any,
@@ -46,15 +61,8 @@ export function raySurface(
   direction: Vec3,
   maxDistance: number
 ): SurfaceHit[] {
+  requireStaticRaySurface(mesh, surfaceId)
   if (
-    !surfaceId ||
-    !mesh?.isMesh ||
-    mesh.isSkinnedMesh ||
-    mesh.isInstancedMesh ||
-    !mesh.geometry?.attributes?.position ||
-    !mesh.geometry.attributes.normal ||
-    !mesh.matrixWorld ||
-    mesh.morphTargetInfluences?.some((weight: number) => weight !== 0) ||
     !Array.isArray(origin) ||
     origin.length !== 3 ||
     !origin.every(Number.isFinite) ||

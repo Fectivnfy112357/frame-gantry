@@ -2,6 +2,7 @@ import type { WorldBounds } from '@framegantry/schema'
 import { projectScreenPoint } from './camera/projection.ts'
 import { createPrecipitationEmitter } from './environment/precipitation.ts'
 import { bindSurfaceQueries } from './geometry/surface-selection.ts'
+import { requireStaticRaySurface } from './geometry/intersections.ts'
 import { environmentOperations } from './environment/index.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
@@ -167,6 +168,7 @@ export function install(
           while (root?.parent) root = root.parent
           if (!mesh?.isMesh || root !== scene || readScene?.() !== scene)
             throw new Error('E_PRECIPITATION_SCOPE: ' + surfaceId + ' is outside the bound scene')
+          requireStaticRaySurface(mesh, surfaceId)
           mesh.updateWorldMatrix(true, false)
         }
         const bound = targets.map(({ mesh, surfaceId }) => {
