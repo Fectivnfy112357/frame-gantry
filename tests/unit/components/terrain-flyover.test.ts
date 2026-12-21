@@ -20,7 +20,11 @@ test('flyover samples one enrolled surface directory and retains actual cell-top
     scene,
     camera,
     material: () => material,
-    light() {},
+    light(kind: 'key' | 'fill' | 'ambient') {
+      const light = kind === 'ambient' ? new T.AmbientLight() : new T.DirectionalLight()
+      scene.add(light)
+      return light
+    },
     scene3d: {
       geom: {
         query(declarations: { surfaceId: string; mesh: InstanceType<typeof T.Mesh> }[]) {

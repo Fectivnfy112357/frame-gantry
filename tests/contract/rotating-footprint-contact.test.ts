@@ -56,7 +56,7 @@ test('the source-start tangent owns a right-side entry and later exit, but does 
     ]
   )
   assert.equal(rows[0]!.event.seconds, 0)
-  assert.deepEqual(rows[0]!.event.worldNormal, [1, 0, -0])
+  assert.deepEqual(rows[0]!.event.worldNormal, [1, 0, 0])
   const exit = rows[1]!.event.seconds
   assert.ok(Math.abs(exit - Math.PI / 6) < 1e-15)
   assert.deepEqual([...solve({ from: 0, to: exit }), ...solve({ from: exit, to: 1 })], rows)
