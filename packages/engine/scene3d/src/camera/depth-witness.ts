@@ -2,14 +2,6 @@
  * A linear-fractional projection with strictly positive w attains its extrema
  * at vertices; this also bounds triangles cut by the clipping planes.
  */
-export function nearestRigidDepth(
-  modelView: readonly number[],
-  projection: readonly number[],
-  vertices: Iterable<readonly number[]>
-): number | null {
-  return rigidDepthExtent(modelView, projection, vertices)?.lower ?? null
-}
-
 export function rigidDepthExtent(
   modelView: readonly number[],
   projection: readonly number[],

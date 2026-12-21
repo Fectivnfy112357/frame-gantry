@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   depthProvesForeground,
-  nearestRigidDepth,
   rigidDepthExtent,
   rigidDepthRectangle
 } from '../../../packages/engine/scene3d/src/camera/depth-witness.ts'
@@ -10,7 +9,7 @@ import {
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 
 test('depth only proves a foreground sample strictly before every addressed target vertex', () => {
-  const bound = nearestRigidDepth(identity, identity, [
+  const { lower: bound } = rigidDepthExtent(identity, identity, [
     [-1, 0, -0.4],
     [1, 0, 0.7],
     [0, 1, 0.9]
@@ -21,7 +20,7 @@ test('depth only proves a foreground sample strictly before every addressed targ
   assert.equal(depthProvesForeground(Math.floor(bound * 65535), 24, bound), false)
   assert.equal(depthProvesForeground(65535, 24, bound), false, 'far clear value cannot occlude')
   assert.equal(
-    nearestRigidDepth(identity, identity, [
+    rigidDepthExtent(identity, identity, [
       [0, 0, -1],
       [0, 1, 0.4]
     ]),
@@ -32,8 +31,8 @@ test('depth only proves a foreground sample strictly before every addressed targ
 test('depth witness refuses near-plane and cancellation-ambiguous target bounds', () => {
   const moved = identity.slice()
   moved[14] = -(2 ** 24)
-  assert.equal(nearestRigidDepth(moved, identity, [[0, 0, 2 ** 24]]), null)
-  assert.equal(nearestRigidDepth(identity, identity, []), null)
+  assert.equal(rigidDepthExtent(moved, identity, [[0, 0, 2 ** 24]]), null)
+  assert.equal(rigidDepthExtent(identity, identity, []), null)
 })
 
 test('rigid extents cover interior pixels, viewport clipping, and top-left addressing', () => {

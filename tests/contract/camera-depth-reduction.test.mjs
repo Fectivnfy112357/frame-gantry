@@ -11,7 +11,7 @@ test('depth readback reduces exact off-origin rectangles without sampling beyond
       resolveDir: process.cwd(),
       contents: `
 import * as T from 'three'
-import { DEPTH_REDUCTION_FRAGMENT, depthReductionSize } from './packages/engine/compiler/src/adapters/camera-depth-reduction.ts'
+import { ownDepthReduction, depthReductionSize } from './packages/engine/compiler/src/adapters/camera-depth-reduction.ts'
 window.readWitness = () => {
   const width=25,height=22,x=3,y=4,w=11,h=10
   const values=new Float32Array(width*height).fill(1)
@@ -21,26 +21,45 @@ window.readWitness = () => {
   const source=new T.DataTexture(values,width,height,T.RedFormat,T.FloatType)
   source.needsUpdate=true
   const renderer=new T.WebGLRenderer()
-  const [tw,th]=depthReductionSize(w,h)
-  const target=new T.WebGLRenderTarget(tw,th,{type:T.UnsignedByteType,depthBuffer:false})
-  const scene=new T.Scene()
+  const outer=new T.WebGLRenderTarget(4,4)
   const geometry=new T.PlaneGeometry(2,2)
-  const material=new T.ShaderMaterial({
-    uniforms:{sourceDepth:{value:source},addressedTexel:{value:new T.Vector2(x,y)},extent:{value:new T.Vector2(w,h)}},
-    glslVersion:T.GLSL3,depthWrite:false,depthTest:false,blending:T.NoBlending,toneMapped:false,
-    vertexShader:'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',fragmentShader:DEPTH_REDUCTION_FRAGMENT
-  })
-  scene.add(new T.Mesh(geometry,material))
+  const camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const owned=new Set()
+  let disposed=0
+  const original=renderer.setRenderTarget.bind(renderer)
+  renderer.setRenderTarget=(target,...args)=>{
+    if(target&&target!==outer&&!owned.has(target)){
+      owned.add(target)
+      target.addEventListener('dispose',()=>disposed++)
+    }
+    return original(target,...args)
+  }
+  const reduction=ownDepthReduction(T,renderer,geometry,camera)
+  renderer.setClearColor(0x123456,0.37)
+  renderer.setRenderTarget(outer)
   try {
-    renderer.setRenderTarget(target)
-    renderer.render(scene,new T.OrthographicCamera(-1,1,1,-1,0,1))
-    const data=new Uint8Array(tw*th*4)
-    renderer.readRenderTargetPixels(target,0,0,tw,th,data)
-    return { size:[tw,th], bytes:[...data], full4k:depthReductionSize(3840,2160) }
+    const first=reduction.read(source,x,y,w,h)
+    const small=reduction.read(source,x,y,1,1)
+    const render=renderer.render
+    renderer.render=()=>{}
+    const cancelled=reduction.read(source,x,y,w,h)
+    renderer.render=render
+    const recovered=reduction.read(source,x,y,w,h)
+    const reused=owned.size
+    const whole=reduction.read(source,0,0,width,height)
+    const resize=disposed
+    reduction.dispose()
+    const retired=reduction.read(source,x,y,w,h)
+    return {
+      first,small,cancelled,recovered,whole,reused,allocated:owned.size,resize,disposed,retired,
+      sameTarget:renderer.getRenderTarget()===outer,
+      clearColor:renderer.getClearColor(new T.Color()).getHex(),clearAlpha:renderer.getClearAlpha(),autoClear:renderer.autoClear,
+      full4k:depthReductionSize(3840,2160)
+    }
   } finally {
-    target.dispose()
+    reduction.dispose()
+    outer.dispose()
     source.dispose()
-    material.dispose()
     geometry.dispose()
     renderer.dispose()
   }
@@ -62,8 +81,20 @@ window.readWitness = () => {
     await page.addScriptTag({ content: outputFiles[0].text, type: 'module' })
     await page.waitForFunction(() => typeof window.readWitness === 'function')
     assert.deepEqual(await page.evaluate(() => window.readWitness()), {
-      size: [2, 2],
-      bytes: [127, 255, 173, 97, 0, 0, 173, 97, 0, 0, 173, 97, 191, 255, 173, 97],
+      first: 49151,
+      small: 0,
+      cancelled: null,
+      recovered: 49151,
+      whole: 65535,
+      reused: 1,
+      allocated: 1,
+      resize: 1,
+      disposed: 2,
+      retired: null,
+      sameTarget: true,
+      clearColor: 0x123456,
+      clearAlpha: 0.37,
+      autoClear: true,
       full4k: [480, 270]
     })
   } finally {

@@ -22,7 +22,7 @@ import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
 import { createColorWrites, type ColorWritePoint } from '@framegantry/authoring/internal'
-import { DEPTH_REDUCTION_FRAGMENT, depthReductionSize } from './camera-depth-reduction.ts'
+import { ownDepthReduction } from './camera-depth-reduction.ts'
 import type { ShotExposureIntent } from '../shot-exposure.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
@@ -772,6 +772,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     let activeFrame = -1
     const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     const quadGeo = cfg.post.enabled ? new THREE.PlaneGeometry(2, 2) : null
+    let depthReduction: ReturnType<typeof ownDepthReduction> | undefined
 
     function pass(uniforms: Record<string, { value: unknown }>, fragment: string): any {
       if (!cfg.post.enabled) return
@@ -1242,7 +1243,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
               depthWriters && attachment.valid && attachment.main && mainStorage
                 ? (rectangle) => {
                     const [x, y, width, height] = rectangle
-                    if (witnessedTarget.depthTexture !== attachmentTexture) return null
+                    if (!quadGeo || witnessedTarget.depthTexture !== attachmentTexture) return null
                     if (
                       !gl ||
                       !rectangle.every(Number.isSafeInteger) ||
@@ -1255,47 +1256,16 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                     )
                       return null
                     const previous = renderer.getRenderTarget?.() ?? null
-                    let staging: any
-                    let material: any
                     try {
                       renderer.setRenderTarget(witnessedTarget)
                       const current = cameraDrawStorage(gl)
                       if (!current || !sameCameraDrawStorage(mainStorage, current)) return null
-                      const [tilesX, tilesY] = depthReductionSize(width, height)
-                      staging = rt(tilesX, tilesY, { type: three.UnsignedByteType, depthBuffer: false })
-                      const uniforms = {
-                        sourceDepth: { value: attachmentTexture },
-                        addressedTexel: { value: new three.Vector2(x, cfg.height - y - height) },
-                        extent: { value: new three.Vector2(width, height) }
-                      }
-                      const sampler = new three.Scene()
-                      material = new three.ShaderMaterial({
-                        uniforms,
-                        glslVersion: three.GLSL3,
-                        depthWrite: false,
-                        depthTest: false,
-                        blending: three.NoBlending,
-                        toneMapped: false,
-                        vertexShader: 'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',
-                        fragmentShader: DEPTH_REDUCTION_FRAGMENT
-                      })
-                      sampler.add(new three.Mesh(quadGeo, material))
-                      renderer.setRenderTarget(staging)
-                      const rendered = new Uint8Array(tilesX * tilesY * 4)
-                      drawRenderer.render(sampler, quadCamera)
-                      drawRenderer.readRenderTargetPixels(staging, 0, 0, tilesX, tilesY, rendered)
-                      let maximum = 0
-                      for (let i = 0; i < rendered.length; i += 4) {
-                        if (rendered[i + 2] !== 173 || rendered[i + 3] !== 97) return null
-                        maximum = Math.max(maximum, rendered[i]! * 256 + rendered[i + 1]!)
-                      }
-                      return maximum
+                      depthReduction ??= ownDepthReduction(three, drawRenderer, quadGeo, quadCamera)
+                      return depthReduction.read(attachmentTexture, x, cfg.height - y - height, width, height)
                     } catch {
                       return null
                     } finally {
                       renderer.setRenderTarget(previous)
-                      material?.dispose()
-                      staging?.dispose()
                     }
                   }
                 : undefined
@@ -2074,6 +2044,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           channels,
           { dispose: () => emission?.releaseUnused() },
           lutTexture,
+          depthReduction,
           quadGeo,
           renderer,
           { dispose: () => canvas.remove?.() }
