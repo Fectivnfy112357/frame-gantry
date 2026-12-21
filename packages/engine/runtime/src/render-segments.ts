@@ -841,13 +841,13 @@ async function renderExposureWindow(
   base: string,
   window: Pick<SegmentPlanEntry, 'start' | 'frames'>
 ): Promise<ExposureSequenceResult> {
-  const renderSample = async (time: number, outPath: string, displayReference = false) => {
+  const renderSample = async (time: number, outPath: string, outputFrame: number, displayReference = false) => {
     // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
     const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
     const sampleFile = join(dirname(exposurePage), basename(dir) + '.html')
     let owned = false
     try {
-      const html = readExposurePage(artifact, time, displayReference)
+      const html = readExposurePage(artifact, time, displayReference, outputFrame)
       if (!html) throw new Error('E_EXPOSURE_PAGE_UNBOUND')
       writeFileSync(sampleFile, html, { flag: 'wx' })
       owned = true
@@ -901,7 +901,7 @@ async function renderExposureWindow(
     renderSample,
     ...(hasDisplayReferencePage(artifact)
       ? {
-          renderDisplayReference: (frame, path) => renderSample(frame, path, true)
+          renderDisplayReference: (frame, path) => renderSample(frame, path, frame, true)
         }
       : {})
   })

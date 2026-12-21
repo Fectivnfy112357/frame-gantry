@@ -27,12 +27,15 @@
 | 场景 | 文档 |
 |---|---|
 | 寻找几何、运动和求解能力 | [几何与运动](authoring/geometry.md) |
+| 从遮罩提取轮廓、拟合笔触或混合距离场 | [形状与索引色](authoring/shape-fields.md) |
+| 准备动作、重映射时间或读取音量 | [运动采样](authoring/motion-sampling.md) |
 | 绘制二维部件和图层 | [二维插画](authoring/illustration.md) |
 | 声明三维模型或场景 | [三维模型与场景](authoring/models.md) |
 | 推进游戏状态和固定步长仿真 | [游戏与仿真](authoring/game.md) |
 | 准备模型、字体和其他文件 | [资产声明与导出](rendering/assets.md) |
 | 获取指定帧、分段或恢复捕获 | [捕获与复现](rendering/capture.md) |
 | 处理图层、色彩和曝光 | [图层与合成](rendering/compositing.md) |
+| 选择投影、遮蔽和玻璃采样 | [相机与场景采样](rendering/camera-sampling.md) |
 | 混音、编码或排查媒体 | [音频与媒体](rendering/media.md) |
 
 ## 检查与参考

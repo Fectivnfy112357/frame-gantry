@@ -1,6 +1,7 @@
 /** 按同一条轮廓求外扩与内缩。描边取两个区域的差，带状轮廓用脊线和逐点半宽生成。 */
+import { polygonArea, polygonCentroid, polygonLength } from 'd3-polygon'
 import { fail } from '../errors.ts'
-import { at, ensureCCW, signedArea, type Poly, type Pt } from '../types.ts'
+import { at, type Poly, type Pt } from '../types.ts'
 import { arr, num, obj, poly, str, spec } from '../spec.ts'
 import type { MemberSpec } from '../spec.ts'
 import { polylineLength } from './geom.ts'
@@ -35,8 +36,14 @@ function edgeNormal(a: Pt, b: Pt): { nx: number; ny: number; L: number } {
   return { nx: dy / L, ny: -dx / L, L }
 }
 
+// 偏移方向和输出面积须用相同的局部原点口径，远离原点的短边会在全局叉积中相消。
+function offsetArea(poly: Poly): number {
+  const origin = at(poly, 0)
+  return -polygonArea(poly.map((p) => [p.x - origin.x, p.y - origin.y]))
+}
+
 function offsetRing(poly: Poly, delta: number, join: OffsetJoin, miterLimit: number): Poly {
-  const ring = ensureCCW(poly)
+  const ring = offsetArea(poly) < 0 ? [...poly].reverse() : poly
   const n = ring.length
   const normals = ring.map((a, i) => {
     const b = at(ring, (i + 1) % n)
@@ -138,7 +145,7 @@ export function formOffset(input: OffsetInput): OffsetResult {
     const inner = offsetRing(path, -width / 2, join, miterLimit)
     // 环：even-odd 下外环 + 内环（方向相反）就是线宽一致的描边
     const ring = [outer, inner.slice().reverse()]
-    const area = Math.abs(signedArea(outer)) - Math.abs(signedArea(inner))
+    const area = Math.abs(offsetArea(outer)) - Math.abs(offsetArea(inner))
     return { mode: 'stroke', polygons: ring, meta: { arcLength: polylineLength(path, true), area, role: input.role } }
   }
 
@@ -148,7 +155,7 @@ export function formOffset(input: OffsetInput): OffsetResult {
     return {
       mode: 'ribbon',
       polygons: [poly],
-      meta: { arcLength: polylineLength(path), area: Math.abs(signedArea(poly)), widths: [...widths] }
+      meta: { arcLength: polylineLength(path), area: Math.abs(offsetArea(poly)), widths: [...widths] }
     }
   }
 
@@ -168,7 +175,7 @@ export function formOffset(input: OffsetInput): OffsetResult {
   return {
     mode: 'offset',
     polygons: [out],
-    meta: { arcLength: polylineLength(path, true), area: Math.abs(signedArea(out)) }
+    meta: { arcLength: polylineLength(path, true), area: Math.abs(offsetArea(out)) }
   }
 }
 
@@ -183,30 +190,40 @@ export function formMeasure(input: { path: Poly }): MeasureResult {
   const poly = input?.path
   if (!Array.isArray(poly) || poly.length < 3)
     fail('E_AUTHORING_MEASURE_INPUT', '/path', 'measure needs at least 3 points')
-  const area = signedArea(poly)
-  if (Math.abs(area) < 1e-12) fail('E_AUTHORING_MEASURE_DEGENERATE', '/path', 'polygon has zero area')
-  let cx = 0
-  let cy = 0
-  for (let i = 0; i < poly.length; i++) {
-    const a = at(poly, i)
-    const b = at(poly, (i + 1) % poly.length)
-    const cross = a.x * b.y - b.x * a.y
-    cx += (a.x + b.x) * cross
-    cy += (a.y + b.y) * cross
+  const origin = poly[0]!
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity
+  // d3 的有向面积与本包符号相反，此入口只返回绝对值。大坐标先平移再取叉积。
+  const local = poly.map((p): [number, number] => {
+    if (!Number.isFinite(p?.x) || !Number.isFinite(p?.y))
+      fail('E_AUTHORING_MEASURE_INPUT', '/path', 'expected finite coordinates')
+    minX = Math.min(minX, p.x)
+    minY = Math.min(minY, p.y)
+    maxX = Math.max(maxX, p.x)
+    maxY = Math.max(maxY, p.y)
+    return [p.x - origin.x, p.y - origin.y]
+  })
+  const area = Math.abs(polygonArea(local))
+  if (!Number.isFinite(area) || area < 1e-12)
+    fail('E_AUTHORING_MEASURE_DEGENERATE', '/path', 'polygon has zero or unrepresentable area')
+  const [cx, cy] = polygonCentroid(local)
+  const centroid = { x: cx + origin.x, y: cy + origin.y }
+  // 周长仍按原坐标、原始边顺序累加，避免局部坐标下超短边消失。
+  for (let i = 0; i < local.length; i++) {
+    const p = poly[(i + 1) % poly.length]!
+    local[i]![0] = p.x
+    local[i]![1] = p.y
   }
-  cx /= 6 * area
-  cy /= 6 * area
-  const xs = poly.map((p) => p.x)
-  const ys = poly.map((p) => p.y)
-  const minX = Math.min(...xs)
-  const minY = Math.min(...ys)
-  const maxX = Math.max(...xs)
-  const maxY = Math.max(...ys)
+  const perimeter = polygonLength(local)
+  if (![perimeter, centroid.x, centroid.y].every(Number.isFinite))
+    fail('E_AUTHORING_MEASURE_DEGENERATE', '/path', 'unrepresentable measure')
   return {
-    area: Math.abs(area),
-    perimeter: polylineLength(poly, true),
+    area,
+    perimeter,
     bbox: { x: minX, y: minY, w: maxX - minX, h: maxY - minY },
-    centroid: { x: cx, y: cy }
+    centroid
   }
 }
 

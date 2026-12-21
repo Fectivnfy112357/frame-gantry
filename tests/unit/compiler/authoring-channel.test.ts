@@ -58,13 +58,15 @@ const base = {
 test('UT-AUTHORING-046 宿主接线：authoring 源码只占一行、两条通道分开、宿主行数未越 G7 的 300 行', () => {
   const html = renderHostHtml({ plan: plan(), instances: [base], scriptFiles: [], extraCss: '' })
   // 一行注入里同时定义 mount 与 query 两个函数：按「含函数定义那一行」数必须恰好 1
-  const injected = html.split('\n').filter((l) => l.includes('function __fgAuthoringMount(api, note, rasterScope)'))
+  const injected = html
+    .split('\n')
+    .filter((l) => l.includes('function __fgAuthoringMount(api, note, rasterScope, fps)'))
   assert.equal(injected.length, 1, 'authoring 页面源码必须只占一行')
   assert.equal(html.split('\n').filter((l) => l.includes('function __fgAuthoringQuery')).length, 1)
   assert.equal(AUTHORING_PAGE_INLINE.includes('\n'), false, '单行版不得含换行')
   assert.equal(AUTHORING_PAGE_SOURCE.includes('//'), false, '折叠成单行时不得含 // 行注释（会把后面整段注释掉）')
   assert.ok(
-    html.includes('authoring: __fgAuthoringMount(AUTHORING_API, authoringNote, o2.rasterScope)'),
+    html.includes('authoring: __fgAuthoringMount(AUTHORING_API, authoringNote, o2.rasterScope, FPS)'),
     'mount 期通道进 extras'
   )
   assert.ok(
@@ -117,6 +119,19 @@ test('UT-AUTHORING-047 页面源码行为：无 api 时两条通道都是 null�
   assert.deepEqual(query, { version: '0.2.0', query: fake.query }, 'L1 通道只有 version + query')
   assert.equal('solve' in query, false, 'ctx 上不得出现 solve（drawAt 期重算几何是禁止项）')
   void sandbox
+})
+
+test('挂载的机位查询和准备轨迹使用同一项目帧率，参数与其他挂载不受影响', () => {
+  const mount = new Function(AUTHORING_PAGE_INLINE + '; return __fgAuthoringMount')()
+  const echo = (_doc: unknown, q: unknown) => q
+  const vendor = { solve: { camera: echo, cameraTrack: echo } }
+  const a = mount(vendor, undefined, undefined, 30)
+  const b = mount(vendor, undefined, undefined, 60)
+  const query = Object.freeze({ frame: 1, fps: 24 })
+  assert.deepEqual(a.solve.camera({}, query), { frame: 1, fps: 30 })
+  assert.deepEqual(b.solve.cameraTrack({}, query), { frame: 1, fps: 60 })
+  assert.deepEqual(a.solve.cameraTrack({}, query), { frame: 1, fps: 30 })
+  assert.equal(vendor.solve.camera({}, query), query)
 })
 
 test('UT-AUTHORING-048 降级通道：没哨兵读成 null，有哨兵且无行才是 []，有行要带节点', () => {

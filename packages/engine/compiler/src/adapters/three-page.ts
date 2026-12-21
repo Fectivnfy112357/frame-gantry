@@ -17,6 +17,7 @@ import type { SpatialLayerEffect } from './layer-effects.ts'
 import { createChannelLedger } from './channel-ledger.ts'
 import { entityData, type EntityGroup } from './entity-data.ts'
 import { bindPostTargets } from './post-targets.ts'
+import { createSceneSampler, glassFragment } from './scene-sampling.ts'
 import { reflectionPasses, type ReflectionSpec } from './planar-reflection.ts'
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import { adoptedView, renderWithAdoptedView } from './adopted-view.ts'
@@ -199,7 +200,14 @@ interface ThreeLike {
     updateProjectionMatrix(): void
     updateMatrixWorld(force?: boolean): void
   }
-  OrthographicCamera: new (l: number, r: number, t: number, b: number, n: number, f: number) => unknown
+  OrthographicCamera: new (
+    l: number,
+    r: number,
+    t: number,
+    b: number,
+    n: number,
+    f: number
+  ) => Omit<InstanceType<ThreeLike['PerspectiveCamera']>, 'fov'>
   DirectionalLight: new (
     color: string,
     intensity: number
@@ -497,17 +505,29 @@ const COMPOSITE_FRAG = [
   '  return mix(lutBilinear(s0, r, g), lutBilinear(s1, r, g), b - s0);',
   '}',
   'float linearDepth(float d){',
+  '#ifdef FG_ORTHOGRAPHIC',
+  '  return mix(uNear,uFar,d);',
+  '#else',
   '  float z = d * 2.0 - 1.0;',
   '  return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));',
+  '#endif',
   '}',
+  '#ifdef FG_GLASS',
+  glassFragment,
+  '#endif',
   'void main(){',
+  '#ifdef FG_GLASS',
+  '  vec4 base = sceneAt(vUv);',
+  '#else',
   '  vec4 base = texture2D(uScene,vUv);',
+  '#endif',
   '  vec3 col = base.rgb;',
   // 只计入局部深度凹陷，忽略远景轮廓和透明背景。Bloom 不参与遮暗。
   '  if (uOcclusion > 0.0 && base.a > 0.0) {',
   '    float d = texture2D(uDepth, vUv).x;',
-  '    if(d<1.0){',
-  '      float z=linearDepth(d); float contact=0.0;',
+  '    float z=linearDepth(d);',
+  '    if(d<1.0 && z>0.0){',
+  '      float contact=0.0;',
   '      for(int i=0; i<4; ++i){',
   '        float angle=float(i)*0.7853981634;',
   '        vec2 off=vec2(cos(angle),sin(angle))*uTexel*3.0;',
@@ -632,6 +652,29 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     depthWitness = false
   ): ThreeAdapterApi {
     const trackDof = !!focusReader || cameraPoses?.some((pose) => pose.depthOfField !== undefined) === true
+    const orthographic = cfg.camera.orthographicHeight
+    const { sampling, glass, occlusionRadius } = cfg.post
+    const sampled = !!(sampling || glass || occlusionRadius)
+    if (
+      orthographic !== undefined &&
+      (!Number.isFinite(orthographic) ||
+        orthographic <= 0 ||
+        !(cfg.camera.near >= 0 && cfg.camera.far > cfg.camera.near && Number.isFinite(cfg.camera.far)) ||
+        cameraPoses?.length ||
+        trackDof ||
+        cfg.post.dof?.aperture)
+    )
+      throw new Error('E_ORTHOGRAPHIC_CAMERA: invalid extents or perspective track/focus at ' + cfg.instancePath)
+    if (
+      sampled &&
+      (!cfg.post.enabled ||
+        THREE.HalfFloatType === undefined ||
+        trackDof ||
+        cfg.post.dof?.aperture ||
+        (cfg.post.occlusion && !occlusionRadius) ||
+        (occlusionRadius && !cfg.post.occlusion))
+    )
+      throw new Error('E_SCENE_SAMPLING: requires HDR post, explicit occlusion radius and no lens blur')
     if (trackDof && !cfg.post.enabled)
       throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: no depth composite at ' + cfg.instancePath)
     const grade = cfg.grade
@@ -735,7 +778,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     else scene.background = new THREE.Color(cfg.clearColor)
 
     function makeCamera() {
-      const cam = new THREE.PerspectiveCamera(cfg.camera.fov, cfg.width / cfg.height, cfg.camera.near, cfg.camera.far)
+      const halfH = (orthographic ?? 0) / 2
+      const halfW = halfH * (cfg.width / cfg.height)
+      const cam =
+        orthographic === undefined
+          ? new THREE.PerspectiveCamera(cfg.camera.fov, cfg.width / cfg.height, cfg.camera.near, cfg.camera.far)
+          : new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, cfg.camera.near, cfg.camera.far)
       cam.position.set(cfg.camera.position[0], cfg.camera.position[1], cfg.camera.position[2])
       cam.lookAt(cfg.camera.lookAt[0], cfg.camera.lookAt[1], cfg.camera.lookAt[2])
       return cam
@@ -752,7 +800,11 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const halfW = Math.max(1, Math.floor(cfg.width / 2))
     const halfH = Math.max(1, Math.floor(cfg.height / 2))
     const bloom = cfg.post.enabled && cfg.post.bloom.strength !== 0
-    const passes = cfg.post.enabled ? (bloom ? 5 : 2) : 1
+    const passes = cfg.post.enabled
+      ? (bloom ? 5 : 2) +
+        (sampling ? 2 * sampling.count - 1 : occlusionRadius ? 1 : 0) +
+        (glass ? (glass.radius ? 3 : 1) : 0)
+      : 1
     const dof = cfg.post.enabled && cfg.post.dof?.aperture ? cfg.post.dof : null
     const occlusion = cfg.post.enabled ? (cfg.post.occlusion ?? 0) : 0
     const needsDepth = trackDof || !!dof || occlusion > 0 || (depthWitness && cfg.post.enabled)
@@ -849,7 +901,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uScene: { value: null },
       uBloom: { value: null },
       uDepth: { value: null },
-      uOcclusion: { value: occlusion },
+      uOcclusion: { value: occlusionRadius ? 0 : occlusion },
       uCaptureAlpha: { value: cfg.captureAlpha === true },
       uTexel: { value: new THREE.Vector2(1 / cfg.width, 1 / cfg.height) },
       uStrength: { value: cfg.post.bloom.strength },
@@ -870,7 +922,24 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       uLutOn: { value: grade ? 1 : 0 }
     }
     const blurScene = bloom && pass(blurUniforms, BLUR_FRAG)
-    const compositeScene = pass(compositeUniforms, (bloom ? '#define FG_BLOOM\n' : '') + COMPOSITE_FRAG)
+    const sceneSampler = sampled
+      ? createSceneSampler(cfg, {
+          T: THREE,
+          scene,
+          select: selectTarget,
+          draw: (s) => renderer.render(s, quadCamera),
+          pass,
+          composite: compositeUniforms
+        })
+      : undefined
+    let integrated: unknown
+    const compositeScene = pass(
+      compositeUniforms,
+      (bloom ? '#define FG_BLOOM\n' : '') +
+        (orthographic ? '#define FG_ORTHOGRAPHIC\n' : '') +
+        (glass ? '#define FG_GLASS\n' : '') +
+        COMPOSITE_FRAG
+    )
     const halfTexel = new THREE.Vector2(1 / halfW, 1 / halfH) as { x: number; y: number }
     const drawView = (view: any) =>
       renderWithAdoptedView(THREE, scene, view, cfg.instancePath, finalView.read, () => renderer.render(scene, view))
@@ -943,14 +1012,24 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             activePostScene = target
             try {
               if (multisampleCount) target.samples = multisampleCount
-              selectTarget(target, 'main')
-              const view = finalView.read()
-              const paintLayer = () =>
-                localEmission
-                  ? localEmission.adoptMain(view, target, () => renderMainView(view, activeFrame))
-                  : renderMainView(view, activeFrame)
-              if (emission) emission.adoptMain(view, target, paintLayer)
-              else paintLayer()
+              const paint = (view: any) => {
+                if (sampling?.sun) shadows.update(view, renderer.shadowMap.enabled === true)
+                const paintLayer = () =>
+                  localEmission
+                    ? localEmission.adoptMain(view, target, () => renderMainView(view, activeFrame))
+                    : renderMainView(view, activeFrame)
+                if (emission) {
+                  emission.adoptMain(view, target, paintLayer)
+                  if (sampling && emission.hasSource())
+                    throw new Error('E_SCENE_SAMPLING: multiple scene samples cannot share one bloom source')
+                } else paintLayer()
+              }
+              integrated = undefined
+              if (sceneSampler) integrated = sceneSampler.render(target, finalView.read(), lights.key, paint)
+              else {
+                selectTarget(target, 'main')
+                paint(finalView.read())
+              }
             } finally {
               activePostScene = undefined
             }
@@ -1134,7 +1213,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     let witnessFrame: number | undefined
     let focusFrame: number | undefined
     function renderMainView(view: unknown, absolute: number) {
-      if (!localLayer && (witnessFrame === absolute || focusFrame === absolute))
+      if (!localLayer && !sceneSampler && (witnessFrame === absolute || focusFrame === absolute))
         recordMainPaint(absolute, () => drawView(view))
       else drawView(view)
     }
@@ -1362,10 +1441,24 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         // draft (or prior draft-only seek) cannot leak crop, zoom or up.
         camera.copy(track ? trackCameraDefaults : componentCamera, false)
         if (track) {
+          if (orthographic) throw new Error('E_ORTHOGRAPHIC_CAMERA: perspective track')
+          if (sampled && track.depthOfField) throw new Error('E_SCENE_SAMPLING: incompatible lens blur')
           camera.position.set(track.position[0]!, track.position[1]!, track.position[2]!)
           camera.lookAt(track.target[0]!, track.target[1]!, track.target[2]!)
           if (track.roll) camera.rotateZ((track.roll * Math.PI) / 180)
-          camera.fov = track.fov
+          ;(camera as InstanceType<ThreeLike['PerspectiveCamera']>).fov = track.fov
+          camera.updateProjectionMatrix()
+        }
+        if (orthographic) {
+          const view = camera as any
+          if (!(
+            view.left < view.right &&
+            view.bottom < view.top &&
+            view.near >= 0 &&
+            view.far > view.near &&
+            view.zoom > 0
+          ))
+            throw new Error('E_ORTHOGRAPHIC_CAMERA: invalid draft projection')
           camera.updateProjectionMatrix()
         }
         camera.updateMatrixWorld(true)
@@ -1397,6 +1490,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           markers.length > 0
         )
         if (!configured.active) return
+        if (configured.glow && sampling) throw layerError('multiple scene samples cannot share one emissive extraction')
         const { x, y, width, height } = configured.bounds
         const fullViewport = x === 0 && y === 0 && width === cfg.width && height === cfg.height
         if (
@@ -1486,10 +1580,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       planarReflection(spec) {
         ensureLive()
+        if (orthographic) throw new Error('E_ORTHOGRAPHIC_CAMERA: planar reflection requires perspective')
+        if (sampling) throw new Error('E_SCENE_SAMPLING: cannot reuse one reflection for multiple samples')
         mirrors.register(spec)
       },
       shader(spec, theme = cfg.tokens) {
         ensureLive()
+        if (sampling?.pixel && Object.values(spec?.uniforms ?? {}).some((u) => u?.source === 'camera.projection'))
+          throw new Error('E_SCENE_SAMPLING: explicit camera.projection would be stale across jittered views')
         const shaderId = cfg.instancePath + '/shader-' + shaderSequence++
         const claims: string[] = []
         function scoped(name: string, acquire: (reader: string) => (() => unknown) | undefined) {
@@ -1629,6 +1727,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
        */
       attachBoxEffects(spec: BoxEffectSpec) {
         ensureLive()
+        if (orthographic && spec.volume) throw new Error('E_ORTHOGRAPHIC_CAMERA: volume slice requires perspective')
         const cam = camera as unknown as { position: { z: number }; fov: number; far: number; near: number }
         const eyeZ = Number(cam.position?.z)
         const far = Number(cam.far)
@@ -1888,7 +1987,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                 applyFocus(adopted.dof)
                 adoptedFocus = adopted
               }
-              compositeUniforms.uScene!.value = output.scene.texture
+              compositeUniforms.uScene!.value = integrated ?? output.scene.texture
               compositeUniforms.uDepth!.value = needsDepth ? output.scene.depthTexture : output.scene.texture
               compositeUniforms.uBloom!.value = output.bloom?.texture
               compositeUniforms.uStrength!.value = output.bloom ? cfg.post.bloom.strength : 0
@@ -1931,7 +2030,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             if (sceneExposure) sceneExposureReceipt = Object.freeze({ ...sceneExposure, frame: absolute })
           }
           sdk.renderCounts![cfg.instancePath] = (sdk.renderCounts![cfg.instancePath] ?? 0) + 1
+        } catch (error) {
+          sceneSampler?.dispose()
+          throw error
         } finally {
+          integrated = undefined
+          if (sceneSampler) compositeUniforms.uScene!.value = null
           emission?.endFrame()
           localEmission?.endFrame()
           channels.endFrame()
@@ -2025,6 +2129,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return bounds && { min: bounds.min, max: bounds.max }
       },
       renderOpaqueExposure(f, absolute, fps) {
+        if (glass) throw layerError('opaque exposure sampling cannot certify a refracted layer')
         if (localLayer) throw layerError('opaque exposure sampling cannot certify a locally filtered layer')
         if (focusReader?.active(absolute))
           throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: subject focus requires the adopted depth composite')
@@ -2212,6 +2317,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           { dispose: () => emission?.releaseUnused() },
           { dispose: () => localEmission?.releaseUnused() },
           localLayer,
+          sceneSampler,
           lutTexture,
           depthReduction,
           quadGeo,

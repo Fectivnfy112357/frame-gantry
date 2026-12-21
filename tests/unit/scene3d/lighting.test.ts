@@ -99,6 +99,20 @@ test('the supplied solar direction actually projects the opening, and reversing 
   assert.throws(() => throughWindow([0, 0, 0]), /E_DOMAIN_LIGHT_DIRECTION/)
 })
 
+test('投影裁剪保持光斑起点与绕向，只有共边时没有可照亮的面积', () => {
+  const spec = {
+    opening: { min: [-1, 2, -1], max: [1, 2, 1] },
+    receiver: { min: [-2, 0, -2], max: [2, 0, 2], normal: [0, 1, 0] }
+  } satisfies Parameters<typeof planDaylightOpening>[2]
+  assert.deepEqual(planDaylightOpening(THREE, [2, 2, 0], spec).lit, [
+    [-2, -1],
+    [-1, -1],
+    [-1, 1],
+    [-2, 1]
+  ])
+  assert.throws(() => planDaylightOpening(THREE, [3, 2, 0], spec), /E_DOMAIN_DAYLIGHT_COVERAGE/)
+})
+
 test('bounded daylight refuses grazing, a missed receiver and a window downstream of the receiver', () => {
   const spec = {
     opening: { min: [-0.35, 2, -0.5], max: [0.35, 2, 0.5] },

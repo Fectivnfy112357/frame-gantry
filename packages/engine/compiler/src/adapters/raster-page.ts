@@ -30,6 +30,7 @@ import {
   quantize,
   sampleGrid,
   scanlines,
+  shapeFields,
   setPixel,
   threshold,
   upscaleNearest
@@ -38,40 +39,14 @@ import { resolvePanel } from './raster.ts'
 import type { RasterPageApi } from './raster.ts'
 import { nativeLayer, spatialPasses, type SpatialLayerEffect } from './layer-effects.ts'
 import { effectPixels } from './layer-effect-pixels.ts'
-
-const operators: Omit<RasterPageApi, 'crop'> = {
-  version: 1,
-  panel: resolvePanel,
-  grid: gridCells,
-  sample: sampleGrid,
-  quantize,
-  threshold,
-  compositeMaterials,
-  compositeTiled,
-  fieldValue,
-  fieldFlow,
-  pixelate,
-  dither,
-  halftone,
-  inspectMaterials,
-  channelOffset,
-  scanlines,
-  crtCurvature,
-  isImage: isRasterImage,
-  bytes: imageBytes,
-  grain,
-  create: createImage,
-  setPixel,
-  pixelAt,
-  upscale: upscaleNearest,
-  parseColor: parseHex
-}
+import { renderRasterPasses } from './raster-passes.ts'
 
 export function bindRasterPage(owner: string) {
   let active = true
   // Weak ownership: neither the layer planner nor the mount retains source
   // pixels. Each crop issues its own buffer, with no intermediate texture.
-  let images = new WeakMap<RasterImage, number>()
+  let images = new WeakMap<RasterImage, { serial: number; sample: number }>()
+  let sample = 0
   let sequence = 0
   function check() {
     if (!active)
@@ -80,7 +55,7 @@ export function bindRasterPage(owner: string) {
       })
   }
   function issue(image: RasterImage) {
-    if (!images.has(image)) images.set(image, ++sequence)
+    if (!images.has(image)) images.set(image, { serial: ++sequence, sample })
     return image
   }
   function issuing<Args extends unknown[]>(fn: (...args: Args) => RasterImage) {
@@ -97,18 +72,37 @@ export function bindRasterPage(owner: string) {
       return result
     }
   }
-  function outputOf(image: RasterImage, operation: string) {
+  // 挂载阶段的底图可跨帧读取。其他图在下一次求值前失效，不能借旧滤镜或裁切重新签发。
+  function current(entry: { sample: number }) {
+    return entry.sample === 0 || entry.sample === sample
+  }
+  function readable(image: RasterImage, operation: string) {
     check()
-    if (!isRasterImage(image))
-      throw new RasterError('E_RASTER_NOT_IMAGE', 'object is not an engine-issued raster image')
-    const serial = images.get(image)
-    if (serial === undefined)
+    const entry = images.get(image)
+    if (!entry) {
+      if (!isRasterImage(image))
+        throw new RasterError('E_RASTER_NOT_IMAGE', 'object is not an engine-issued raster image')
       throw Object.assign(
         new Error(owner + '/raster/' + operation + ': source has no readable output owned by this mount'),
         {
           code: 'E_DOMAIN_LAYER_EFFECT'
         }
       )
+    }
+    if (!current(entry)) throw new RasterError('E_RASTER_PASS', 'source belongs to an expired sample')
+    return entry.serial
+  }
+  function consuming<Args extends unknown[], Result>(
+    operation: string,
+    fn: (image: RasterImage, ...args: Args) => Result
+  ) {
+    return (image: RasterImage, ...args: Args): Result => {
+      readable(image, operation)
+      return fn(image, ...args)
+    }
+  }
+  function outputOf(image: RasterImage, operation: string) {
+    const serial = readable(image, operation)
     return nativeLayer(owner, 'raster/' + serial, 'raster', image.width, image.height, 'srgb', 'straight')
   }
   function applyEffects(image: RasterImage, effects: readonly SpatialLayerEffect[], emissive?: RasterImage) {
@@ -139,21 +133,37 @@ export function bindRasterPage(owner: string) {
     return { x, y, image: issue(filtered) }
   }
   const api: RasterPageApi = {
-    ...operators,
+    version: 1,
+    panel: resolvePanel,
+    grid: gridCells,
+    fieldValue,
+    fieldFlow,
+    isImage: isRasterImage,
+    parseColor: parseHex,
+    sample: consuming('sample', sampleGrid),
+    bytes: consuming('bytes', imageBytes),
+    pixelAt: consuming('pixelAt', pixelAt),
+    setPixel: consuming('setPixel', setPixel),
+    shapeFields: Object.freeze({
+      ...shapeFields,
+      paint: issuing(shapeFields.paint),
+      palette: issuing(shapeFields.palette)
+    }),
+    passes: consuming('passes', issuingImage(renderRasterPasses)),
     create: issuing(createImage),
     compositeMaterials: issuing(compositeMaterials),
     compositeTiled: issuingImage(compositeTiled),
     inspectMaterials: issuingImage(inspectMaterials),
-    quantize: issuing(quantize),
-    threshold: issuing(threshold),
-    pixelate: issuingImage(pixelate),
-    dither: issuing(dither),
-    halftone: issuingImage(halftone),
-    channelOffset: issuing(channelOffset),
-    scanlines: issuing(scanlines),
-    crtCurvature: issuing(crtCurvature),
-    grain: issuing(grain),
-    upscale: issuing(upscaleNearest),
+    quantize: consuming('quantize', issuing(quantize)),
+    threshold: consuming('threshold', issuing(threshold)),
+    pixelate: consuming('pixelate', issuingImage(pixelate)),
+    dither: consuming('dither', issuing(dither)),
+    halftone: consuming('halftone', issuingImage(halftone)),
+    channelOffset: consuming('channelOffset', issuing(channelOffset)),
+    scanlines: consuming('scanlines', issuing(scanlines)),
+    crtCurvature: consuming('crtCurvature', issuing(crtCurvature)),
+    grain: consuming('grain', issuing(grain)),
+    upscale: consuming('upscale', issuing(upscaleNearest)),
     crop(image, rect) {
       const output = outputOf(image, 'crop')
       if (!rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isSafeInteger) || rect.w <= 0 || rect.h <= 0)
@@ -176,10 +186,15 @@ export function bindRasterPage(owner: string) {
   }
   return {
     api: Object.freeze(api),
+    beginSample() {
+      check()
+      sample++
+    },
     applyEffects,
     renderIllustration: issuing(renderIllustration),
     owns(image: unknown) {
-      return active && isRasterImage(image) && images.has(image)
+      const entry = active && isRasterImage(image) ? images.get(image) : undefined
+      return entry !== undefined && current(entry)
     },
     dispose() {
       active = false
@@ -188,6 +203,5 @@ export function bindRasterPage(owner: string) {
   }
 }
 
-// Vendor consumers such as the Pixi upload only read signed buffers with this
-// API. Components receive their own separate owner-bound table from the host.
+// Components receive their own separate owner-bound table from the host.
 export const api = bindRasterPage('raster-page').api

@@ -9,5 +9,14 @@
     "./internal/drawn-bounds": "./src/geometry/drawn-bounds.ts",
     "./internal/shadow-binding": "./src/lighting/shadow-binding.ts",
     "./internal/studio": "./src/lighting/studio.ts"
+  },
+  "dependencies": {
+    "d3-polygon": "3.0.2",
+    "lineclip": "2.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/d3-polygon": "3.0.2",
+    "@types/lineclip": "2.0.0"
   }
 }

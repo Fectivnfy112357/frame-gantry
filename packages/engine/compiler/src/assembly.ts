@@ -703,6 +703,8 @@ export interface AssemblyCompileOptions {
   subframe?: boolean
   /** Explicit DOM instance paths painted once at output time, outside shutter integration. */
   displayReferenceInstances?: readonly string[]
+  /** 仅缩短独立 DOM 实例的曝光采样偏移，不改变整片时钟。 */
+  instanceShutter?: Readonly<Record<string, number>>
 }
 
 const observeCamera = Symbol('observe-adopted-camera')
@@ -1050,7 +1052,8 @@ export async function compileAssembly(
       localPreviewInstance: opts.localPreviewInstance,
       mediaLayer: opts.mediaLayer,
       cameraWitness: opts[observeCamera],
-      displayReferenceInstances: opts.displayReferenceInstances
+      displayReferenceInstances: opts.displayReferenceInstances,
+      instanceShutter: opts.instanceShutter
     },
     side
   )

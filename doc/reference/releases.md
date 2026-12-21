@@ -2,6 +2,10 @@
 
 ## 当前：仅引擎工作区
 
+新增[轮廓拟合、距离场与索引色](../authoring/shape-fields.md)、[时间重映射和响应采样](../authoring/motion-sampling.md)、[正交主视图与屏幕空间效果](../rendering/camera-sampling.md)、[栅格处理链和独立实例曝光](../rendering/compositing.md)。依赖旧机位解释、稀疏帧序号或闭合路径的调用方应重新核对定位、末帧和接缝。工程契约版本保持不变。
+
+二维布尔运算修正了全部顶点在内部但边横跨凹口时的包含误判。重算可能改变轮廓数量、起点及顺序，依赖旧索引的调用方应核对[轮廓方向与孔](../authoring/geometry.md#运行约束)。字形、日照裁剪和画面统计的计算依赖见[工具链](../architecture/toolchain.md)。
+
 当前代码库供本地开发，根包和各引擎包均为私有工作区。开发机使用 Node.js
 22.18 或更新版本；`npm run build` 构建 TypeScript 工作区，`npm run verify`
 执行类型、代码、依赖、契约同步和文档检查。仓库不再构建或发布面向最终用户的 SDK、

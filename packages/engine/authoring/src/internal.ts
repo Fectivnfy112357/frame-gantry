@@ -40,3 +40,6 @@ export type {
 export { createColorWrites, type ColorWritePoint } from './shading/style.ts'
 
 export const authoringPreparationModule = import.meta.url
+export { prepareCharacter } from './motion/rig-track.ts'
+export { prepareCameraTrack } from './motion/camera-doc.ts'
+export { preparePcmEnvelope } from './motion/pcm-envelope.ts'

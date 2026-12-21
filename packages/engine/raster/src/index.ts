@@ -2,7 +2,7 @@
  * 栅格适配层。
  *
  * 依赖方向：schema → det → {authoring, raster} → {scene3d, game} → compiler。
- * 本包只依赖 @thi.ng/* 与 pngjs，不依赖任何其它 @framegantry 包，也不 import node: 之外的宿主能力
+ * 本包复用 @thi.ng/*、d3-contour 与 pngjs，不依赖任何其它 @framegantry 包，也不 import node: 之外的宿主能力
  * （png.ts 用 node: 的 Buffer 走工具与诊断路径，不进页面 bundle —— 接线只取这里的纯像素能力）。
  *
  * 6 个 adapter 函数（raster.grid / sample / quantize / threshold、field.value / flow）在此实现；

@@ -15,9 +15,12 @@ import { stageAssemble } from './assemble.ts'
 import { solveRibbons } from './geometry/ribbon.ts'
 import { composeIllustration, type IllustrationDesign } from './geometry/illustration.ts'
 import { fail } from './errors.ts'
-import { solveCharacter } from './motion/rig-track.ts'
+import { shapeTools } from './geometry/shape-tools.ts'
+import { preparePcmEnvelope } from './motion/pcm-envelope.ts'
+import { prepareSourceTime, prepareSpringResponse } from '@framegantry/det'
+import { solveCharacter, prepareCharacter } from './motion/rig-track.ts'
 import { solveTimeline } from './motion/timeline.ts'
-import { solveCameraDoc } from './motion/camera-doc.ts'
+import { solveCameraDoc, prepareCameraTrack } from './motion/camera-doc.ts'
 import { pathAtPhase } from './geometry/spline.ts'
 import { anchorRoute } from './geometry/anchor-route.ts'
 import { placeScreenLabel } from './geometry/labels.ts'
@@ -40,6 +43,12 @@ export function install(win: any): any {
     cameraDof,
     /** L0 静态预计算 + L2 有界烘焙（mount 期一次） */
     solve: {
+      ...shapeTools,
+      sourceTime: prepareSourceTime,
+      pcmEnvelope: preparePcmEnvelope,
+      springResponse: prepareSpringResponse,
+      cameraTrack: prepareCameraTrack,
+      characterTrack: prepareCharacter,
       shape: shapeSolve,
       layout: solveLayout,
       partPattern: solvePartPattern,

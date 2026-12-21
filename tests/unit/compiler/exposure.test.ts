@@ -15,7 +15,10 @@ const shot = { start: 0, end: 100 }
 // 曝光窗默认关闭、按镜头语义裁窗、固定步长采样、线性累加与解析覆盖率一致
 test('UT 运动模糊默认关闭，未授权请求被拒绝', () => {
   assert.equal(MOTION_BLUR_DEFAULT_ENABLED, false)
-  assert.throws(() => assertMotionBlurAllowed(false), /E_MOTION_BLUR_NOT_AUTHORIZED/)
+  assert.throws(() => assertMotionBlurAllowed(false), {
+    code: 'E_MOTION_BLUR_NOT_AUTHORIZED',
+    message: 'E_MOTION_BLUR_NOT_AUTHORIZED: per-frame motion blur requires explicit authorization (authorized: true)'
+  })
   assert.doesNotThrow(() => assertMotionBlurAllowed(true))
 })
 

@@ -1,4 +1,5 @@
 import { formPath, type PathCmd } from './path.ts'
+import { buildArcLength, locateArcLength } from './arc-length.ts'
 export type Point = [number, number]
 type Segment = Point | [number, number, number, number] | [number, number, number, number, number, number]
 export type Paint = string | string[]
@@ -32,20 +33,15 @@ function flatten(tolerance: number, start: Point, parts: Segment[]): Point[] {
 }
 // 宽度按弧长插值，曲线细分密度变化不会挪动衣褶和饰边。
 export function measure(line: Point[]) {
-  const arc = [0]
-  for (let i = 1; i < line.length; i++) {
-    const [x, y] = line[i - 1]!,
-      [u, v] = line[i]!
-    arc.push(arc[i - 1]! + Math.hypot(x - u, y - v))
-  }
-  const length = arc.at(-1)!
-  function at(t: number) {
-    const s = unit(t) * length
-    const j = Math.max(
-      1,
-      arc.findIndex((v) => v >= s)
-    )
-    return mix(line[j - 1]!, line[j]!, (s - arc[j - 1]!) / (arc[j]! - arc[j - 1]! || 1))
+  const table = buildArcLength(Math.max(0, line.length - 1), (i) =>
+    Math.hypot(line[i + 1]![0] - line[i]![0], line[i + 1]![1] - line[i]![1])
+  )
+  const arc = table ? [0, ...table.ends] : Array<number>(line.length).fill(0)
+  const length = table?.total ?? 0
+  function at(t: number): Point {
+    if (!table) return [...line[0]!]
+    const hit = locateArcLength(table, unit(t))
+    return mix(line[hit.index]!, line[hit.index + 1]!, hit.t)
   }
   return { arc, length, at }
 }

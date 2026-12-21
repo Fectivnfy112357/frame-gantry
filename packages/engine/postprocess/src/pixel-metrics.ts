@@ -17,6 +17,7 @@
  * 没证明等价就记「不可比」，只报自己的实测值。
  */
 import { createHash } from 'node:crypto'
+import { quickselect } from 'd3-array'
 import { mustRun, type ToolOptions } from './ffmpeg.ts'
 
 export const PIXEL_METRICS_VERSION = 'qppm/1.0.0'
@@ -296,12 +297,12 @@ function gaussianBlur(src: Float32Array, w: number, h: number, sigma: number): F
  * 覆盖率必须走这个「相对阈值」掩膜，而不是绝对 sal>=3：后者在低对比画面上会把整帧判成无区，
  * 与参考口径的差别不是保守，是另一件事。
  */
-function focusArea(sal: Float32Array, w: number, h: number): { keptArea: number; kept: number; threshold: number } {
-  // peak 是**固定抽样的 99.8 分位**（每 3 点取 1），不是全图最大值：
-  // 最大值会被孤立尖峰抬高，把整帧判成无显著区。参考实现就是这么取峰值的。
-  const sample: number[] = []
-  for (let i = 0; i < sal.length; i += 3) sample.push(sal[i] as number)
-  const peak = quantile(sample, 0.998) ?? 0
+function focusArea(
+  sal: Float32Array,
+  w: number,
+  h: number,
+  peak: number
+): { keptArea: number; kept: number; threshold: number } {
   const threshold = Math.max(3, peak * 0.45)
   const n = w * h
   let mask: Uint8Array = new Uint8Array(n)
@@ -394,12 +395,16 @@ function focusArea(sal: Float32Array, w: number, h: number): { keptArea: number;
 }
 
 export function quantile(values: number[], q: number): number | null {
-  const arr = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b)
+  // quickselect 会改写数组，只允许重排过滤后的副本。
+  const arr = values.filter(Number.isFinite)
   if (arr.length === 0) return null
   const pos = (arr.length - 1) * q
   const lo = Math.floor(pos)
   const hi = Math.ceil(pos)
+  quickselect(arr, lo)
   if (lo === hi) return arr[lo] as number
+  // 保留原有插值运算顺序，避免阈值附近因浮点舍入差异改变报告。
+  quickselect(arr, hi, hi)
   const frac = pos - lo
   return (arr[lo] as number) * (1 - frac) + (arr[hi] as number) * frac
 }
@@ -482,11 +487,14 @@ export function measureFrame(rgb: Uint8Array, w: number, h: number): FrameMetric
   for (let i = 0; i < n; i += 3) sample.push(sal[i] as number)
   let sum = 0
   for (const v of sample) sum += v
+  // 集中度与焦点掩膜共用同一份固定抽样的 99.8 分位，不能用孤立极值代替。
   const peak = quantile(sample, 0.998)
   let concentration: number | null = null
   if (sum > 1e-3 && peak !== null && peak >= 3) {
     const k = Math.max(1, Math.floor(sample.length * 0.1))
-    const sorted = [...sample].sort((x, z) => z - x)
+    // 只对入选部分降序累加，保留原来的求和顺序。sample 在此之后不再使用。
+    quickselect(sample, sample.length - k)
+    const sorted = sample.slice(-k).sort((x, z) => z - x)
     let top = 0
     for (let i = 0; i < k && i < sorted.length; i++) top += sorted[i] as number
     concentration = (100 * top) / sum
@@ -514,7 +522,7 @@ export function measureFrame(rgb: Uint8Array, w: number, h: number): FrameMetric
   const whitespace = (100 * quiet) / (gw * gh)
 
   // 覆盖率的输入必须是焦点掩膜（相对阈值），不是上面的绝对阈值网格。
-  const focus = focusArea(sal, w, h)
+  const focus = focusArea(sal, w, h, peak ?? 0)
   const salientArea = focus.keptArea
 
   // 主色：12 色相桶 + 4 中性明度桶（与 M 的 HSV 桶同义）。

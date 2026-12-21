@@ -51,7 +51,7 @@ export interface ExposureSequenceInput {
   workers?: number
   outDir: string
   /** 按绝对帧时（可为小数）渲一帧，产物写到 outPath */
-  renderSample(time: number, outPath: string): Promise<void>
+  renderSample(time: number, outPath: string, outputFrame: number): Promise<void>
   renderDisplayReference?(outputFrame: number, outPath: string): Promise<void>
 }
 
@@ -165,7 +165,7 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
       for (const [k, time] of plan.times.entries()) {
         const samplePath = join(workDir, 'frame_' + String(i + 1).padStart(6, '0') + '.s' + String(k) + '.png')
         const requested = performance.now()
-        await o.renderSample(time, samplePath)
+        await o.renderSample(time, samplePath, absolute)
         const captured = performance.now()
         captureMs += captured - requested
         const png = decodeRgba(samplePath)

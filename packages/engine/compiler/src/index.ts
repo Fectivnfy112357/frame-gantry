@@ -194,6 +194,7 @@ export interface CompileOptions {
    */
   subframe?: boolean
   displayReferenceInstances?: readonly string[]
+  instanceShutter?: Readonly<Record<string, number>>
 }
 
 /** 收集实例 slots 里的声明文本（深度有限，避免把整棵数据当文本）。 */
@@ -914,6 +915,41 @@ export async function compilePlan(
 
   const displayReference = opts.displayReferenceInstances ?? []
   const displayPaths = new Set(displayReference)
+  const shutters = new Map<string, number>()
+  if (opts.instanceShutter !== undefined) {
+    const scales = opts.instanceShutter
+    if (
+      !opts.subframe ||
+      !scales ||
+      typeof scales !== 'object' ||
+      Array.isArray(scales) ||
+      ![null, Object.prototype].includes(Object.getPrototypeOf(scales))
+    )
+      throw new Error('E_EXPOSURE_INSTANCE: expected an instance scale map on a subframe page')
+    for (const [path, scale] of Object.entries(scales)) {
+      const target = hostInstances.find((i) => i.instancePath === path)
+      if (
+        !Number.isFinite(scale) ||
+        scale < 0 ||
+        scale > 1 ||
+        !target ||
+        target.modality !== 'dom' ||
+        target.hostLayer !== 'dom' ||
+        target.pixi ||
+        target.three ||
+        displayPaths.has(path) ||
+        opts.localPreviewInstance !== undefined ||
+        responseTrack?.[path] ||
+        Object.keys(target.resultInputs ?? {}).length ||
+        Object.keys(target.resultRefs ?? {}).length ||
+        opts.solveRequirements?.some((s) => s.instancePath === path) ||
+        opts.worldOwners?.some((s) => s.instancePath === path) ||
+        hostInstances.some((i) => Object.values(i.resultRefs ?? {}).some((r) => r.instancePath === path))
+      )
+        throw new Error('E_EXPOSURE_INSTANCE: expected an independent DOM instance and scale in [0,1] at ' + path)
+      shutters.set(path, scale)
+    }
+  }
   if (
     displayReference.length &&
     (!opts.subframe ||
@@ -948,6 +984,13 @@ export async function compilePlan(
       exposureFile,
       renderHostHtml({
         ...exposureInput,
+        ...(shutters.size
+          ? {
+              instances: hostInstances.map((i) =>
+                shutters.has(i.instancePath) ? { ...i, shutterScale: shutters.get(i.instancePath) } : i
+              )
+            }
+          : {}),
         ...(displayPaths.size ? { exposureDisplayPaths: displayPaths } : {})
       })
     )

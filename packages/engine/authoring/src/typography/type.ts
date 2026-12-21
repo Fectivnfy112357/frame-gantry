@@ -1,6 +1,7 @@
 /** 只消费字体整形结果；此层不再估算字宽或生成字形。 */
 import { fail } from '../errors.ts'
-import { at, type Poly } from '../types.ts'
+import { clipPolygon } from 'lineclip'
+import type { Poly } from '../types.ts'
 import { arr, bool, num, obj, spec, str, type MemberSpec } from '../spec.ts'
 import type { GlyphOutline, GlyphRun } from './glyphs.ts'
 import { filledArea } from '../geometry/filled-area.ts'
@@ -43,16 +44,11 @@ export function typeLayout(input: { run: GlyphRun; block: { w: number; h: number
 
 /** 裁掉揭示边界右侧；所有轮廓按原填充方向计算。 */
 function clipRight(poly: Poly, cut: number): Poly {
-  const out: Poly = []
-  for (let i = 0; i < poly.length; i++) {
-    const a = at(poly, i)
-    const b = at(poly, (i + 1) % poly.length)
-    const aIn = a.x <= cut
-    const bIn = b.x <= cut
-    if (aIn) out.push(a)
-    if (aIn !== bIn) out.push({ x: cut, y: a.y + ((b.y - a.y) * (cut - a.x)) / (b.x - a.x) })
-  }
-  return out
+  // 此处只裁右边，保留每个环的方向，由字形自己的 nonzero 填充规则处理相交与内孔。
+  return clipPolygon(
+    poly.map(({ x, y }) => [x, y]),
+    [-Infinity, -Infinity, cut, Infinity]
+  ).map(([x, y]) => ({ x, y }))
 }
 
 export function typeMask(input: { outlines: readonly GlyphOutline[]; progress: number }) {

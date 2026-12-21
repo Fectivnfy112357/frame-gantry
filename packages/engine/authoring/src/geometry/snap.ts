@@ -21,6 +21,8 @@ export function densify(points: Poly, maxStep: number): Poly {
     out.push(a)
     const L = dist(a, b)
     const steps = Math.max(1, Math.ceil(L / maxStep))
+    if (!Number.isSafeInteger(steps) || out.length + steps - 1 > 0xffffffff)
+      fail('E_AUTHORING_SNAP_CELL', '/snap/cell', 'grid resolution exceeds the representable point count')
     for (let k = 1; k < steps; k++) {
       out.push({ x: a.x + ((b.x - a.x) * k) / steps, y: a.y + ((b.y - a.y) * k) / steps })
     }
@@ -45,8 +47,13 @@ function insertCorners(points: Poly, reference: readonly Pt[]): Poly {
       const in2 = pointInPoly(m2, reference)
       if (in1 === in2) {
         // 两侧都在（或都不在）原轮廓里：取更靠近原轮廓的点，平手时偏好 c1
-        const d1 = Math.min(...reference.map((p) => dist(p, c1)))
-        const d2 = Math.min(...reference.map((p) => dist(p, c2)))
+        // 单次贴格的候选通常很少，直接比较原顶点，避免构造索引或展开长数组。
+        let d1 = Infinity,
+          d2 = Infinity
+        for (const p of reference) {
+          d1 = Math.min(d1, dist(p, c1))
+          d2 = Math.min(d2, dist(p, c2))
+        }
         out.push(d2 + 1e-9 < d1 ? c2 : c1)
       } else {
         out.push(in1 ? c1 : c2)
@@ -142,7 +149,7 @@ export function fitAnchors(contour: Poly, maxAnchors: number): Poly {
   const ring: Poly = []
   for (let i = 0; i < contour.length; i++) ring.push(at(contour, (start + i) % contour.length))
   const open: Poly = [...ring, at(ring, 0)]
-  const span = Math.max(...open.map((p) => Math.hypot(p.x - cx, p.y - cy))) * 2
+  const span = open.reduce((v, p) => Math.max(v, Math.hypot(p.x - cx, p.y - cy)), 0) * 2
 
   let lo = 0
   let hi = span > 0 ? span : 1
@@ -170,7 +177,7 @@ export function fitAnchors(contour: Poly, maxAnchors: number): Poly {
   return result
 }
 
-/** Cardinal / Catmull-Rom 采样：tension 0 = 折线，1 = 最软。 */
+/** Cardinal 样条的切线系数为 (1−tension)/2，张力 1 时每段退为直线。 */
 export function catmullRom(points: Poly, opts: { tension?: number; closed?: boolean; segments?: number } = {}): Poly {
   const tension = opts.tension ?? 0.5
   const closed = opts.closed === true
@@ -178,7 +185,11 @@ export function catmullRom(points: Poly, opts: { tension?: number; closed?: bool
   if (!Number.isFinite(tension) || tension < 0 || tension > 1) {
     fail('E_AUTHORING_SPLINE_TENSION', '/tension', 'tension must be within [0,1]')
   }
-  if (!Number.isInteger(segments) || segments < 1)
+  if (
+    !Number.isInteger(segments) ||
+    segments < 1 ||
+    segments * (points.length - (closed ? 0 : 1)) + (closed ? 0 : 1) > 0xffffffff
+  )
     fail('E_AUTHORING_SPLINE_SEGMENTS', '/segments', 'segments must be a positive integer')
   const n = points.length
   if (n < 2) fail('E_AUTHORING_SPLINE_INPUT', '/points', 'spline needs at least 2 points')
