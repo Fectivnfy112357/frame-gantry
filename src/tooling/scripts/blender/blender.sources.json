@@ -1,6 +1,0 @@
-{
-  "schemaVersion": "1.0.0",
-  "jobs": [],
-  "howToAdd": "Add one job per Blender-authored artifact: { id, component, script, out, kind, required, expect }. `script` is a python file with build(api) in src/tooling/scripts/blender/scenes/; `out` is the logical path inside the component's assets/. `expect` states the GLB structure (meshes/nodes/animations) that the build must produce.",
-  "note": "Empty on purpose: the committed .glb assets in this repo were produced by src/tooling/scripts/build-3d-assets.mjs (procedural), not by Blender. Claiming Blender provenance for them would be false. Assets gate (G5) only checks hashes, never the producing tool."
-}

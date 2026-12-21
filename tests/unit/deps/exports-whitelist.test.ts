@@ -78,7 +78,7 @@ test('UT-EXPORTS-01 每个工作区包的 exports 是显式白名单：无通配
 test('UT-EXPORTS-02 仓内所有 @framegantry/<pkg>/<sub> 导入都在该包 exports 白名单内', () => {
   const specs = [
     ...collectSpecifiers(join(root, 'packages'), []),
-    ...collectSpecifiers(join(root, 'src'), []),
+    ...collectSpecifiers(join(root, 'scripts'), []),
     ...collectSpecifiers(join(root, 'tests'), [])
   ]
   assert.ok(specs.length > 200, '扫描到的包作用域导入数异常: ' + specs.length)

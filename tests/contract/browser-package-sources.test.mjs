@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
 import { build } from 'esbuild'
-import { verifyBrowserPackageSources } from '../../src/tooling/scripts/browser-package-sources.mjs'
+import { verifyBrowserPackageSources } from '../helpers/browser-package-sources.mjs'
 
 const options = {
   bundle: true,

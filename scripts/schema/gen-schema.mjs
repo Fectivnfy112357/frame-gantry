@@ -1,9 +1,9 @@
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { zodToJsonSchema } from 'zod-to-json-schema'
-import { projectSchema } from '../../../packages/engine/schema/src/project.ts'
-import { manifestSchema } from '../../../packages/engine/schema/src/manifest.ts'
-import { planSchema } from '../../../packages/engine/schema/src/plan.ts'
-import { resultSchemas } from '../../../packages/engine/schema/src/results.ts'
+import { projectSchema } from '../../packages/engine/schema/src/project.ts'
+import { manifestSchema } from '../../packages/engine/schema/src/manifest.ts'
+import { planSchema } from '../../packages/engine/schema/src/plan.ts'
+import { resultSchemas } from '../../packages/engine/schema/src/results.ts'
 import {
   audioScoreDocSchema,
   cameraDocSchema,
@@ -16,9 +16,9 @@ import {
   stageDocSchema,
   timelineDocSchema,
   typeDocSchema
-} from '../../../packages/engine/schema/src/docs/schemas.ts'
+} from '../../packages/engine/schema/src/docs/schemas.ts'
 
-const outDir = new URL('../../../packages/engine/schema/src/json-schema/', import.meta.url)
+const outDir = new URL('../../packages/engine/schema/src/json-schema/', import.meta.url)
 mkdirSync(outDir, { recursive: true })
 
 const targets = [

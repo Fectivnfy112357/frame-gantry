@@ -1,9 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import { relative } from 'node:path'
-import {
-  resolveToolchainExport,
-  toolchainPackageScope
-} from '../../../packages/engine/compiler/src/toolchain-package.ts'
+import { resolveToolchainExport, toolchainPackageScope } from '../../packages/engine/compiler/src/toolchain-package.ts'
 
 /** Check runtime import edges left by esbuild, not source-text mentions or an inferred package graph. */
 export async function verifyBrowserPackageSources(stage, metafile) {

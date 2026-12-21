@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const { catalogEntries } = await import(join(root, 'packages/engine/authoring/src/catalog.ts'))
 
 const entries = catalogEntries().map((spec) => ({
