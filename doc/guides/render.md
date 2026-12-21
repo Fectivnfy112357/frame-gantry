@@ -1,21 +1,23 @@
-# 运行第一个装配项目
+# 引擎调用与排错
 
-在仓库根安装依赖后，用 [双栏布局示例](../../tests/fixtures/assemblies/contract-a.json) 走一遍编译、捕获和报告读取。示例只需内置组件与主题。
+先在仓库根按根 [package.json](../../package.json) 指定的 Node.js 与 npm 安装工作区依赖（`npm ci`）。仓内最小可复查入口是[装配编译契约](../../tests/contract/assembly-compilation.test.ts)：
 
 ```bash
-node packages/sdk/cli/src/index.ts preflight --assembly tests/fixtures/assemblies/contract-a.json --out out/example-preflight --json
-node packages/sdk/cli/src/index.ts render --assembly tests/fixtures/assemblies/contract-a.json --out out/example-render --check --json
+node --test --experimental-strip-types tests/contract/assembly-compilation.test.ts
 ```
 
-两条命令独立执行。开发输出正常也可能返回 `12`，在会遇到非零退出码即停止的脚本中要单独处理。捕获需要本机 Chrome 和 HyperFrames。选择 `--format mp4` 时还要准备 ffmpeg 与 ffprobe。
+该测试用显式测试根和主题调用真实编译器，核对装配、编译产物和捕获接纳，并验证篡改后的拒绝。它不是应用示例，也不表示已经完成浏览器捕获。实际 Chrome 页面可参照[布光渲染契约](../../tests/contract/studio-lighting-page.test.mjs)，工具选择见[工具链](../architecture/toolchain.md)。
+
+## 调用顺序
+
+1. 调用方提供装配、项目根、组件定义和主题，给 [`compileAssembly`](../../packages/engine/compiler/src/assembly.ts) 指定输出目录。编译返回 `plan`、`artifact` 及解释、解析记录。不从输出页面反推或修改已采用计划。
+2. 用引擎 [捕获参数构造器](../../packages/engine/runtime/src/argv.ts) 和 [`renderArtifact`](../../packages/engine/runtime/src/render-segments.ts) 捕获同一产物与计划。按需要传分段、worker 与时间预算，查看返回的分段、退出状态、帧和日志。捕获依赖 HyperFrames 配置的浏览器；导出编码媒体另外依赖 FFmpeg 和 ffprobe。
+3. 有帧后用[画面校验](../../packages/engine/validator/src/index.ts)，需要封装时调用 [`postprocess`](../../packages/engine/postprocess/src/index.ts)。[检查规则](../quality/evidence.md)需要相应阶段的真实证据；调用方负责调度阶段和把需要保留的结果落盘。
 
 ## 从结果定位问题
 
-1. 先看 JSON 的 `status` 和 `exitCode`。`10` 表示检查阻断，`11` 表示拒绝装配，`12` 表示没有发布资格，`20` 表示命令用法错误。未分类异常返回 `1`。
-2. 在输出目录打开 `verdicts.json`。从最早的阻断记录查看 `objectId`、`field`、`current`、`limit` 和 `remediation`。如果中途停止，后续步骤没有运行证据。
-3. 页面字体或图形环境异常时查 `probe.json`。最终画面取 `framesDir`，有调色时中间捕获帧可能与它不同。MP4 路径取 `outFile`。
-4. 单独分析成片可用 `node packages/sdk/cli/src/index.ts inspect --media out/example-render/out.mp4 --json`。需要先生成对应的 MP4。诊断完成返回 `0`，无法解码返回 `13`。
-
-[随包 SDK 手册](../../packages/sdk/api/docs/assembly-sdk.md) 说明组件根的选择、坐标和 API 调用。[项目质量参数](../reference/thresholds.md) 说明资源预算、颜色和音轨配置。
+- 编译失败先看装配错误的字段指针、实例与引用链。捕获不能替代编译输入检查。
+- 页面未就绪或少帧时对照浏览器探针、实际捕获环境和进程日志，不能只看退出码。见[页面就绪与帧捕获](../quality/capture.md)。
+- 出现黑场、切点、颜色或音轨问题时用相同计划复查已解码帧与媒体；帧序列和封装文件的证据不能混用。见[画面与音频](../quality/output.md)。
 
 [返回文档目录](../README.md)

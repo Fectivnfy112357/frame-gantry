@@ -1,55 +1,22 @@
-# 发布与交付
+# 交付证据契约
 
-发布检查由 `auditPublication` 独立调用。开发检查完成后仍需提供完整的运行和对照证据。
+`PUB` 是[引擎检查注册表](../../packages/engine/gates/src/registry.ts)保留的阶段名，不是产品发布入口。调用方如需核对交付记录，注册规则后以已收集的 [`GateContext`](../../packages/engine/gates/src/index.ts) 调用 `runGates('PUB', ctx)`。该阶段不代调用方运行捕获、补造缺失证据或发布内容，也不判定素材授权。
 
-## 组件入库
+| 检查 | 核对什么 | 实现 |
+|---|---|---|
+| G25 组件定义证据 | 调用方定义的清单字段、实际消费方、索引、版本化构建输入与模块摘要；交叉对照至少两种主题和两种实质不同的内容 | [component-publication](../../packages/engine/gates/src/publish/component-publication.ts) |
+| G27 依赖回归 | 声明基线和锁文件差异；依赖变更时核对回归记录实际覆盖的行为 | [dependency-regression](../../packages/engine/gates/src/publish/dependency-regression.ts) |
+| G28 候选浏览器 | 候选版本真实设备、后端与捕获模式的观测及回归结果 | [browser-upgrade](../../packages/engine/gates/src/publish/browser-upgrade.ts) |
+| G29 主题隔离 | 源码、样式、执行摘要、真实令牌读取与同内容换主题的像素结果 | [theme-isolation](../../packages/engine/gates/src/publish/theme-isolation.ts) |
+| G30 契约版本 | 冻结快照、运行时 schema、字段说明和[版本记录](../reference/releases.md)的一致性 | [contract-version](../../packages/engine/gates/src/publish/contract-version.ts) |
+| G31 交付证据 | 计划、实际运行结果和指纹相符；核对阶段执行集合、因阻断跳过的检查、强制、豁免和资格声明 | [delivery-evidence](../../packages/engine/gates/src/publish/delivery-evidence.ts) |
 
-检查字段消费方、索引和真实模块摘要。每个被审计的组件须在 `publish.bundleInputs` 提供对应版本的非空构建输入。每个组件至少有两个主题与两种实质不同内容的交叉运行，报告中的模块必须与当前源码一致。
+## 依赖和浏览器对照
 
-依据为入库报告、组件与槽值、组件索引。
+G27 和 G28 的回归证据分别提交。触发检查时，报告总状态与 `sequentialRerender`、`seek`、`spec`、`validator` 四项都须为 `pass`，不能由锁文件、启动成功或静态检查输出代替。候选浏览器报告缺项触发 `G28/REPORT-INCOMPLETE`；形态错误或有失败触发 `G28/REPORT-FAILED`。
 
-实现见 [component-publication](../../packages/engine/gates/src/publish/component-publication.ts)。
+## 核对运行记录
 
-## 依赖回归
-
-检查依赖锁差异。依赖改变时要求相应的渲染回归报告，并核对变更范围。依赖变更和候选浏览器升级各自触发时，都要核对报告总状态及 `sequentialRerender`、`seek`、`spec`、`validator` 四项。只有总状态和各项均为 `pass` 才满足报告要求。候选浏览器报告缺项触发 `G28/REPORT-INCOMPLETE`，形态错误或任一项失败触发 `G28/REPORT-FAILED`。
-
-依据为依赖变更。
-
-实现见 [dependency-regression](../../packages/engine/gates/src/publish/dependency-regression.ts)。
-
-## 浏览器升级
-
-用候选浏览器探测目标环境并复跑样本，核对结果与版本。无法执行探测不能推断环境合格。
-
-依据为浏览器回归、锁定工具。
-
-实现见 [browser-upgrade](../../packages/engine/gates/src/publish/browser-upgrade.ts)。
-
-## 主题隔离
-
-将源码和样式检查、浏览器执行记录、同内容换主题的像素差异结合起来。拒绝伪造执行摘要和只改变主题名称的报告。
-
-依据为执行和主题对照、主题覆盖、入库报告、主题源码检查。
-
-实现见 [theme-isolation](../../packages/engine/gates/src/publish/theme-isolation.ts)。
-
-## 契约版本
-
-比较冻结快照、运行时 schema 与文档字段。当前计划、清单、项目和指纹的版本必须与快照及[发布说明](../reference/releases.md)一致。每项变动以列表项中的 `name@version` 代码标记开头，后接变更与重新生成方式。缺少文档时报告缺证据，记录缺项时阻断。
-
-依据为契约版本。
-
-实现见 [contract-version](../../packages/engine/gates/src/publish/contract-version.ts)。
-
-## 交付证据
-
-逐阶段核对实际执行记录。缺少交付指纹时记录缺证据。指纹中完整运行入口、执行编号集合、阻断跳过集合、环境漂移、强制与豁免记录和本次调用不一致时阻断。执行编号集合核对前序检查，G31 自身不需要预先登记。仅当更早阶段确有阻断时，才可解释后续跳过。核对强制操作、豁免、故障注入和资格声明。主题审计和交付检查均要求豁免期限采用三段非负整数版本，截止版本本身仍然有效。发生阻断、强制放行或环境漂移时不得标为合格。
-
-审核以原计划核对摘要、尺寸、帧率、种子、阈值和输入清单，再用捕获阶段的退出状态、帧数与真实环境核对指纹。摘要不包含比较策略。参与审核的检查集合独立取自当前注册表，不能通过修改计划中的检查编号来省略阶段。实测记录取自 `runAssembly` 的 `capture`。启用检查的 MP4 输出记录 ffmpeg 与 ffprobe 版本。文档变体按编译时读取的声明选择，显式主题字体按实际文件字节和字体声明求摘要。系统回退字体与未收集的机器标识保留缺失。开发记录只包含实际取得的字段，缺项标记缺证据，已观测值冲突时阻断。
-
-依据为渲染事件、预期检查、渲染指纹、运行清单。
-
-实现见 [delivery-evidence](../../packages/engine/gates/src/publish/delivery-evidence.ts)。
+以原计划复查摘要、画幅、帧率、种子、阈值与输入，再用本次捕获返回的环境、退出状态和帧数核对指纹。调用方可从[捕获返回值](../../packages/engine/runtime/src/index.ts)取观测字段。后续未执行只能记录为未执行，不能把正式证据集合改小来消除缺项。强制放行、环境漂移和故障注入不能标记为合格；未观测的字体回退与设备身份保留缺失，不填臆造值。
 
 [返回文档目录](../README.md)
