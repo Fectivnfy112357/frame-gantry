@@ -130,7 +130,7 @@ const browser = await puppeteer.launch({
   executablePath: process.env.FRAMEGANTRY_CONTACT_CHROME,
   args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
 })
-async function sample(buildResult, id, frames, { fractional = false, focus = true } = {}) {
+async function sample(buildResult, id, frames, { fractional = false, focus = true, witness = false } = {}) {
   const page = await browser.newPage()
   const records = new Map()
   const switches = new Map()
@@ -150,6 +150,31 @@ async function sample(buildResult, id, frames, { fractional = false, focus = tru
     }
   })
   try {
+    if (witness) {
+      await page.evaluateOnNewDocument(() => {
+        let adapter
+        Object.defineProperty(window, '__renderSdkThreeAdapter', {
+          get: () => adapter,
+          set(source) {
+            adapter = {
+              ...source,
+              installThreeRuntime(win) {
+                const runtime = source.installThreeRuntime(win)
+                return {
+                  ...runtime,
+                  create(...args) {
+                    const api = runtime.create(...args)
+                    if (args[1].instancePath === 'cast')
+                      window.probeCast = (frame, fps) => api.renderCameraWitness(frame, frame, fps)
+                    return api
+                  }
+                }
+              }
+            }
+          }
+        })
+      })
+    }
     await page.setViewport({ width: 320, height: 180 })
     const entry = fractional ? buildResult.artifact.exposurePage : buildResult.artifact.entry
     try {
@@ -172,7 +197,10 @@ async function sample(buildResult, id, frames, { fractional = false, focus = tru
         JSON.stringify(graphics)
       )
     const read = []
+    let previousFrame
     for (const frame of frames) {
+      if (witness && previousFrame !== undefined)
+        await page.evaluate(({ previousFrame, fps }) => window.probeCast(previousFrame, fps), { previousFrame, fps })
       records.clear()
       switches.clear()
       const adopted = await page.evaluate(
@@ -193,6 +221,7 @@ async function sample(buildResult, id, frames, { fractional = false, focus = tru
         'unexpected focus receipt state for the actual draw at frame ' + adopted
       )
       read.push({ png, mark: records.get(adopted), transition: switches.get(adopted) })
+      previousFrame = adopted
     }
     assert.deepEqual(errors, [])
     if (process.env.FRAMEGANTRY_REQUIRE_HARDWARE_GPU === '1') console.log(JSON.stringify({ id, fractional, graphics }))
@@ -218,6 +247,13 @@ try {
     'only actual adjacent submitted transitions may publish a switch, not a cut or a reverse seek'
   )
   assert.equal(consecutive[6].mark?.cut, true)
+  assert.deepEqual(consecutive[6].png, actual[0].png, 'a cold cut must paint exactly the same point as a traversed cut')
+  const [fresh] = await sample(dynamic, 'dynamic-focus', [3])
+  assert.equal(fresh.transition, undefined, 'new delivery mounts do not inherit a prior main draw')
+  assert.deepEqual(fresh.mark, consecutive[1].mark, 'history cannot alter the currently adopted focus')
+  assert.deepEqual(fresh.png, consecutive[1].png)
+  const [, acrossWitness] = await sample(dynamic, 'dynamic-focus', [2, 3], { witness: true })
+  assert.deepEqual(acrossWitness, consecutive[1], 'a paint-only witness does not consume or replace output history')
   const receipt = actual.map(({ mark }) => mark)
   assert.equal(receipt[0].cut, true)
   assert.equal(receipt[1].cut, false)

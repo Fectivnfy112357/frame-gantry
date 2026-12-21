@@ -1,6 +1,6 @@
 import { hasPaintAncestry, paintAncestry } from './paint-ancestry.ts'
 import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
-import { observedFocusSwitch, type SubmittedFocus } from './focus-switch.ts'
+import { createSubmittedFocusHistory } from './focus-switch.ts'
 import {
   cameraDepthAttachment,
   cameraDrawStorage,
@@ -301,6 +301,8 @@ export interface CameraPaintView {
 
 type AdoptedSubjectFocus = {
   scope: string
+  epochStartSeconds: number
+  predecessorSeconds: number | null
   dof?: CameraPose['depthOfField']
   mark: {
     key: string
@@ -1086,7 +1088,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     }
     const paintViewKey = (view: CameraPaintView | null) =>
       view && JSON.stringify([view.viewProjection, view.referenceUp, view.right, view.up, (camera as any).layers.mask])
-    let previousSubmittedFocus: SubmittedFocus | undefined
+    const focusHistory = focusReader && createSubmittedFocusHistory()
     let witnessFrame: number | undefined
     let focusFrame: number | undefined
     function renderMainView(view: unknown, absolute: number) {
@@ -1689,8 +1691,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       colorOutputWritePoint: () => colorWrites.writer('scene'),
       sceneExposureWrite: () => sceneExposureReceipt,
       render(f = 0, absolute = f, fps = Number.NaN) {
-        const previousFocus = previousSubmittedFocus
-        previousSubmittedFocus = undefined
+        // Paint-only probes must not replace or consume the main output history.
+        const publishFocus = witnessFrame === undefined ? focusHistory?.begin() : undefined
         gradeReceipt = undefined
         sceneExposureReceipt = undefined
         exposureFrame = undefined
@@ -1788,10 +1790,15 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           channels.endFrame()
         }
         if (adoptedFocus) {
-          const { cut, subject } = adoptedFocus.mark
-          const current = { frame: absolute, scope: adoptedFocus.scope, cut, subject }
-          const transition = witnessFrame === undefined ? observedFocusSwitch(previousFocus, current) : null
-          if (witnessFrame === undefined) previousSubmittedFocus = current
+          const { scope, epochStartSeconds, predecessorSeconds, mark } = adoptedFocus
+          const transition = publishFocus?.({
+            frame: absolute,
+            scope,
+            epochStartSeconds,
+            predecessorSeconds,
+            sourceSeconds: mark.sourceSeconds,
+            subject: mark.subject
+          })
           win.console.info(
             '__renderSdk:camera-focus ' +
               JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...adoptedFocus.mark })
@@ -1803,11 +1810,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
       },
       renderCameraWitness(f, absolute, fps) {
+        const previousWitness = witnessFrame
         witnessFrame = absolute
         try {
           api.render(f, absolute, fps)
         } finally {
-          witnessFrame = undefined
+          witnessFrame = previousWitness
         }
       },
       provesCameraPaint(mesh: any, absolute, requireAncestry = false) {
@@ -2031,6 +2039,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       dispose() {
         if (disposed) return
         disposed = true
+        focusHistory?.clear()
         gradeReceipt = undefined
         bindings.clear()
         updates.clear()
