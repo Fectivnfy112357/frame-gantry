@@ -1,0 +1,45 @@
+{
+  "manifestVersion": "1.2.0",
+  "id": "shot.layer-effects-three",
+  "version": "1.0.0",
+  "granularity": "shot",
+  "modality": "three",
+  "inputs": [
+    {
+      "name": "order",
+      "type": "enum",
+      "enum": ["crop-first", "blur-first", "glow"],
+      "required": true
+    }
+  ],
+  "children": null,
+  "themeTokens": {
+    "consumes": ["color.accent", "color.text"],
+    "optional": []
+  },
+  "assets": [],
+  "license": {
+    "source": "self (procedural geometry)",
+    "license": "MIT",
+    "redistributable": true
+  },
+  "timing": {
+    "durationFrames": 24
+  },
+  "randomness": {
+    "usesSeed": false
+  },
+  "acceptance": {},
+  "capabilities": {
+    "requiresWebGL": true,
+    "requiresThree": true,
+    "requiresPixi": false,
+    "perFrameRender": true
+  },
+  "drawContract": {
+    "perFrameRender": true,
+    "awaitReady": true,
+    "deterministic": true
+  },
+  "failureHints": {}
+}

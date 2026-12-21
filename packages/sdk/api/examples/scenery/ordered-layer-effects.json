@@ -1,0 +1,183 @@
+{
+  "assemblyVersion": "qpa/1.1.0",
+  "composition": {
+    "id": "ordered-layer-effects",
+    "width": 192,
+    "height": 128,
+    "fps": 24,
+    "durationFrames": 288,
+    "seed": 12
+  },
+  "theme": {
+    "base": "dark-grid",
+    "overrides": {
+      "color.accent": "#ff584f",
+      "color.text": "#78ffaf",
+      "post.grain.amount": "0"
+    }
+  },
+  "components": [
+    {
+      "path": "vector-crop-first",
+      "stage": "dom",
+      "component": {
+        "id": "shot.layer-effects-vector",
+        "version": "1.0.0"
+      },
+      "startFrame": 0,
+      "durationFrames": 24,
+      "slots": {
+        "order": "crop-first"
+      }
+    },
+    {
+      "path": "vector-blur-first",
+      "stage": "dom",
+      "component": {
+        "id": "shot.layer-effects-vector",
+        "version": "1.0.0"
+      },
+      "startFrame": 24,
+      "durationFrames": 24,
+      "slots": {
+        "order": "blur-first"
+      }
+    },
+    {
+      "path": "vector-glow",
+      "stage": "dom",
+      "component": {
+        "id": "shot.layer-effects-vector",
+        "version": "1.0.0"
+      },
+      "startFrame": 48,
+      "durationFrames": 24,
+      "slots": {
+        "order": "glow"
+      }
+    },
+    {
+      "path": "raster-crop-first",
+      "stage": "pixi",
+      "component": {
+        "id": "shot.layer-effects-pixel",
+        "version": "1.0.0"
+      },
+      "startFrame": 72,
+      "durationFrames": 24,
+      "slots": {
+        "order": "crop-first",
+        "backend": "raster"
+      }
+    },
+    {
+      "path": "raster-blur-first",
+      "stage": "pixi",
+      "component": {
+        "id": "shot.layer-effects-pixel",
+        "version": "1.0.0"
+      },
+      "startFrame": 96,
+      "durationFrames": 24,
+      "slots": {
+        "order": "blur-first",
+        "backend": "raster"
+      }
+    },
+    {
+      "path": "raster-glow",
+      "stage": "pixi",
+      "component": {
+        "id": "shot.layer-effects-pixel",
+        "version": "1.0.0"
+      },
+      "startFrame": 120,
+      "durationFrames": 24,
+      "slots": {
+        "order": "glow",
+        "backend": "raster"
+      }
+    },
+    {
+      "path": "pixi-crop-first",
+      "stage": "pixi",
+      "component": {
+        "id": "shot.layer-effects-pixel",
+        "version": "1.0.0"
+      },
+      "startFrame": 144,
+      "durationFrames": 24,
+      "slots": {
+        "order": "crop-first",
+        "backend": "pixi"
+      }
+    },
+    {
+      "path": "pixi-blur-first",
+      "stage": "pixi",
+      "component": {
+        "id": "shot.layer-effects-pixel",
+        "version": "1.0.0"
+      },
+      "startFrame": 168,
+      "durationFrames": 24,
+      "slots": {
+        "order": "blur-first",
+        "backend": "pixi"
+      }
+    },
+    {
+      "path": "pixi-glow",
+      "stage": "pixi",
+      "component": {
+        "id": "shot.layer-effects-pixel",
+        "version": "1.0.0"
+      },
+      "startFrame": 192,
+      "durationFrames": 24,
+      "slots": {
+        "order": "glow",
+        "backend": "pixi"
+      }
+    },
+    {
+      "path": "three-crop-first",
+      "stage": "three",
+      "component": {
+        "id": "shot.layer-effects-three",
+        "version": "1.0.0"
+      },
+      "startFrame": 216,
+      "durationFrames": 24,
+      "slots": {
+        "order": "crop-first"
+      }
+    },
+    {
+      "path": "three-blur-first",
+      "stage": "three",
+      "component": {
+        "id": "shot.layer-effects-three",
+        "version": "1.0.0"
+      },
+      "startFrame": 240,
+      "durationFrames": 24,
+      "slots": {
+        "order": "blur-first"
+      }
+    },
+    {
+      "path": "three-glow",
+      "stage": "three",
+      "component": {
+        "id": "shot.layer-effects-three",
+        "version": "1.0.0"
+      },
+      "startFrame": 264,
+      "durationFrames": 24,
+      "slots": {
+        "order": "glow"
+      }
+    }
+  ]
+}

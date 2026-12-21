@@ -449,6 +449,7 @@ describe('Installed package acceptance', () => {
     ['bounded rotating footprint and a stationary subject', 'rotating-footprint-sdk.mjs'],
     ['studio lighting tracks the adopted subject and separates fill and rim', 'studio-lighting-sdk.mjs'],
     ['rotating water couples real crossings to source-time waves', 'rotating-water-sdk.mjs'],
+    ['ordered native layer effects in the shipped four-backend study', 'ordered-layer-effects-sdk.mjs'],
     ['terrain material binds and checks independently authored edges', 'terrain-material-sdk.mjs'],
     ['a finite floor adopts one authored restitution independently of view and seeking', 'floor-rebound-sdk.mjs'],
     ['character clips are independent of seek order', 'character-clips-sdk.mjs'],
