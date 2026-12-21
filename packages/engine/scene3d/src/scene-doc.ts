@@ -1,3 +1,4 @@
+import { sealStationaryRaySurface } from './geometry/intersections.ts'
 import { daylightProof, daylightShadowLayer, planDaylightOpening, type DaylightOpening } from './lighting/daylight.ts'
 import type { LightBounds } from './lighting/exposure.ts'
 import { hash2 } from './noise-hash.ts'
@@ -940,7 +941,9 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       const up = down ? undefined : terrain.raySurface([x, referenceY, z], [0, 1, 0], Number.MAX_VALUE)[0]
       return (down ?? up)?.worldPoint[1] ?? null
     }
+    let preparedGroundRead = false
     function notInGround([x, y, z]: Vec3, seconds: number) {
+      preparedGroundRead ||= terrain !== null
       const ground = groundAt([x, z], seconds, y)
       return ground === null || ground < y
     }
@@ -992,39 +995,14 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       euler: new THREE.Euler(),
       quaternion: new THREE.Quaternion()
     }
-    const groundSeal = (() => {
-      if (!terrain || !(w.rotation ?? w.translation)?.stationaryPoints.length) return undefined
-      const ground = terrain.mesh
-      ground.updateWorldMatrix(true, false)
-      const geometry = ground.geometry
-      const position = geometry.getAttribute('position')
-      const index = geometry.getIndex()
-      return {
-        ground,
-        geometry,
-        position,
-        index,
-        positionVersion: position.version,
-        indexVersion: index?.version,
-        world: ground.matrixWorld.clone()
-      }
-    })()
+    const groundSeal = terrain && preparedGroundRead ? sealStationaryRaySurface(terrain.mesh, 'terrain') : undefined
+    function checkPreparedGround() {
+      if (groundSeal && !groundSeal())
+        fail('E_DOMAIN_WATER_MOTION', '/water', 'terrain changed; prepare the water contacts and waves again')
+    }
     function checkMovingMount() {
       if (!worldBasis) return
-      if (groundSeal) {
-        const { ground, geometry, position, index, positionVersion, indexVersion, world } = groundSeal
-        ground.updateWorldMatrix(true, false)
-        if (
-          ground.parent !== owner ||
-          ground.geometry !== geometry ||
-          geometry.getAttribute('position') !== position ||
-          geometry.getIndex() !== index ||
-          position.version !== positionVersion ||
-          index?.version !== indexVersion ||
-          !world.equals(ground.matrixWorld)
-        )
-          fail('E_DOMAIN_WATER_MOTION', '/water', 'terrain changed; prepare the moving water contacts again')
-      }
+      checkPreparedGround()
       const adopted = readWater()
       owner.updateWorldMatrix(true, false)
       if (
@@ -1057,6 +1035,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
           const q = sourcePose.quaternion.setFromEuler(sourcePose.euler.set(0, rotation?.yawAt(seconds) ?? 0, 0))
           return sourcePose.matrix.makeRotationFromQuaternion(q).setPosition(...positionAt(seconds))
         }
+        checkPreparedGround()
         const adopted = readWater()
         adopted.updateWorldMatrix(true, false)
         return adopted.matrixWorld
@@ -1131,6 +1110,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     function setFrame(clock: DomainClock) {
       readWater()
       const seconds = sourceSecondsAt(clock)
+      if (!moving) checkPreparedGround()
       if (moving) {
         checkMovingMount()
         mountedYaw = rotation?.yawAt(seconds) ?? 0

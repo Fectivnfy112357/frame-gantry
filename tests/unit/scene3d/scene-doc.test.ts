@@ -2287,3 +2287,137 @@ test('the same solid boundary excludes submerged fixed rotation witnesses and kn
     }
   }
 })
+
+test('prepared water seals the effective Three triangle selection, not palette or equivalent groups', () => {
+  const terrain = {
+    size: [20, 20],
+    segments: 16,
+    heightScale: 3,
+    seed: 7,
+    colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+  }
+  const clock = { ...clockAt(36, 24), validFrames: 24 * 5 }
+  const track = waterTrack(
+    'orb',
+    'body',
+    'pool',
+    [
+      { frame: 0, position: [0, -9, 0] },
+      { frame: 24, position: [0, -11, 0] }
+    ],
+    -10,
+    24
+  )
+  for (const kind of ['moving', 'static', 'no-consumer'] as const) {
+    const scene = sceneApi.build(
+      sceneDoc({
+        entities: [],
+        terrain,
+        water: {
+          color: 'color.accent',
+          angularSpeed: 1,
+          level: -10,
+          size: [2, 2],
+          ...(kind === 'moving'
+            ? {
+                translation: {
+                  offset: [-2, 0, 0],
+                  velocity: [1, 0, 0],
+                  stationaryPoints: [{ id: 'fixed', point: [0, -11, 0], maxRoots: 2 }]
+                }
+              }
+            : {})
+        }
+      }),
+      {
+        clock,
+        ...(kind === 'static'
+          ? { waveSources: [{ contacts: track.entries, wakes: [], source: track.contactSource('shot') }] }
+          : {})
+      }
+    )
+    const water = scene.water!
+    const mesh = scene.terrain!.mesh
+    const geometry = mesh.geometry
+    const material = mesh.material
+    const replacement = material.clone()
+    replacement.color.set('#123456')
+    mesh.material = replacement
+    assert.doesNotThrow(() => water.setFrame(clock))
+    const hitsAtWitness = () => scene.terrain!.raySurface([0, -10, 0], [0, 1, 0], 20).length
+    const hits = hitsAtWitness()
+    assert.ok(hits > 0)
+    const count = geometry.index.count
+    geometry.clearGroups()
+    geometry.addGroup(count / 2, count / 2, 0)
+    geometry.addGroup(0, count / 2, 0)
+    geometry.addGroup(0, count, 0)
+    mesh.material = [replacement]
+    assert.equal(hitsAtWitness(), hits)
+    assert.doesNotThrow(() => water.setFrame(clock))
+
+    const expectStale = () => {
+      assert.equal(hitsAtWitness(), 0)
+      if (kind === 'no-consumer') {
+        assert.doesNotThrow(() => water.setFrame(clock))
+        assert.equal(water.surface.depthAt([0, 0], 1.5), null)
+      } else {
+        assert.throws(() => water.setFrame(clock), /terrain changed/)
+        assert.throws(() => water.surface.depthAt([0, 0], 1.5), /terrain changed/)
+        if (kind === 'moving') assert.throws(() => water.translationContacts, /terrain changed/)
+      }
+    }
+    replacement.visible = false
+    expectStale()
+    replacement.visible = true
+    geometry.setDrawRange(0, 0)
+    expectStale()
+    geometry.setDrawRange(0, Infinity)
+    geometry.clearGroups()
+    expectStale()
+    mesh.material = material
+    assert.equal(hitsAtWitness(), hits)
+    assert.doesNotThrow(() => water.setFrame(clock))
+    assert.equal(water.surface.depthAt([0, 0], 1.5), 0)
+    assert.equal(water.mesh.material.uniforms.uImpacts, undefined)
+  }
+})
+
+test('static wave already admitted above the adopted ground expires when that ground moves', () => {
+  const clock = { ...clockAt(36, 24), validFrames: 24 * 5 }
+  const track = waterTrack(
+    'orb',
+    'body',
+    'pool',
+    [
+      { frame: 0, position: [0, 6, 0] },
+      { frame: 24, position: [0, 4, 0] }
+    ],
+    5,
+    24
+  )
+  const scene = sceneApi.build(
+    sceneDoc({
+      entities: [],
+      terrain: {
+        size: [20, 20],
+        segments: 16,
+        heightScale: 3,
+        seed: 7,
+        colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+      },
+      water: { color: 'color.accent', angularSpeed: 1, level: 5, size: [2, 2] }
+    }),
+    { clock, waveSources: [{ contacts: track.entries, wakes: [], source: track.contactSource('shot') }] }
+  )
+  const water = scene.water!
+  water.setFrame(clock)
+  assert.ok(water.surface.depthAt([0, 0], 1.5)! > 3)
+  assert.equal(water.mesh.material.uniforms.uImpacts.value[0].z, 1)
+  scene.terrain!.mesh.position.y = 15
+  assert.throws(() => water.surface.depthAt([0, 0], 1.5), /terrain changed/)
+  assert.throws(() => water.setFrame(clock), /terrain changed/)
+  scene.terrain!.mesh.position.y = 0
+  water.setFrame(clock)
+  assert.equal(water.mesh.material.uniforms.uImpacts.value[0].z, 1)
+})

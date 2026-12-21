@@ -37,6 +37,54 @@ function drawingRanges(source: any, material: any) {
   return ranges.length ? ranges : null
 }
 
+function selectedTriangleRanges(source: any, material: any) {
+  const ranges = drawingRanges(source, material)
+  if (!ranges) return []
+  // Adjacent, duplicate and overlapping material groups identify the same
+  // physical triangles. Use their union, independent of group order or paint.
+  const union: DrawWindow[] = []
+  for (const range of ranges.sort((a, b) => a.start - b.start || a.count - b.count)) {
+    const prior = union.at(-1)
+    if (prior && range.start <= prior.start + prior.count)
+      prior.count = Math.max(prior.count, range.start + range.count - prior.start)
+    else union.push({ ...range })
+  }
+  return union
+}
+
+const attributeVersion = (attribute: any) => attribute?.version ?? attribute?.data?.version
+
+/** A prepared consumer's proof uses exactly the admitted local triangles and committed world transform. */
+export function sealStationaryRaySurface(mesh: any, surfaceId: string): () => boolean {
+  const snapshot = () => {
+    requireStaticRaySurface(mesh, surfaceId)
+    mesh.updateWorldMatrix(true, false)
+    const geometry = mesh.geometry
+    const { position, normal } = geometry.attributes
+    const index = geometry.index
+    return [
+      mesh.parent,
+      geometry,
+      position,
+      attributeVersion(position),
+      index,
+      attributeVersion(index),
+      normal,
+      attributeVersion(normal),
+      JSON.stringify(selectedTriangleRanges(geometry, mesh.material)),
+      ...mesh.matrixWorld.elements
+    ]
+  }
+  const original = snapshot()
+  return () => {
+    try {
+      return snapshot().every((input, i) => input === original[i])
+    } catch {
+      return false
+    }
+  }
+}
+
 /** Check the same admitted geometry even when a consumer can reuse a ray result. */
 export function requireStaticRaySurface(mesh: any, surfaceId: string) {
   if (
@@ -166,11 +214,11 @@ function watchSurfaceLifetime(source: any) {
 }
 
 function surfaceIndex(THREE: any, source: any, material: any): SurfaceIndex | null {
-  const ranges = drawingRanges(source, material)
-  if (!ranges) return null
+  const ranges = selectedTriangleRanges(source, material)
+  if (!ranges.length) return null
   const position = source.attributes.position
   const index = source.index
-  const version = JSON.stringify([position.version ?? position.data?.version, index?.version])
+  const version = JSON.stringify([attributeVersion(position), attributeVersion(index)])
   let revision = surfaceIndices.get(source)
   if (!revision || revision.position !== position || revision.index !== index || revision.version !== version) {
     revision = { position, index, version, variants: new Map() }
@@ -179,7 +227,7 @@ function surfaceIndex(THREE: any, source: any, material: any): SurfaceIndex | nu
   }
   // Normalize only actual visible ranges. Rearrangement of equivalent group
   // declarations cannot change the triangle identities or expire the index.
-  const rangeKey = JSON.stringify(ranges.sort((a, b) => a.start - b.start || a.count - b.count))
+  const rangeKey = JSON.stringify(ranges)
   const cached = revision.variants.get(rangeKey)
   if (cached) {
     revision.variants.delete(rangeKey)
@@ -189,8 +237,8 @@ function surfaceIndex(THREE: any, source: any, material: any): SurfaceIndex | nu
   // A compact CPU index preserves the identity of drawing triangles.
   // Indirect BVH construction does not reorder the drawing index.
   const triangleIds = [
-    ...new Set(ranges.flatMap(({ start, count }) => Array.from({ length: count / 3 }, (_, i) => start / 3 + i)))
-  ].sort((a, b) => a - b)
+    ...ranges.flatMap(({ start, count }) => Array.from({ length: count / 3 }, (_, i) => start / 3 + i))
+  ]
   const draw = triangleIds.flatMap((id) =>
     [0, 1, 2].map((corner) => (index ? index.getX(3 * id + corner) : 3 * id + corner))
   )
