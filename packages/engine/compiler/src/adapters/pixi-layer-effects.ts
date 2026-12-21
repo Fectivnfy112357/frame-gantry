@@ -44,6 +44,7 @@ export function pixiLayerEffects(
   PIXI: any,
   renderer: any,
   sprite: any,
+  stageOwner: any,
   input: any,
   owner: string,
   width: number,
@@ -97,6 +98,52 @@ export function pixiLayerEffects(
   function fail(why: string): never {
     throw Object.assign(new Error(output.id + ': ' + why), { code: 'E_DOMAIN_LAYER_EFFECT' })
   }
+  function presentation() {
+    const texture = sprite.texture
+    const frame = texture?.frame
+    return [
+      texture,
+      texture?.baseTexture,
+      frame?.x,
+      frame?.y,
+      frame?.width,
+      frame?.height,
+      texture?.baseTexture?.scaleMode,
+      sprite.width,
+      sprite.height,
+      sprite.position.x,
+      sprite.position.y,
+      sprite.scale.x,
+      sprite.scale.y,
+      sprite.anchor.x,
+      sprite.anchor.y,
+      sprite.pivot.x,
+      sprite.pivot.y,
+      sprite.skew.x,
+      sprite.skew.y,
+      sprite.rotation,
+      sprite.alpha,
+      sprite.visible,
+      sprite.renderable,
+      sprite.blendMode,
+      sprite.mask,
+      sprite.filterArea,
+      ...(sprite.filters ?? [])
+    ]
+  }
+  let submitted = presentation()
+  function requireOwnedPresentation() {
+    const current = presentation()
+    if (
+      sprite.parent !== stageOwner ||
+      sprite.destroyed ||
+      !sprite.texture?.valid ||
+      sprite.texture.baseTexture?.destroyed ||
+      current.length !== submitted.length ||
+      current.some((value, i) => !Object.is(value, submitted[i]))
+    )
+      fail('native presentation no longer matches the owned texture, crop or mount')
+  }
   function target(index: number, bounds: Bounds) {
     const prior = targets.get(index)
     if (prior && prior.width === bounds.width && prior.height === bounds.height) return prior
@@ -137,9 +184,11 @@ export function pixiLayerEffects(
     },
     draw() {
       if (closed) fail('retired layer')
+      requireOwnedPresentation()
       if (sourceVersion === drawnVersion) return
       if (!plan.outputBounds.width || !plan.outputBounds.height) {
         sprite.visible = false
+        submitted = presentation()
         drawnVersion = sourceVersion
         return
       }
@@ -193,6 +242,7 @@ export function pixiLayerEffects(
       sprite.position.set(x + visible.x, y + visible.y)
       sprite.width = visible.width
       sprite.height = visible.height
+      submitted = presentation()
       drawnVersion = sourceVersion
     },
     dispose() {

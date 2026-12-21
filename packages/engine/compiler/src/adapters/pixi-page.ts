@@ -369,6 +369,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
             PIXI,
             app.renderer,
             sprite,
+            app.stage,
             texture,
             cfg.instancePath,
             w,

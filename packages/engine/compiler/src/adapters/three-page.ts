@@ -866,6 +866,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       renderWithAdoptedView(THREE, scene, view, cfg.instancePath, finalView.read, () => renderer.render(scene, view))
     const emission = bloom ? emissivePass(THREE, scene, renderer, cfg.instancePath) : undefined
     let localLayer: ReturnType<typeof threeLayerEffects> | undefined
+    let localLayerDeclared = false
     let localEmission: ReturnType<typeof emissivePass> | undefined
     let localMarkers: readonly object[] = []
     let firstDraw = false
@@ -1123,7 +1124,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     let witnessFrame: number | undefined
     let focusFrame: number | undefined
     function renderMainView(view: unknown, absolute: number) {
-      if (witnessFrame === absolute || focusFrame === absolute) recordMainPaint(absolute, () => drawView(view))
+      if (!localLayer && (witnessFrame === absolute || focusFrame === absolute))
+        recordMainPaint(absolute, () => drawView(view))
       else drawView(view)
     }
     function recordMainPaint(absolute: number, submit: () => void) {
@@ -1365,7 +1367,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       },
       layerEffects(effects, sources) {
         ensureLive()
-        if (firstDraw || localLayer) throw layerError('declare one effect chain at mount, before the first draw')
+        if (firstDraw || localLayerDeclared)
+          throw layerError('declare one effect chain at mount, before the first draw')
         if (Array.isArray(effects) && effects.length === 0) return
         const markers = sources?.emissive ?? []
         if (
@@ -1384,7 +1387,20 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           markers.length > 0
         )
         if (!configured.active) return
+        const { x, y, width, height } = configured.bounds
+        const fullViewport = x === 0 && y === 0 && width === cfg.width && height === cfg.height
+        if (
+          fullViewport &&
+          !configured.glow &&
+          !effects.some((effect) => effect.kind === 'blur' && effect.footprintPx > 0)
+        ) {
+          // A crop that contains every native pixel does not create a second
+          // color attachment or change the meaning of the direct paint proof.
+          localLayerDeclared = true
+          return
+        }
         if (!post || !gl) throw layerError('native scene composite attachment is unavailable')
+        localLayerDeclared = true
         localLayer = configured
         if (configured.glow) {
           localMarkers = Object.freeze([...new Set(markers)])
@@ -1779,6 +1795,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         activeFrame = absolute
         ensureLive()
         firstDraw = true
+        if (localLayer && focusFrame !== undefined)
+          throw layerError(
+            'subject focus requires an unfiltered adopted drawing; local effects can change its visible pixels'
+          )
         if (localEmission) requireLayerEmitters()
         finalView.read()
         if (sceneExposure && !(absolute >= sceneExposure.from && absolute < sceneExposure.end))
