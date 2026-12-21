@@ -40,8 +40,8 @@ test('装配实装字形随画幅换行，保留字孔和正常舞台的裁剪�
       })
       const region = layout.regions.find(r => r.id === 'text').box
       const fill = { kind: 'solid', token: 'color.accent' }
-      const atoms = outlines.filter(glyph => glyph.contours.length).map(({ contours }) => ({
-        kind: 'path', closed: true, fill,
+      const atoms = outlines.filter(glyph => glyph.contours.length).map(({ contours, fillRule }) => ({
+        kind: 'path', closed: true, fill, fillRule,
         contours: contours.map(({ points }) => points.map(([x, y]) => [x + region.x, y + region.y]))
       }))
       // Submit geometry to the normal mounted vector renderer. The marker

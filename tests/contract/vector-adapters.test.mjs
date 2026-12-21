@@ -70,6 +70,94 @@ test('CT Pixi 和 Three 真消费透明矢量层，保留洞、裁剪、弧和�
   }
 })
 
+test('原生路径遵循显式 winding，省略保持 evenodd，镜像、描边和效果前后同规则', async () => {
+  const png = await capture(
+    `
+ import {mountVector} from './packages/engine/compiler/src/adapters/vector-page.ts'
+ import {sampleTargets} from './packages/engine/authoring/src/geometry/sampling.ts'
+ try {
+   const box=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]
+   const fill={kind:'solid',token:'red'}
+   const outer=box(0,0,18,16),inner=box(3,4,9,8)
+   const pair=[outer,inner]
+   const sample=(fillRule)=>sampleTargets({count:128,unit:'pixel',transform:[1,0,0,1,0,0],
+     regions:[{id:'region',kind:'outline',rings:pair,fillRule}]})
+   const inside=({x,y})=>x>3&&x<12&&y>4&&y<12
+   const path=(rings,x,y,fillRule)=>({kind:'path',closed:true,fill,
+     ...(fillRule===undefined?{}:{fillRule}),
+     stroke:{token:'blue',width:2},contours:rings.map(r=>r.map(([u,v])=>[x+u,y+v]))})
+   const atoms=[
+     path(pair,2,2),path(pair,26,2,'nonzero'),
+     path([outer,[...inner].reverse()],2,23,'nonzero'),
+     path(pair.map(r=>r.map(([x,y])=>[18-x,y])),26,23,'nonzero'),
+     path(pair,2,44,'evenodd'),path(pair,26,44,'nonzero'),
+     {kind:'path',closed:true,fill:{kind:'solid',token:'green'},contours:[box(31,50,5,5)]}
+   ]
+   const resolve=token=>({red:'#ff0000',blue:'#0000ff',green:'#00ff00'})[token]
+   for(const effects of [undefined,[{kind:'blur',footprintPx:1}]]) {
+     const root=document.createElement('div')
+     root.style.cssText='position:relative;width:48px;height:64px'
+     document.body.append(root)
+     mountVector(root,{width:48,height:64,atoms,effects},resolve,24,24,48,64,'winding')
+     if(!root.querySelector(effects?'canvas':'svg')) throw Error('wrong paint backend')
+   }
+   // Sample and draw use the same authored rule, not the same policy by coincidence.
+   if(sample('evenodd').points.some(inside)||!sample('nonzero').points.some(inside))
+     throw Error('sampling lost the authored fill rule')
+   window.vectorReady='ok'
+ } catch(error) {window.vectorReady=String(error)}
+ `,
+    'vector-path-fill-rule'
+  )
+  for (const x of [0, 48]) {
+    for (const [u, v] of [
+      [9, 10],
+      [9, 31],
+      [9, 52]
+    ])
+      assert.deepEqual(px(png, x + u, v), [255, 255, 255])
+    for (const [u, v] of [
+      [33, 10],
+      [36, 31],
+      [40, 52]
+    ])
+      assert.deepEqual(px(png, x + u, v), [255, 0, 0])
+    assert.deepEqual(px(png, x + 33, 52), [0, 255, 0], 'front atom still covers the interior')
+  }
+  assert.deepEqual(px(png, 5, 10), [0, 0, 255], 'the interior ring still has a stroke')
+  assert.deepEqual(px(png, 41, 31), [0, 0, 255], 'mirroring transforms both ring strokes')
+})
+
+test('矢量路径拒绝不支持的填充规则', async () => {
+  const { buildVectorLayer } = await import('../../packages/engine/compiler/src/adapters/vector-layer.ts')
+  assert.throws(
+    () =>
+      buildVectorLayer(
+        {
+          width: 8,
+          height: 8,
+          atoms: [
+            {
+              kind: 'path',
+              contours: [
+                [
+                  [0, 0],
+                  [4, 0],
+                  [4, 4]
+                ]
+              ],
+              closed: true,
+              fill: { kind: 'solid', token: 'ink' },
+              fillRule: 'invalid'
+            }
+          ]
+        },
+        () => '#000000'
+      ),
+    /E_VECTOR_FILL_RULE/
+  )
+})
+
 test('CT-VECTOR-PIXI-01 Pixi 挂载锚点连线，整层遮罩只保留中段', async () => {
   const png = await capture(
     `

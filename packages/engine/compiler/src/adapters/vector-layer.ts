@@ -1,7 +1,7 @@
 import { anchorRoute, pathAtPhase, type AnchorRouteInput } from '@framegantry/authoring/internal'
 import { particlesAtPhase, PARTICLE_BUDGET, type ParticleFieldSpec, type MotionPhaseSpec } from '@framegantry/game'
 import type { SpatialLayerEffect } from './layer-effects.ts'
-import { annularAtom, pathAtom, type Point, type Rect, type VectorAtom } from './vector-atom.ts'
+import { annularAtom, pathAtom, type Point, type Rect, type VectorAtom, type VectorFillRule } from './vector-atom.ts'
 
 /**
  * 组件能声明的矢量原子。
@@ -44,6 +44,8 @@ export type VectorAtomSpec =
       kind: 'path'
       contours: readonly (readonly Point[])[]
       closed: boolean
+      /** Interior of closed contours; omitted keeps evenodd. */
+      fillRule?: VectorFillRule
       fill?: VectorPaint
       stroke?: VectorStrokeSpec
     }
@@ -141,6 +143,7 @@ export function buildVectorAtoms(
       return pathAtom({
         contours: atom.contours,
         closed: atom.closed,
+        ...(atom.fillRule !== undefined ? { fillRule: atom.fillRule } : {}),
         ...(atom.fill ? { fill: paint(atom.fill, resolve) } : {}),
         ...(atom.stroke
           ? {

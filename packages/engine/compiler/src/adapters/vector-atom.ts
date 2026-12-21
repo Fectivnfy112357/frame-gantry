@@ -1,9 +1,11 @@
 /** 内部 SVG 适配器。只序列化受控原子，不接受作者提供的 SVG 标签。 */
 export type Point = readonly [number, number]
 export type Rect = readonly [number, number, number, number]
+export type VectorFillRule = 'evenodd' | 'nonzero'
 interface PathInput {
   contours: readonly (readonly Point[])[]
   closed: boolean
+  fillRule?: VectorFillRule
   fill?: Fill
   stroke?: Stroke
 }
@@ -24,14 +26,22 @@ type Stroke = Readonly<{
 }>
 const atomData = new WeakMap<
   object,
-  { d: string; fill: string | ((id: string) => string); stroke: string; paint?: Fill; line?: Stroke }
+  {
+    d: string
+    fillRule: VectorFillRule
+    fill: string | ((id: string) => string)
+    stroke: string
+    paint?: Fill
+    line?: Stroke
+  }
 >()
 export type VectorAtom = Readonly<{ readonly kind: 'vector-atom' }>
 
-function atom(d: string, fill?: Fill, stroke?: Stroke): VectorAtom {
+function atom(d: string, fill?: Fill, stroke?: Stroke, fillRule: VectorFillRule = 'evenodd'): VectorAtom {
   const value: VectorAtom = Object.freeze({ kind: 'vector-atom' })
   atomData.set(value, {
     d,
+    fillRule,
     fill: typeof fill === 'object' && fill !== null ? gradient(fill) : fill === undefined ? 'none' : color(fill),
     stroke: strokeAttributes(stroke),
     ...(fill !== undefined ? { paint: structuredClone(fill) } : {}),
@@ -60,7 +70,7 @@ export function drawVectorAtoms(ctx: CanvasRenderingContext2D, atoms: readonly V
         }
         ctx.fillStyle = g
       }
-      ctx.fill(path, 'evenodd')
+      ctx.fill(path, data.fillRule)
     }
     if (line) {
       ctx.strokeStyle = line.color
@@ -204,6 +214,8 @@ function rectAttributes([x, y, w, h]: Rect): string {
 }
 
 export function pathAtom(input: PathInput): VectorAtom {
+  if (input.fillRule !== undefined && input.fillRule !== 'evenodd' && input.fillRule !== 'nonzero')
+    throw new Error('E_VECTOR_FILL_RULE: expected evenodd or nonzero')
   if (!input.closed && input.fill !== undefined) throw new Error('E_VECTOR_OPEN_FILL: fill requires closed contours')
   if (!input.contours.length) throw new Error('E_VECTOR_CONTOUR: empty path')
   const d = input.contours
@@ -214,7 +226,7 @@ export function pathAtom(input: PathInput): VectorAtom {
       )
     })
     .join('')
-  return atom(d, input.fill, input.stroke)
+  return atom(d, input.fill, input.stroke, input.fillRule)
 }
 
 /**
@@ -259,7 +271,7 @@ export function renderVectorAtoms(
       .map((value, index) => {
         const data = atomData.get(value)
         if (!data) throw new Error('E_VECTOR_ATOM: expected an engine-created atom')
-        const { d, fill, stroke } = data
+        const { d, fill, stroke, fillRule } = data
         const id = prefix + group + index
         if (typeof fill === 'function') defs.push(fill(id))
         return (
@@ -267,7 +279,9 @@ export function renderVectorAtoms(
           d +
           '" fill="' +
           (typeof fill === 'string' ? fill : 'url(#' + id + ')') +
-          '" fill-rule="evenodd"' +
+          '" fill-rule="' +
+          fillRule +
+          '"' +
           stroke +
           '/>'
         )
