@@ -971,6 +971,7 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     domain: ReturnType<typeof createDomainMount>
     movePalmDecoration?(): void
     recipientHead?(): InstanceType<typeof T.Quaternion>
+    cornerTarget?(seconds: number): [number, number, number]
     readGaze?(seconds: number): {
       gaze: GazeReport | undefined
       head: number[]
@@ -990,7 +991,8 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     invalid?: 'water' | 'duplicate',
     spin = 0,
     held: 'no' | 'valid' | 'missing' = 'no',
-    gaze: boolean | 'neck' | 'neck-wide' | 'wrong-neck' | 'absent-neck' = false
+    gaze: boolean | 'neck' | 'neck-wide' | 'wrong-neck' | 'absent-neck' = false,
+    cornerTarget?: [number, number, number]
   ): Promise<Mounted> {
     const o = host()
     const frames = fps * 5
@@ -1108,14 +1110,10 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
                       ...(gaze
                         ? {
                             gaze: {
-                              target: { ...support, resultName: 'look-target' },
+                              target: cornerTarget ?? { ...support, resultName: 'look-target' },
                               window: [0.3, 0.55],
                               rig: {
-                                head: [
-                                  [-0.1, 0.1],
-                                  [-0.05, 0.05],
-                                  [0, 0]
-                                ],
+                                head: [[-0.1, 0.1], cornerTarget ? [-1, 1] : [-0.05, 0.05], [0, 0]],
                                 ...(typeof gaze === 'string' && {
                                   neck: {
                                     joint:
@@ -1132,8 +1130,8 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
                                             [0, 0]
                                           ] as const)
                                         : ([
-                                            [-0.25, 0.25],
-                                            [-0.32, 0.32],
+                                            cornerTarget ? [-0.5, 0.5] : [-0.25, 0.25],
+                                            cornerTarget ? [-0.1, 0.1] : [-0.32, 0.32],
                                             [0, 0]
                                           ] as const)
                                   }
@@ -1183,6 +1181,28 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
               },
               recipientHead() {
                 return o.scene.getObjectByName('support-actor:recipient')!.getObjectByName('head')!.quaternion.clone()
+              },
+              cornerTarget(seconds: number) {
+                take.setFrame(at(seconds))
+                const actor = o.scene.getObjectByName('support-actor:recipient')!
+                const head = actor.getObjectByName('head')!
+                const neck = actor.getObjectByName('neck')!
+                neck.parent!.updateWorldMatrix(true, false)
+                const local = (joint: typeof head, x: number, y: number) =>
+                  new T.Matrix4().compose(
+                    joint.position,
+                    new T.Quaternion().setFromEuler(new T.Euler(x, y, 0, 'YXZ')),
+                    joint.scale
+                  )
+                const world = neck
+                  .parent!.matrixWorld.clone()
+                  .multiply(local(neck, -0.5, -0.1))
+                  .multiply(local(head, -0.1, -1))
+                return new T.Vector3()
+                  .setFromMatrixColumn(world, 2)
+                  .normalize()
+                  .add(new T.Vector3().setFromMatrixPosition(world))
+                  .toArray()
               },
               readGaze(seconds: number) {
                 take.setFrame(at(seconds))
@@ -1270,6 +1290,14 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     const reached = reachable.readGaze!(0.375)
     assert.equal(reached.gaze?.satisfied, true, JSON.stringify(reached.gaze))
     assert.ok(reached.gaze!.radians < 1e-10)
+    const targetAtBound = handoff.cornerTarget!(0.375)
+    const corner = await mount(undefined, -0.1, 24, undefined, 0.6, 'valid', 'neck', targetAtBound)
+    const atBound = corner.readGaze!(0.375)
+    assert.equal(atBound.gaze?.satisfied, true, JSON.stringify(atBound.gaze))
+    assert.ok(atBound.gaze!.radians < 1e-10)
+    assert.deepEqual(corner.at(0.375), handoff.at(0.375))
+    corner.readGaze!(0.9)
+    assert.deepEqual(corner.readGaze!(0.375), atBound)
     const released = twoJoint.readGaze!(0.56)
     assert.equal(released.gaze, undefined)
     assert.deepEqual(released.neck, [0, 0, 0, 1])

@@ -158,6 +158,133 @@ export function bindStanceGaze(
       receipt: { joint, applied, axisResidual }
     }
   }
+  function solveHeadNeck(
+    joint: string,
+    limits: readonly AxisRange[],
+    parent: InstanceType<(typeof import('three'))['Matrix4']>,
+    neck: typeof head,
+    target: InstanceType<(typeof import('three'))['Vector3']>
+  ) {
+    const clamp = (a: number, [min, max]: AxisRange) => Math.min(max, Math.max(min, a))
+    const clampAxes = (angles: Vec3, axes: readonly AxisRange[]) =>
+      axes.map((range, i) => clamp(angles[i]!, range)) as Vec3
+    const neutral: Vec3 = [0, 0, 0]
+    const neckNeutral = clampAxes(neutral, limits)
+    const headNeutral = clampAxes(neutral, headAxes)
+    const neckMatrix = new T.Matrix4()
+    const headMatrix = new T.Matrix4()
+    const inverse = new T.Matrix4()
+    const euler = new T.Euler()
+    const rotation = new T.Quaternion()
+    const desired = new T.Vector3()
+    const actual = new T.Vector3()
+    const cross = new T.Vector3()
+    const direction = new T.Vector3()
+    type Candidate = { neck: Vec3; head: Vec3; requested: Vec3; error: number; neckTurn: number; headTurn: number }
+    const state: { best?: Candidate } = {}
+    const residualTie = 1e-12
+
+    function poseNeck(axes: Vec3) {
+      rotation.setFromEuler(euler.set(...axes, 'YXZ'))
+      neckMatrix.compose(neck.position, rotation, neck.scale).premultiply(parent)
+    }
+
+    function desiredLocal(matrix: typeof parent, position: typeof direction, forwardScale: number): Vec3 | null {
+      const determinant = matrix.determinant()
+      if (!Number.isFinite(determinant) || determinant === 0) return null
+      direction.copy(target).applyMatrix4(inverse.copy(matrix).invert()).sub(position)
+      if (forwardScale < 0) direction.negate()
+      const length = Math.hypot(direction.x, direction.y, direction.z)
+      if (!Number.isFinite(length) || length === 0) return null
+      return [-Math.atan2(direction.y, Math.hypot(direction.x, direction.z)), Math.atan2(direction.x, direction.z), 0]
+    }
+
+    function consider(neckAxes: Vec3, headAxes: Vec3, requested: Vec3) {
+      rotation.setFromEuler(euler.set(...headAxes, 'YXZ'))
+      headMatrix.compose(head.position, rotation, head.scale).premultiply(neckMatrix)
+      desired.setFromMatrixPosition(headMatrix).negate().add(target)
+      actual.setFromMatrixColumn(headMatrix, 2)
+      const desiredLength = Math.hypot(desired.x, desired.y, desired.z)
+      const actualLength = Math.hypot(actual.x, actual.y, actual.z)
+      if (!(desiredLength > 0 && actualLength > 0) || !Number.isFinite(desiredLength + actualLength)) return
+      desired.divideScalar(desiredLength)
+      actual.divideScalar(actualLength)
+      const error = Math.atan2(cross.crossVectors(actual, desired).length(), actual.dot(desired))
+      const neckTurn = Math.hypot(...neckAxes)
+      const headTurn = Math.hypot(...headAxes)
+      const best = state.best
+      if (
+        !best ||
+        error < best.error - residualTie ||
+        (Math.abs(error - best.error) <= residualTie &&
+          (neckTurn < best.neckTurn || (neckTurn === best.neckTurn && headTurn < best.headTurn)))
+      )
+        state.best = { neck: neckAxes, head: headAxes, requested, error, neckTurn, headTurn }
+    }
+
+    function wrapped(angle: number) {
+      return angle > Math.PI ? angle - Math.PI * 2 : angle < -Math.PI ? angle + Math.PI * 2 : angle
+    }
+
+    function evaluate(axes: Vec3, additionalHead?: Vec3) {
+      poseNeck(axes)
+      const requested = desiredLocal(neckMatrix, head.position, head.scale.z)
+      if (!requested) return
+      if (additionalHead) consider(axes, additionalHead, requested)
+      // Equivalent YXZ forward orientations can fall on opposite sides of
+      // an axis bound even though they represent one line of sight.
+      consider(axes, clampAxes(requested, headAxes), requested)
+      const opposite: Vec3 = [wrapped(Math.PI - requested[0]), wrapped(requested[1] + Math.PI), 0]
+      consider(axes, clampAxes(opposite, headAxes), opposite)
+      consider(axes, headNeutral, requested)
+    }
+
+    evaluate(neckNeutral)
+    if (!state.best || state.best.error > residualTie) {
+      const greedy = desiredLocal(parent, neck.position, 1)
+      if (greedy) evaluate(clampAxes(greedy, limits))
+      // Explore a deterministic bounded set, then refine using only legal
+      // rotations. Scoring uses the displaced head origin and world forward
+      // under the actual affine parent chain, not independent joint aims.
+      const seeds = limits.map(([min, max], i) => [...new Set([neckNeutral[i]!, min, max, (min + max) / 2])])
+      for (const x of seeds[0]!) for (const y of seeds[1]!) for (const z of seeds[2]!) evaluate([x, y, z])
+      const steps = [...limits, ...headAxes.slice(0, 2)].map(([min, max]) => (max - min) / 4)
+      for (let pass = 0; pass < 28 && state.best && state.best.error > residualTie; pass++) {
+        const seed: Candidate = state.best
+        for (let axis = 0; axis < steps.length; axis++) {
+          if (!steps[axis]) continue
+          for (const sign of [-1, 1]) {
+            if (axis < 3) {
+              const angles: Vec3 = [...seed.neck]
+              angles[axis] = clamp(angles[axis]! + sign * steps[axis]!, limits[axis]!)
+              evaluate(angles, seed.head)
+            } else {
+              const angles: Vec3 = [...seed.head]
+              angles[axis - 3] = clamp(angles[axis - 3]! + sign * steps[axis]!, headAxes[axis - 3]!)
+              evaluate(seed.neck, angles)
+            }
+          }
+        }
+        if (state.best === seed) for (let axis = 0; axis < steps.length; axis++) steps[axis] = steps[axis]! / 2
+      }
+    }
+    const chosen = state.best
+    if (!chosen) return reject('target has no representable head/neck line of sight')
+    const result = (joint: string, applied: Vec3, axisResidual: Vec3) => ({
+      rotation: new T.Quaternion().setFromEuler(new T.Euler(...applied, 'YXZ')),
+      receipt: { joint, applied, axisResidual }
+    })
+    return {
+      // The neck contributes to the shared aim, not to a second independent
+      // target. Only the final head sightline has a requested orientation.
+      neck: result(joint, chosen.neck, [0, 0, 0]),
+      head: result(
+        'head',
+        chosen.head,
+        chosen.requested.map((value, i) => (i < 2 ? wrapped(value - chosen.head[i]!) : 0)) as Vec3
+      )
+    }
+  }
   return {
     prepare(seconds: number, placement: { position: Vec3; quaternion: readonly [number, number, number, number] }) {
       if (!Number.isFinite(seconds)) return reject('source seconds')
@@ -182,19 +309,15 @@ export function bindStanceGaze(
           root.scale
         )
       )
-      let neckResult: ReturnType<typeof rotateJoint> | undefined
       for (const node of chain) {
-        if (node === neck && neckAxes && neckSpec) {
-          neckResult = rotateJoint(neckSpec.joint, neckAxes, mounted, node.position, target)
-          // Use the pose being prepared, not the old quaternion still on the
-          // rendered skeleton. Only the rig writes the composed result.
-          mounted.multiply(new T.Matrix4().compose(node.position, neckResult.rotation, node.scale))
-        } else {
-          if (node.matrixAutoUpdate) node.updateMatrix()
-          mounted.multiply(node.matrix)
-        }
+        if (node === neck) break
+        if (node.matrixAutoUpdate) node.updateMatrix()
+        mounted.multiply(node.matrix)
       }
-      const headResult = rotateJoint('head', headAxes, mounted, head.position, target)
+      const pair =
+        neck && neckAxes && neckSpec ? solveHeadNeck(neckSpec.joint, neckAxes, mounted, neck, target) : undefined
+      const neckResult = pair?.neck
+      const headResult = pair?.head ?? rotateJoint('head', headAxes, mounted, head.position, target)
       return {
         rotations: {
           head: headResult.rotation,
@@ -216,7 +339,9 @@ export function bindStanceGaze(
             actualDirection: actual.toArray(),
             radians,
             axisResidual: headResult.receipt.axisResidual,
-            satisfied: radians <= 1e-8 && headResult.receipt.axisResidual.every((amount) => Math.abs(amount) <= 1e-8),
+            satisfied:
+              radians <= 1e-8 &&
+              (pair !== undefined || headResult.receipt.axisResidual.every((amount) => Math.abs(amount) <= 1e-8)),
             ...(neckResult && { joints: [neckResult.receipt, headResult.receipt] })
           }
         }
