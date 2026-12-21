@@ -9,7 +9,7 @@
 | 单元与契约 | `npm test` | 算法、错误路径、装配、捕获接纳和引擎页面行为 |
 | 契约 | `npm run test:contract` | 运行真实引擎入口的正反例；部分需要浏览器或图形环境 |
 | 检查规则 | `npm run test:gates` | 应通过的输入被误报、故障被漏报、证据不符合检查口径 |
-| 文档表格 | `npm run md:lint` | Markdown 表格结构问题，不验证引擎行为 |
+| 文档 | `npm run docs:check`、`npm run md:lint` | 相对链接、导航、包目录覆盖和表格结构；不验证引擎行为 |
 
 ## 如何写回归
 

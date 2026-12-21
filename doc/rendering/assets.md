@@ -26,11 +26,13 @@ Three 适配器用 `light('key')` 或 `light('fill')` 创建受主题调色的�
 
 [工具锁](../../src/tooling/scripts/blender/blender.lock.json) 指定 Blender 版本、平台和导出参数。[源任务清单](../../src/tooling/scripts/blender/blender.sources.json) 记录需要从工程导出的资产。程序化生成的模型不要标成 Blender 导出物。
 
-| 命令 | 适用情形 |
+当前没有随项目 CLI 注册的 Blender 命令。以下保留的仓内脚本供调用方显式执行；外部工程用 `--root` 指定工程根，另用 `--lock`、`--sources` 指定自己的工具锁和源任务清单。空任务清单不能证明外部模型已经验证。
+
+| 脚本 | 适用情形 |
 |---|---|
-| `npm run blender:verify` | 检查锁、清单、已提交模型与源任务之间的一致性 |
-| `npm run blender:build` | 按清单执行构建，需准备对应的 Blender 环境 |
-| `npm run blender:verify:full` | 需要复核真实导出环境与构建过程时使用 |
+| `node --experimental-strip-types src/tooling/scripts/blender/verify-pipeline.mjs` | 检查锁、清单、已提交模型与源任务之间的一致性 |
+| `node --experimental-strip-types src/tooling/scripts/blender/build-assets.mjs` | 按清单执行构建，需准备对应的 Blender 环境 |
+| `node --experimental-strip-types src/tooling/scripts/blender/verify-pipeline.mjs --full` | 附加检查真实导出环境与最小场景的导出行为 |
 
 [导出测试](../../tests/gates/blender-export.test.ts) 包含故障注入和模拟导出器。没有声明源任务时，清单检查通过不能证明真实工程导出或跨平台字节一致。
 
