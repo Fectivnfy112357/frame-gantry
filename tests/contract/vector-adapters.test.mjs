@@ -343,3 +343,167 @@ try {
   assert.ok(opaque[0] > opaque[1] && opaque[1] > opaque[2])
   assert.ok(translucent.every((value, i) => Math.abs(value - (opaque[i] + backdrop[i]) / 2) <= 2))
 })
+
+test('native vector, raster, Pixi and Three effects preserve crop order, alpha edges and independent emissive input', async () => {
+  const source = (mode) => `
+import * as P from 'pixi.js'
+import * as T from 'three'
+import { mountVector } from './packages/engine/compiler/src/adapters/vector-page.ts'
+import { bindRasterPage } from './packages/engine/compiler/src/adapters/raster-page.ts'
+import { installPixiRuntime } from './packages/engine/compiler/src/adapters/pixi-page.ts'
+import { installThreeRuntime } from './packages/engine/compiler/src/adapters/three-page.ts'
+try {
+ const w=48,h=32,mode=${JSON.stringify(mode)},emits=mode==='glow'||mode==='hot-glow'
+ const crop={kind:'crop',rect:[22,4,12,24]}
+ const blur={kind:'blur',footprintPx:4}
+ const glow={kind:'glow',footprintPx:4,gain:mode==='hot-glow'?3e38:1}
+ const effects=mode==='crop-first'?[crop,blur]:mode==='blur-first'?[blur,crop]:emits?[glow]:[]
+ function panel(i) {
+   const el=document.createElement('div')
+   el.style.cssText='background:#102030;position:absolute;width:48px;height:32px;left:'+((i%2)*48)+'px;top:'+(Math.floor(i/2)*32)+'px'
+   document.body.append(el)
+   return el
+ }
+ const rectangle=(x,y,ww,hh,token)=>({kind:'path',contours:[[[x,y],[x+ww,y],[x+ww,y+hh],[x,y+hh]]],closed:true,fill:{kind:'solid',token}})
+ const visualTokens={ink:'#ff000080',light:'#00ff00'}
+ mountVector(panel(0),{width:w,height:h,atoms:[rectangle(11,8,12,16,'ink')],
+   effects,...(emits?{emissive:[rectangle(28,8,3,16,'light')]}:{})},(token)=>visualTokens[token],24,2,w,h,'vector')
+ const raster=bindRasterPage('raster')
+ function image(scope,c,x0,x1) {
+   const img=scope.api.create(w,h)
+   for(let y=8;y<24;y++) for(let x=x0;x<x1;x++) scope.api.setPixel(img,x,y,c)
+   return img
+ }
+ const ink=[255,0,0,128],light=[0,255,0,255]
+ const rendered=raster.applyEffects(image(raster,ink,11,23),effects,emits?image(raster,light,28,31):undefined)
+ const probe=document.createElement('canvas'); probe.width=w;probe.height=h;panel(1).append(probe)
+ if(rendered.image) probe.getContext('2d').putImageData(new ImageData(raster.api.bytes(rendered.image),rendered.image.width,rendered.image.height),rendered.x,rendered.y)
+ const pixels=bindRasterPage('pixi')
+ const pixi=installPixiRuntime({PIXI:P,document,console,ImageData}).create(panel(2),{width:w,height:h,tokens:{},instancePath:'pixi'},pixels)
+ const texture=pixi.texture({width:w,height:h,effects})
+ texture.commit(image(pixels,ink,11,23),emits?{emissive:image(pixels,light,28,31)}:undefined)
+ pixi.render(0)
+ const cfg={width:w,height:h,tokens:{},captureAlpha:true,clearColor:'#000000',instancePath:'Three',
+   material:{clearcoat:null,transmission:null,ior:null,roughness:.5,metalness:0},
+   post:{enabled:true,bloom:{threshold:1,strength:0},grain:0,vignette:0},shadows:{enabled:false},
+   camera:{position:[0,0,16],lookAt:[0,0,0],near:.1,far:100,fov:90}}
+ const three=installThreeRuntime({THREE:T,document,console}).create(panel(3),cfg)
+ const main=new T.Mesh(new T.PlaneGeometry(12,16),new T.MeshBasicMaterial({color:'#ff0000',transparent:true,opacity:0.5,depthWrite:false}))
+ main.position.x=-7
+ three.scene.add(main)
+ const lamp = new T.Mesh(new T.PlaneGeometry(3,16),new T.MeshStandardMaterial({color:'#000000',emissive:'#00ff00',emissiveIntensity:.55}))
+ lamp.position.x=5.5
+ if(mode==='off'||emits) three.scene.add(lamp)
+ three.layerEffects(effects,emits?{emissive:[lamp]}:undefined)
+ three.render(0,0,24)
+ window.vectorReady='ok'
+} catch(e) {window.vectorReady=String(e.stack||e)}
+`
+  const before = await capture(source('crop-first'), 'layer-crop-then-blur')
+  const after = await capture(source('blur-first'), 'layer-blur-then-crop')
+  const off = await capture(source('off'), 'layer-no-effects')
+  const lit = await capture(source('glow'), 'layer-glow')
+  const hot = await capture(source('hot-glow'), 'layer-hot-glow')
+  for (const [x, y] of [
+    [0, 0],
+    [48, 0],
+    [0, 32],
+    [48, 32]
+  ]) {
+    const point = (img, xx, yy) => px(img, x + xx, y + yy)
+    assert.deepEqual(point(before, 21, 15), [16, 32, 48])
+    assert.deepEqual(point(after, 21, 15), [16, 32, 48])
+    assert.ok(
+      point(after, 22, 15)[0] >= point(before, 22, 15)[0] + 4,
+      JSON.stringify({ x, y, before: point(before, 22, 15), after: point(after, 22, 15) })
+    )
+    assert.ok(point(before, 22, 15)[0] > 30, 'real partial coverage rather than a copy of the backdrop')
+    assert.ok(
+      point(lit, 26, 15)[1] > point(off, 26, 15)[1] + 8,
+      JSON.stringify({ x, y, lit: point(lit, 26, 15), off: point(off, 26, 15) })
+    )
+    assert.deepEqual(point(lit, 2, 2), point(off, 2, 2))
+    assert.deepEqual(point(hot, 2, 2), point(off, 2, 2))
+    assert.ok(point(hot, 26, 15)[1] > 240, 'large finite gain saturates lit color without changing zero')
+  }
+})
+
+test('local native intermediates are opt-in, reused and retired with their owning surface', async () => {
+  await capture(
+    `
+import * as P from 'pixi.js'
+import * as T from 'three'
+import { bindRasterPage } from './packages/engine/compiler/src/adapters/raster-page.ts'
+import { installPixiRuntime } from './packages/engine/compiler/src/adapters/pixi-page.ts'
+import { installThreeRuntime } from './packages/engine/compiler/src/adapters/three-page.ts'
+try {
+ const growing=[{kind:'blur',footprintPx:2},{kind:'blur',footprintPx:4},{kind:'blur',footprintPx:6}]
+ const live=new Set()
+ let pixiAllocations=0
+ const PIXI={...P,RenderTexture:{create(spec){
+   const rt=P.RenderTexture.create(spec)
+   const release=rt.destroy
+   pixiAllocations++
+   live.add(rt)
+   rt.destroy=function(...args){live.delete(rt);return release.apply(this,args)}
+   return rt
+ }}}
+ const scope=bindRasterPage('shared')
+ const pixi=installPixiRuntime({PIXI,document,console,ImageData}).create(document.body,{width:48,height:32,tokens:{},instancePath:'pixi'},scope)
+ const draw=(dst,w,h)=>{dst.commit(scope.api.create(w,h,[255,0,0,128]));pixi.render(0)}
+ const idle=pixi.texture({width:16,height:16,effects:[{kind:'blur',footprintPx:0}]})
+ draw(idle,16,16)
+ if(pixiAllocations) throw Error('identity Pixi chain allocated a target')
+ idle.dispose()
+ const first=pixi.texture({width:16,height:16,effects:growing})
+ draw(first,16,16)
+ draw(first,16,16)
+ if(live.size!==2||pixiAllocations!==2) throw Error('Pixi must reuse two real native slots: '+[live.size,pixiAllocations])
+ first.dispose()
+ if(live.size!==0) throw Error('retired Pixi backing targets still live')
+ const resized=pixi.texture({width:24,height:20,effects:growing})
+ draw(resized,24,20)
+ if(live.size!==2||pixiAllocations!==4) throw Error('new size did not obtain its own backing targets')
+ pixi.dispose()
+ if(live.size!==0) throw Error('Pixi mount leaked owned effect targets')
+
+ const alive=new Set()
+ class Target extends T.WebGLRenderTarget {
+   constructor(...args){super(...args);alive.add(this)}
+   dispose(){alive.delete(this);super.dispose()}
+ }
+ const THREE={...T,WebGLRenderTarget:Target}
+ const cfg={width:48,height:32,tokens:{},captureAlpha:true,clearColor:'#000000',instancePath:'Three',
+   material:{clearcoat:null,transmission:null,ior:null,roughness:.5,metalness:0},
+   post:{enabled:true,bloom:{threshold:1,strength:0},grain:0,vignette:0},shadows:{enabled:false},
+   camera:{position:[0,0,16],lookAt:[0,0,0],near:.1,far:100,fov:90}}
+ const runtime=installThreeRuntime({THREE,document,console})
+ const baseline=runtime.create(document.body,cfg)
+ baseline.layerEffects([{kind:'glow',footprintPx:4,gain:0}])
+ baseline.render(0,0,24)
+ const base=alive.size
+ if(base!==1) throw Error('default Three path should have only its one existing post target: '+base)
+ baseline.dispose()
+ if(alive.size!==0) throw Error('baseline targets still live')
+ const actual=runtime.create(document.body,cfg)
+ actual.layerEffects(growing)
+ actual.render(0,0,24)
+ actual.render(1,1,24)
+ if(alive.size!==base+3) throw Error('Three needs composite and two bounded scratch targets: '+alive.size)
+ actual.dispose()
+ if(alive.size!==0) throw Error('Three mount leaked effect targets')
+ const alien=runtime.create(document.body,cfg)
+ const unowned=new T.Mesh(new T.PlaneGeometry(4,4),new T.MeshStandardMaterial({emissive:'#ff0000'}))
+ alien.layerEffects([{kind:'glow',footprintPx:2,gain:1}],{emissive:[unowned]})
+ let refused=false
+ try { alien.render(0,0,24) } catch(e) { refused=e.code==='E_DOMAIN_LAYER_EFFECT' }
+ if(!refused) throw Error('imported an unowned glow mesh')
+ unowned.geometry.dispose()
+ unowned.material.dispose()
+ alien.dispose()
+ window.vectorReady='ok'
+} catch(e) {window.vectorReady=String(e.stack||e)}
+`,
+    'native-layer-lifetimes'
+  )
+})

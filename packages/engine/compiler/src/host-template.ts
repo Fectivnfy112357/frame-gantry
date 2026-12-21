@@ -632,7 +632,7 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], optionalRefs: Object.create(null), boundRefs: Object.create(null), theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
-    '  var draining=null; function disposeInstances(){ if(draining)return draining; if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); draining=DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}).then(function(){Object.values(components).forEach(function(o){ ["rasterScope","threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); });}); return draining; }',
+    '  var draining=null; function disposeInstances(){ if(draining)return draining; if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); draining=DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}).then(function(){Object.values(components).forEach(function(o){ o.vectors.forEach(function(draw){if(typeof draw.dispose==="function")try{draw.dispose()}catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))}}); o.vectors.length=0; ["rasterScope","threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); });}); return draining; }',
     '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) disposeInstances(); });',
     '  var SCENE_PREPARED = JSON.parse(' +
       JSON.stringify(encodeCheckpointJson(scenePreparations ?? {})).replace(/</g, '\\u003c') +
@@ -813,7 +813,7 @@ function bootstrap(
     '  function readSeed(inst){if(!inst.seedRead){inst.seedRead=true; console.info("__renderSdk:seed-read "+JSON.stringify({path:inst.p,seed:inst.seed}));} return inst.seed;}',
     '  function runMount(o2) {',
     '    return Promise.resolve().then(function () {',
-    '    var inst = o2.inst; o2.rasterScope = RASTER_API ? window.__renderSdkRaster.bindRasterPage(inst.p) : null; o2.raster = o2.rasterScope ? Object.freeze(Object.assign({},o2.rasterScope.api,{screenStep:RASTER_API.screenStep})) : null;',
+    '    var inst = o2.inst; o2.rasterScope = RASTER_API ? window.__renderSdkRaster.bindRasterPage(inst.p) : null; o2.raster = o2.rasterScope ? Object.freeze(Object.assign({},o2.rasterScope.api,{screenStep:RASTER_API.screenStep,effects:o2.rasterScope.applyEffects})) : null;',
     '    if (inst.t) { if(SCENE3D_FAILURE) throw SCENE3D_FAILURE; if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null' +
       (wantsFocus ? ', focusFor(o2)' : ', undefined') +
       (cameraWitness ? ', true' : '') +
@@ -833,6 +833,7 @@ function bootstrap(
         ? 'if(inst.p===' + JSON.stringify(preview) + ' && inst.cid==="shot.game-race")extras.localVehiclePreview=true;'
         : ''),
     '    if (o2.threeApi) extras.multisample = o2.threeApi.multisample;',
+    '    extras.layerEffects=function(chain,sources){ if(o2.threeApi)return o2.threeApi.layerEffects(chain,sources); throw Object.assign(new Error(inst.p+": no native Three output; declare effects on an owned vector, raster, or Pixi source"),{code:"E_DOMAIN_LAYER_EFFECT"}); };',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
     '    for (var kp in px) extras[kp] = px[kp];',

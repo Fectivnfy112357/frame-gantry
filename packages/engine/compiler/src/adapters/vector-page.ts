@@ -2,6 +2,7 @@ import { containPanel } from '@framegantry/authoring/internal'
 import { buildVectorLayer, type VectorLayerSpec, type ResolveToken } from './vector-layer.ts'
 import { prepareVectorEffects, type ReadableOutput } from './layer-effects.ts'
 import { renderVectorAtoms } from './vector-atom.ts'
+import { nativeVectorPainter, timedVector } from './vector-surface.ts'
 
 let serial = 0
 const vectorHosts = new WeakSet<Element>()
@@ -48,7 +49,7 @@ export function mountVector(
     bounds: { x: 0, y: 0, width: spec.width, height: spec.height },
     owner
   }
-  const dynamic = [...spec.atoms, ...(spec.mask ?? [])].some((a) => a.kind === 'marker' || a.kind === 'particles')
+  const dynamic = timedVector(spec)
   const holder = document.createElement('div')
   holder.style.position = 'absolute'
   holder.style.left = '0'
@@ -61,6 +62,37 @@ export function mountVector(
     const sy = parseFloat(root.style.height) / height
     holder.style.transform =
       'translate(' + x + 'px,' + y + 'px) scale(' + sx + ',' + sy + ') translate(' + -x + 'px,' + -y + 'px)'
+  }
+  if (spec.effects !== undefined) {
+    const snapshot = structuredClone(spec)
+    const sample = (frame: number) => buildVectorLayer(snapshot, resolve, { clock, frame })
+    const layer = sample(0)
+    const native = nativeVectorPainter(layer, owner)
+    if (native) {
+      const canvas = native.canvas
+      canvas.style.cssText =
+        'position:absolute;left:' + left + 'px;top:' + top + 'px;width:' + w + 'px;height:' + h + 'px'
+      holder.appendChild(canvas)
+      try {
+        native.draw(layer)
+        root.appendChild(holder)
+        vectorHosts.add(holder)
+      } catch (error) {
+        native.dispose()
+        throw error
+      }
+      return Object.assign(
+        (frame: number) => {
+          if (dynamic) native.draw(sample(frame))
+        },
+        {
+          dispose() {
+            native.dispose()
+            holder.remove()
+          }
+        }
+      )
+    }
   }
   function draw(frame: number) {
     const layer = buildVectorLayer(spec, resolve, { clock, frame })

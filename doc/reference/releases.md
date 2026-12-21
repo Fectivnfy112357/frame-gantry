@@ -32,6 +32,10 @@ SDK 支持[一次性本地视频平面](../../packages/sdk/api/docs/assembly-sdk
 
 安装包可通过 `describe('drawing.part-pattern')` 查到二维部件图案组件，使用现有装配槽控制轮廓、表面带和重复位置；不需要迁移装配文档。可选表面浮雕、软透射与重叠接触暗部；默认仍为平面。圆端、连续椭圆承托与螺旋密度梯度可选，并由相同部件组件求解。可为同组件的命名部件组声明共享拱面与倾角，由绘制层按每个样本深度合成；不修改装配格式。示例见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#装配二维部件图案)。
 
+### 局部图层效果
+
+组件可在四种原生输出上选用[有序裁剪、模糊与泛光](../../packages/sdk/api/docs/assembly-sdk.md#局部图层效果)。默认不启用，不需要迁移装配文件。泛光需明确同一挂载的发光输入，普通 DOM 不会被隐式转换成图像。
+
 ### 三维镜头编排
 
 直接挂载站、坐、走的群体使用组件宿主的 [`ctx.scene3d.character.crowd(actors)`](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。不再提供平铺的群体入口。同组显式 `label` 必须唯一，具名成员重排不会改变其节奏；已存在的镜头 `cast` 声明不变。

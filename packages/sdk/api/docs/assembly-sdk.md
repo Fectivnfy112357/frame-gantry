@@ -207,6 +207,28 @@ opts.dom.vectorLayer({
 
 Pixi 使用 `await opts.pixi.vectorLayer(spec)`，three 使用 `await opts.vectorLayer(spec)`。DOM 按容器等比居中，Pixi 的位置是左上角，three 的位置是平面中心。三种入口都支持多轮廓 path、arc、命名面板间的 route、沿弧长的 marker 和 particles。可用 `clip: [x,y,w,h]` 裁剪，或用 `mask` 声明另一组原子，以其合成 alpha 作用于本层。裁剪按各自矢量层的局部坐标与输出范围相交；没有交集时本层透明，不影响相邻层。遮罩和内容共享粒子预算。时钟由宿主根据实例起点和帧率提供，跳帧时重新计算。三维体积与遮挡仅支持显式世界盒。
 
+## 局部图层效果
+
+随包示例 `examples/scenery/ordered-layer-effects.json` 展示四种输出的同一组局部效果。效果写在组件代码中，不写入装配 JSON。数组就是执行顺序；坐标是所选原生图层的左上角像素坐标，不是世界坐标。省略或传空数组保持原画面，不创建效果中间目标。
+
+```js
+const effects = [
+  { kind: 'crop', rect: [20, 12, 80, 48] },
+  { kind: 'blur', footprintPx: 4 }
+]
+```
+
+裁剪使用非空整数半开矩形，裁剪后的区域一直约束本链。先裁再模糊不会读被裁去的像素；先模糊再裁剪，区域内可以看到由邻近像素贡献的柔边。模糊足迹是双轴各自的最大整数像素读距；颜色按线性光的预乘透明度混合。泛光使用 `{ kind: 'glow', footprintPx: 4, gain: 1 }`，只读当前图层显式声明的发光来源，不从亮色或邻层猜遮罩。
+
+| 原生来源 | 调用方式 | 发光数据 |
+| --- | --- | --- |
+| 矢量原子 | `opts.dom.vectorLayer({ width, height, atoms, effects })`；Pixi/Three 的矢量装配也可声明同样的属性 | 同一矢量声明的 `emissive` 原子列表，和内容、遮罩同坐标 |
+| 受控栅格 | `ctx.raster.effects(image, effects, emissiveImage)` 返回 `{ x, y, image }`；空裁剪得到 `image: null` | 当前挂载签发、与底图同尺寸的图像 |
+| Pixi 原生纹理 | `ctx.pixi.texture({ width, height, x, y, effects })`，每次 `commit(image, { emissive })` | 当前挂载签发、和这次底图同时提交的同尺寸图像；未用泛光时不传 |
+| Three 合成图层 | 在 `mount` 中调用一次 `opts.layerEffects(effects, { emissive: [mesh] })`，不需要泛光则省略第二个参数 | 当前场景实际采用的显式网格及其自发光材质 |
+
+输入不可读、来源不属当前挂载、超原生目标范围或缺来源时报 `E_DOMAIN_LAYER_EFFECT`；不会给普通 DOM 截图作为替代。独立的原生栅格／矢量表面和 Three 视口仍是最外层的输出裁界，应给边缘柔化留出相应透明留白。Pixi 的受控纹理可在所布置的目标内部向外扩边。Three 的局部链在本场景合成后处理，不支持以该图层作为不透明快门合成的输入，也不充当几何遮挡见证。
+
 ## 曝光后叠字幕和界面
 
 需要让字幕避开快门曝光时，在 `compileAssembly` 选项传 `subframe: true` 和 `displayReferenceInstances: ['caption']`，其中 `caption` 是装配中明确存在的 DOM 实例路径。再通过 `renderArtifact(artifact, plan, { ...captureOptions, exposure })` 执行快门采样并读取 `finalFrames`。这是 SDK 编译选项，不是装配 JSON 字段；没有启用曝光时绘制方式保持不变。 同一 `renderArtifact` 可同时指定连续的技术分段与曝光；`resume: true` 只复用原始捕获和曝光序列均已验证的完整段，技术分段不截断快门。

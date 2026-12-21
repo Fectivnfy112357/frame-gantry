@@ -6,6 +6,7 @@
  */
 import {
   imageBytes,
+  bytesOf,
   isRasterImage,
   channelOffset,
   compositeMaterials,
@@ -35,7 +36,8 @@ import {
 } from '@framegantry/raster/browser'
 import { resolvePanel } from './raster.ts'
 import type { RasterPageApi } from './raster.ts'
-import { planLayerEffects, type ReadableOutput } from './layer-effects.ts'
+import { nativeLayer, spatialPasses, type SpatialLayerEffect } from './layer-effects.ts'
+import { effectPixels } from './layer-effect-pixels.ts'
 
 const operators: Omit<RasterPageApi, 'crop'> = {
   version: 1,
@@ -64,11 +66,6 @@ const operators: Omit<RasterPageApi, 'crop'> = {
   upscale: upscaleNearest,
   parseColor: parseHex
 }
-
-// A CPU raster has one pixel per local unit. Component placement happens
-// later, at its actual texture/sprite, not when a buffer is cropped.
-const imageToOutput = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-const noSources = new Set<never>()
 
 export function bindRasterPage(owner: string) {
   let active = true
@@ -100,6 +97,47 @@ export function bindRasterPage(owner: string) {
       return result
     }
   }
+  function outputOf(image: RasterImage, operation: string) {
+    check()
+    if (!isRasterImage(image))
+      throw new RasterError('E_RASTER_NOT_IMAGE', 'object is not an engine-issued raster image')
+    const serial = images.get(image)
+    if (serial === undefined)
+      throw Object.assign(
+        new Error(owner + '/raster/' + operation + ': source has no readable output owned by this mount'),
+        {
+          code: 'E_DOMAIN_LAYER_EFFECT'
+        }
+      )
+    return nativeLayer(owner, 'raster/' + serial, 'raster', image.width, image.height, 'srgb', 'straight')
+  }
+  function applyEffects(image: RasterImage, effects: readonly SpatialLayerEffect[], emissive?: RasterImage) {
+    const output = outputOf(image, 'effects')
+    if (emissive !== undefined) {
+      outputOf(emissive, 'emissive')
+      if (emissive.width !== image.width || emissive.height !== image.height)
+        throw Object.assign(new Error(output.id + ': emissive source must use the same pixel coordinates'), {
+          code: 'E_DOMAIN_LAYER_EFFECT'
+        })
+    }
+    // The issued image defines the native raster surface, including transparent
+    // headroom for halos. Results never escape its allocated pixel extent.
+    const source = bytesOf(image)
+    const result = effectPixels(
+      output,
+      source,
+      effects,
+      (size) => size.width <= image.width && size.height <= image.height,
+      output.bounds,
+      emissive === undefined ? undefined : bytesOf(emissive)
+    )
+    const { x, y, width, height } = result.bounds
+    if (!width || !height) return { x, y, image: null }
+    if (result.rgba === source) return { x, y, image }
+    const filtered = createImage(width, height)
+    bytesOf(filtered).set(result.rgba)
+    return { x, y, image: issue(filtered) }
+  }
   const api: RasterPageApi = {
     ...operators,
     create: issuing(createImage),
@@ -117,32 +155,13 @@ export function bindRasterPage(owner: string) {
     grain: issuing(grain),
     upscale: issuing(upscaleNearest),
     crop(image, rect) {
-      check()
-      if (!isRasterImage(image))
-        throw new RasterError('E_RASTER_NOT_IMAGE', 'object is not an engine-issued raster image')
-      const serial = images.get(image)
-      if (serial === undefined)
-        throw Object.assign(new Error(owner + '/raster/crop: source has no readable output owned by this mount'), {
-          code: 'E_DOMAIN_LAYER_EFFECT'
-        })
-      const { width, height } = image
-      const output: ReadableOutput = {
-        id: owner + '/raster/' + serial,
-        owner,
-        kind: 'raster',
-        size: { width, height, pixelRatio: 1 },
-        localToOutput: imageToOutput,
-        colorSpace: 'srgb',
-        alpha: 'straight',
-        bounds: { x: 0, y: 0, width, height }
-      }
+      const output = outputOf(image, 'crop')
       if (!rect || ![rect.x, rect.y, rect.w, rect.h].every(Number.isSafeInteger) || rect.w <= 0 || rect.h <= 0)
         throw new RasterError('E_RASTER_RECT', 'crop needs a nonempty integer pixel rectangle inside the image')
       const requested = { x: rect.x, y: rect.y, width: rect.w, height: rect.h }
-      const { outputBounds } = planLayerEffects(
+      const { outputBounds } = spatialPasses(
         output,
-        [{ kind: 'crop', order: 0, clip: requested }],
-        noSources,
+        [{ kind: 'crop', rect: [rect.x, rect.y, rect.w, rect.h] }],
         () => false
       )
       if (
@@ -157,6 +176,7 @@ export function bindRasterPage(owner: string) {
   }
   return {
     api: Object.freeze(api),
+    applyEffects,
     renderIllustration: issuing(renderIllustration),
     owns(image: unknown) {
       return active && isRasterImage(image) && images.has(image)

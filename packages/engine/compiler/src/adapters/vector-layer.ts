@@ -1,5 +1,6 @@
 import { anchorRoute, pathAtPhase, type AnchorRouteInput } from '@framegantry/authoring/internal'
 import { particlesAtPhase, PARTICLE_BUDGET, type ParticleFieldSpec, type MotionPhaseSpec } from '@framegantry/game'
+import type { SpatialLayerEffect } from './layer-effects.ts'
 import { annularAtom, pathAtom, type Point, type Rect, type VectorAtom } from './vector-atom.ts'
 
 /**
@@ -67,6 +68,8 @@ export interface VectorLayerSpec {
   /** 表面在场景里的位置 */
   position?: readonly [number, number, number]
   mask?: readonly VectorAtomSpec[]
+  effects?: readonly SpatialLayerEffect[]
+  emissive?: readonly VectorAtomSpec[]
   holdSeconds?: number
   atoms: readonly VectorAtomSpec[]
 }
@@ -167,8 +170,10 @@ export function buildVectorAtoms(
 }
 
 export function buildVectorLayer(spec: VectorLayerSpec, resolve: ResolveToken, sample?: Sample) {
-  const { width, height, clip, mask } = spec
+  const { width, height, clip, mask, emissive, effects } = spec
   if (mask !== undefined && (!Array.isArray(mask) || !mask.length)) throw new Error('E_VECTOR_MASK: empty mask')
+  if (emissive !== undefined && (!Array.isArray(emissive) || !emissive.length))
+    throw new Error('E_DOMAIN_LAYER_EFFECT: empty vector emissive source')
   const budget = { remaining: PARTICLE_BUDGET }
   const atoms = buildVectorAtoms(spec, resolve, sample, budget)
   return {
@@ -176,6 +181,10 @@ export function buildVectorLayer(spec: VectorLayerSpec, resolve: ResolveToken, s
     height,
     ...(clip ? { clip } : {}),
     atoms,
+    ...(effects !== undefined ? { effects } : {}),
+    ...(emissive !== undefined
+      ? { emissive: buildVectorAtoms({ ...spec, atoms: emissive }, resolve, sample, budget) }
+      : {}),
     ...(mask ? { mask: buildVectorAtoms({ ...spec, atoms: mask }, resolve, sample, budget) } : {})
   }
 }

@@ -24,6 +24,7 @@ export type LayerEffect =
       source?: Source
       needsDepth?: boolean
       needsVelocity?: boolean
+      gain?: number
     }>
 
 type Pass = Readonly<{
@@ -32,6 +33,7 @@ type Pass = Readonly<{
   outputBounds: Rect
   readFootprintPx: number
   textureSize: PixelSize | null
+  sourceClip?: Rect
 }>
 
 function refuse(id: string, detail: string): never {
@@ -67,7 +69,8 @@ export function planLayerEffects(
   input: ReadableOutput,
   effects: readonly LayerEffect[],
   sources: ReadonlySet<Source>,
-  fits: (size: PixelSize) => boolean
+  fits: (size: PixelSize) => boolean,
+  nativeExtent?: Rect
 ) {
   const { id, size, localToOutput } = input
   if (
@@ -120,6 +123,7 @@ export function planLayerEffects(
     if (!finite(footprint) || footprint < 0) refuse(id, 'invalid footprint for ' + effect.kind)
     const expanded = expand(bounds, footprint / size.pixelRatio)
     bounds = clip ? intersect(expanded, clip) : expanded
+    if (nativeExtent) bounds = intersect(bounds, nativeExtent)
     if (!validRect(bounds)) refuse(id, 'effective bounds exceed the finite output range')
     let textureSize: PixelSize | null = null
     if (bounds.width && bounds.height) {
@@ -129,7 +133,14 @@ export function planLayerEffects(
       if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0) || !fits(textureSize))
         refuse(id, effect.kind + ' footprint ' + footprint + ' does not fit ' + width + 'x' + height)
     }
-    passes.push({ effect, inputBounds, outputBounds: bounds, textureSize, readFootprintPx: footprint })
+    passes.push({
+      effect,
+      inputBounds,
+      outputBounds: bounds,
+      textureSize,
+      readFootprintPx: footprint,
+      ...(clip ? { sourceClip: clip } : {})
+    })
   }
   return { id, owner: input.owner, outputBounds: bounds, passes }
 }
@@ -205,4 +216,104 @@ export function createCanvasMaskScope(owner: string) {
     }
   }
   return { register, apply, release: (canvas: HTMLCanvasElement) => scopes.delete(canvas) }
+}
+
+/** An author-ordered local color operation; it cannot import a DOM or another mount's image. */
+export type SpatialLayerEffect =
+  | Readonly<{ kind: 'crop'; rect: readonly [number, number, number, number] }>
+  | Readonly<{ kind: 'blur'; footprintPx: number }>
+  | Readonly<{ kind: 'glow'; footprintPx: number; gain: number }>
+
+export function spatialPasses(
+  output: ReadableOutput,
+  chain: readonly SpatialLayerEffect[],
+  fits: (size: PixelSize) => boolean,
+  nativeExtent?: Rect,
+  hasEmissive = false
+) {
+  if (!Array.isArray(chain)) refuse(output.id, 'expected an ordered local effect list')
+  return planLayerEffects(
+    output,
+    chain
+      .map((effect, order): LayerEffect => {
+        if (!effect || typeof effect !== 'object') refuse(output.id, 'invalid local effect at ' + order)
+        const allowed =
+          effect.kind === 'crop'
+            ? ['kind', 'rect']
+            : effect.kind === 'glow'
+              ? ['kind', 'footprintPx', 'gain']
+              : ['kind', 'footprintPx']
+        if (Object.keys(effect).some((key) => !allowed.includes(key)))
+          refuse(output.id, 'unsupported local effect field at ' + order)
+        if (effect.kind === 'crop') {
+          const rect = effect.rect
+          if (
+            !Array.isArray(rect) ||
+            rect.length !== 4 ||
+            !rect.every(Number.isSafeInteger) ||
+            rect[2] <= 0 ||
+            rect[3] <= 0
+          )
+            refuse(output.id, 'crop needs a nonempty integer pixel rectangle')
+          const [x, y, width, height] = rect
+          return { kind: 'crop', order, clip: { x, y, width, height } }
+        }
+        if (
+          (effect.kind !== 'blur' && effect.kind !== 'glow') ||
+          !Number.isSafeInteger(effect.footprintPx) ||
+          effect.footprintPx < 0
+        )
+          refuse(output.id, 'local filter needs an explicit nonnegative integer footprint')
+        if (effect.kind === 'glow') {
+          if (!Number.isFinite(effect.gain) || effect.gain < 0 || !Number.isFinite(Math.fround(effect.gain)))
+            refuse(output.id, 'glow needs a finite nonnegative gain representable by its native shader')
+          return { kind: 'glow', order, footprintPx: effect.footprintPx, gain: Math.fround(effect.gain) }
+        }
+        return { kind: 'blur', order, footprintPx: effect.footprintPx }
+      })
+      .filter(
+        (effect) => !((effect.kind === 'blur' && !effect.footprintPx) || (effect.kind === 'glow' && !effect.gain))
+      ),
+    new Set(hasEmissive ? ['emissive'] : []),
+    fits,
+    nativeExtent
+  )
+}
+
+export function translationToOutput(x = 0, y = 0): readonly number[] {
+  return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, 0, 1]
+}
+
+export function nativeLayer(
+  owner: string,
+  id: string,
+  kind: ReadableOutput['kind'],
+  width: number,
+  height: number,
+  colorSpace: ReadableOutput['colorSpace'],
+  alpha: ReadableOutput['alpha'],
+  x = 0,
+  y = 0
+): ReadableOutput {
+  return {
+    id: owner + '/' + id,
+    owner,
+    kind,
+    size: { width, height, pixelRatio: 1 },
+    localToOutput: translationToOutput(x, y),
+    colorSpace,
+    alpha,
+    bounds: { x: 0, y: 0, width, height }
+  }
+}
+
+export const blurKernel = Object.freeze([1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16])
+
+export function blurOffsets(radius: number): readonly number[] {
+  const inner = Math.floor(radius / 2)
+  return [-radius, -inner, 0, inner, radius]
+}
+
+export function intersectLayerBounds(a: Rect, b: Rect): Rect {
+  return intersect(a, b)
 }

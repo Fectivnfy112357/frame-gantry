@@ -1,6 +1,8 @@
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
 import type { PixiInstanceConfig } from './pixi.ts'
 import type { bindRasterPage } from './raster-page.ts'
+import type { SpatialLayerEffect } from './layer-effects.ts'
+import { pixiLayerEffects } from './pixi-layer-effects.ts'
 
 type RasterScope = ReturnType<typeof bindRasterPage>
 
@@ -76,11 +78,19 @@ export interface PixiTextureFrame {
  *
  * 尺寸与缓冲长度不符一律显式失败（不静默裁切/补零）：静默近似会把「图错了」变成「图糊了」。
  */
+type PixiTextureSpec = {
+  width: number
+  height: number
+  x?: number
+  y?: number
+  effects?: readonly SpatialLayerEffect[]
+}
+
 export interface PixiTextureSource {
   readonly width: number
   readonly height: number
   /** 把一整帧 rgba 上传为纹理；尺寸或缓冲长度不符抛 E_PIXI_TEXTURE_SHAPE */
-  commit(frame: PixiTextureFrame): void
+  commit(frame: PixiTextureFrame, options?: { emissive: PixiTextureFrame }): void
   dispose(): void
 }
 
@@ -96,7 +106,7 @@ export interface PixiAdapterApi {
   /** 受控色值：只接受已声明的 token；未知 token 返回 null（不回落默认色） */
   color(token: string): string | null
   /** 受控纹理源（pixi.texture-source）：引擎持画布/纹理/精灵，组件只写像素缓冲 */
-  texture(spec: { width: number; height: number; x?: number; y?: number }): PixiTextureSource
+  texture(spec: PixiTextureSpec): PixiTextureSource
   /** 每帧一次显式渲染：帧号只影响随帧参数（CRT time），不影响「调用了几次」 */
   render(frameIndex?: number): void
   dispose(): void
@@ -213,6 +223,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
     reportGraphics(app.renderer.gl, cfg.instancePath, win.console)
     let disposed = false
     const mountedLayers = new Set<() => void>()
+    const layerRenders = new Set<() => void>()
     const assertMounted = () =>
       assertGraphicsContext(disposed ? undefined : app.renderer.gl, disposed, cfg.instancePath)
     function ownLayer(releases: Iterable<() => void>) {
@@ -278,7 +289,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
      * 受控纹理源：引擎建 canvas → texture → sprite，组件只写像素。
      * NEAREST 不是审美选择：插值会把像素算子刚画出来的格糊成渐变，等于把被检的行为抹掉。
      */
-    function texture(spec: { width: number; height: number; x?: number; y?: number }): PixiTextureSource {
+    function texture(spec: PixiTextureSpec): PixiTextureSource {
       assertMounted()
       const rw = Number(spec && spec.width)
       const rh = Number(spec && spec.height)
@@ -306,9 +317,31 @@ export function installPixiRuntime(win: PixiHostWindow): {
       if (!RASTER || !rasterScope)
         throw new Error('E_PIXI_TEXTURE_NO_RASTER: the raster page API must be installed before pixi.texture-source')
       const surface = win.document.createElement('canvas')
+      const effects = spec?.effects === undefined ? undefined : structuredClone(spec.effects)
+      const glow =
+        Array.isArray(effects) && effects.some((effect) => effect?.kind === 'glow' && Math.fround(effect.gain) > 0)
+      const wantsEffects = effects !== undefined && (!Array.isArray(effects) || effects.length > 0)
+      const [x, y] = [Number(spec.x) || 0, Number(spec.y) || 0]
+      if (wantsEffects && ![x, y].every(Number.isFinite))
+        throw Object.assign(new Error(cfg.instancePath + '/Pixi texture: missing finite native placement'), {
+          code: 'E_DOMAIN_LAYER_EFFECT'
+        })
+      let controlledEffects: ReturnType<typeof pixiLayerEffects> | undefined
+      let emissiveSurface: HTMLCanvasElement | undefined
+      let emissive2d: CanvasRenderingContext2D | undefined
+      let emissiveTexture: ReturnType<PixiLike['Texture']['from']> | undefined
+      let committedEmissive = false
       let texture: ReturnType<PixiLike['Texture']['from']> | undefined
       let sprite: InstanceType<PixiLike['Sprite']> | undefined
       const dispose = ownLayer([
+        () => {
+          if (controlledEffects) layerRenders.delete(controlledEffects.draw)
+        },
+        () => controlledEffects?.dispose(),
+        () => emissiveTexture?.destroy?.(true),
+        () => {
+          if (emissiveSurface) emissiveSurface.width = emissiveSurface.height = 0
+        },
         () => {
           if (sprite) app.stage.removeChild?.(sprite)
         },
@@ -328,45 +361,91 @@ export function installPixiRuntime(win: PixiHostWindow): {
         texture = PIXI.Texture.from(surface)
         texture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST
         sprite = new PIXI.Sprite(texture)
-        sprite.position.set(Number(spec.x) || 0, Number(spec.y) || 0)
+        sprite.position.set(x, y)
         sprite.width = w
         sprite.height = h
+        if (wantsEffects) {
+          controlledEffects = pixiLayerEffects(
+            PIXI,
+            app.renderer,
+            sprite,
+            texture,
+            cfg.instancePath,
+            w,
+            h,
+            [x, y],
+            Number(limit),
+            effects!,
+            glow ? () => (committedEmissive ? emissiveTexture : undefined) : undefined
+          )
+          if (controlledEffects) layerRenders.add(controlledEffects.draw)
+        }
+        if (glow) {
+          const canvas = win.document.createElement('canvas') as HTMLCanvasElement
+          emissiveSurface = canvas
+          canvas.width = w
+          canvas.height = h
+          emissive2d = canvas.getContext('2d') ?? undefined
+          if (!emissive2d) throw new Error('E_PIXI_TEXTURE_CANVAS: emissive upload has no 2d context')
+          emissiveTexture = PIXI.Texture.from(canvas)
+          emissiveTexture.baseTexture.scaleMode = PIXI.SCALE_MODES.NEAREST
+        }
         app.stage.addChild(sprite)
       } catch (error) {
         dispose()
         throw error
       }
+      function ownedPixels(frame: PixiTextureFrame) {
+        if (!RASTER || !rasterScope) throw new Error('E_PIXI_TEXTURE_NO_RASTER: missing owner raster scope')
+
+        // 权限边界：只认**引擎签发的图**（raster 包用 Symbol.for 打的牌子 + 私有 WeakMap 缓冲）。
+        // 结构相同、字节长度也对的伪造对象在这里被拒——长度检查只是失败快，不是权限证据。
+        if (!RASTER.isImage(frame))
+          throw new Error(
+            'E_PIXI_TEXTURE_NOT_ENGINE_IMAGE: commit() only accepts images issued by ctx.raster (a plain ' +
+              '{data,width,height} object is not an engine image)'
+          )
+        if (!rasterScope.owns(frame))
+          throw new Error(
+            'E_PIXI_TEXTURE_SOURCE_OWNER: ' +
+              cfg.instancePath +
+              ' cannot upload an image from another or disposed mount'
+          )
+        const fw = Number(frame.width)
+        const fh = Number(frame.height)
+        if (fw !== w || fh !== h)
+          throw new Error('E_PIXI_TEXTURE_SHAPE: expected ' + w + 'x' + h + ', got ' + String(fw) + 'x' + String(fh))
+        if (typeof ID !== 'function') throw new Error('E_PIXI_TEXTURE_IMAGEDATA: ImageData is unavailable in this page')
+        // bytes() 返回拷贝：作者即使手里有图对象，也改不到这里的字节
+        const u8 = RASTER.bytes(frame as never)
+        if (!u8 || u8.length !== w * h * 4)
+          throw new Error('E_PIXI_TEXTURE_SHAPE: engine image buffer must be ' + w * h * 4 + ' bytes (rgba)')
+        return new ID(u8, w, h)
+      }
       return {
         width: w,
         height: h,
-        commit(frame: PixiTextureFrame) {
+        commit(frame, options) {
           assertMounted()
           if (!mountedLayers.has(dispose)) throw new Error('E_PIXI_TEXTURE_DISPOSED: ' + cfg.instancePath)
-          // 权限边界：只认**引擎签发的图**（raster 包用 Symbol.for 打的牌子 + 私有 WeakMap 缓冲）。
-          // 结构相同、字节长度也对的伪造对象在这里被拒——长度检查只是失败快，不是权限证据。
-          if (!RASTER.isImage(frame))
-            throw new Error(
-              'E_PIXI_TEXTURE_NOT_ENGINE_IMAGE: commit() only accepts images issued by ctx.raster (a plain ' +
-                '{data,width,height} object is not an engine image)'
-            )
-          if (!rasterScope.owns(frame))
-            throw new Error(
-              'E_PIXI_TEXTURE_SOURCE_OWNER: ' +
-                cfg.instancePath +
-                ' cannot upload an image from another or disposed mount'
-            )
-          const fw = Number(frame.width)
-          const fh = Number(frame.height)
-          if (fw !== w || fh !== h)
-            throw new Error('E_PIXI_TEXTURE_SHAPE: expected ' + w + 'x' + h + ', got ' + String(fw) + 'x' + String(fh))
-          if (typeof ID !== 'function')
-            throw new Error('E_PIXI_TEXTURE_IMAGEDATA: ImageData is unavailable in this page')
-          // bytes() 返回拷贝：作者即使手里有图对象，也改不到这里的字节
-          const u8 = RASTER.bytes(frame as never)
-          if (!u8 || u8.length !== w * h * 4)
-            throw new Error('E_PIXI_TEXTURE_SHAPE: engine image buffer must be ' + w * h * 4 + ' bytes (rgba)')
-          g2d.putImageData(new ID(u8, w, h), 0, 0)
+          const pixels = ownedPixels(frame)
+          if (glow) {
+            if (!options?.emissive)
+              throw Object.assign(new Error(cfg.instancePath + '/Pixi texture: explicit emissive upload is required'), {
+                code: 'E_DOMAIN_LAYER_EFFECT'
+              })
+            const light = ownedPixels(options.emissive)
+            emissive2d!.putImageData(light, 0, 0)
+            emissiveTexture!.baseTexture.update()
+            committedEmissive = true
+          } else if (options?.emissive !== undefined) {
+            throw Object.assign(new Error(cfg.instancePath + '/Pixi texture: emissive upload has no glow consumer'), {
+              code: 'E_DOMAIN_LAYER_EFFECT'
+            })
+          }
+          g2d.putImageData(pixels, 0, 0)
           texture!.baseTexture.update()
+          controlledEffects?.changed()
         },
         dispose
       }
@@ -427,6 +506,7 @@ export function installPixiRuntime(win: PixiHostWindow): {
       render(frameIndex?: number) {
         assertGraphicsContext(app.renderer.gl, disposed, cfg.instancePath)
         for (const update of updates) update(frameIndex ?? 0)
+        for (const paint of layerRenders) paint()
         const f = filters.get('crt')
         // CRT 的扫描相位只由帧号给：不累加、不读墙钟
         if (f && typeof frameIndex === 'number') f.uniforms.time = frameIndex

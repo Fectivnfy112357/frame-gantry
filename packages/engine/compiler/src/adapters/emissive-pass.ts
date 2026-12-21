@@ -1,5 +1,11 @@
 /** A scene-owned radiance pass. The original material is still used for the main image. */
-export function emissivePass(THREE: any, scene: any, renderer: any, instance: string) {
+export function emissivePass(
+  THREE: any,
+  scene: any,
+  renderer: any,
+  instance: string,
+  accepts: (object: object) => boolean = () => true
+) {
   type Variant = { material: any; version: number; dispose: () => void }
   const variants = new Map<any, Variant>()
   type SourceDraw = { material: any; color: any; intensity: number; map: any }
@@ -33,6 +39,7 @@ export function emissivePass(THREE: any, scene: any, renderer: any, instance: st
           camera !== view ||
           drawing !== scene ||
           !object?.isMesh ||
+          !accepts(object) ||
           renderer.getRenderTarget() !== output ||
           !emitting(material)
         )
