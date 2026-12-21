@@ -157,3 +157,32 @@ test('dive adoption publishes both exact palms and all differentiable toes acros
   }
   assert.equal(action.apply(0.5).adopted, undefined, 'undefined derivative at takeoff is not reported as zero')
 })
+
+test('the initial crouch publishes palms but not a fabricated two-sided toe rate', () => {
+  const actor = bindHumanAppearance(T)({ ...props, label: 'crouch-edge' })
+  const start = 0.88 - 0.38
+  const action = prepareDiveAction(T, actor, {
+    id: 'crouch-edge',
+    launch: [0, 1, 0],
+    velocity: [1, 2, 2],
+    takeoffSeconds: 0.88,
+    fps: 50,
+    level: 0,
+    diveKeepouts: []
+  })
+  const toe = (t: number) => {
+    action.apply(t)
+    const { foot, shoe } = actor.sides[0]!
+    return foot.localToWorld(new T.Vector3(0, shoe.position.y - shoe.scale.y, shoe.position.z + shoe.scale.z * 0.5))
+  }
+  const left = toe(start - 1e-5)
+  const at = toe(start)
+  const right = toe(start + 1e-5)
+  assert.ok(left.distanceTo(at) < 1e-12)
+  assert.ok(right.distanceTo(at) > 1e-8, 'the actual bone is not stationary on the right of the boundary')
+  assert.deepEqual(
+    action.apply(start).adopted?.value.sample.endpoints.map(({ pointId }) => pointId),
+    ['palmL', 'palmR']
+  )
+  assert.equal(action.apply(start + 1e-5).adopted?.value.sample.endpoints.length, 4)
+})

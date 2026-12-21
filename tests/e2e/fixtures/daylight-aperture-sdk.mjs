@@ -19,7 +19,9 @@ const modes = [
   'empty-receiver',
   'no-mounted-receiver',
   'bounds-only-receiver',
-  'no-lit-receiver'
+  'no-lit-receiver',
+  'foreign-private-shadow',
+  'unbounded-private-shadow'
 ]
 mkdirSync(join(dir, 'src'), { recursive: true })
 writeFileSync(
@@ -66,6 +68,13 @@ export default {
     if (mode==='no-lit-receiver') plane.position.x=-1
     plane.receiveShadow = mode !== 'no-mounted-receiver'
     scene.root.add(plane)
+    if (mode.endsWith('private-shadow')) {
+      const occluder = new T.Mesh(new T.BoxGeometry(.25,.15,.25),ctx.material('color.text'))
+      occluder.position.set(.5,1,0)
+      occluder.layers.set(31)
+      occluder.castShadow = true
+      scene.root.add(occluder)
+    }
     scene.sky.mesh.visible = false
     ctx.scene.add(scene.root)
     ctx.camera.position.set(...camera.position)
@@ -126,6 +135,10 @@ try {
       }
       if (['empty-receiver', 'no-mounted-receiver', 'bounds-only-receiver', 'no-lit-receiver'].includes(mode)) {
         assert.match(ready, /E_DOMAIN_DAYLIGHT_RECEIVER/)
+        continue
+      }
+      if (mode === 'foreign-private-shadow') {
+        assert.match(ready, /E_DOMAIN_DAYLIGHT_SHADOW.*foreign draw/)
         continue
       }
       assert.equal(ready, 'ok')

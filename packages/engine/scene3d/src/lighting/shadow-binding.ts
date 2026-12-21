@@ -162,13 +162,17 @@ export function bindDirectionalShadows(THREE: any, root: any) {
       throw new Error('E_DOMAIN_DAYLIGHT_SOURCE: only one aperture sun is supported per Three scene')
     if (apertureLights.length) {
       const [sun] = apertureLights[0]!
-      if (
-        [...watched].some(
-          (node) =>
-            node !== sun && !node[daylightProof] && (node.shadow?.camera?.layers.mask & daylightShadowMask) !== 0
-        )
-      )
-        throw new Error('E_DOMAIN_DAYLIGHT_SHADOW: the private aperture layer conflicts with another shadow camera')
+      const blocker = sun[daylightProof].blocker
+      for (const node of watched) {
+        // Shadow collection uses its own camera mask rather than the main
+        // view. Only this light's adopted blocker may occupy its layer.
+        if (node !== blocker && draws(node) && (node.layers.mask & daylightShadowMask) !== 0)
+          throw new Error(
+            'E_DOMAIN_DAYLIGHT_SHADOW: ' + sun[daylightProof].id + ' private capture layer has a foreign draw'
+          )
+        if (node !== sun && !node[daylightProof] && (node.shadow?.camera?.layers.mask & daylightShadowMask) !== 0)
+          throw new Error('E_DOMAIN_DAYLIGHT_SHADOW: the private aperture layer conflicts with another shadow camera')
+      }
     }
     const casters = []
     const receivers = []

@@ -338,9 +338,15 @@ export function prepareDiveAction(
       return { ...effector, expectedPoint: expected.point, velocity: expected.velocity }
     })
     const footReceipts = actor.sides.flatMap(({ side, thigh, knee, foot, shoe }) => {
-      // The ankle clip changes rate discontinuously at its end. Palms are
-      // still differentiable there; do not invent a toe velocity.
-      if (t === preset.ankleSeconds) return []
+      // The crouch joint angles start with a one-sided derivative, and the
+      // ankle clip stops with a discontinuous rate. Palms remain defined.
+      if (
+        t === -preset.crouchSeconds ||
+        seconds === takeoffSeconds - preset.crouchSeconds ||
+        t === preset.ankleSeconds ||
+        seconds === takeoffSeconds + preset.ankleSeconds
+      )
+        return []
       const cosine = clamp(1 - bend / legLength)
       const sine = Math.sqrt((1 - cosine) * (1 + cosine))
       const isCrouching = t > -preset.crouchSeconds && t < 0
