@@ -9,6 +9,7 @@ import {
   type TerrainColorBand,
   type TerrainEdge
 } from './materials/terrain.ts'
+import { bindTerrainBandRender } from './materials/terrain-band-render.ts'
 import { bindTerrainQueries } from './terrain/query.ts'
 import { heightFieldOf, type HeightField } from './terrain/field.ts'
 import { prepareTerrainMesh, terrainMeshInput } from './terrain/mesh.ts'
@@ -828,6 +829,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const field = heightFieldOf(t, heights)
     const n = t.segments
     const geo = new THREE.BufferGeometryLoader().parse({ data: value.data })
+    let material: any
     try {
       const bands = t.material?.bands
       const palette = t.colorBand
@@ -850,15 +852,18 @@ export function createSceneDoc(opts: SceneBuildOptions): {
           : fail('E_SCENE_TERRAIN_MATERIAL', '/terrain', 'expected exactly one shading profile')
       const colors = shadeTerrainGeometry(geo, heights, t.heightScale, profile, t.material)
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+      material = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: tokenNumber(opts, 'material.roughness', '/terrain/material.roughness'),
+        metalness: tokenNumber(opts, 'material.metalness', '/terrain/material.metalness')
+      })
+      if (profile.bands && t.material)
+        bindTerrainBandRender(THREE, geo, material, t.material.frame.origin[1], t.material.scale, profile.bands)
     } catch (error) {
       geo.dispose()
+      material?.dispose()
       throw error
     }
-    const material = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: tokenNumber(opts, 'material.roughness', '/terrain/material.roughness'),
-      metalness: tokenNumber(opts, 'material.metalness', '/terrain/material.metalness')
-    })
     const mesh = new THREE.Mesh(geo, material)
     mesh.name = 'terrain'
     mesh.receiveShadow = true

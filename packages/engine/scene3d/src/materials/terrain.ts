@@ -1,6 +1,7 @@
 import type { SurfaceHit } from '@framegantry/schema/internal/results'
 import { RefuseError } from '@framegantry/schema/internal/errors'
 import { terrainVertexSlopes } from '../terrain/mesh.ts'
+import { hasTerrainBandRender, TERRAIN_BAND_COORDINATE } from './terrain-band-render.ts'
 
 type Vector = readonly [number, number, number]
 export type TerrainFrame = Readonly<{ origin: Vector; axis: 'y-up'; units: 'm'; transformOwner: 'surface' }>
@@ -40,6 +41,9 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
       )
     const leftMesh = source.read()
     const rightMesh = other.read()
+    const program = hasTerrainBandRender(leftMesh)
+    if (program?.key !== hasTerrainBandRender(rightMesh)?.key)
+      return fail('terrain', path, 'programmatic blended colors disagree on shared key ' + left)
     function visibleScene(mesh: any) {
       let scene: any = null
       for (let node = mesh; node; node = node.parent) {
@@ -98,6 +102,8 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
     function readSamples(mesh: any, side: TerrainEdge, n: number): Knot[] | null {
       const position = mesh.geometry.getAttribute('position')
       const color = mesh.geometry.getAttribute('color')
+      const bandCoordinate = program && mesh.geometry.getAttribute(TERRAIN_BAND_COORDINATE)
+      if (program && !bandCoordinate) return null
       const index = (i: number) =>
         side === 'west' ? i * (n + 1) : side === 'east' ? i * (n + 1) + n : side === 'north' ? i : n * (n + 1) + i
       const m = mesh.matrixWorld.elements
@@ -106,7 +112,15 @@ export function bindTerrainMaterialBoundary(owner: object, source: BoundarySourc
         const y = position.getY(j)
         const z = position.getZ(j)
         const row = (axis: number) => m[axis] * x + m[4 + axis] * y + m[8 + axis] * z
-        return [row(0), row(1), row(2), color.getX(j), color.getY(j), color.getZ(j)]
+        return [
+          row(0),
+          row(1),
+          row(2),
+          color.getX(j),
+          color.getY(j),
+          color.getZ(j),
+          ...(bandCoordinate ? [bandCoordinate.getX(j), ...(program?.usesSlope ? [bandCoordinate.getY(j)] : [])] : [])
+        ]
       }
       const first = sample(index(0))
       const last = sample(index(n))

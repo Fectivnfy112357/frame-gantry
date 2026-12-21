@@ -1,4 +1,5 @@
 import { bindSceneObjectLifetime } from '../bindings.ts'
+import { hasTerrainBandRender, TERRAIN_BAND_COORDINATE } from '../materials/terrain-band-render.ts'
 
 type TerrainBlockIdentity = Readonly<{
   rule: 'regular-terrain-cell'
@@ -21,7 +22,13 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   if (source.matrixAutoUpdate) source.updateMatrix()
   root.matrix.copy(source.matrix)
   root.matrixAutoUpdate = false
-  const attributes = ['position', 'normal', 'color'] as const
+  const band = hasTerrainBandRender(source)
+  const attributes: [string, number][] = [
+    ['position', 3],
+    ['normal', 3],
+    ['color', 3]
+  ]
+  if (band) attributes.push([TERRAIN_BAND_COORDINATE, 2])
   type Block = { mesh: any; sourceIds: number[]; identity: TerrainBlockIdentity; readMesh?: () => any }
   const active = new Map<string, Block>()
   const levels = new Map<string, number>()
@@ -31,7 +38,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   function readRevision() {
     const { geometry, material } = source
     const index = geometry.index
-    const data = attributes.map((name) => geometry.getAttribute(name))
+    const data = attributes.map(([name]) => geometry.getAttribute(name))
     if (
       !index ||
       index.count !== cells * cells * 6 ||
@@ -39,7 +46,11 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
       geometry.drawRange.count < index.count ||
       Array.isArray(material) ||
       data.some(
-        (attr) => !attr || attr.isInterleavedBufferAttribute || attr.itemSize !== 3 || attr.count !== (cells + 1) ** 2
+        (attr, i) =>
+          !attr ||
+          attr.isInterleavedBufferAttribute ||
+          attr.itemSize !== attributes[i]![1] ||
+          attr.count !== (cells + 1) ** 2
       )
     )
       throw new Error('E_TERRAIN_BLOCK: source no longer describes the complete regular grid')
@@ -48,7 +59,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   let revision = readRevision()
   const sameRevision = (next: readonly unknown[]) => next.every((value, i) => value === revision[i])
   const topologyModified = (next: readonly unknown[]) => next[0] !== revision[0] || next[1] !== revision[1]
-  let allowCoarse = true
+  let allowCoarse = band?.allowCoarse ?? true
 
   function prepare(id: string, step: number) {
     const { x, z, w, h } = spans.get(id)!
@@ -99,11 +110,13 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
         }
       }
     }
-    for (const name of attributes) {
+    for (const [name, size] of attributes) {
       const original = source.geometry.getAttribute(name)
-      const copy = new Float32Array(sourceIds.length * 3)
-      sourceIds.forEach((sourceId, i) => copy.set(original.array.subarray(sourceId * 3, sourceId * 3 + 3), i * 3))
-      geo.setAttribute(name, new THREE.BufferAttribute(copy, 3))
+      const copy = new Float32Array(sourceIds.length * size)
+      sourceIds.forEach((sourceId, i) =>
+        copy.set(original.array.subarray(sourceId * size, (sourceId + 1) * size), i * size)
+      )
+      geo.setAttribute(name, new THREE.BufferAttribute(copy, size))
     }
     geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(draw), 1))
     const mesh = new THREE.Mesh(geo, source.material)
@@ -117,15 +130,13 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
   }
 
   function equalAttributes(block: Block) {
-    return attributes.every((name) => {
+    return attributes.every(([name, size]) => {
       const current = source.geometry.getAttribute(name).array
       const prior = block.mesh.geometry.getAttribute(name).array
-      return block.sourceIds.every(
-        (sourceId, i) =>
-          current[sourceId * 3] === prior[i * 3] &&
-          current[sourceId * 3 + 1] === prior[i * 3 + 1] &&
-          current[sourceId * 3 + 2] === prior[i * 3 + 2]
-      )
+      return block.sourceIds.every((sourceId, i) => {
+        for (let c = 0; c < size; c++) if (current[sourceId * size + c] !== prior[i * size + c]) return false
+        return true
+      })
     })
   }
 

@@ -1,5 +1,6 @@
 import type { Vec3 } from '@framegantry/schema'
 import { boundsCorners, type LightBounds, towardsLight } from './exposure.ts'
+import { hasTerrainBandRender, TERRAIN_BAND_COORDINATE } from '../materials/terrain-band-render.ts'
 
 /** Daylight reads the existing environment direction; it does not infer it from a lamp. */
 export function daylightIncidence(
@@ -197,6 +198,8 @@ export function bindDaylightReceiverProof(T: typeof import('three')) {
     const material = object.material
     const geometry = object.geometry
     const positions = geometry.attributes.position
+    const band = hasTerrainBandRender(object)
+    const coordinates = geometry.getAttribute(TERRAIN_BAND_COORDINATE)
     if (
       !object.isMesh ||
       object.isSkinnedMesh ||
@@ -216,7 +219,8 @@ export function bindDaylightReceiverProof(T: typeof import('three')) {
       material.displacementMap ||
       material.clippingPlanes?.length ||
       object.onBeforeRender !== T.Object3D.prototype.onBeforeRender ||
-      material.onBeforeCompile !== T.Material.prototype.onBeforeCompile
+      (material.onBeforeCompile !== T.Material.prototype.onBeforeCompile &&
+        !(band && coordinates?.itemSize === 2 && coordinates.count === positions.count))
     )
       return false
     const index = geometry.index
