@@ -1,41 +1,77 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  observedFocusSwitch,
+  createSubmittedFocusHistory,
   type SubmittedFocus
 } from '../../../packages/engine/compiler/src/adapters/focus-switch.ts'
 
 const foreground = { instancePath: 'cast', objectId: 'front', resultName: 'eye' }
 const second = { ...foreground, objectId: 'other' }
-const sample = (frame: number, subject: SubmittedFocus['subject'], scope = 'same-cut', cut = false) =>
-  ({ frame, scope, cut, subject }) satisfies SubmittedFocus
+const sample = (frame: number, subject: SubmittedFocus['subject'], scope = 'same-shot', first = 0) =>
+  ({
+    frame,
+    scope,
+    sourceSeconds: frame / 24,
+    epochStartSeconds: first / 24,
+    predecessorSeconds: frame - 1 < first ? null : (frame - 1) / 24,
+    subject
+  }) satisfies SubmittedFocus
 
 test('observed focus switch records adjacent completed changes and unknown-to-qualified reacquisition', () => {
-  assert.deepEqual(observedFocusSwitch(sample(0, second), sample(1, foreground)), {
+  const history = createSubmittedFocusHistory()
+  assert.equal(history.begin()(sample(0, second)), null)
+  assert.deepEqual(history.begin()(sample(1, foreground)), {
     fromFrame: 0,
     frame: 1,
     from: second,
     to: foreground
   })
-  assert.deepEqual(observedFocusSwitch(sample(1, foreground), sample(2, null)), {
+  assert.deepEqual(history.begin()(sample(2, null)), {
     fromFrame: 1,
     frame: 2,
     from: foreground,
     to: null
   })
-  assert.deepEqual(observedFocusSwitch(sample(2, null), sample(3, second)), {
+  assert.deepEqual(history.begin()(sample(3, second)), {
     fromFrame: 2,
     frame: 3,
     from: null,
     to: second
   })
-  assert.equal(observedFocusSwitch(sample(0, second), sample(1, { ...second })), null)
+  assert.equal(history.begin()(sample(4, { ...second })), null)
 })
 
 test('cold seek, jump, reverse, repeated and fractional reads cannot certify a focus switch', () => {
-  assert.equal(observedFocusSwitch(undefined, sample(1, second)), null)
-  for (const frame of [0, 1, 3, 1.5])
-    assert.equal(observedFocusSwitch(sample(1, second), sample(frame, foreground)), null)
-  assert.equal(observedFocusSwitch(sample(1, second), sample(2, foreground, 'another-shot')), null)
-  assert.equal(observedFocusSwitch(sample(1, second), sample(2, foreground, 'same-cut', true)), null)
+  const history = createSubmittedFocusHistory()
+  assert.equal(history.begin()(sample(1, second)), null)
+  for (const frame of [0, 1, 3, 1.5]) {
+    history.begin()(sample(1, second))
+    assert.equal(history.begin()(sample(frame, foreground)), null)
+  }
+  history.begin()(sample(1, second))
+  assert.equal(history.begin()(sample(2, foreground, 'another-shot')), null)
+  history.begin()(sample(1, second))
+  assert.equal(history.begin()(sample(2, foreground, 'same-shot', 2)), null)
+})
+
+test('another delivery mount cannot borrow a matching shot sample; failure and teardown remove continuity', () => {
+  const left = createSubmittedFocusHistory()
+  const right = createSubmittedFocusHistory()
+  left.begin()(sample(2, second))
+  assert.equal(right.begin()(sample(3, foreground)), null)
+  assert.deepEqual(left.begin()(sample(3, foreground)), {
+    fromFrame: 2,
+    frame: 3,
+    from: second,
+    to: foreground
+  })
+  // A frame without a completed main draw cannot publish even an adjacent switch.
+  const failed = left.begin()
+  const next = left.begin()
+  assert.throws(() => failed(sample(4, second)), { code: 'E_DOMAIN_TEMPORAL_HISTORY' })
+  assert.equal(next(sample(4, second)), null)
+  const pending = left.begin()
+  left.clear()
+  assert.throws(() => pending(sample(5, foreground)), { code: 'E_DOMAIN_TEMPORAL_HISTORY' })
+  assert.equal(left.begin()(sample(5, foreground)), null)
 })

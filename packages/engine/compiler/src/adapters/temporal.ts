@@ -8,16 +8,16 @@ type StreamIdentity = Readonly<{
   timelineDigest: string
   samplingDigest: string
 }>
-type TemporalQuery = Readonly<{
-  stream: StreamIdentity
+type TemporalWindow = Readonly<{
   source: Sample
   cutAtSourceSeconds: number
   segmentFirst: boolean
   /** Host-supplied, in playback order. It is not guessed from duration, FPS or previous output. */
   required: readonly Sample[]
   requiresHistory: boolean
-  history: Readonly<{ streamKey: string; samples: readonly Sample[] }> | null
 }>
+type HistorySamples = Readonly<{ streamKey: string; samples: readonly Sample[] }>
+type TemporalQuery = TemporalWindow & Readonly<{ stream: StreamIdentity; history: HistorySamples | null }>
 
 function refuse(why: string): never {
   throw Object.assign(new Error(why), { code: 'E_DOMAIN_TEMPORAL_HISTORY' })
@@ -44,8 +44,7 @@ function sampleKey(v: Sample) {
   return JSON.stringify([v.seconds, v.subsample])
 }
 
-export function temporalVerdict(q: TemporalQuery) {
-  const streamKey = temporalStreamKey(q.stream)
+function decideHistory(q: TemporalWindow, streamKey: string, history: HistorySamples | null) {
   const sourceKey = sampleKey(q.source)
   if (!Number.isFinite(q.cutAtSourceSeconds) || q.source.seconds < q.cutAtSourceSeconds)
     refuse('history needs an explicit cut epoch containing the source sample')
@@ -64,15 +63,53 @@ export function temporalVerdict(q: TemporalQuery) {
   // A delivery boundary never inherits its predecessor's history. A prefix produced
   // for this segment is explicit and may include source samples before the delivery window.
   const available = new Set(
-    q.history?.streamKey === streamKey
-      ? q.history.samples.filter((sample) => sample.seconds >= q.cutAtSourceSeconds).map(sampleKey)
+    history?.streamKey === streamKey
+      ? history.samples.filter((sample) => sample.seconds >= q.cutAtSourceSeconds).map(sampleKey)
       : []
   )
   const missing = [...required].filter(([key]) => !available.has(key)).map(([, sample]) => ({ ...sample }))
   return {
     usable: !missing.length,
     warmup: missing,
-    reason: !missing.length ? 'ok' : q.segmentFirst ? 'segment-first' : q.history ? 'no-history' : 'cold-start',
+    reason: !missing.length ? 'ok' : q.segmentFirst ? 'segment-first' : history ? 'no-history' : 'cold-start',
     streamKey
   } as const
+}
+
+export function temporalVerdict(q: TemporalQuery) {
+  return decideHistory(q, temporalStreamKey(q.stream), q.history)
+}
+
+/**
+ * A live, mount-owned one-sample stream. Its asset, viewport and delivery
+ * identity are the owning mount, not strings standing in for a replay record.
+ * No sample token escapes to another mount and no addressable history survives
+ * unmount; a new page/segment starts with an empty stream.
+ */
+export function ownPreviousTemporalSample<T>() {
+  let committed: Readonly<{ identity: HistorySamples; value: T }> | null = null
+  let current: symbol | undefined
+  function clear() {
+    current = undefined
+    committed = null
+  }
+  return {
+    clear,
+    begin() {
+      const previous = committed
+      // A failed or unsampled output breaks sequence continuity. Retain the
+      // previous sample only in the current draw's ephemeral transaction.
+      committed = null
+      const attempt = Symbol()
+      current = attempt
+      return (epoch: string, query: TemporalWindow, value: T) => {
+        if (current !== attempt) refuse('history publication needs the active output submission')
+        current = undefined
+        if (!epoch.trim()) refuse('history needs an explicit mount-local shot/cut epoch')
+        const verdict = decideHistory(query, epoch, previous?.identity ?? null)
+        committed = { identity: { streamKey: epoch, samples: [{ ...query.source }] }, value }
+        return { verdict, previous: verdict.usable ? previous?.value : undefined }
+      }
+    }
+  }
 }
