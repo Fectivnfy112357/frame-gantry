@@ -213,7 +213,7 @@ export const browserUpgradeGate: Gate = {
           current: 'candidate run without a regression report',
           limit: 'a report covering sequential re-render, seek, spec and the validator suite',
           remediation: 'pass --regression-report <path> with the candidate run',
-          evidence: 'components/registry/regression-report.json',
+          evidence: 'publish.regressionReport',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F1'
@@ -233,7 +233,7 @@ export const browserUpgradeGate: Gate = {
             current: failure,
             limit: 'pass with all four items passing',
             remediation: 'fix the regression failures before bumping the locked Chrome version',
-            evidence: 'components/registry/regression-report.json',
+            evidence: 'publish.regressionReport',
             stage: 'PUB',
             inputTrust: ['X'],
             semantic: 'F1'
@@ -252,7 +252,7 @@ export const browserUpgradeGate: Gate = {
             current: 'missing ' + missing.join(','),
             limit: requiredRegressionChecks,
             remediation: 'add the missing checks to the candidate regression report',
-            evidence: 'components/registry/regression-report.json',
+            evidence: 'publish.regressionReport',
             stage: 'PUB',
             inputTrust: ['X'],
             semantic: 'F1'
@@ -271,7 +271,7 @@ export const browserUpgradeGate: Gate = {
             current: (report.hostChains ?? []).join(',') || '<empty>',
             limit: 'must include 3d when the project has three components',
             remediation: 'add a 3D chain run to the candidate regression report',
-            evidence: 'components/registry/regression-report.json#/hostChains',
+            evidence: 'publish.regressionReport.hostChains',
             stage: 'PUB',
             inputTrust: ['X'],
             semantic: 'F1'

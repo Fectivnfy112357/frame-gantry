@@ -70,8 +70,8 @@ export const dependencyRegressionGate: Gate = {
           field: 'publish.regressionReport',
           current: 'lockfile changed, no report',
           limit: 'a regression report with status=pass',
-          remediation: 'run npm run regression:deps and supply the generated report to the publish audit',
-          evidence: 'components/registry/regression-report.json',
+          remediation: 'supply a report of the caller’s engine regression checks in publish.regressionReport',
+          evidence: 'publish.regressionReport',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -90,9 +90,9 @@ export const dependencyRegressionGate: Gate = {
           objectId: ctx.plan.compositionId,
           field: 'publish.regressionReport',
           current: failure,
-          limit: 'status + four items with status pass|fail (see components/registry/regression-report.template.json)',
-          remediation: 'run npm run regression:deps to regenerate the report',
-          evidence: 'components/registry/regression-report.json',
+          limit: 'status + four items with status pass|fail',
+          remediation: 'regenerate the caller-owned report against the publish.regressionReport contract',
+          evidence: 'publish.regressionReport',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F1'
@@ -112,7 +112,7 @@ export const dependencyRegressionGate: Gate = {
           current: report.status,
           limit: 'pass',
           remediation: 'fix the regression failures before bumping the lockfile',
-          evidence: 'components/registry/regression-report.json#/status',
+          evidence: 'publish.regressionReport.status',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -130,7 +130,7 @@ export const dependencyRegressionGate: Gate = {
           current: failure,
           limit: 'status=pass requires all four items to pass',
           remediation: 'set the report status to fail and fix the failing checks before bumping the lockfile',
-          evidence: 'components/registry/regression-report.json#/status',
+          evidence: 'publish.regressionReport.status',
           stage: 'PUB',
           inputTrust: ['X'],
           semantic: 'F1'
@@ -149,7 +149,7 @@ export const dependencyRegressionGate: Gate = {
           current: 'missing ' + missing.join(','),
           limit: requiredRegressionChecks,
           remediation: 'add the missing checks to the regression report (sequential re-render, seek, spec, validator)',
-          evidence: 'components/registry/regression-report.json',
+          evidence: 'publish.regressionReport',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -168,7 +168,7 @@ export const dependencyRegressionGate: Gate = {
           current: noLicense.map((d) => d.name + '@' + d.version).join(','),
           limit: 'name + version + license string for every new dependency',
           remediation: 'record the license string for ' + (noLicense[0]?.name ?? 'the new dependency'),
-          evidence: 'components/registry/regression-report.json',
+          evidence: 'publish.regressionReport',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -187,7 +187,7 @@ export const dependencyRegressionGate: Gate = {
           current: chains.join(',') || '<empty>',
           limit: 'must include 3d when the project has three components',
           remediation: 'add a 3D chain run to the regression report, or drop the host dependency bump',
-          evidence: 'components/registry/regression-report.json#/hostChains',
+          evidence: 'publish.regressionReport.hostChains',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -205,7 +205,7 @@ export const dependencyRegressionGate: Gate = {
           current: chains.join(',') || '<empty>',
           limit: 'must include pixi when the project has pixi components',
           remediation: 'add a Pixi chain run to the regression report, or drop the host dependency bump',
-          evidence: 'components/registry/regression-report.json#/hostChains',
+          evidence: 'publish.regressionReport.hostChains',
           stage: 'PUB',
           inputTrust: ['X']
         })
@@ -222,7 +222,7 @@ export const dependencyRegressionGate: Gate = {
           field: 'package-lock.json',
           current: 'lockfile moved since ' + base + ', report covers four checks',
           limit: 'regression report with status=pass',
-          evidence: 'components/registry/regression-report.json',
+          evidence: 'publish.regressionReport',
           stage: 'PUB',
           inputTrust: ['X']
         })
