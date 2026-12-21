@@ -31,7 +31,7 @@
 
 把空间约束交给[版式计算 `solveLayout`](../../packages/engine/authoring/src/geometry/layout.ts)，输入容器、边距、间隔和各区域的尺寸、优先级与对齐方式。输出区分已定位区域和 `overflow`；后者包含区域 ID、轴、需要及实际可用尺寸。横竖画幅各按自己的空间重新求解，不在原方案上整体取整缩放。
 
-文字先以加载的字体资产送入引擎的 [`prepareTypography`](../../packages/engine/authoring/src/typography/prepare.ts)，再用返回的行框作为区域尺寸，用同一次整形的轮廓绘制。字体资产需给出身份、内容摘要和字节，不传自制轮廓冒充字形。缺字或无法可靠关联文字簇时报错，不退回固定字宽。数值图用 [数值图计算 `scaleSeries`](../../packages/engine/authoring/src/geometry/scale.ts) 得到一致的基线和点位；`null` 留空，负值与零不同，检测到的标签冲突单独报告。
+文字先以加载的字体资产送入引擎的 [`prepareTypography`](../../packages/engine/authoring/src/typography/prepare.ts)，再用返回的行框作为区域尺寸，用同一次整形的轮廓绘制。字体资产需给出身份、内容摘要和字节，不传自制轮廓冒充字形。缺字或无法可靠关联文字簇时报错，不退回固定字宽。绘制同一字形的多环时，原生矢量 `path.fillRule` 应传入整形结果的规则（如 `nonzero`）；省略仍用原有 `evenodd`。SVG 路径和带图层效果的 Canvas 使用同一规则，孔洞或同向重叠环不会因后端不同而换义。数值图用 [数值图计算 `scaleSeries`](../../packages/engine/authoring/src/geometry/scale.ts) 得到一致的基线和点位；`null` 留空，负值与零不同，检测到的标签冲突单独报告。
 
 ## 成员与参数速查
 
