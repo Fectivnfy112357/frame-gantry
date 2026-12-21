@@ -1,61 +1,41 @@
-# FrameGantry 文档
+# FrameGantry 引擎文档
 
-首次使用从 [运行示例](guides/render.md) 开始。排查渲染失败时先打开输出目录的 `verdicts.json`，再按出错环节查下面的检查说明。参与维护先读 [仓库规范](../AGENTS.md)。
+当前仓库只有引擎。它接收调用方提供的装配、组件、主题和资产；不提供内置组件库、可安装 SDK 或 FrameGantry CLI。引擎工作区的开发入口见 [仓库规范](../AGENTS.md)，本地构建和测试见 [开发自测](guides/testing.md)。
 
-## 使用与扩展
+## 我想做什么
 
-| 要解决的问题 | 文档 |
+| 问题 | 从这里开始 |
 |---|---|
-| 适合做什么，能力边界在哪里 | [使用范围与选型](guides/scope.md) |
-| 怎么从 JSON 得到帧或视频，如何读退出码 | [运行第一个装配项目](guides/render.md) |
-| 安装 SDK 后如何调用，组件根如何解析 | [随包 SDK 手册](../packages/sdk/api/docs/assembly-sdk.md) |
-| 怎么扩展组件、主题、原语 | [组件开发](guides/components.md) |
-| 改动后如何验证 | [开发自测](guides/testing.md) |
+| 这个仓库提供什么，不提供什么 | [引擎使用范围](guides/scope.md) |
+| 用现有源码组装、捕获并检查输出 | [使用引擎渲染](guides/render.md) |
+| 引擎怎样找到工程里的组件与主题 | [外部组件与主题](guides/components.md) |
+| 改完代码怎么构建和自测 | [开发自测](guides/testing.md) |
 
-## 引擎架构
+## 架构与代码
 
-- [引擎与通用计算开发计划](architecture/engine-development.md) 从[首个空间查询任务](architecture/engine-development.md#b-有边界的空间查询)开始，按[成熟库与自研分工](architecture/engine-development.md#成熟库和自研的分工)、[八册分派](architecture/engine-development.md#分派到八册)和[交付用例](architecture/engine-development.md#如何交付一项任务)组织实施。
-
-- [引擎总体架构](architecture/engine-architecture.md) 从游戏、影视动画、写实视频与宣传片出发，说明[程序化世界](architecture/engine-architecture.md#程序化世界如何构建)、[交互与回放](architecture/engine-architecture.md#从一个世界到多种运行方式)、[自动摄影与导演](architecture/engine-architecture.md#自动摄影与导演)和[多后端呈现](architecture/engine-architecture.md#多后端如何协作)如何配合。
-- [通用计算总体架构](architecture/computation-foundation.md) 说明[数据表示](architecture/computation-foundation.md#计算模型与数据表示)、[实时推进与视频取帧](architecture/computation-foundation.md#实时推进与视频取帧如何共用运动)、[成像与信号处理](architecture/computation-foundation.md#光照传输镜头与信号处理)、[并行执行](architecture/computation-foundation.md#计算执行与画质)和[八份开发计划的接入顺序](architecture/computation-foundation.md#与八份开发计划怎样衔接)。
-- [如何判定作品复用](architecture/domain-solvers.md#复用如何判定) 区分作者装配与组件开发，查阅[生产库收录边界](architecture/domain-solvers.md#作品与生产组件的归属)和[测试合并与退役](architecture/domain-solvers.md#测试如何随能力演进)。
-- [跨领域组合架构](architecture/domain-solvers.md#跨领域组合架构) 查阅[动作混合与约束](architecture/domain-solvers.md#人物动作怎样自由组合)、[对象引用与依赖](architecture/domain-solvers.md#引用调度与失败处理)和[中央入口的复用验证](architecture/domain-solvers.md#用跨题材用例约束中央入口)。
-- [领域求解的目标目录](architecture/domain-solvers.md#目标目录) 对照[现有文件与目标模块](architecture/domain-solvers.md#现有代码怎样拆)，按[修改入口](architecture/domain-solvers.md#按需求定位改动入口)追踪组件、计算与渲染之间的数据流。
-- [从装配文档到成片](architecture/rendering.md) 解释数据流和模块边界。
-- [按职责查找代码](architecture/packages.md) 对应工作区中的包和工具。
-- [工具链与选型边界](architecture/toolchain.md) 说明各依赖的用途与升级风险。
-- [领域求解与场景复用长期开发计划](architecture/domain-solvers.md) 从[七个领域的目标架构](architecture/domain-solvers.md#七个领域的目标架构)按通用场景查找子领域、计算职责与技术复用，另见[三维地形](architecture/domain-solvers.md#三维地形的实现与验收)和[跨领域集成验收](architecture/domain-solvers.md#七域集成与独立复验)。
-
-八册按领域编号，实际并行关系见[交付顺序](architecture/engine-development.md#交付顺序)。
-
-- [01 领域求解基座](architecture/domain-solvers-dev-01-skeleton-and-core.md) 维护共享契约，扩展世界身份、状态提交、片段时钟与安装态交付。
-- [02 二维绘制](architecture/domain-solvers-dev-02-2d-drawing.md) 独立验证字形、截面、附着、遮挡与静帧，再联验 HUD 与群体取样。
-- [03 三维造型与空间](architecture/domain-solvers-dev-03-3d-form-and-space.md) 给运动、摄影与材质提供同源网格、支撑、连接点和遮挡查询。
-- [04 人物与骨骼动画](architecture/domain-solvers-dev-04-character-animation.md) 处理骨架、姿态和释放，接 05 的根运动与通用接触。
-- [05 运动与物理](architecture/domain-solvers-dev-05-motion-and-physics.md) 接通轮点支撑、步内事件、固定步仿真、检查点和群体运动。
-- [06 水体与自然效果](architecture/domain-solvers-dev-06-water-and-nature.md) 利用 05 的实际接触计算波源、场与湿润覆盖，可与 04 并行。
-- [07 摄影机与光照](architecture/domain-solvers-dev-07-camera-and-lighting.md) 求解取景、焦点、布光与曝光意图，由宿主提交最终视图。
-- [08 材质与视觉效果](architecture/domain-solvers-dev-08-materials-and-effects.md) 接入覆盖、光照、同一曝光内的遮挡合成、时域历史与设备资源。
-- [跨册交付与媒体生产](architecture/domain-solvers-dev-01-skeleton-and-core.md#跨册交付与媒体生产) 规定 SDK 到成片的实施顺序、生产模块分工及固定安装包复验。
-
-## 画面制作
-
-| 造型与运动 | 渲染与输出 |
+| 问题 | 文档 |
 |---|---|
-| [几何、运动与求解器](authoring/geometry.md) | [资产声明与 Blender 导出](rendering/assets.md) |
-| [二维部件、图层与材质](authoring/illustration.md) | [捕获、分段与复现](rendering/capture.md) |
-| [三维模型与场景](authoring/models.md) | [图层、色彩与曝光](rendering/compositing.md) |
-| [游戏画面与固定步长模拟](authoring/game.md) | [音频、封装与成片诊断](rendering/media.md) |
+| 装配、世界、视图、输出由谁负责 | [引擎总体架构](architecture/engine-architecture.md) |
+| 时间、计算、状态和恢复怎样约定 | [通用计算](architecture/computation-foundation.md) |
+| 七个领域如何求解，哪些路径有限制 | [领域求解](architecture/domain-solvers.md) |
+| 编译、捕获、合成和检查怎样连接 | [从装配文档到成片](architecture/rendering.md) |
+| 应该先看哪个包 | [按职责查找代码](architecture/packages.md) |
+| 哪些是工具依赖，升级要查什么 | [工具链与选型边界](architecture/toolchain.md) |
 
-## 质量检查
+## 输入、求解与输出
 
-- [检查结果与证据来源](quality/evidence.md) 解释状态、缺失信息和复核方式。
-- [输入、组件与资源](quality/input.md) 处理编译、清单、组件和资源问题。
-- [页面就绪与帧捕获](quality/capture.md) 处理字体、环境、进程、帧数和停滞问题。
-- [画面与音频](quality/output.md) 处理黑场、切点、颜色和音轨问题。
-- [发布与交付](quality/publication.md) 处理组件入库、依赖回归、版本和交付资格。
-- [验证边界](quality/limits.md) 区分自动检查可证明的内容和仍需独立观测的事项。
+| 场景 | 文档 |
+|---|---|
+| 寻找几何、运动和求解能力 | [几何与运动](authoring/geometry.md) |
+| 绘制二维部件和图层 | [二维插画](authoring/illustration.md) |
+| 声明三维模型或场景 | [三维模型与场景](authoring/models.md) |
+| 推进游戏状态和固定步长仿真 | [游戏与仿真](authoring/game.md) |
+| 准备模型、字体和其他文件 | [资产声明与导出](rendering/assets.md) |
+| 获取指定帧、分段或恢复捕获 | [捕获与复现](rendering/capture.md) |
+| 处理图层、色彩和曝光 | [图层与合成](rendering/compositing.md) |
+| 混音、编码或排查媒体 | [音频与媒体](rendering/media.md) |
 
-## 查阅参考
+## 检查与参考
 
-[组件清单与编译契约](reference/contracts.md) · [项目质量参数与阈值](reference/thresholds.md) · [术语](reference/terms.md) · [版本与调用方变化](reference/releases.md)
+- [检查结果与证据来源](quality/evidence.md)、[输入与资源检查](quality/input.md)、[页面与捕获检查](quality/capture.md)、[画面与音频检查](quality/output.md)、[交付证据契约](quality/publication.md)、[验证边界](quality/limits.md)。
+- [编译与装配契约](reference/contracts.md)、[质量参数与阈值](reference/thresholds.md)、[术语](reference/terms.md)、[版本与行为变更](reference/releases.md)。
