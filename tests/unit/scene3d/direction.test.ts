@@ -981,6 +981,7 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     }
     take: { impacts: readonly DomainContact[] }
     received: DomainContact[][]
+    readSpray(seconds: number): { hasWater: boolean; allocated: number; positions: number[][] }
     at(seconds: number): { position: [number, number, number]; quaternion: number[]; visible: boolean }
   }
   const scenes: Mounted[] = []
@@ -992,7 +993,8 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     spin = 0,
     held: 'no' | 'valid' | 'missing' = 'no',
     gaze: boolean | 'neck' | 'neck-wide' | 'wrong-neck' | 'absent-neck' = false,
-    cornerTarget?: [number, number, number]
+    cornerTarget?: [number, number, number],
+    contactSpray = false
   ): Promise<Mounted> {
     const o = host()
     const frames = fps * 5
@@ -1049,6 +1051,7 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
         {
           camera,
           sky,
+          ...(contactSpray ? { spray: { count: 4, radius: 0.01 } } : {}),
           pieces: {
             materials: { wood: { kind: 'wood', color: 'color.warning' } },
             groups: [
@@ -1221,6 +1224,24 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
                 }
               }
             }),
+        readSpray(seconds: number) {
+          take.setFrame(at(seconds))
+          const meshes = o.scene.children.filter(
+            (object: { geometry?: { type: string } }) =>
+              object instanceof T.InstancedMesh && object.geometry?.type === 'SphereGeometry'
+          )
+          const matrix = new T.Matrix4()
+          return {
+            hasWater: Boolean(o.scene.getObjectByName('water')),
+            allocated: meshes.length,
+            positions: meshes.flatMap((mesh: InstanceType<typeof T.InstancedMesh>) =>
+              Array.from({ length: mesh.count }, (_, i) => {
+                mesh.getMatrixAt(i, matrix)
+                return new T.Vector3().setFromMatrixPosition(matrix).toArray()
+              })
+            )
+          }
+        },
         at(seconds: number) {
           take.setFrame(at(seconds))
           return { position: prop.position.toArray(), quaternion: prop.quaternion.toArray(), visible: prop.visible }
@@ -1324,6 +1345,31 @@ test('the mounted finite floor rebounds a declared drop once, supports its slide
     await assert.rejects(mount(undefined, 0, 24, undefined, 0, 'missing'), /E_PROP_HAND.*absent/)
     const legacy = await mount()
     expectPoint(legacy, 1.25, releaseY - 0.5 * g * 0.75 ** 2)
+    const onDryFloor = await mount(undefined, -0.75, 24, undefined, 0, 'no', false, undefined, true)
+    const [contact] = onDryFloor.take.impacts
+    assert.ok(contact && contact.surfaceId === 'finite-floor')
+    assert.deepEqual(onDryFloor.take.impacts, legacy.take.impacts)
+    const beforeBurst = onDryFloor.readSpray(contact.seconds - 0.001)
+    const atBirth = onDryFloor.readSpray(contact.seconds)
+    const flying = onDryFloor.readSpray(contact.seconds + 0.03125)
+    const after = onDryFloor.readSpray(contact.seconds + 1)
+    for (const sample of [beforeBurst, atBirth, flying, after]) {
+      assert.equal(sample.hasWater, false)
+      assert.equal(sample.allocated, 1, 'one adopted spray mesh owns the real event')
+    }
+    assert.deepEqual(beforeBurst.positions, [])
+    assert.deepEqual(after.positions, [])
+    assert.equal(atBirth.positions.length, 4)
+    for (const position of atBirth.positions) {
+      assert.deepEqual(position, contact.worldPoint.map(Math.fround))
+    }
+    assert.equal(flying.positions.length, 4)
+    assert.ok(flying.positions.every((point) => point[1]! > contact.worldPoint[1]))
+    assert.deepEqual(onDryFloor.readSpray(contact.seconds + 0.03125), flying)
+    const missesFloor = await mount(undefined, 2.001, 24, undefined, 0, 'no', false, undefined, true)
+    assert.deepEqual(missesFloor.take.impacts, [])
+    assert.deepEqual(missesFloor.readSpray(1.03125), { hasWater: false, allocated: 0, positions: [] })
+
     const sequences = [2.5, 1.0625, 3.75, 0.75, 1, 1.125, 1.25, 2.125, 3.875]
     for (const e of [0, 0.5, 1]) {
       const scene = await mount(e)

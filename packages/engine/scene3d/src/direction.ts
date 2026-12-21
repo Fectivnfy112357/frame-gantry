@@ -95,7 +95,6 @@ export function createDirection(
       if (typeof hex !== 'string') throw Error('E_MODEL_TOKEN_MISSING: ' + token)
       return new T.Color(hex)
     }
-    if (s.spray) requireWaterSurface(water ?? undefined, o.instancePath, '/spray')
     const plane = water ?? floor
     const declaredDrops = (s.drops ?? []).map((drop) => {
       if ((drop.hold === undefined) === (drop.support === undefined))
@@ -131,6 +130,9 @@ export function createDirection(
         floor.wetness.lifetimeSeconds <= 0)
     )
       throw Error('E_COVERAGE_IMPACT: invalid declared floor or wetness')
+    // Spray styling does not create a source. In a dry shot the explicitly
+    // wettable floor must receive a scheduled drop, not an inferred impact.
+    if (s.spray && !(floor && declaredDrops.length)) requireWaterSurface(water ?? undefined, o.instancePath, '/spray')
     if (s.contactSound && (!plane || typeof stageContactSound !== 'function'))
       throw Error('E_DOMAIN_CONTACT_AUDIO: needs a contact producer and the capture host')
     if (s.samples !== undefined) o.multisample(s.samples)
