@@ -24,7 +24,14 @@ writeFileSync(
     version: '1.0.0',
     granularity: 'shot',
     modality: 'three',
-    inputs: [{ name: 'mode', type: 'enum', enum: ['moving', 'no-subject', 'still'], required: true }],
+    inputs: [
+      {
+        name: 'mode',
+        type: 'enum',
+        enum: ['moving', 'no-subject', 'still', 'mirror-red', 'mirror-green', 'matte-red', 'matte-green'],
+        required: true
+      }
+    ],
     children: null,
     assets: [],
     themeTokens: { consumes: ['color.accent', 'color.surface', 'color.muted'] },
@@ -46,12 +53,25 @@ export default {
     const camera = { type: 'fixed', position: [2, 6, 6], lookAt: [0, 0, 0] }
     ctx.camera.position.set(...camera.position)
     ctx.camera.lookAt(...camera.lookAt)
+    const mirrored = mode.startsWith('mirror')
+    const marked = mirrored || mode.startsWith('matte')
+    if (marked) {
+      const THREE = ctx.three
+      const mark = new THREE.Mesh(
+        new THREE.SphereGeometry(0.36, 24, 16),
+        new THREE.MeshBasicMaterial({ color: mode.endsWith('red') ? '#ff1020' : '#10ff20' })
+      )
+      mark.name = 'reflection-color-marker'
+      mark.position.set(0, 2, -1.4)
+      ctx.scene.add(mark)
+    }
     const built = ctx.scene3d.buildScene({
       terrain: null, camera, lights: [], entities: [],
       sky: { kind: 'gradient', zenith: 'color.surface', horizon: 'color.muted', sun: { elevation: 32, azimuth: 40 } },
       timeline: { durationFrames: ctx.frames },
       water: {
         level: 0, size: [6, 2], color: 'color.accent', angularSpeed: 1.44, amplitude: 0, segments: 96,
+        ...(mirrored ? { reflection: { kind: 'planar', id: 'water-mark', scale: 1 } } : {}),
         rotation: {
           initialYaw: Math.PI / 2, radiansPerSecond: mode === 'still' ? 0 : -1,
           stationaryPoints: mode === 'no-subject' ? [] : [{ id: 'stationary', point: [2, -0.5, 0], maxRoots: 16 }]
@@ -114,6 +134,38 @@ async function open(mode, fps) {
   })
   try {
     await page.setViewport({ width, height })
+    await page.evaluateOnNewDocument(() => {
+      let adapter
+      Object.defineProperty(window, '__renderSdkThreeAdapter', {
+        get: () => adapter,
+        set(source) {
+          adapter = {
+            ...source,
+            installThreeRuntime(win) {
+              const runtime = source.installThreeRuntime(win)
+              return {
+                ...runtime,
+                create(...args) {
+                  const api = runtime.create(...args)
+                  const render = api.renderer.render
+                  api.renderer.render = function (scene, camera) {
+                    const mark = scene.getObjectByName('reflection-color-marker')
+                    if (mark && camera.isPerspectiveCamera && camera.position.y > 0) {
+                      camera.updateMatrixWorld()
+                      const world = mark.getWorldPosition(new window.THREE.Vector3())
+                      const probe = world.setY(-world.y).project(camera)
+                      window.reflectionProbe = [probe.x, probe.y]
+                    }
+                    return render.call(this, scene, camera)
+                  }
+                  return api
+                }
+              }
+            }
+          }
+        }
+      })
+    })
     await page.goto(compiled.get(key))
     await page.evaluate(() => window.__ready)
     return {
@@ -121,7 +173,7 @@ async function open(mode, fps) {
         const receipt = await page.evaluate(
           ([id, time]) => {
             window.__timelines[id].time(0.5 + time)
-            return window.waterReceipt
+            return { ...window.waterReceipt, probe: window.reflectionProbe ?? null }
           },
           [composition, t]
         )
@@ -130,6 +182,28 @@ async function open(mode, fps) {
         const png = await page.screenshot()
         assert.deepEqual(errors, [])
         return { receipt, hash: stamp(png), png }
+      },
+      async chroma({ png, receipt }) {
+        assert.ok(
+          receipt.probe?.every((n) => Math.abs(n) < 0.95),
+          JSON.stringify(receipt.probe)
+        )
+        return page.evaluate(
+          async ({ src, probe }) => {
+            const bytes = Uint8Array.from(atob(src), (c) => c.charCodeAt(0))
+            const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+            const canvas = new OffscreenCanvas(image.width, image.height)
+            const ctx = canvas.getContext('2d')
+            ctx.drawImage(image, 0, 0)
+            const x = Math.round(((1 + probe[0]) * image.width) / 2)
+            const y = Math.round(((1 - probe[1]) * image.height) / 2)
+            const patch = ctx.getImageData(x - 3, y - 3, 7, 7).data
+            let sum = 0
+            for (let i = 0; i < patch.length; i += 4) sum += patch[i] - patch[i + 1]
+            return sum / 49
+          },
+          { src: Buffer.from(png).toString('base64'), probe: receipt.probe }
+        )
       },
       close: () => page.close()
     }
@@ -201,13 +275,31 @@ try {
     assert.deepEqual(sample.receipt.active, [])
   }
   await still.close()
+  const reflection = {}
+  for (const mode of ['mirror-red', 'mirror-green', 'matte-red', 'matte-green']) {
+    const proof = await open(mode, 24)
+    try {
+      const a = await proof.sample(1.5)
+      await proof.sample(4.5)
+      assert.deepEqual(await proof.sample(1.5), a)
+      assert.deepEqual(a.receipt.contacts, contacts, 'reflection must not participate in world contact identity')
+      assert.deepEqual(a.receipt.active, inside.receipt.active, 'reflection must not change the source-time wave')
+      writeFileSync(join(out, mode + '.png'), a.png)
+      writeFileSync(join(out, mode + '.json'), JSON.stringify({ probe: a.receipt.probe, hash: a.hash }))
+      reflection[mode] = await proof.chroma(a)
+    } finally {
+      await proof.close()
+    }
+  }
+  assert.equal(reflection['matte-red'], reflection['matte-green'], JSON.stringify(reflection))
+  assert.ok(reflection['mirror-red'] - reflection['mirror-green'] > 12, JSON.stringify(reflection))
   for (const [name, result] of Object.entries({ before, inside, continued, noWave })) {
     writeFileSync(join(out, name + '.png'), result.png)
   }
   writeFileSync(
     join(out, 'receipt.json'),
     JSON.stringify(
-      { expected, contacts, waveHash: inside.hash, noWaveHash: noWave.hash, continuedHash: continued.hash },
+      { expected, contacts, reflection, waveHash: inside.hash, noWaveHash: noWave.hash, continuedHash: continued.hash },
       null,
       2
     )
