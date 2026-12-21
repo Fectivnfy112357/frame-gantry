@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { SurfaceHit } from '@framegantry/schema/internal/results'
 import {
   terrainShading,
-  terrainVertexColors,
+  shadeTerrainGeometry,
   type TerrainShadingInput
 } from '../../../packages/engine/scene3d/src/materials/terrain.ts'
 
@@ -106,7 +106,11 @@ test('scene palette composes the fixed sequence in linear Three colors without m
   const mid = new THREE.Color(1, 0.5, 0)
   const high = new THREE.Color(1, 1, 1)
   const heights = new Float32Array([0, 0.25, 0.75, 0.5])
-  const got = terrainVertexColors(heights, new Float64Array(4).fill(1), 1, [low, mid, high], new THREE.Color())
+  const mesh = new THREE.BufferGeometry()
+  mesh.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0.25, 1, 0, 0.75, 0, 0, 0.5, 1], 3))
+  mesh.setIndex([0, 1, 2, 1, 3, 2])
+  const got = shadeTerrainGeometry(mesh, heights, 1, [low, mid, high], new THREE.Color())
+  mesh.dispose()
   assert.deepEqual([...got], [0, 0, 0, 0.275, 0.1375, 0, 0.55, 0.4125, 0.275, 0.55, 0.275, 0].map(Math.fround))
   assert.deepEqual([...heights], [0, 0.25, 0.75, 0.5])
   assert.deepEqual(mid.toArray(), [1, 0.5, 0])

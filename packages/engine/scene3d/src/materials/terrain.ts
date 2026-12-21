@@ -1,5 +1,6 @@
 import type { SurfaceHit } from '@framegantry/schema/internal/results'
 import { RefuseError } from '@framegantry/schema/internal/errors'
+import { terrainVertexSlopes } from '../terrain/mesh.ts'
 
 type Vector = readonly [number, number, number]
 export type TerrainFrame = Readonly<{ origin: Vector; axis: 'y-up'; units: 'm'; transformOwner: 'surface' }>
@@ -207,11 +208,8 @@ function sameNormal(normal: Vector, surface: string, cell: string): Vector {
   return [normal[0] / len, normal[1] / len, normal[2] / len]
 }
 
-/** Reads the spatial owner's hit without changing it. Coverage callbacks are already bound by the mask owner. */
-export function terrainShading(
-  { surfaceId, frame, mapping, textureScale, bands, cells, chunkKeys, normalize, coverage = [] }: TerrainShadingInput,
-  { hitAt }: { hitAt(cell: Cell): SurfaceHit | null }
-) {
+/** Bind both vertex palettes and hit-based profiles to the same surface-local metre frame. */
+function terrainFrameOf(surfaceId: string, frame: TerrainFrame) {
   if (
     !surfaceId ||
     !frame ||
@@ -221,6 +219,19 @@ export function terrainShading(
     frame.transformOwner !== 'surface'
   )
     fail(surfaceId, 'frame', 'declare a finite surface origin, Y-up and metres')
+  const [ox, oy, oz] = frame.origin
+  return {
+    heightAt: (y: number) => y - oy,
+    mappingAt: ([x, y, z]: Vector, scale: number): Vector => [(x - ox) / scale, (y - oy) / scale, (z - oz) / scale]
+  }
+}
+
+/** Reads the spatial owner's hit without changing it. Coverage callbacks are already bound by the mask owner. */
+export function terrainShading(
+  { surfaceId, frame, mapping, textureScale, bands, cells, chunkKeys, normalize, coverage = [] }: TerrainShadingInput,
+  { hitAt }: { hitAt(cell: Cell): SurfaceHit | null }
+) {
+  const coordinates = terrainFrameOf(surfaceId, frame)
   if (!['planar', 'triplanar'].includes(mapping) || !Number.isFinite(textureScale) || textureScale <= 0)
     fail(surfaceId, 'mapping', 'expected a supported mapping and positive finite texture scale')
   const names = new Set<string>()
@@ -270,10 +281,8 @@ export function terrainShading(
     if (!hit || hit.surfaceId !== surfaceId || !validVector(hit.worldPoint))
       fail(surfaceId, path, 'no valid hit on bound surface (got ' + (hit?.surfaceId ?? 'none') + ')')
     const normal = sameNormal(hit.worldNormal, surfaceId, path)
-    const origin = frame.origin
-    const [x, y, z] = hit.worldPoint
-    const height = y - origin[1]
-    const local: Vector = [(x - origin[0]) / textureScale, height / textureScale, (z - origin[2]) / textureScale]
+    const height = coordinates.heightAt(hit.worldPoint[1])
+    const local = coordinates.mappingAt(hit.worldPoint as Vector, textureScale)
     if (!validVector(local)) fail(surfaceId, path, 'mapping coordinates exceed finite range')
     const slope = Math.hypot(normal[0], normal[2])
     const row = bands.map((band) => {
@@ -309,22 +318,34 @@ export function terrainShading(
   return { surfaceId, weights, mapping, alignedChunks: [...chunkKeys], samples }
 }
 
-/** The existing three-color look: resolve the exact ordered Three linear operations in one material owner. */
-export function terrainVertexColors(
+/** The three-token palette shades the same adopted vertices that are used for physical contact. */
+export function shadeTerrainGeometry(
+  geometry: Parameters<typeof terrainVertexSlopes>[0],
   heights: Float32Array,
-  slopes: Float64Array,
   heightScale: number,
   palette: readonly [any, any, any],
   color: any,
   material?: TerrainMaterial
 ): Float32Array {
+  const vertices = geometry.getAttribute('position')
+  if (!vertices || vertices.itemSize !== 3 || vertices.count !== heights.length)
+    fail('terrain', 'positions', 'adopted vertices and physical height field must have the same sample count')
+  for (let i = 0; i < heights.length; i++) {
+    const y = vertices.getY(i)
+    if (!Number.isFinite(y) || y !== heights[i])
+      fail('terrain', 'positions/' + i, 'adopted vertex height disagrees with the physical height sample')
+  }
+  const slopes = terrainVertexSlopes(geometry)
+  const coordinates = material && terrainFrameOf(material.surfaceId, material.frame)
   const [low, mid, high] = palette
   const colors = new Float32Array(heights.length * 3)
   const representedHeight = Math.fround(heightScale)
   for (let i = 0; i < heights.length; i++) {
-    const level = material
-      ? Math.min(1, Math.max(0, (heights[i]! - material.frame.origin[1]) / material.scale))
-      : heights[i]! / (representedHeight || 1)
+    const y = vertices.getY(i)
+    const level =
+      material && coordinates
+        ? Math.min(1, Math.max(0, coordinates.heightAt(y) / material.scale))
+        : y / (representedHeight || 1)
     if (level < 0.5) color.copy(low).lerp(mid, level / 0.5)
     else color.copy(mid).lerp(high, (level - 0.5) / 0.5)
     color.lerp(low, slopes[i]! * 0.45)

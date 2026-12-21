@@ -1314,6 +1314,25 @@ test('prepared terrain holds geometry only; different adopted palettes never rew
   assert.deepEqual(value, original)
 })
 
+test('scene refuses sealed terrain when a visible vertex disagrees with the physical height field', () => {
+  const doc = sceneDoc({ entities: [], water: null })
+  const terrain = sceneApi.validate(doc).terrain!
+  const value = prepareTerrainMesh(THREE_CORE, terrainMeshInput(terrain))
+  const geometry = new THREE_CORE.BufferGeometryLoader().parse({ data: value.data })
+  const position = geometry.getAttribute('position')
+  position.setY(1, position.getY(1) + 0.25)
+  const forged = { heights: value.heights, data: geometry.toJSON().data }
+  geometry.dispose()
+  const prepared = createSceneDoc({
+    THREE: THREE_CORE,
+    resolveToken,
+    buildModel: modelApi.build,
+    prepared: (kind) => (kind === 'terrain' ? { kind, value: forged } : undefined)
+  })
+  assert.throws(() => prepared.build(doc), /E_DOMAIN_TERRAIN_SHADING.*positions\/1.*physical height sample/)
+  assert.doesNotThrow(() => sceneApi.build(doc))
+})
+
 test('terrain coloring reads the adopted geometric slope once across blocks; palette cannot change support', () => {
   function build(width: number, tint = 'color.text') {
     const segments = 8
