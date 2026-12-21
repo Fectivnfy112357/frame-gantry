@@ -935,6 +935,49 @@ test('a fixed mounted aquatic placement carries painted roots, FK endpoints and 
   assert.equal(sheared.adoptedCharacter('swim', source), null, 'shear cannot be represented as a world quaternion')
 })
 
+test('a high-scale projective placement cannot claim affine aquatic velocity', () => {
+  const fps = 24
+  const clock = (time: number) => clockAt(time * fps, fps, 4 * fps + 1)
+  const time = 0.75
+  const source = clock(time).projectSeconds - clock(0).projectSeconds
+  const scene = new T.Scene()
+  function nativeOwner(scale: number, perspective = 0) {
+    const group = performers({
+      ...spec,
+      clock: clock(0),
+      dives: [{ ...dive, takeoff: 12 }],
+      swimmers: [{ id: 'swim', from: [0, 0.4, 2], to: [2, 0.4, 4] }]
+    })
+    const mount = new T.Group()
+    mount.matrixAutoUpdate = false
+    mount.matrix.makeScale(scale, scale, scale).setPosition(4e12, 3e12, -2e12)
+    mount.matrix.elements[11] = perspective
+    mount.matrixWorldNeedsUpdate = true
+    mount.add(group.root)
+    scene.add(mount)
+    group.setFrame(clock(time))
+    return { group, mount }
+  }
+  const before = nativeOwner(1)
+  const far = nativeOwner(1e10)
+  const projective = nativeOwner(1e10, 1e-5)
+  for (const id of ['swim', dive.id]) {
+    const a = before.group.adoptedCharacter(id, source)!
+    const b = far.group.adoptedCharacter(id, source)!
+    assert.ok(a && b)
+    assert.deepEqual(
+      b.root.worldVelocity,
+      a.root.worldVelocity.map((v) => v * 1e10)
+    )
+    assert.deepEqual(
+      b.sample.endpoints.map((e) => e.worldVelocity),
+      a.sample.endpoints.map((e) => e.worldVelocity.map((v) => v * 1e10))
+    )
+    assert.equal(projective.group.adoptedCharacter(id, source), null)
+  }
+  assert.deepEqual(far.group.impacts, projective.group.impacts)
+})
+
 test('bound gait publishes real sole velocities for planted and swinging feet on the source clock', () => {
   const mount = (fps: number) => {
     const clock = (s: number) => clockAt(s * fps, fps, 2 * fps + 1)

@@ -29,7 +29,20 @@ export function bindFixedActorPlacement(T: typeof import('three'), root: Instanc
       return null
     }
     const bound = first
-    if (!matrix.elements.every(Number.isFinite) || !(matrix.determinant() > 0)) return null
+    // A projective transform has a position-dependent derivative. Never
+    // include its homogeneous row in a similarity tolerance scaled by its
+    // linear part: large valid scales could otherwise admit perspective.
+    const elements = matrix.elements
+    if (
+      !elements.every(Number.isFinite) ||
+      elements[3] !== 0 ||
+      elements[7] !== 0 ||
+      elements[11] !== 0 ||
+      elements[15] !== 1
+    )
+      return null
+    const determinant = matrix.determinant()
+    if (!Number.isFinite(determinant) || !(determinant > 0)) return null
     const position = new T.Vector3()
     const orientation = new T.Quaternion()
     const scale = new T.Vector3()
