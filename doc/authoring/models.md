@@ -31,7 +31,7 @@ SceneDoc 路径机位可用 `rail` 内联曲线，或以 `curveId` 引用同文�
 
 可在原生 SceneDoc 中为有限水域二选一声明固定中心匀速旋转，或声明 `water.translation: { offset, velocity, stationaryPoints }`。平移的初始偏移以米计、速度以米／源秒计；旋转和平移不叠加。显式静止点的入离由运动域求解，水面在同一源秒采用实际网格姿态，并在事件发生时把波源换算到水域局部坐标。不要混入静水轨迹或静态绘制波源。这不支持任意轨迹、移动父节点、倾斜、共享跨段检查点或流体折射。
 
-[雨区覆盖](../../packages/engine/scene3d/src/environment/wet-coverage.ts) 可在世界 XZ 平面查询有效秒窗的矩形雨区与遮蔽。 [实体降水](../../packages/engine/scene3d/src/environment/precipitation.ts) 与材质覆盖是不同通道；前者对实际采用的静态地面／屋檐求落点，不承诺移动屋檐、风驱动雨滴或树冠拦截。[材质遮罩](../../packages/engine/scene3d/src/materials/masks.ts) 按实例、对象和表面绑定覆盖；湿润只改变相应材质，不改变几何或催生水波。
+[雨区覆盖](../../packages/engine/scene3d/src/environment/wet-coverage.ts) 可在世界 XZ 平面查询有效秒窗的矩形雨区与遮蔽。 [实体降水](../../packages/engine/scene3d/src/environment/precipitation.ts) 与材质覆盖是不同通道；前者对实际采用的静态地面／屋檐求落点。可选有界风和已挂载喷口改变雨滴发射与落点；树冠锚点可读取弯曲参数，不等于树冠拦雨。未声明天气选项时仍是竖直雨。暂不支持移动屋檐。见[三维天气契约](../reference/contracts.md)。[材质遮罩](../../packages/engine/scene3d/src/materials/masks.ts) 按实例、对象和表面绑定覆盖；湿润只改变相应材质，不改变几何或催生水波。
 
 ## 光照与反射
 
