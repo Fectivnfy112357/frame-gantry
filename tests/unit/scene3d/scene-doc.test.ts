@@ -2016,3 +2016,73 @@ test('rotating water adopts the motion receipts and anchors waves at the same so
     /E_CONTACT_MOTION_BUDGET/
   )
 })
+
+test('translated native water shares one source clock for adopted draw, finite queries, crossings and waves', () => {
+  const water = {
+    angularSpeed: 1,
+    level: 2,
+    size: [2, 2],
+    color: 'color.accent',
+    translation: {
+      offset: [-2, 1, 0],
+      velocity: [1, 0.5, 0],
+      stationaryPoints: [
+        { id: 'fixed', point: [0, 3, 0], maxRoots: 2 },
+        { id: 'outside', point: [0, 3, 2], maxRoots: 0 }
+      ]
+    }
+  }
+  const clock = (t: number, fps: number) => ({ ...clockAt(t * fps, fps), validFrames: fps * 5 })
+  const build = (fps: number, t = 0) => sceneApi.build(sceneDoc({ entities: [], water }), { clock: clock(t, fps) })
+  const built = build(24)
+  const surface = built.water!
+  assert.deepEqual(surface.mesh.position.toArray(), [-2, 3, 0])
+  assert.equal(surface.surface.heightAt([0, 0], 0.5), null)
+  assert.equal(surface.surface.heightAt([0, 0], 2), 4)
+  assert.equal(surface.surface.heightAt([0, 0], 3.5), null)
+  assert.deepEqual(surface.mesh.position.toArray(), [-2, 3, 0], 'querying source time does not move the display')
+  assert.deepEqual(
+    surface.translationContacts?.map(({ event }) => [
+      event.subjectId,
+      event.kind,
+      event.seconds,
+      event.worldPoint,
+      event.relativeVelocity
+    ]),
+    [
+      ['fixed', 'enter', 1, [0, 3, 0], [-1, -0.5, 0]],
+      ['fixed', 'exit', 3, [0, 3, 0], [-1, -0.5, 0]]
+    ]
+  )
+  const sample = (result: typeof surface, fps: number, t: number) => {
+    result.setFrame(clock(t, fps))
+    return result.mesh.material.uniforms.uImpacts.value
+      .filter((wave: { z: number }) => wave.z >= 0)
+      .map((wave: { toArray(): number[] }) => wave.toArray())
+  }
+  assert.deepEqual(sample(surface, 24, 0.5), [])
+  const waves = sample(surface, 24, 2)
+  assert.equal(waves.length, 1)
+  assert.deepEqual(waves[0].slice(0, 3), [1, 0, 1])
+  assert.deepEqual(surface.mesh.position.toArray(), [0, 4, 0])
+  assert.deepEqual(sample(build(60, 2).water!, 60, 2), waves)
+  assert.equal(sample(surface, 24, 3.5).length, 1, 'exit does not erase a wave')
+  assert.deepEqual(sample(surface, 24, 2), waves)
+  assert.throws(() => surface.setFrame(clock(5, 24)), /E_DOMAIN_WATER_MOTION/)
+  assert.throws(
+    () =>
+      sceneApi.build(
+        sceneDoc({
+          entities: [],
+          water: {
+            ...water,
+            translation: { ...water.translation, stationaryPoints: [{ id: 'fixed', point: [0, 3, 0], maxRoots: 1 }] }
+          }
+        }),
+        { clock: clock(0, 24) }
+      ),
+    /crossings exceed the declared root budget/
+  )
+  surface.mesh.position.x += 1
+  assert.throws(() => surface.surface.heightAt([0, 0], 2), /E_DOMAIN_WATER_MOTION/)
+})

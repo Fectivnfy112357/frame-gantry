@@ -15,6 +15,7 @@ import { createTerrainBlocks } from './environment/terrain-blocks.ts'
 import { createAtmosphere, SKY_VERT, SKY_FRAG } from './environment/atmosphere.ts'
 import { prepareWaterWaves } from './environment/wave-window.ts'
 import { centeredWaterFootprint } from './environment/water-footprint.ts'
+import { prepareWaterTranslation } from './environment/water-translation.ts'
 import { prepareWaterRotation } from './environment/water-rotation.ts'
 import type { AffineContact } from './motion/contact.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
@@ -718,6 +719,7 @@ export interface BuiltScene {
     surface: ReturnType<typeof createWaterSurface>
     /** Whole-source receipts, including initial overlap and exit; never shader-derived. */
     rotationContacts?: readonly AffineContact[]
+    translationContacts?: readonly AffineContact[]
     setFrame(clock: DomainClock): void
     phaseAt(clock: DomainClock): number
   } | null
@@ -876,17 +878,20 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const initialClock = createDomainClock(clock)
     const { fps } = initialClock
     const footprint = centeredWaterFootprint(w.size)
-    if (w.rotation && (waveSources !== undefined || interactionGroup !== undefined))
+    if ((w.rotation || w.translation) && (waveSources !== undefined || interactionGroup !== undefined))
       fail(
         'E_DOMAIN_WATER_MOTION',
-        '/water/rotation',
-        'stationary-point rotation cannot consume static-plane interaction tracks'
+        w.rotation ? '/water/rotation' : '/water/translation',
+        'moving water cannot consume static-plane interaction tracks'
       )
     const rotation = w.rotation && prepareWaterRotation(w.rotation, w.size, w.level, initialClock.validFrames / fps)
+    const translation =
+      w.translation && prepareWaterTranslation(w.translation, w.size, w.level, initialClock.validFrames / fps)
+    const moving = rotation ?? translation
     const effects = prepareWaterWaves(
-      rotation ? rotation.waveSources : waveSources,
-      rotation
-        ? rotation.localImpact
+      moving ? moving.waveSources : waveSources,
+      moving
+        ? moving.localImpact
         : ({ worldPoint: [x, y, z] }) => {
             if (y !== w.level) fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
             return footprint.contains(x, z) ? [x, z] : null
@@ -897,16 +902,18 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     geo.rotateX(-Math.PI / 2)
     const mesh = new THREE.Mesh(geo, null)
     mesh.name = 'water'
-    mesh.position.y = w.level
+    const positionAt = (seconds: number): Vec3 => (translation ? translation.positionAt(seconds) : [0, w.level, 0])
+    let mountedPosition = positionAt(localSecondsOf(initialClock))
+    mesh.position.set(...mountedPosition)
     let mountedYaw = rotation?.yawAt(localSecondsOf(initialClock)) ?? 0
     mesh.rotation.y = mountedYaw
-    const worldBasis = rotation && new THREE.Matrix4()
-    const sourcePose = rotation && {
+    const worldBasis = moving && new THREE.Matrix4()
+    const sourcePose = moving && {
       matrix: new THREE.Matrix4(),
       euler: new THREE.Euler(),
       quaternion: new THREE.Quaternion()
     }
-    function checkRotatingMount() {
+    function checkMovingMount() {
       if (!worldBasis) return
       const adopted = readWater()
       owner.updateWorldMatrix(true, false)
@@ -914,9 +921,9 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         !worldBasis.equals(owner.matrixWorld) ||
         !adopted.matrixAutoUpdate ||
         !adopted.matrixWorldAutoUpdate ||
-        adopted.position.x !== 0 ||
-        adopted.position.y !== w.level ||
-        adopted.position.z !== 0 ||
+        adopted.position.x !== mountedPosition[0] ||
+        adopted.position.y !== mountedPosition[1] ||
+        adopted.position.z !== mountedPosition[2] ||
         adopted.rotation.x !== 0 ||
         adopted.rotation.y !== mountedYaw ||
         adopted.rotation.z !== 0 ||
@@ -926,7 +933,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       )
         fail(
           'E_DOMAIN_WATER_MOTION',
-          '/water/rotation',
+          rotation ? '/water/rotation' : '/water/translation',
           'water pose is owned by its source clock, not a render transform'
         )
     }
@@ -935,10 +942,10 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       size: w.size,
       angularSpeed: w.angularSpeed,
       poseAt(seconds) {
-        if (rotation && sourcePose) {
-          checkRotatingMount()
-          const q = sourcePose.quaternion.setFromEuler(sourcePose.euler.set(0, rotation.yawAt(seconds), 0))
-          return sourcePose.matrix.makeRotationFromQuaternion(q).setPosition(0, w.level, 0)
+        if (moving && sourcePose) {
+          checkMovingMount()
+          const q = sourcePose.quaternion.setFromEuler(sourcePose.euler.set(0, rotation?.yawAt(seconds) ?? 0, 0))
+          return sourcePose.matrix.makeRotationFromQuaternion(q).setPosition(...positionAt(seconds))
         }
         const adopted = readWater()
         adopted.updateWorldMatrix(true, false)
@@ -1010,7 +1017,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       const clock = createDomainClock(input)
       if (clock.fps !== fps) fail('E_SCENE_FPS', '/fps', 'sample fps must match the project fps')
       if (
-        rotation &&
+        moving &&
         (clock.instanceStartFrame !== initialClock.instanceStartFrame ||
           clock.validFrames !== initialClock.validFrames ||
           clock.localFrame < 0 ||
@@ -1024,20 +1031,23 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     function setFrame(clock: DomainClock) {
       readWater()
       const seconds = sourceSecondsAt(clock)
-      if (rotation) {
-        checkRotatingMount()
-        mountedYaw = rotation.yawAt(seconds)
+      if (moving) {
+        checkMovingMount()
+        mountedYaw = rotation?.yawAt(seconds) ?? 0
+        mountedPosition = positionAt(seconds)
+        mesh.position.set(...mountedPosition)
         mesh.rotation.y = mountedYaw
       }
       mat.uniforms.uPhase.value = surface.phaseAt(seconds)
       let slot = effects.forEachAt(seconds, (index, x, z, age, strength) => waves[index]!.set(x, z, age, strength))
       while (slot < waves.length) waves[slot++]!.z = -1
     }
-    if (rotation) setFrame(initialClock)
+    if (moving) setFrame(initialClock)
     return {
       mesh,
       surface,
       ...(rotation && { rotationContacts: rotation.contacts }),
+      ...(translation && { translationContacts: translation.contacts }),
       phaseAt: (clock: DomainClock) => surface.phaseAt(sourceSecondsAt(clock)),
       setFrame
     }

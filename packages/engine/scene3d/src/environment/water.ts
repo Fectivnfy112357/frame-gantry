@@ -197,7 +197,8 @@ const WATER_KEYS = [
   'wavelength',
   'angularSpeed',
   'segments',
-  'rotation'
+  'rotation',
+  'translation'
 ]
 
 /** Horizontal, fixed-pivot motion distinct from the visual wave phase. */
@@ -212,10 +213,14 @@ function parseRotation(raw: unknown, where: string): WaterRotation {
   onlyKeys(raw, ['initialYaw', 'radiansPerSecond', 'stationaryPoints'], where)
   const initialYaw = num(raw.initialYaw, where + '/initialYaw', { min: -Math.PI, max: Math.PI })
   const radiansPerSecond = num(raw.radiansPerSecond, where + '/radiansPerSecond')
-  if (!Array.isArray(raw.stationaryPoints))
+  return { initialYaw, radiansPerSecond, stationaryPoints: parseStationaryPoints(raw.stationaryPoints, where) }
+}
+
+function parseStationaryPoints(raw: unknown, where: string): WaterRotation['stationaryPoints'] {
+  if (!Array.isArray(raw))
     fail('E_DOMAIN_WATER_MOTION', where + '/stationaryPoints', 'expected declared stationary world points')
   const seen = new Set<string>()
-  const stationaryPoints = Array.from(raw.stationaryPoints, (entry, i) => {
+  const stationaryPoints = Array.from(raw, (entry, i) => {
     const path = where + '/stationaryPoints/' + i
     if (!isObject(entry)) fail('E_DOMAIN_WATER_MOTION', path, 'expected stationary point declaration')
     onlyKeys(entry, ['id', 'point', 'maxRoots'], path)
@@ -230,7 +235,23 @@ function parseRotation(raw: unknown, where: string): WaterRotation {
     }
   })
   stationaryPoints.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  return { initialYaw, radiansPerSecond, stationaryPoints }
+  return stationaryPoints
+}
+
+export type WaterTranslation = {
+  offset: Vec3
+  velocity: Vec3
+  stationaryPoints: WaterRotation['stationaryPoints']
+}
+
+function parseTranslation(raw: unknown, where: string): WaterTranslation {
+  if (!isObject(raw)) fail('E_DOMAIN_WATER_MOTION', where, 'expected bounded translation declaration')
+  onlyKeys(raw, ['offset', 'velocity', 'stationaryPoints'], where)
+  return {
+    offset: vec(raw.offset, 3, where + '/offset') as Vec3,
+    velocity: vec(raw.velocity, 3, where + '/velocity') as Vec3,
+    stationaryPoints: parseStationaryPoints(raw.stationaryPoints, where)
+  }
 }
 
 export interface WaterBodySpec {
@@ -246,6 +267,7 @@ export interface WaterBodySpec {
   angularSpeed: number
   segments?: number
   rotation?: WaterRotation
+  translation?: WaterTranslation
 }
 export interface WaterChannelDemands {
   reflection?: { kind: 'planar'; id: string; scale?: number }
@@ -276,6 +298,9 @@ export function parseWaterAsset(
     if (r.scale !== undefined)
       channelDemands.reflection.scale = num(r.scale, where + '/reflection/scale', { positive: true, max: 1 })
   }
+  if (raw.translation !== undefined && raw.rotation !== undefined)
+    fail('E_DOMAIN_WATER_MOTION', where, 'translation and fixed-center rotation are mutually exclusive')
+  if (raw.translation !== undefined) body.translation = parseTranslation(raw.translation, where + '/translation')
   if (raw.rotation !== undefined) body.rotation = parseRotation(raw.rotation, where + '/rotation')
   if (raw.amplitude !== undefined) body.amplitude = num(raw.amplitude, where + '/amplitude', { min: 0, max: 20 })
   if (raw.wavelength !== undefined) body.wavelength = num(raw.wavelength, where + '/wavelength', { positive: true })
