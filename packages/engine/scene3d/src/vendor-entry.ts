@@ -148,7 +148,7 @@ export function install(
     const { motion: scheduledMotion, ...otherDomains } = domains
     const { bindNozzle, ...weather } = bindMountedWeather(THREE, readScene, instancePath)
     const kit = {
-      character: bindCharacter(THREE),
+      character: bindCharacter(THREE, readScene),
       environment: { ...environmentOperations, ...weather },
       surface,
       ...createPlanarSurface(THREE, graphics),

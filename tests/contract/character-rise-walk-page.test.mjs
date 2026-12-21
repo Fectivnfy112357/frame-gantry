@@ -46,9 +46,22 @@ export default {
     el.curved=curved;
     o.scene.add(curved.root);
     el.group=group;
-    o.scene.add(group.root);
+    const crowdOwner=new T.Group();
+    crowdOwner.add(group.root);
+    o.scene.add(crowdOwner);
     const actor=group.root.getObjectByName('performer');
     const hip=actor.getObjectByName('hip'), left=actor.getObjectByName('footL');
+    window.riseOwnership=()=>{
+      const refused=()=>{try{group.adoptedCharacter('performer',el.source);return false;}
+        catch(error){return /E_CHARACTER_SAMPLE_STALE/.test(error.message);}};
+      const probes=[];
+      actor.matrixAutoUpdate=false; actor.matrix.elements[12]+=.8;
+      probes.push(refused()); actor.matrixAutoUpdate=true;
+      left.matrixWorldAutoUpdate=false; left.matrixWorld.elements[12]+=.5;
+      probes.push(refused()); left.matrixWorldAutoUpdate=true;
+      o.scene.remove(crowdOwner); probes.push(refused()); o.scene.add(crowdOwner);
+      return probes;
+    };
     const painter=hip.children.find((item)=>item.isMesh);
     painter.onAfterRender=(_renderer,_scene,camera)=>{
       if(!camera.isPerspectiveCamera) return;
@@ -100,7 +113,7 @@ export default {
     await page.goto(pathToFileURL(artifact.entry).href)
     await page.evaluate(() => window.__ready)
     assert.deepEqual(await page.evaluate(() => window.riseErrors), [true, true, true, true])
-    return (source, curved = false) =>
+    const read = (source, curved = false) =>
       page.evaluate(
         ({ source, curved }) => {
           window.riseSample = null
@@ -114,6 +127,8 @@ export default {
         },
         { source, curved }
       )
+    read.ownership = () => page.evaluate(() => window.riseOwnership())
+    return read
   }
   try {
     const slow = await mount(24)
@@ -163,6 +178,7 @@ export default {
     assert.deepEqual(await fast(3.25, true), curvedA)
     const cold = await mount(24)
     assert.deepEqual(await cold(1.75), snapshots.get(1.75))
+    assert.deepEqual(await cold.ownership(), [true, true, true])
   } finally {
     await browser.close()
   }

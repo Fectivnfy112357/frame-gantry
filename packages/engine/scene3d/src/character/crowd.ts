@@ -158,7 +158,8 @@ type GroundObservation = Readonly<{
 export function bindGroundCrowd(
   T: typeof import('three'),
   actors: readonly GroundActor[],
-  identities?: readonly string[]
+  identities?: readonly string[],
+  readScene?: () => unknown
 ) {
   const root = new T.Group(),
     body = bindHumanAppearance(T)
@@ -259,7 +260,13 @@ export function bindGroundCrowd(
       }
     }
     reads.set(identity, (seconds): GroundObservation => {
-      if (actor.root.parent !== root) throw Error('E_CHARACTER_SAMPLE_STALE: ' + identity)
+      if (actor.root.parent !== root || !actor.root.matrixAutoUpdate || !actor.root.matrixWorldAutoUpdate)
+        throw Error('E_CHARACTER_SAMPLE_STALE: ' + identity + ' / root')
+      if (readScene) {
+        let scene = root.parent
+        while (scene && !scene.isScene) scene = scene.parent
+        if (!scene || scene !== readScene()) throw Error('E_CHARACTER_SAMPLE_STALE: ' + identity + ' / mounted scene')
+      }
       root.updateWorldMatrix(true, false)
       const moved =
         ownedPosition &&
@@ -287,23 +294,24 @@ export function bindGroundCrowd(
             : motion?.finished
               ? 'settled'
               : 'walking'
-      const captured = actor.rig.capturePositions(seconds, targets)
-      for (const [i, { jointId, localPosition, localRotation }] of captured.joints.entries()) {
-        const bind = actor.rig.joints[i]!
+      for (const bind of actor.rig.joints) {
+        const jointId = bind.id
         const expected = adoptedPose.pose[jointId]?.clone().normalize() ?? new T.Quaternion(...bind.rotation)
         const node = actor.rig.joint(jointId)
         if (
-          !expected.equals(new T.Quaternion(...localRotation)) ||
-          localPosition[0] !== bind.bind[0] ||
-          localPosition[1] !== (node === actor.pelvis ? adoptedPose.pelvisY : bind.bind[1]) ||
-          localPosition[2] !== bind.bind[2] ||
+          !expected.equals(node.quaternion) ||
+          node.position.x !== bind.bind[0] ||
+          node.position.y !== (node === actor.pelvis ? adoptedPose.pelvisY : bind.bind[1]) ||
+          node.position.z !== bind.bind[2] ||
           !node.matrixAutoUpdate ||
+          !node.matrixWorldAutoUpdate ||
           node.scale.x !== 1 ||
           node.scale.y !== 1 ||
           node.scale.z !== 1
         )
           throw Error('E_CHARACTER_SAMPLE_STALE: ' + identity + ' / ' + jointId)
       }
+      const captured = actor.rig.capturePositions(seconds, targets)
       return {
         objectId: identity,
         seconds,

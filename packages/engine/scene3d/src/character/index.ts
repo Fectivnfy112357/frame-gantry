@@ -24,9 +24,9 @@ import type { AdoptedCharacter } from './pose.ts'
 import { bindStanceGaze, type StanceGaze } from './gaze.ts'
 import { bindFixedActorPlacement } from './adopted-placement.ts'
 
-export function bindCharacter(three: Parameters<typeof bindPoseClips>[0]) {
+export function bindCharacter(three: Parameters<typeof bindPoseClips>[0], readScene?: () => unknown) {
   return {
-    crowd: (actors: GroundActor[]) => bindGroundCrowd(three, actors),
+    crowd: (actors: GroundActor[]) => bindGroundCrowd(three, actors, undefined, readScene),
     bindClips: (
       actor: Parameters<typeof bindPoseClips>[1],
       joints: Parameters<typeof bindPoseClips>[2],
