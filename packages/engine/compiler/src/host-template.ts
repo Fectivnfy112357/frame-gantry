@@ -705,6 +705,7 @@ function bootstrap(
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; if(draining) return;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
+    ...(wantsFocus ? ['    var acceptedFocus=[]; try {'] : []),
     ...(subframe
       ? [
           sealResponse
@@ -770,17 +771,24 @@ function bootstrap(
     ...(subframe
       ? [
           '      try { if(o.threeApi && verifyExposure) { var receipt=o.threeApi.renderOpaqueExposure(f-o.inst.s,f,FPS); if(!receipt || receipt.canvas!==o.threeApi.renderer.domElement) throw unsupportedExposure("no current opaque Three receipt"); receipts.push(receipt); } else { if(o.threeApi) ' +
+            (wantsFocus ? 'acceptedFocus.push(' : '') +
             (cameraWitness
               ? '(CAMERA_WITNESS_FRAME===f?o.threeApi.renderCameraWitness:o.threeApi.render)'
               : 'o.threeApi.render') +
-            '(f-o.inst.s,f,FPS); if(o.pixiApi) o.pixiApi.render(f-o.inst.s); } } catch(err) { drawFailure(o,f,err); }'
+            '(f-o.inst.s,f,FPS)' +
+            (wantsFocus ? ')' : '') +
+            '; if(o.pixiApi) o.pixiApi.render(f-o.inst.s); } } catch(err) { drawFailure(o,f,err); }'
         ]
       : [
-          '      try { if (o.threeApi) (' +
+          '      try { if (o.threeApi) ' +
+            (wantsFocus ? 'acceptedFocus.push(' : '') +
+            '(' +
             (cameraWitness
               ? 'CAMERA_WITNESS_FRAME===f?o.threeApi.renderCameraWitness:o.threeApi.render'
               : 'o.threeApi.render') +
-            ')(f-o.inst.s,f,FPS); if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }'
+            ')(f-o.inst.s,f,FPS)' +
+            (wantsFocus ? ')' : '') +
+            '; if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }'
         ]),
     '      if (o.threeApi || o.pixiApi) {',
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
@@ -804,6 +812,14 @@ function bootstrap(
           '    if(verifyExposure) try { composeExposure(receipts,' +
             String(exposureOverlay) +
             '); } catch(err) { console.error("__renderSdk:draw-failed " + JSON.stringify({instance:err.instance || null,frame:f,code:err.code || null,message:String(err.message || err)})); throw err; }'
+        ]
+      : []),
+    ...(wantsFocus
+      ? [
+          '    acceptedFocus.forEach(function(adopt){if(adopt)adopt();});',
+          '    } catch(err) { ' +
+            (cameraWitness ? 'if(CAMERA_WITNESS_FRAME!==f) ' : '') +
+            'Object.values(components).forEach(function(o){if(o.threeApi)o.threeApi.discardSubmittedFocus();}); throw err; }'
         ]
       : []),
     '  }',

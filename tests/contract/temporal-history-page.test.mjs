@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+import puppeteer from 'puppeteer-core'
+import { compileAssembly } from '@framegantry/compiler'
+import { findCaptureBrowser } from '@framegantry/runtime'
+import { engineComponentRoot, fixtureManifest, fixtureTheme } from '../helpers/engine-fixtures.ts'
+
+test(
+  'mounted output adopts history only after both canvases submit, and witness/cold reads stay isolated',
+  { timeout: 60000 },
+  async () => {
+    const root = process.cwd()
+    const out = join(root, 'out')
+    mkdirSync(out, { recursive: true })
+    const project = mkdtempSync(join(out, 'temporal-history-'))
+    const make = (slug, source) => {
+      const id = 'shot.' + slug
+      const dir = join(project, 'components/shots', slug)
+      mkdirSync(join(dir, 'src'), { recursive: true })
+      writeFileSync(join(dir, 'manifest.json'), JSON.stringify(fixtureManifest(id, 'three')))
+      writeFileSync(join(dir, 'src/index.ts'), source)
+      return dir
+    }
+    const cast = make(
+      'temporal-cast',
+      `export default {
+      mount(el, o) {
+        const T = o.three
+        function subject(id, distance, color) {
+          const mesh = new T.Mesh(new T.PlaneGeometry(.75,.75), new T.MeshBasicMaterial({color}));
+          mesh.position.z = distance; mesh.name = id; mesh.frustumCulled = false;
+          o.scene.add(mesh); o.scene3d.observeOpaqueMesh(mesh);
+          o.domain.publish({ref:{instancePath:o.instancePath,objectId:id,resultName:'eye'},kind:'screenProjection',
+            space:'screen',instanceStartSeconds:0,window:{fromSeconds:0,toSeconds:o.frames/o.fps},dependencies:[],
+            sample(seconds) {
+              return o.scene3d.projectOpaqueAnchor(mesh.getWorldPosition(new T.Vector3()).toArray(),
+                {width:o.composition.width,height:o.composition.height},{objectId:id,resultName:'eye',viewId:o.instancePath,seconds})
+            }
+          }); return mesh
+        }
+        el.front = subject('foreground',0,'#f6ca70'); el.rear = subject('other',1,'#778eb8');
+      },
+      drawAt({el,frameIndex:f}) {
+        el.front.position.x = f % 2 === 0 ? .72 : 0;
+      }
+    }`
+    )
+    writeFileSync(
+      join(cast, 'src/domain-results.json'),
+      JSON.stringify({ outputs: { eye: { kind: 'screenProjection', objectIds: ['foreground', 'other'] } } })
+    )
+    make(
+      'temporal-late',
+      `export default {
+      mount(el,o) {
+        const T=o.three;
+        const mesh=new T.Mesh(new T.PlaneGeometry(.16,.16),
+          new T.MeshBasicMaterial({color:'#ffffff'}));
+        mesh.frustumCulled=false; mesh.position.x=1.4;
+        mesh.onBeforeRender=()=>{ if(window.refuseLateCanvas)throw new Error('late canvas draw refused'); };
+        o.scene.add(mesh);
+      }
+    }`
+    )
+    const ref = (objectId) => ({ instancePath: 'cast', objectId, resultName: 'eye' })
+    const id = 'native-temporal'
+    const FPS = 24
+    const { artifact } = await compileAssembly(
+      {
+        assemblyVersion: 'qpa/1.1.0',
+        composition: { id, width: 320, height: 180, fps: FPS, durationFrames: 8, seed: 7 },
+        theme: { base: 'engine-fixture' },
+        components: [
+          { path: 'cast', stage: 'three', component: { id: 'shot.temporal-cast', version: '1.0.0' } },
+          { path: 'late', stage: 'three', component: { id: 'shot.temporal-late', version: '1.0.0' } }
+        ],
+        camera: {
+          shots: [{ from: 0, to: 7, subject: 'cast', reference: { stage: 'three' } }],
+          plan: {
+            id: 'temporal',
+            unit: 'declared-scene-unit',
+            shots: [
+              {
+                span: [0, 8],
+                rig: 'dolly',
+                lookAt: { kind: 'point', at: [0, 0, 0] },
+                dof: { range: 1, aperture: 7, subjects: [ref('foreground'), ref('other')] }
+              }
+            ]
+          }
+        }
+      },
+      {
+        root: project,
+        outDir: join(project, 'capture'),
+        toolchainRoot: root,
+        packagedComponentRoot: engineComponentRoot,
+        theme: fixtureTheme(),
+        themeId: 'engine-fixture'
+      }
+    )
+    const browser = await puppeteer.launch({
+      executablePath: findCaptureBrowser(process.env, homedir()),
+      args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+    })
+    async function open() {
+      const page = await browser.newPage()
+      await page.setViewport({ width: 320, height: 180 })
+      await page.evaluateOnNewDocument(() => {
+        const info = console.info
+        window.focusNotes = []
+        console.info = function (line, ...rest) {
+          if (String(line).startsWith('__renderSdk:camera-focus')) window.focusNotes.push(line)
+          info.call(this, line, ...rest)
+        }
+        // Expose the real accepted-depth witness entry; no depth results or
+        // renderer output are mocked, and this path never submits a history token.
+        let adapter
+        Object.defineProperty(window, '__renderSdkThreeAdapter', {
+          get: () => adapter,
+          set(source) {
+            adapter = {
+              ...source,
+              installThreeRuntime(win) {
+                const runtime = source.installThreeRuntime(win)
+                return {
+                  ...runtime,
+                  create(...args) {
+                    const api = runtime.create(...args)
+                    if (args[1].instancePath === 'cast')
+                      window.castWitness = (frame, fps) => api.renderCameraWitness(frame, frame, fps)
+                    return api
+                  }
+                }
+              }
+            }
+          }
+        })
+      })
+      await page.goto(pathToFileURL(artifact.entry).href)
+      await page.evaluate(() => window.__ready)
+      return page
+    }
+
+    async function seek(page, frame, failure = false, witness = false) {
+      return page.evaluate(
+        ({ id, FPS, frame, failure, witness }) => {
+          window.focusNotes.length = 0
+          window.refuseLateCanvas = failure
+          const timeline = window.__timelines[id]
+          const before = window.__renderSdk.renderCounts.cast
+          let rejected
+          try {
+            if (witness) window.castWitness(frame, FPS)
+            else {
+              timeline.time(frame / FPS, true)
+              timeline.eventCallback('onUpdate')()
+            }
+          } catch (e) {
+            rejected = String(e)
+          } finally {
+            window.refuseLateCanvas = false
+          }
+          return {
+            rejected,
+            painted: window.__renderSdk.renderCounts.cast - before,
+            records: window.focusNotes.map((line) => JSON.parse(line.slice(line.indexOf(' ') + 1)))
+          }
+        },
+        { id, FPS, frame, failure, witness }
+      )
+    }
+
+    try {
+      const page = await open()
+      const previous = await seek(page, 1)
+      assert.equal(previous.records[0]?.subject?.objectId, 'other')
+      const failed = await seek(page, 2, true)
+      assert.match(failed.rejected ?? '', /late canvas draw refused/)
+      assert.equal(failed.painted, 1, 'the real focus canvas had rendered before the other renderer failed')
+      assert.deepEqual(failed.records, [])
+      const after = await seek(page, 3)
+      assert.deepEqual(
+        after.records.map(({ subject, fromFrame }) => [subject?.objectId, fromFrame]),
+        [['other', undefined]]
+      )
+      const failedAgain = await seek(page, 2, true)
+      assert.deepEqual(failedAgain.records, [])
+      const retry = await seek(page, 2)
+      assert.equal(retry.rejected, undefined, JSON.stringify(retry))
+      assert.deepEqual(
+        retry.records.map(({ subject, fromFrame }) => [subject?.objectId, fromFrame]),
+        [['foreground', undefined]]
+      )
+      const witness = await seek(page, 2, false, true)
+      assert.equal(witness.painted, 1)
+      assert.equal(witness.rejected, undefined)
+      assert.deepEqual(witness.records, [])
+      const accepted = await seek(page, 3)
+      assert.deepEqual(
+        accepted.records.map((record) =>
+          record.fromFrame === undefined ? record.subject?.objectId : [record.fromFrame, record.frame]
+        ),
+        ['other', [2, 3]]
+      )
+      const cold = await open()
+      assert.deepEqual((await seek(cold, 3)).records, [accepted.records[0]])
+    } finally {
+      await browser.close()
+    }
+  }
+)

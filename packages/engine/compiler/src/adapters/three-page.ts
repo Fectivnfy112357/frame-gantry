@@ -361,7 +361,8 @@ export interface ThreeAdapterApi {
    * frameIndex 必须传相对帧号（不是「第几次调用」）：颗粒/任何随帧变化的参数只能由帧号算，
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
-  render(frameIndex?: number, absolute?: number, fps?: number): void
+  render(frameIndex?: number, absolute?: number, fps?: number): (() => void) | undefined
+  discardSubmittedFocus(): void
   sceneExposureWrite(): Readonly<ShotExposureIntent & { frame: number }> | undefined
   colorWrite(): Readonly<ColorWritePoint & { applied: boolean }> | undefined
   /** The selected encoding route; a declaration alone is not an applied exposure or grade. */
@@ -1784,6 +1785,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       colorWrite: () => gradeReceipt,
       colorOutputWritePoint: () => colorWrites.writer('scene'),
       sceneExposureWrite: () => sceneExposureReceipt,
+      discardSubmittedFocus() {
+        focusHistory?.clear()
+      },
       render(f = 0, absolute = f, fps = Number.NaN) {
         // Paint-only probes must not replace or consume the main output history.
         const publishFocus = witnessFrame === undefined ? focusHistory?.begin() : undefined
@@ -1910,9 +1914,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           localEmission?.endFrame()
           channels.endFrame()
         }
-        if (adoptedFocus) {
-          const { scope, epochStartSeconds, predecessorSeconds, mark } = adoptedFocus
-          const transition = publishFocus?.({
+        if (!adoptedFocus || !publishFocus) return
+        const { scope, epochStartSeconds, predecessorSeconds, mark } = adoptedFocus
+        // Only the composition host can certify that all its renderers and
+        // final composition accepted the output. A witness never has a token.
+        return () => {
+          const transition = publishFocus({
             frame: absolute,
             scope,
             epochStartSeconds,
@@ -1921,8 +1928,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
             subject: mark.subject
           })
           win.console.info(
-            '__renderSdk:camera-focus ' +
-              JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...adoptedFocus.mark })
+            '__renderSdk:camera-focus ' + JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...mark })
           )
           if (transition)
             win.console.info(
