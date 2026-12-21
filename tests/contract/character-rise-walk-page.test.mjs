@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import test from 'node:test'
+import puppeteer from 'puppeteer-core'
+import { compileAssembly } from '@framegantry/compiler'
+import { findCaptureBrowser } from '@framegantry/runtime'
+import { engineComponentRoot, fixtureManifest, fixtureTheme } from '../helpers/engine-fixtures.ts'
+
+test('native mounted actor rises and walks on one source clock and rendered skeleton', { timeout: 45000 }, async () => {
+  const toolchainRoot = process.cwd()
+  const out = join(toolchainRoot, 'out')
+  mkdirSync(out, { recursive: true })
+  const project = mkdtempSync(join(out, 'native-rise-and-walk-'))
+  const dir = join(project, 'components/shots/rise-and-walk/src')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, '../manifest.json'), JSON.stringify(fixtureManifest('shot.rise-and-walk', 'three')))
+  writeFileSync(
+    join(dir, 'index.ts'),
+    `
+export default {
+  mount(el,o) {
+    const T=o.three;
+    const color=new T.MeshBasicMaterial({color:'#ad793e'});
+    const look={seed:5,height:1.7,skin:color,hair:color,outfit:color,trim:color};
+    const intent={...look,label:'performer',pose:'sit',position:[0,0,0],facing:0,speed:1,
+      path:[[0,0,0],[2,0,0]],riseAndWalk:{rise:[.5,1],walkIn:[1.5,2]}};
+    const cases=[
+      {...intent,path:undefined},
+      {...intent,pose:'walk'},
+      {...intent,riseAndWalk:{rise:[.5,1.6],walkIn:[1.5,2]}},
+      {...intent,riseAndWalk:{rise:[Infinity,1],walkIn:[1.5,2]}}
+    ];
+    window.riseErrors=cases.map((input)=>{try{o.scene3d.character.crowd([input]);return false;}catch(e){return /E_CHARACTER_RISE_WALK/.test(e.message);}});
+    const group=o.scene3d.character.crowd([intent]);
+    el.group=group;
+    o.scene.add(group.root);
+    const actor=group.root.getObjectByName('performer');
+    const hip=actor.getObjectByName('hip'), left=actor.getObjectByName('footL');
+    const painter=hip.children.find((item)=>item.isMesh);
+    painter.onAfterRender=(_renderer,_scene,camera)=>{
+      if(!camera.isPerspectiveCamera) return;
+      window.riseSample={source:el.source,root:actor.position.toArray(),heading:actor.quaternion.toArray(),
+        pelvis:hip.getWorldPosition(new T.Vector3()).toArray(),
+        joint:left.quaternion.toArray(),foot:left.getWorldPosition(new T.Vector3()).toArray()};
+    };
+  },
+  drawAt({el,clock}) {
+    el.source=clock.localFrame/clock.fps;
+    el.group.setTime(el.source);
+  }
+}`
+  )
+  async function build(fps) {
+    return compileAssembly(
+      {
+        assemblyVersion: 'qpa/1.1.0',
+        composition: { id: 'rising', width: 320, height: 180, fps, durationFrames: 4 * fps, seed: 7 },
+        theme: { base: 'engine-fixture' },
+        components: [
+          {
+            path: 'rising',
+            stage: 'three',
+            startFrame: fps / 4,
+            component: { id: 'shot.rise-and-walk', version: '1.0.0' }
+          }
+        ]
+      },
+      {
+        root: project,
+        outDir: join(project, 'capture-' + fps),
+        toolchainRoot,
+        packagedComponentRoot: engineComponentRoot,
+        theme: fixtureTheme(),
+        themeId: 'engine-fixture'
+      }
+    )
+  }
+  const browser = await puppeteer.launch({
+    executablePath: findCaptureBrowser(process.env, homedir()),
+    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+  })
+  async function mount(fps) {
+    const { artifact } = await build(fps)
+    const page = await browser.newPage()
+    await page.setViewport({ width: 320, height: 180 })
+    await page.goto(pathToFileURL(artifact.entry).href)
+    await page.evaluate(() => window.__ready)
+    assert.deepEqual(await page.evaluate(() => window.riseErrors), [true, true, true, true])
+    return (source) =>
+      page.evaluate((source) => {
+        window.riseSample = null
+        const tl = window.__timelines.rising
+        tl.time(source + 0.25, true)
+        tl.eventCallback('onUpdate')()
+        if (!window.riseSample) throw new Error('no actual hip draw')
+        return window.riseSample
+      }, source)
+  }
+  try {
+    const slow = await mount(24)
+    const fast = await mount(120)
+    const read = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3.625]
+    const snapshots = new Map()
+    for (const t of read) {
+      const point = await slow(t)
+      snapshots.set(t, point)
+      assert.equal(point.source, t)
+      assert.deepEqual(point, await fast(t))
+      assert.ok(Math.abs(point.root[0] - Math.min(2, Math.max(0, t - 1.5))) < 1e-9)
+    }
+    const y = (t) => snapshots.get(t).pelvis[1]
+    assert.equal(y(0.25), y(0.5))
+    assert.ok(y(0.75) > y(0.5) && y(0.75) < y(1))
+    assert.equal(y(1), y(1.25))
+    assert.equal(y(1.25), y(1.5))
+    for (const boundary of [0.5, 1, 1.5, 2]) {
+      const prev = await fast(boundary - 1 / 120)
+      const next = await fast(boundary + 1 / 120)
+      assert.ok(Math.abs(next.pelvis[1] - prev.pelvis[1]) < 0.025)
+      assert.ok(Math.hypot(...next.foot.map((v, axis) => v - prev.foot[axis])) < 0.15)
+      assert.ok(Math.hypot(...next.heading.map((v, axis) => v - prev.heading[axis])) < 0.025)
+    }
+    for (const t of [...read].reverse()) assert.deepEqual(await slow(t), snapshots.get(t))
+    const cold = await mount(24)
+    assert.deepEqual(await cold(1.75), snapshots.get(1.75))
+  } finally {
+    await browser.close()
+  }
+})

@@ -1,7 +1,7 @@
 import { rngStream } from '@framegantry/det'
 import type { Vec3 } from '@framegantry/schema'
-import { adoptActorRoot, prepareCrowdRoot } from '../motion/actor-root.ts'
-import { prepareGroundAction } from './ground-action.ts'
+import { adoptActorRoot, prepareCrowdRoot, prepareRisingCrowdRoot } from '../motion/actor-root.ts'
+import { prepareGroundAction, prepareRiseAndWalk, type RiseAndWalk } from './ground-action.ts'
 import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
 
 export type CrowdRow = Readonly<{
@@ -133,6 +133,8 @@ export interface GroundActor extends Omit<Appearance, 'label'> {
   position: Vec3
   pose: 'stand' | 'walk' | 'sit'
   path?: Vec3[]
+  /** For a seated actor with an authored path; source time in seconds. */
+  riseAndWalk?: RiseAndWalk
   facing?: number
   speed?: number
   bottoms?: any
@@ -166,13 +168,41 @@ export function bindGroundCrowd(
       speed <= 0
     )
       throw new Error('E_ACTOR_INPUT')
-    if (path && (pose !== 'walk' || path.length < 2 || !path.every(validPoint))) throw new Error('E_ACTOR_PATH')
+    const transition = a.riseAndWalk
     const label = a.label ?? JSON.stringify(['crowd', index])
+    let windows: RiseAndWalk | undefined
+    if (transition !== undefined) {
+      const validWindow = (w: unknown): w is [number, number] =>
+        Array.isArray(w) && w.length === 2 && w.every(Number.isFinite) && w[0] >= 0 && w[1] > w[0]
+      if (
+        !transition ||
+        typeof transition !== 'object' ||
+        Object.keys(transition).some((name) => name !== 'rise' && name !== 'walkIn') ||
+        pose !== 'sit' ||
+        !Array.isArray(path) ||
+        !validWindow(transition.rise) ||
+        !validWindow(transition.walkIn) ||
+        transition.rise[1] > transition.walkIn[0]
+      )
+        throw Error('E_CHARACTER_RISE_WALK: ' + label + ' / expected a seated path and ordered rise / walk-in windows')
+      windows = { rise: [...transition.rise], walkIn: [...transition.walkIn] }
+    }
+    if (path && ((!windows && pose !== 'walk') || path.length < 2 || !path.every(validPoint)))
+      throw new Error('E_ACTOR_PATH')
     const actor = body({ ...a, label })
     const identity = identities?.[index] ?? label
     actor.root.name = identity
-    const sampleMotion = prepareCrowdRoot(T, identity, position, facing, speed, path)
     root.add(actor.root)
+    if (windows) {
+      const sampleMotion = prepareRisingCrowdRoot(T, identity, position, facing, speed, path!, windows.walkIn)
+      const samplePose = prepareRiseAndWalk(T, actor, windows, speed, a.seed)
+      return (seconds: number) => {
+        const { placement, poseSeconds } = sampleMotion(seconds)
+        adoptActorRoot(actor.root, placement)
+        samplePose(seconds, poseSeconds)
+      }
+    }
+    const sampleMotion = prepareCrowdRoot(T, identity, position, facing, speed, path)
     const samplePose = prepareGroundAction(T, actor, pose, speed, a.seed)
     if (!path) {
       // A pathless actor has placement, not a running trajectory. Do not

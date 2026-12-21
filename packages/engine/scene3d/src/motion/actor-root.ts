@@ -123,3 +123,28 @@ export function prepareCrowdRoot(
     }
   }
 }
+
+/** Hold at the path entrance until walk-in; derive all displacement and heading from one motion solve. */
+export function prepareRisingCrowdRoot(
+  T: Three,
+  id: string,
+  position: Vec3,
+  facing: number,
+  speed: number,
+  path: readonly Vec3[],
+  [from, to]: readonly [number, number]
+) {
+  const motion = prepareCrowdRoot(T, id, position, facing, speed, path)
+  const restHeading = new T.Quaternion(...yawRotation(T, facing))
+  return (seconds: number) => {
+    const sample = motion.placementAt(Math.max(0, seconds - from))
+    if (seconds >= to) return sample
+    const t = Math.max(0, (seconds - from) / (to - from))
+    const blend = t * t * (3 - 2 * t)
+    const quaternion = restHeading
+      .clone()
+      .slerp(new T.Quaternion(...sample.placement.quaternion), blend)
+      .toArray()
+    return { ...sample, placement: { ...sample.placement, quaternion } }
+  }
+}

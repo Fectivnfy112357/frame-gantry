@@ -4,17 +4,15 @@ import { solveGaze } from './gaze.ts'
 import type { bindHumanAppearance } from './human-appearance.ts'
 
 type GroundMode = 'stand' | 'walk' | 'sit'
+export type RiseAndWalk = Readonly<{
+  rise: readonly [fromSeconds: number, toSeconds: number]
+  walkIn: readonly [fromSeconds: number, toSeconds: number]
+}>
 type Actor = ReturnType<ReturnType<typeof bindHumanAppearance>>
 const tau = 2 * Math.PI
 
-/** Apply a reusable local ground action; the caller owns the separate world trajectory. */
-export function prepareGroundAction(
-  T: typeof import('three'),
-  actor: Actor,
-  mode: GroundMode,
-  speed: number,
-  seed: number
-) {
+/** Pure local ground profile; the separate motion owner places the actor. */
+function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: GroundMode, speed: number, seed: number) {
   const seated = mode === 'sit',
     walking = mode === 'walk'
   const lean = Math.sin(actor.phase) * 0.115
@@ -124,8 +122,62 @@ export function prepareGroundAction(
     const pose = gestureClip
       ? blendPose(T, actor.rig.id, sampled.joints, [{ clip: gestureClip, seconds }]).pose
       : sampled.joints
+    return { pose, pelvisY: depthAt(phaseAt(seconds)) + 0.07 }
+  }
+}
+
+/** Apply a reusable local ground action; the caller owns the separate world trajectory. */
+export function prepareGroundAction(
+  T: typeof import('three'),
+  actor: Actor,
+  mode: GroundMode,
+  speed: number,
+  seed: number
+) {
+  const sample = prepareGroundProfile(T, actor, mode, speed, seed)
+  return (seconds: number) => {
+    const { pose, pelvisY } = sample(seconds)
     actor.rig.adopt(pose)
-    // Local posture never owns the movement of the placed root.
-    actor.pelvis.position.y = depthAt(phaseAt(seconds)) + 0.07
+    actor.pelvis.position.y = pelvisY
+  }
+}
+
+function mixGroundProfiles(a: ReturnType<ReturnType<typeof prepareGroundProfile>>, b: typeof a, t: number) {
+  const pose = Object.fromEntries(
+    Object.entries(a.pose).map(([name, rotation]) => [name, rotation.clone().slerp(b.pose[name]!, t)])
+  )
+  return { pose, pelvisY: a.pelvisY + (b.pelvisY - a.pelvisY) * t }
+}
+
+function easeWindow(seconds: number, [from, to]: readonly [number, number]) {
+  const t = (seconds - from) / (to - from)
+  return t * t * (3 - 2 * t)
+}
+
+/** Join the existing sit/stand/walk profiles on one rig and commit one local pose. */
+export function prepareRiseAndWalk(
+  T: typeof import('three'),
+  actor: Actor,
+  intent: RiseAndWalk,
+  speed: number,
+  seed: number
+) {
+  const sit = prepareGroundProfile(T, actor, 'sit', speed, seed)
+  const stand = prepareGroundProfile(T, actor, 'stand', speed, seed)
+  const walk = prepareGroundProfile(T, actor, 'walk', speed, seed)
+  return (seconds: number, walkingSeconds: number) => {
+    const { rise, walkIn } = intent
+    const sample =
+      seconds <= rise[0]
+        ? sit(seconds)
+        : seconds < rise[1]
+          ? mixGroundProfiles(sit(seconds), stand(seconds), easeWindow(seconds, rise))
+          : seconds <= walkIn[0]
+            ? stand(seconds)
+            : seconds < walkIn[1]
+              ? mixGroundProfiles(stand(seconds), walk(walkingSeconds), easeWindow(seconds, walkIn))
+              : walk(walkingSeconds)
+    actor.rig.adopt(sample.pose)
+    actor.pelvis.position.y = sample.pelvisY
   }
 }
