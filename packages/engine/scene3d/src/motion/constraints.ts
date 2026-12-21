@@ -27,9 +27,20 @@ const finiteVector = (p: Vec3) => p.length === 3 && p.every(Number.isFinite)
 export function prepareMechanism(joints: readonly Joint[]) {
   const graph = new Map<string, Joint>()
   for (const joint of joints) {
+    if (
+      !joint ||
+      (joint.kind !== 'slide' && joint.kind !== 'hinge') ||
+      !Array.isArray(joint.axis) ||
+      !Array.isArray(joint.range) ||
+      joint.range.length !== 2
+    )
+      throw Error('E_MECHANISM_AXIS: expected joint kind, axis and range')
+    if (!joint.driver || (joint.driver.kind !== 'local' && joint.driver.kind !== 'linked'))
+      throw Error('E_MECHANISM_DRIVE: invalid driver ' + joint.id)
     const [lo, hi] = joint.range
     const norm = Math.hypot(...joint.axis)
-    if (!joint.id || graph.has(joint.id)) throw Error('E_MECHANISM_ID: expected unique joints')
+    if (typeof joint.id !== 'string' || !joint.id || graph.has(joint.id))
+      throw Error('E_MECHANISM_ID: expected unique joints')
     if (
       !finiteVector(joint.axis) ||
       !Number.isFinite(norm) ||
@@ -39,7 +50,8 @@ export function prepareMechanism(joints: readonly Joint[]) {
       lo > hi ||
       lo > 0 ||
       hi < 0 ||
-      (joint.pivot !== undefined && (joint.kind !== 'hinge' || !finiteVector(joint.pivot)))
+      (joint.pivot !== undefined &&
+        (joint.kind !== 'hinge' || !Array.isArray(joint.pivot) || !finiteVector(joint.pivot)))
     )
       throw Error('E_MECHANISM_AXIS: invalid axis, pivot or travel ' + joint.id)
     const [x, y, z] = joint.axis

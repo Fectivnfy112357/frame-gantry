@@ -13,6 +13,7 @@ import { bindShotPerformance } from './character/shot-performance.ts'
 import { createDiveConstraintSources } from './character/dive-constraint-sources.ts'
 import { createStaging } from './staging.ts'
 import { waterTrack } from './motion/water-contact-track.ts'
+import { bindMechanism } from './motion/mechanism.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { createModelDoc } from './model-doc.ts'
@@ -416,6 +417,7 @@ export function install(
       motion: {
         ...bindDomain(scheduledMotion, THREE),
         ...componentMotion,
+        mechanism: bindMechanism(THREE, readScene, instancePath),
         ...(options.vehicleCapture
           ? { vehicle: bindVehicleMotion(THREE, options.vehicleCapture, performanceSeed) }
           : {})
