@@ -2,6 +2,8 @@ import type { Vec3 } from '@framegantry/schema'
 import { unitDirection } from '../geometry/unit-direction.ts'
 import { boundsCorners, type LightBounds } from './exposure.ts'
 
+export { daylightShadowMask as privateShadowLayer } from './daylight.ts'
+
 export type StudioRole = 'key' | 'fill' | 'rim'
 export type StudioIntent = Readonly<{
   /** Direction towards the key, expressed in the adopted main view's right/up/back basis. */
@@ -71,6 +73,14 @@ export function prepareStudioIntent(intent: StudioIntent): StudioIntent {
   })
 }
 
+/** The world-position readback is authoritative. Allow only a few ULPs
+ * at the measured distance for the subtraction/norm, never at world origin. */
+export function requireStudioSourceDistance(role: StudioRole, range: StudioIntent['sourceRange'], distance: number) {
+  const tolerance = 8 * Number.EPSILON * distance
+  if (!finite(distance) || !(distance > 0) || range[0] - distance > tolerance || distance - range[1] > tolerance)
+    refuse('E_DOMAIN_STUDIO_RANGE', role + ' realized source distance is outside the declared range')
+}
+
 /** Produce light descriptions only. The host installs them once per main-view
  * sample; a mirror or a secondary render never solves a competing light rig. */
 export function solveStudioLights(
@@ -115,11 +125,15 @@ export function solveStudioLights(
       refuse('E_DOMAIN_STUDIO_RANGE', role + ' source range does not clear the subject')
     const position = center.clone().addScaledVector(direction, distance)
     const target = center.toArray()
-    const actualDirection = unitDirection(position.clone().sub(center))
+    const actualDelta = position.clone().sub(center)
+    const actualDirection = unitDirection(actualDelta.clone())
+    requireStudioSourceDistance(role, intent.sourceRange, Math.hypot(actualDelta.x, actualDelta.y, actualDelta.z))
     if (
       !position.toArray().every(finite) ||
       !actualDirection ||
-      !(position.clone().sub(center).dot(direction) > extent)
+      !(actualDelta.dot(direction) > extent) ||
+      Math.sign(actualDirection.dot(right)) !== Math.sign(x) ||
+      Math.sign(actualDirection.dot(back)) !== Math.sign(z)
     )
       refuse('E_DOMAIN_STUDIO_RANGE', role + ' source position cannot be represented in the adopted world')
     plan.push({
