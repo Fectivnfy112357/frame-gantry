@@ -754,6 +754,7 @@ export interface BuiltScene {
     /** Whole-source receipts, including initial overlap and exit; never shader-derived. */
     rotationContacts?: readonly AffineContact[]
     translationContacts?: readonly AffineContact[]
+    adoptedContacts(): ReturnType<typeof prepareWaterWaves>['contacts']
     setFrame(clock: DomainClock): void
     phaseAt(clock: DomainClock): number
   } | null
@@ -1131,6 +1132,12 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const result: NonNullable<BuiltScene['water']> = {
       mesh,
       surface,
+      adoptedContacts() {
+        if (moving) checkMovingMount()
+        else checkPreparedGround()
+        readWater()
+        return effects.contacts
+      },
       phaseAt: (clock: DomainClock) => surface.phaseAt(sourceSecondsAt(clock)),
       setFrame
     }

@@ -10,7 +10,18 @@ export function mountSpray(
 ) {
   const prepared = prepareSpray(T, sources, count, radius)
   if (!prepared.capacity) return null
-  const root = new T.InstancedMesh(new T.SphereGeometry(radius, 7, 5), material(), prepared.capacity)
+  // A missing required theme value must fail before geometry is allocated.
+  const paint = material()
+  let geometry: InstanceType<typeof T.SphereGeometry> | undefined
+  let root: InstanceType<typeof T.InstancedMesh>
+  try {
+    geometry = new T.SphereGeometry(radius, 7, 5)
+    root = new T.InstancedMesh(geometry, paint, prepared.capacity)
+  } catch (error) {
+    geometry?.dispose()
+    paint.dispose()
+    throw error
+  }
   root.frustumCulled = false
   root.count = 0
   let live = true

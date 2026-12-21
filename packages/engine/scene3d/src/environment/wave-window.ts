@@ -56,10 +56,23 @@ export function prepareWaterWaves(
     fail('E_SCENE_SHAPE', '/waveSources', 'expected version-bound contact and wake lists')
   const ledger = waterEventLedger()
   const groups: WaveSources = waveSources ?? []
+  const admitted: { source: WaterContactSource; contacts: DomainContact[] }[] = []
+  const waterPositions = new Map<DomainContact, readonly [number, number] | null>()
+  const contactPoint = (contact: DomainContact) => {
+    const mapped = waterPositions.get(contact)
+    if (mapped !== undefined) return mapped
+    const point = locate(contact)
+    if (point && !point.every(Number.isFinite)) fail('E_SCENE_SHAPE', '/waveSources', 'unrepresentable local contact')
+    waterPositions.set(contact, point)
+    return point
+  }
   const candidates = groups
     .flatMap(({ contacts, wakes, source }) => {
+      const distinct: DomainContact[] = []
+      admitted.push({ source, contacts: distinct })
       const impacts = contacts.flatMap((contact) => {
         const { initial, duplicate, scope } = ledger.admit(source, contact)
+        if (!duplicate) distinct.push(contact)
         return contact.kind === 'enter' && !initial && !duplicate
           ? [
               {
@@ -95,7 +108,7 @@ export function prepareWaterWaves(
       fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
   }
   const entries = candidates.flatMap((event) => {
-    const point = locate(event)
+    const point = event.emissionIndex === 0 ? contactPoint(event.contact) : locate(event)
     if (!point) return []
     if (!point.every(Number.isFinite)) fail('E_SCENE_SHAPE', '/waveSources', 'unrepresentable local wave source')
     return [{ ...event, point }]
@@ -116,8 +129,15 @@ export function prepareWaterWaves(
       (Math.abs(entry.relativeVelocity[1]) + 0.2 * Math.hypot(entry.relativeVelocity[0], entry.relativeVelocity[2])) *
       0.018
   }))
+  // Contacts are physical receipts; neither initial overlap nor exits need to
+  // draw a visible wave to be admitted. Wake positions remain render samples.
+  const contacts = admitted.map(({ source, contacts }) => ({
+    source,
+    contacts: contacts.filter((contact) => contactPoint(contact) !== null)
+  }))
   return {
     peak,
+    contacts,
     forEachAt(seconds: number, visit: (slot: number, x: number, z: number, age: number, strength: number) => void) {
       if (!Number.isFinite(seconds)) throw new Error('E_WATER_WAVE_TIME: expected finite source seconds')
       let slot = 0

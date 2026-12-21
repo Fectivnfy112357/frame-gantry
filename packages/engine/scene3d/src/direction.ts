@@ -1,6 +1,5 @@
 import { createAtmosphere } from './environment/atmosphere.ts'
 import { mountSpray } from './environment/spray-mesh.ts'
-import { requireWaterSurface } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
 import { createSetPieces, validateLandingGroups, type SetPiecesSpec } from './set-pieces.ts'
 import { waterEventLedger } from './motion/contact-replay.ts'
@@ -132,7 +131,13 @@ export function createDirection(
       throw Error('E_COVERAGE_IMPACT: invalid declared floor or wetness')
     // Spray styling does not create a source. In a dry shot the explicitly
     // wettable floor must receive a scheduled drop, not an inferred impact.
-    if (s.spray && !(floor && declaredDrops.length)) requireWaterSurface(water ?? undefined, o.instancePath, '/spray')
+    if (s.spray && !water && !(floor && declaredDrops.length)) {
+      const code = 'E_DOMAIN_WATER_NO_SURFACE'
+      throw Object.assign(
+        Error(code + ': ' + o.instancePath + ' /spray requires /water or /contactFloor with a declared drop source'),
+        { code }
+      )
+    }
     if (s.contactSound && (!plane || typeof stageContactSound !== 'function'))
       throw Error('E_DOMAIN_CONTACT_AUDIO: needs a contact producer and the capture host')
     if (s.samples !== undefined) o.multisample(s.samples)
@@ -206,9 +211,19 @@ export function createDirection(
         return { ...group, contacts }
       })
       if (offset !== prepared.length) throw new Error('E_DOMAIN_OUTPUT: contact count changed')
+      if (typeof o.onBeforePaintFromView !== 'function')
+        throw Error('E_DOMAIN_CAMERA_COMMIT: missing locked view consumer')
+      const interactionGroup = players.mount(surface)
+      const environment = preparedScene.build({
+        interactionGroup,
+        clock: initialClock,
+        waveSources: waveSources.length && water ? waveSources : undefined
+      })
+      scene.add(environment.root)
+      const adoptedSources = environment.water && waveSources.length ? environment.water.adoptedContacts() : waveSources
       const ledger = waterEventLedger()
       const enters: DomainContact[] = []
-      for (const { contacts, source } of waveSources) {
+      for (const { contacts, source } of adoptedSources) {
         for (const event of contacts) {
           const { initial, duplicate } = ledger.admit(source, event)
           if (event.kind === 'enter' && !initial && !duplicate) enters.push(event)
@@ -247,29 +262,20 @@ export function createDirection(
         wetGround.mesh.name = 'contact-wetness:' + floor!.id
         scene.add(wetGround.mesh)
       }
-      const interactionGroup = players.mount(surface)
       const spray = s.spray
         ? mountSpray(
             T,
-            waveSources,
+            adoptedSources,
             s.spray.count,
             s.spray.radius,
             () => new T.MeshBasicMaterial({ color: color('text').multiplyScalar(1.55) })
           )
         : null
       if (spray) scene.add(spray.root)
-      if (typeof o.onBeforePaintFromView !== 'function')
-        throw Error('E_DOMAIN_CAMERA_COMMIT: missing locked view consumer')
-      const environment = preparedScene.build({
-        interactionGroup,
-        clock: initialClock,
-        waveSources: waveSources.length && water ? waveSources : undefined
-      })
       const key = environment.lights.find(({ id }) => id === 'key')!.light
       key.shadow.mapSize.set(2048, 2048)
       key.shadow.normalBias = 0.018
       if (environment.root.userData.fog) scene.fog = environment.root.userData.fog
-      scene.add(environment.root)
       players.bindTerrain(environment, () => pieces?.landingRay(initialClock))
       o.onBeforePaintFromView(({ position }: { position: { x: number; y: number; z: number } }) =>
         environment.sky.mesh.position.set(position.x, position.y, position.z)
@@ -306,10 +312,15 @@ export function createDirection(
         if (roll) camera.rotateZ((roll * Math.PI) / 180)
       }
 
-      applyFrame = setFrame
-      result.impacts = [...players.impacts(), ...drops.flatMap(({ waveSource }) => waveSource.contacts)]
+      const scheduledImpacts = [...players.impacts(), ...drops.flatMap(({ waveSource }) => waveSource.contacts)]
+      // Keep the existing impact-only output (do not publish swim overlaps),
+      // but every visible/audible impact now has the water owner's admission.
+      const published = new Set(adoptedSources.flatMap(({ contacts }) => contacts))
+      const impacts = scheduledImpacts.filter((event) => published.has(event))
       setFrame(initialClock)
       if (s.contactSound) stageContactSound!(s.contactSound.asset, s.contactSound.gain ?? 1, enters)
+      result.impacts = impacts
+      applyFrame = setFrame
     }
     if (s.planarGrasps !== undefined && !Array.isArray(s.planarGrasps))
       throw Error('E_POSE_GRASP: expected a list of declared phases')
