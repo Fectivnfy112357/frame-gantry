@@ -77,7 +77,8 @@ export function bindStudioLighting(
   THREE: typeof import('three'),
   inputScene: unknown,
   config: Pick<ThreeInstanceConfig, 'instancePath' | 'light' | 'shadows'>,
-  own: (light: Light) => void
+  own: (light: Light) => void,
+  certifiesTerrainDiffuse: (subject: unknown) => boolean = () => false
 ) {
   if (!(inputScene instanceof THREE.Scene))
     throw Object.assign(new Error('E_DOMAIN_STUDIO_SUBJECT: studio lighting requires a native scene'), {
@@ -134,7 +135,7 @@ export function bindStudioLighting(
       !lit.colorWrite ||
       lit.opacity === 0 ||
       lit.displacementMap ||
-      lit.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile ||
+      (lit.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !certifiesTerrainDiffuse(mesh)) ||
       mesh.isSkinnedMesh ||
       mesh.isInstancedMesh ||
       mesh.isBatchedMesh ||

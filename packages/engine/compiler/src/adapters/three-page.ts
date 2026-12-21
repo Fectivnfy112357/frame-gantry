@@ -252,6 +252,7 @@ interface ThreeLike {
 }
 
 export interface ThreeHostWindow {
+  __renderSdkScene3d?: { certifiesTerrainDiffuse(subject: unknown): boolean }
   THREE: ThreeLike
   devicePixelRatio?: number
   document: { createElement(tag: string): any }
@@ -604,6 +605,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     return [...remaining]
   }
   const THREE = win.THREE
+  // Only the SceneDoc producer can certify its material/geometry pair.
+  const certifiesTerrainDiffuse = win.__renderSdkScene3d?.certifiesTerrainDiffuse
   const sdk = (win.__renderSdk = win.__renderSdk ?? {})
   sdk.renderCounts = sdk.renderCounts ?? {}
   // 直渲趟（post 关闭）只经过 three 的材质管线：把默认空实现换成 v1，进程内幂等。
@@ -1560,8 +1563,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       studioLighting(spec) {
         ensureLive()
         if (lights.key || lights.fill) refuseMixedStudio()
-        studio ??= bindStudioLighting(THREE as unknown as typeof import('three'), scene, cfg, (light) =>
-          owned.add(light)
+        studio ??= bindStudioLighting(
+          THREE as unknown as typeof import('three'),
+          scene,
+          cfg,
+          (light) => owned.add(light),
+          certifiesTerrainDiffuse
         )
         studio.prepare(spec)
       },

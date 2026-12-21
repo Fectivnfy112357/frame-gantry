@@ -1,5 +1,5 @@
 import { bindSceneObjectLifetime } from '../bindings.ts'
-import { hasTerrainBandRender, TERRAIN_BAND_COORDINATE } from '../materials/terrain-band-render.ts'
+import { bindTerrainBandTile, hasTerrainBandRender, TERRAIN_BAND_COORDINATE } from '../materials/terrain-band-render.ts'
 
 type TerrainBlockIdentity = Readonly<{
   rule: 'regular-terrain-cell'
@@ -40,6 +40,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
     const index = geometry.index
     const data = attributes.map(([name]) => geometry.getAttribute(name))
     if (
+      (band && hasTerrainBandRender(source) !== band) ||
       !index ||
       index.count !== cells * cells * 6 ||
       geometry.drawRange.start !== 0 ||
@@ -119,6 +120,7 @@ export function createTerrainBlocks(THREE: any, source: any, cells: number, bloc
       geo.setAttribute(name, new THREE.BufferAttribute(copy, size))
     }
     geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(draw), 1))
+    if (band) bindTerrainBandTile(source, geo)
     const mesh = new THREE.Mesh(geo, source.material)
     mesh.name = 'terrain:' + id
     mesh.receiveShadow = source.receiveShadow

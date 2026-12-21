@@ -18,13 +18,30 @@ type Program = {
 }
 const programs = new WeakMap<object, Program>()
 
+const boundGeometry = new WeakMap<object, { program: Program; coordinate: object; version: number }>()
+
 export function hasTerrainBandRender(mesh: any): Program | undefined {
-  const program = programs.get(mesh.material)
+  const program = programs.get(mesh?.material)
+  const binding = boundGeometry.get(mesh?.geometry)
+  const coordinate = mesh?.geometry?.getAttribute?.(TERRAIN_BAND_COORDINATE)
   return program &&
+    binding?.program === program &&
+    binding.coordinate === coordinate &&
+    coordinate.version === binding.version &&
+    coordinate.itemSize === 2 &&
+    coordinate.count === mesh.geometry.getAttribute('position')?.count &&
     mesh.material.onBeforeCompile === program.apply &&
     mesh.material.customProgramCacheKey === program.cacheKey
     ? program
     : undefined
+}
+
+/** The tile adaptor explicitly copies the selected vertices' render data. */
+export function bindTerrainBandTile(source: any, geometry: any) {
+  const program = hasTerrainBandRender(source)
+  const coordinate = geometry.getAttribute(TERRAIN_BAND_COORDINATE)
+  if (!program || !coordinate) throw new Error('E_DOMAIN_TERRAIN_SHADING: invalid terrain tile color source')
+  boundGeometry.set(geometry, { program, coordinate, version: coordinate.version })
 }
 
 function covered(
@@ -40,6 +57,98 @@ function covered(
     if (end > hi) return true
   }
   return false
+}
+
+type BandLimit = { from: number; to: number; slope: number }
+type Coordinate = readonly [height: number, slope: number]
+
+/** The greatest eligible slope is constant between height boundaries. At an
+ * exact boundary its value excludes both starting and ending bands. */
+function heightLimits(byStart: readonly BandLimit[]) {
+  const heights = [...new Set(byStart.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a - b)
+  const heap: BandLimit[] = []
+  function push(band: BandLimit) {
+    let i = heap.length
+    heap.push(band)
+    while (i > 0) {
+      const parent = (i - 1) >>> 1
+      if (heap[parent]!.slope >= band.slope) break
+      heap[i] = heap[parent]!
+      i = parent
+    }
+    heap[i] = band
+  }
+  function pop() {
+    const last = heap.pop()!
+    if (!heap.length) return
+    let i = 0
+    while (2 * i + 1 < heap.length) {
+      let child = 2 * i + 1
+      if (child + 1 < heap.length && heap[child + 1]!.slope > heap[child]!.slope) child++
+      if (heap[child]!.slope <= last.slope) break
+      heap[i] = heap[child]!
+      i = child
+    }
+    heap[i] = last
+  }
+  let next = 0
+  return heights.map((height) => {
+    while (heap.length && heap[0]!.to <= height) pop()
+    const at = heap[0]?.slope ?? -Infinity
+    while (byStart[next]?.from === height) push(byStart[next++]!)
+    return { height, at, after: heap[0]?.slope ?? -Infinity }
+  })
+}
+
+function coversTriangle(limits: ReturnType<typeof heightLimits>, points: readonly Coordinate[]) {
+  const low = Math.min(...points.map(([height]) => height))
+  const high = Math.max(...points.map(([height]) => height))
+  let first = 0,
+    end = limits.length
+  while (first < end) {
+    const mid = (first + end) >>> 1
+    if (limits[mid]!.height < low) first = mid + 1
+    else end = mid
+  }
+
+  // At a height cut the triangle's vertices and edge intersections are the
+  // only possible slope extrema in (height, slope) space.
+  function highestAt(height: number) {
+    let maximum = -Infinity
+    for (let i = 0; i < 3; i++) {
+      const [a, sa] = points[i]!
+      const [b, sb] = points[(i + 1) % 3]!
+      if (a === height) maximum = Math.max(maximum, sa)
+      if ((a < height && height < b) || (b < height && height < a))
+        maximum = Math.max(maximum, sa + ((height - a) / (b - a)) * (sb - sa))
+    }
+    return maximum
+  }
+
+  let h = low
+  let max = highestAt(h)
+  let right = limits[first - 1]?.after ?? -Infinity
+  for (let i = first; i < limits.length && limits[i]!.height <= high; i++) {
+    const cut = limits[i]!
+    const nextMax = cut.height === h ? max : highestAt(cut.height)
+    if (h < cut.height && !inside(h, cut.height, max, nextMax, right)) return false
+    if (nextMax > cut.at) return false
+    h = cut.height
+    max = nextMax
+    right = cut.after
+    if (h === high) return true
+  }
+  return inside(h, high, max, highestAt(high), right)
+
+  function inside(start: number, stop: number, atStart: number, atStop: number, allowed: number) {
+    // The bound on an open strip applies to its limits by continuity. The
+    // separate exact-cut check is still required because its band set differs.
+    return (
+      atStart <= allowed &&
+      atStop <= allowed &&
+      points.every(([height, slope]) => height <= start || height >= stop || slope <= allowed)
+    )
+  }
 }
 
 /** A color-only extension; the standard Three pipeline still owns lighting, shadow and depth. */
@@ -89,22 +198,16 @@ export function bindTerrainBandRender(
   const allowCoarse = covered(byStart, low, high, steepest)
   if (!allowCoarse) {
     const index = geometry.index
+    const limits = heightLimits(byStart)
+    const coordinateAt = (index: number): Coordinate => [coords[index * 2]!, coords[index * 2 + 1]!]
     for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i) * 2,
-        b = index.getX(i + 1) * 2,
-        c = index.getX(i + 2) * 2
-      if (
-        !covered(
-          byStart,
-          Math.min(coords[a]!, coords[b]!, coords[c]!),
-          Math.max(coords[a]!, coords[b]!, coords[c]!),
-          Math.max(coords[a + 1]!, coords[b + 1]!, coords[c + 1]!)
-        )
-      )
+      const points = [coordinateAt(index.getX(i)), coordinateAt(index.getX(i + 1)), coordinateAt(index.getX(i + 2))]
+      if (!coversTriangle(limits, points))
         throw new Error('E_DOMAIN_TERRAIN_SHADING: cannot prove positive band coverage across triangle ' + i / 3)
     }
   }
-  geometry.setAttribute(TERRAIN_BAND_COORDINATE, new T.BufferAttribute(coords, 2))
+  const coordinate = new T.BufferAttribute(coords, 2)
+  geometry.setAttribute(TERRAIN_BAND_COORDINATE, coordinate)
   const usesSlope = compiled.some(({ slope }) => slope < 1)
   const gl = (x: number) => {
     const value = x.toString()
@@ -154,5 +257,7 @@ export function bindTerrainBandRender(
   material.onBeforeCompile = apply
   const cacheKey = () => key
   material.customProgramCacheKey = cacheKey
-  programs.set(material, { key, apply, cacheKey, allowCoarse, usesSlope })
+  const program = { key, apply, cacheKey, allowCoarse, usesSlope }
+  programs.set(material, program)
+  boundGeometry.set(geometry, { program, coordinate, version: coordinate.version })
 }

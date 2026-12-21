@@ -67,7 +67,20 @@ window.terrainBandReadback = () => {
     } catch(error) {
       gap = error.message
     }
-    return {rendered, tiled:sample([wide,narrow],true), control:sample([wide],false), expected:b/(a+b), gap}
+    let zeroAtCut = ''
+    try {
+      api.build(doc([{...wide,toHeight:lo},{...narrow,fromHeight:lo,toHeight:10}]))
+    } catch(error) {
+      zeroAtCut = error.message
+    }
+    const clipped = api.build(doc([
+      {...wide,toHeight:.075},
+      {...narrow,fromHeight:.074,toHeight:.106,maxSlope:.6823152156689438},
+      {...wide,id:'top',fromHeight:.105}
+    ]))
+    const clippedTiles = clipped.terrain.splitForDisplay(4)
+    const levels = clippedTiles.updateDetail({x:100,y:10,z:100},1)
+    return {rendered, tiled:sample([wide,narrow],true), control:sample([wide],false), expected:b/(a+b), gap, zeroAtCut, levels}
   } finally {
     target.dispose()
     renderer.dispose()
@@ -105,6 +118,12 @@ window.terrainBandReadback = () => {
     assert.ok(result.control.pixel[0] > pixel[0])
     assert.deepEqual(result.tiled, result.rendered)
     assert.match(result.gap, /cannot prove positive band coverage across triangle/)
+    assert.match(result.zeroAtCut, /cannot prove positive band coverage across triangle/)
+    assert.deepEqual(
+      result.levels.map(([, step]) => step),
+      [1, 1, 1, 1],
+      'clipped proof is only for the adopted topology'
+    )
     t.diagnostic(
       JSON.stringify({
         hitHeight: height,

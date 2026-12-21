@@ -5,6 +5,7 @@ import { bindSurfaceQueries } from './geometry/surface-selection.ts'
 import { requireStaticRaySurface } from './geometry/intersections.ts'
 import { environmentOperations } from './environment/index.ts'
 import { bindMountedWeather, type WeatherNozzle, type WeatherWind } from './environment/mounted-weather.ts'
+import { hasTerrainBandRender } from './materials/terrain-band-render.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
 import { createPlanarSurface } from './materials/planar-surface.ts'
@@ -557,6 +558,8 @@ export function install(
 
   const global = {
     install,
+    /** The compiler and vendor are separate bundles; the binding registry lives here. */
+    certifiesTerrainDiffuse: (subject: unknown) => hasTerrainBandRender(subject) !== undefined,
     /** 组件实例级入口：token 解析绑到该实例的 guard（未声明 token 会被记为越权读） */
     bind: bindFor,
     build: base.build,
