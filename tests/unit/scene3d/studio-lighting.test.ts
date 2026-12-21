@@ -37,8 +37,8 @@ test('a studio plan targets the off-origin subject and derives separate light ro
   for (const [i, action] of plan.entries()) {
     assert.deepEqual(action.target, [12, -1, 22])
     const delta = action.position.map((p, j) => p - action.target[j]!)
-    near(Math.hypot(...delta), 8)
-    for (const j of [0, 1, 2]) near(delta[j]!, (8 * directions[i]![j]!) / Math.sqrt(50))
+    near(Math.hypot(...delta), 10)
+    for (const j of [0, 1, 2]) near(delta[j]!, (10 * directions[i]![j]!) / Math.sqrt(50))
   }
   const moved: LightBounds = { min: [-5, 7, 10], max: [-1, 11, 16] }
   assert.deepEqual(
@@ -94,4 +94,21 @@ test('the realized world distance cannot spend precision from a coarse world ori
   const [nearKey] = solve(fixed, original)
   assert.ok(nearKey, 'the same author range is representable at modest coordinates')
   assert.throws(() => solve(fixed, far), /E_DOMAIN_STUDIO_RANGE: key realized source distance/)
+})
+
+test('ordinary translated scenes keep the requested ray, but a coarse-origin direction does not pass from signs alone', () => {
+  const setup = prepareStudioIntent({ keyDirection: [1, 0, 1], sourceRange: [0.55, 0.7] })
+  const boundsAt = (origin: number): LightBounds => ({
+    min: [origin - 0.5, 0, 0],
+    max: [origin + 0.5, 1, 0]
+  })
+  for (const origin of [0, 1000, 1e6, -1e6]) {
+    const [key] = solve(setup, boundsAt(origin))
+    assert.ok(key)
+    const dx = key.position[0] - key.target[0]
+    const dz = key.position[2] - key.target[2]
+    assert.ok(Math.abs(dx - dz) < 1e-9)
+    assert.ok(Math.hypot(dx, dz) > 0.55 && Math.hypot(dx, dz) < 0.7)
+  }
+  assert.throws(() => solve(setup, boundsAt(2 ** 50)), /E_DOMAIN_STUDIO_DIRECTION: key source cannot preserve/)
 })
