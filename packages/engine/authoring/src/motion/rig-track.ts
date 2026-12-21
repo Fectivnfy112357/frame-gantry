@@ -6,14 +6,13 @@
  * 每根骨的世界端点 + 每个槽位的最终附件。不进 Project、不读资产文件——atlas 只是名字表。
  *
  * 分级：
- *  - 给 `durationFrames` → **L2 有界烘焙**：整片槽位变换表过 `bakeBounded`，
- *    超预算要么报 `degraded`（带误差上限）要么明确拒绝，不静默插值。
+ *  - 给 `durationFrames` → **L2 有界烘焙**：保存骨姿和槽位附件的紧凑表，超预算拒绝。
  *  - 不给 → **L1 逐帧纯查询**：O(骨数 + 槽数)、无跨帧状态；乱序 seek 与顺序出帧同值。
  */
 import { segmentFrame } from '../linkage/frame.ts'
 import type { CharacterDoc } from '@framegantry/schema'
 import { fail } from '../errors.ts'
-import { bakeBounded, checkL1Budget, type AuthoringDegrade } from '../levels.ts'
+import { bakeCapacity, BYTES_PER_VALUE, checkL1Budget, interpolateFrames, type AuthoringDegrade } from '../levels.ts'
 
 export interface CharacterQuery {
   frame: number
@@ -89,9 +88,9 @@ function boneDeltaAt(keys: readonly BoneKey[], frame: number): { rotation: numbe
     const va = read(a)
     const vb = read(b)
     return {
-      rotation: va.rotation + (vb.rotation - va.rotation) * t,
-      x: va.x + (vb.x - va.x) * t,
-      y: va.y + (vb.y - va.y) * t
+      rotation: interpolateFrames(va.rotation, vb.rotation, t),
+      x: interpolateFrames(va.x, vb.x, t),
+      y: interpolateFrames(va.y, vb.y, t)
     }
   }
   return read(last)
@@ -164,46 +163,79 @@ function pickName(
   return key
 }
 
-/**
- * 求解入口：`durationFrames` 给了走 L2 烘焙，否则走 L1 单帧查询。
- *
- * 烘焙表的口径：每帧 × 每槽位 4 个数值（绑定骨的 x/y/endX/endY），逐槽位顺序稳定。
- */
-export function solveCharacter(doc: CharacterDoc, q: CharacterQuery): RigState {
-  if (typeof doc !== 'object' || doc === null || doc.kind !== 'character') {
+function selection(doc: CharacterDoc, q: Pick<CharacterQuery, 'animation' | 'skin'>) {
+  if (typeof doc !== 'object' || doc === null || doc.kind !== 'character')
     fail('E_AUTHORING_CHARACTER_DOC', '/', 'expected a character doc (kind: "character")')
-  }
-  if (!Number.isFinite(q?.frame) || q.frame < 0) fail('E_AUTHORING_CHARACTER_FRAME', '/frame', 'frame must be >= 0')
-  if (!Array.isArray(doc.bones) || doc.bones.length === 0) {
-    fail('E_AUTHORING_CHARACTER_BONES', '/bones', 'bones[] is empty')
-  }
-  if (!Array.isArray(doc.slots) || doc.slots.length === 0) {
-    fail('E_AUTHORING_CHARACTER_SLOTS', '/slots', 'slots[] is empty')
-  }
-  const animation = pickName(doc.animations, q.animation, 'animation')
-  const skin = pickName(doc.skins, q.skin, 'skin')
+  if (!Array.isArray(doc.bones) || !doc.bones.length) fail('E_AUTHORING_CHARACTER_BONES', '/bones', 'bones[] is empty')
+  if (!Array.isArray(doc.slots) || !doc.slots.length) fail('E_AUTHORING_CHARACTER_SLOTS', '/slots', 'slots[] is empty')
+  return { animation: pickName(doc.animations, q.animation, 'animation'), skin: pickName(doc.skins, q.skin, 'skin') }
+}
 
-  if (q.durationFrames === undefined) {
-    return checkL1Budget('characters/' + doc.id, () => solveFrame(doc, q.frame, animation, skin))
-  }
-  if (!Number.isInteger(q.durationFrames) || q.durationFrames <= 0) {
+/** 准备对象独占表，同一输入只需构造一次。槽位附件用首次出现时的字典索引保存。 */
+export function prepareCharacter(
+  doc: CharacterDoc,
+  q: Omit<CharacterQuery, 'frame' | 'durationFrames'> & { durationFrames: number }
+) {
+  const { animation, skin } = selection(doc, q)
+  const length = q.durationFrames
+  if (!Number.isSafeInteger(length) || length <= 0)
     fail('E_AUTHORING_CHARACTER_FRAME', '/durationFrames', 'durationFrames must be a positive integer')
-  }
-  const values: number[][] = []
-  for (let f = 0; f < q.durationFrames; f++) {
-    const state = solveFrame(doc, f, animation, skin)
-    const row: number[] = []
-    for (const slot of state.slots) {
-      const bone = state.bones.find((b) => b.id === slot.bone)
-      row.push(bone ? bone.x : 0, bone ? bone.y : 0, bone ? bone.endX : 0, bone ? bone.endY : 0)
+  const ids = doc.bones.map((b) => b.id)
+  const stride = 5 * ids.length + doc.slots.length
+  // 每个骨与槽位独立应用单实体限制，整表计入全部姿态值和附件索引。
+  const { bytes } = bakeCapacity({ id: doc.id, maxTableBytes: q.maxTableBytes }, length, stride, 5)
+  const table = new Float64Array(length * stride)
+  const slots: SlotState[][] = doc.slots.map(() => [])
+  const indices = doc.slots.map(() => new Map<string, number>())
+  for (let frame = 0; frame < length; frame++) {
+    const state = solveFrame(doc, frame, animation, skin)
+    let offset = frame * stride
+    for (const bone of state.bones) {
+      for (const value of [bone.x, bone.y, bone.endX, bone.endY, bone.rotation]) {
+        if (!Number.isFinite(value)) fail('E_AUTHORING_CHARACTER_BONE', '/bones/' + bone.id, 'non-finite pose')
+        table[offset++] = value
+      }
     }
-    values.push(row)
+    for (const [i, slot] of state.slots.entries()) {
+      const index = indices[i]!
+      if (!index.has(slot.attachment)) {
+        index.set(slot.attachment, slots[i]!.length)
+        slots[i]!.push(slot)
+      }
+      table[offset++] = index.get(slot.attachment)!
+    }
   }
-  const baked = bakeBounded({
-    id: doc.id,
-    values,
-    ...(q.maxTableBytes !== undefined ? { maxTableBytes: q.maxTableBytes } : {})
-  })
-  const state = solveFrame(doc, q.frame, animation, skin)
-  return { ...state, storageMode: baked.storageMode, degraded: baked.degraded }
+  return {
+    bytes,
+    attachmentBytes: length * slots.length * BYTES_PER_VALUE,
+    at(frame: number): RigState {
+      if (!Number.isSafeInteger(frame) || frame < 0 || frame >= length)
+        fail('E_AUTHORING_CHARACTER_FRAME', '/frame', 'expected an integer frame in the prepared range')
+      let offset = frame * stride
+      const bones = ids.map((id) => ({
+        id,
+        x: table[offset++]!,
+        y: table[offset++]!,
+        endX: table[offset++]!,
+        endY: table[offset++]!,
+        rotation: table[offset++]!
+      }))
+      return {
+        frame,
+        animation,
+        bones,
+        slots: slots.map((list) => ({ ...list[table[offset++]!]! })),
+        storageMode: 'baked',
+        degraded: []
+      }
+    }
+  }
+}
+
+export function solveCharacter(doc: CharacterDoc, q: CharacterQuery): RigState {
+  if (!Number.isFinite(q?.frame) || q.frame < 0) fail('E_AUTHORING_CHARACTER_FRAME', '/frame', 'frame must be >= 0')
+  if (q.durationFrames !== undefined)
+    return prepareCharacter(doc, { ...q, durationFrames: q.durationFrames }).at(q.frame)
+  const { animation, skin } = selection(doc, q)
+  return checkL1Budget('characters/' + doc.id, () => solveFrame(doc, q.frame, animation, skin))
 }

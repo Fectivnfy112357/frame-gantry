@@ -6,5 +6,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./browser": "./src/browser.ts"
+  },
+  "dependencies": {
+    "d3-contour": "4.0.3"
+  },
+  "devDependencies": {
+    "@types/d3-contour": "3.0.6"
   }
 }

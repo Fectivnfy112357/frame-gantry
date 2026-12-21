@@ -27,11 +27,22 @@ export function cubicAt(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: number): Pt {
   return { x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y }
 }
 
+export function distanceToEdge(p: Pt, a: Pt, b: Pt) {
+  if ((p.x === a.x && p.y === a.y) || (p.x === b.x && p.y === b.y)) return 0
+  const dx = b.x - a.x,
+    dy = b.y - a.y
+  const length = Math.hypot(dx, dy)
+  if (length === 0) return dist(a, p)
+  const u = Math.min(length, Math.max(0, (p.x - a.x) * (dx / length) + (p.y - a.y) * (dy / length)))
+  return Math.hypot(p.x - a.x - u * (dx / length), p.y - a.y - u * (dy / length))
+}
+
 const MAX_DEPTH = 16
 
 /** 自适应细分三次段：追加除起点外的点。 */
 export function flattenCubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, tol: number, out: Pt[], depth = 0): void {
-  const flat = pointLineDistance(p1, p0, p3) + pointLineDistance(p2, p0, p3)
+  // 延长线上的控制点可能让路径回折越过端点，须测到有限弦段的距离。
+  const flat = distanceToEdge(p1, p0, p3) + distanceToEdge(p2, p0, p3)
   if (flat <= tol || depth >= MAX_DEPTH) {
     out.push(p3)
     return

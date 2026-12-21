@@ -59,7 +59,8 @@ export function projectScreenPoint(
   let point: [number, number] | null = null
   let edgeDirection: [number, number] | null = null
   let clip: ScreenProjection['clip']
-  if (depth <= 0) {
+  // 仅正交零近裁面允许机位平面进入投影，仍由提交的矩阵检查裁剪。
+  if (depth < 0 || (depth === 0 && !(camera.isOrthographicCamera && camera.near === 0))) {
     clip = 'behind'
     const matrix = camera.projectionMatrix.elements
     edgeDirection = direction(

@@ -20,6 +20,23 @@ import {
  * 真值来源：测量定义本身（长边 320、保比例、偶数取整、短源不放大、area 缩放、真实 PTS、
  * 时长加权中位数），不是实现回读。夹具用 ffmpeg 现造的纯色片：颜色与时长都是已知的。
  */
+test('分位选择与全排序参考逐值一致，保留输入顺序和非有限值', () => {
+  for (const size of [0, 1, 2, 15, 601, 19200]) {
+    const values = Array.from({ length: size }, (_, i) => (i % 7 === 0 ? 0 : Math.sin(i * 29) * 1e6))
+    values.push(NaN, Infinity, -Infinity)
+    const original = values.slice()
+    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b)
+    for (const q of [0, 0.001, 0.25, 0.5, 0.998, 1]) {
+      const position = q * (size - 1)
+      const low = Math.floor(position)
+      const f = position - low
+      const expected = size === 0 ? null : f === 0 ? sorted[low] : sorted[low]! * (1 - f) + sorted[low + 1]! * f
+      assert.equal(quantile(values, q), expected)
+    }
+    assert.deepEqual(values, original)
+  }
+})
+
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const scratch = join(root, 'out/structure-evidence/ut-qc-01')
 

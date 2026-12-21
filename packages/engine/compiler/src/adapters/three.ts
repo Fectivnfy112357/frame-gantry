@@ -12,6 +12,7 @@ export interface ThreeInstanceConfig {
   tokens: Record<string, string>
   clearColor: string
   camera: {
+    orthographicHeight?: number
     fov: number
     near: number
     far: number
@@ -48,6 +49,18 @@ export interface ThreeInstanceConfig {
    */
   grade: { dim: number; entries: Uint8Array } | null
   post: {
+    occlusionRadius?: number
+    sampling?: { count: number; pixel: number; sun: number; occlusion: number }
+    glass?: {
+      x: number
+      y: number
+      width: number
+      height: number
+      dx: number
+      dy: number
+      radius: number
+      downsample: number
+    }
     enabled: boolean
     bloom: { threshold: number; strength: number }
     occlusion?: number
@@ -158,9 +171,64 @@ export interface ThreeConfigInput {
  */
 export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: ThreeConfigInput): ThreeInstanceConfig {
   const t = theme.tokens
+  function value(key: string, valid: (v: number) => boolean, fallback?: number) {
+    if (t[key] === undefined && fallback !== undefined) return fallback
+    const v = Number(t[key])
+    if (!t[key]?.trim() || !Number.isFinite(Math.fround(v)) || !valid(v)) throw new ThreeTokenError(key)
+    return v
+  }
+  const positive = (n: number) => Math.fround(n) > 0
+  const height = t['camera.orthographic.height'] === undefined ? null : value('camera.orthographic.height', positive)
+  const radius = t['post.occlusion.radius'] === undefined ? null : value('post.occlusion.radius', positive)
   const occlusion = Number(t['post.occlusion.strength'] ?? '0')
   if (!Number.isFinite(occlusion) || occlusion < 0 || occlusion > 1)
     throw new ThreeTokenError('post.occlusion.strength')
+  if (radius && !occlusion) throw new ThreeTokenError('post.occlusion.strength')
+  const sampling = ['count', 'sun', 'pixel', 'occlusion'].some((k) => t['sampling.' + k] !== undefined)
+    ? {
+        // 累积目标为 binary16，超过 2^11 时无法逐整数分辨计数，不接纳无限精度的采样请求。
+        count: value('sampling.count', (n) => Number.isSafeInteger(n) && n >= 2 && n <= 2 ** 11),
+        pixel: value('sampling.pixel', (n) => n >= 0 && n <= 1, 0),
+        sun: value('sampling.sun', (n) => n >= 0 && n < 90, 0),
+        occlusion: value('sampling.occlusion', (n) => n >= 0 && n <= 360, 0)
+      }
+    : undefined
+  if (sampling && !sampling.sun && !sampling.pixel && !sampling.occlusion) throw new ThreeTokenError('sampling.count')
+  if (sampling?.occlusion && !radius) throw new ThreeTokenError('post.occlusion.radius')
+  const natural = (n: number) => Number.isSafeInteger(n) && n >= 0
+  const glass = Object.keys(t).some((k) => k.startsWith('post.glass.'))
+    ? {
+        x: value('post.glass.x', natural),
+        y: value('post.glass.y', natural),
+        width: value('post.glass.width', (n) => natural(n) && n > 0),
+        height: value('post.glass.height', (n) => natural(n) && n > 0),
+        dx: value('post.glass.dx', (n) => Math.abs(n) <= input.width),
+        dy: value('post.glass.dy', (n) => Math.abs(n) <= input.height),
+        radius: value('post.glass.radius', natural),
+        downsample: value('post.glass.downsample', (n) => [1, 2, 4].includes(n))
+      }
+    : undefined
+  if (
+    glass &&
+    (glass.x + glass.width > input.width ||
+      glass.y + glass.height > input.height ||
+      glass.radius > Math.max(input.width, input.height))
+  )
+    throw new ThreeTokenError('post.glass.width')
+  // 只统计此配置新增的半浮点暂存图，不把设备资源上限猜成项目预算。
+  const extraBytes =
+    8 *
+    ((sampling ? 2 : radius ? 1 : 0) * input.width * input.height +
+      (glass
+        ? (glass.radius ? 2 : 1) *
+          Math.ceil(input.width / glass.downsample) *
+          Math.ceil(input.height / glass.downsample)
+        : 0))
+  if (
+    !Number.isSafeInteger(extraBytes) ||
+    extraBytes > value('sampling.maxScratchBytes', natural, Number.MAX_SAFE_INTEGER)
+  )
+    throw new ThreeTokenError('sampling.maxScratchBytes')
   return {
     instancePath: input.instancePath,
     width: input.width,
@@ -168,6 +236,7 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
     tokens: { ...t },
     clearColor: str(t, 'color.surface'),
     camera: {
+      ...(height === null ? {} : { orthographicHeight: height }),
       fov: num(t, 'camera.fov'),
       near: num(t, 'camera.near'),
       far: num(t, 'camera.far'),
@@ -194,6 +263,9 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
     // 主题不声明调色：缺省不映射（不是「用默认 LUT 冒充主题参数」）
     grade: input.grade ?? null,
     post: {
+      ...(radius === null ? {} : { occlusionRadius: radius }),
+      ...(sampling ? { sampling } : {}),
+      ...(glass ? { glass } : {}),
       enabled: true,
       bloom: { threshold: num(t, 'post.bloom.threshold'), strength: num(t, 'post.bloom.strength') },
       occlusion,

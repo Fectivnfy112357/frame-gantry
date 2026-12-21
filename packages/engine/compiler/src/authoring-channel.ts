@@ -17,12 +17,17 @@ export const AUTHORING_VENDOR_FILE = 'vendor/authoring.min.js'
 export const AUTHORING_VENDOR_ENTRY = 'packages/engine/authoring/src/vendor-entry.ts'
 
 /** 页面侧源码（可读版；单测直接求值它）。 */
-export const AUTHORING_PAGE_SOURCE = `function __fgAuthoringMount(api, note, rasterScope) {
+export const AUTHORING_PAGE_SOURCE = `function __fgAuthoringMount(api, note, rasterScope, fps) {
   if (!api) return null;
+  function clock(q) { return fps === undefined ? q : Object.assign({}, q, {fps:fps}); }
   return {
     version: api.version,
     levels: api.levels,
-    solve: Object.freeze(Object.assign({}, api.solve, { illustrate: function(pixi, design, position) {
+    solve: Object.freeze(Object.assign({}, api.solve, {
+      camera: function(doc,q) { return api.solve.camera(doc, clock(q)); },
+      cameraTrack: function(doc,q) { return api.solve.cameraTrack(doc, clock(q)); },
+      sourceTime: function(q) { return api.solve.sourceTime(clock(q)); },
+      illustrate: function(pixi, design, position) {
       return api.solve.illustrate(pixi, design, position, rasterScope && rasterScope.renderIllustration);
     } })),
     note: function (rec) { note(rec) }

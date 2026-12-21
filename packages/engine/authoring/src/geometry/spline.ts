@@ -1,6 +1,6 @@
 /** 按锚点预算拟合参考轮廓，复用路径的贴格与吸附。相机轨迹可复用弧长表，并增加注视方向约束。 */
 import { fail } from '../errors.ts'
-import { at, dist, type Poly, type Pt } from '../types.ts'
+import { assertPoly, at, dist, type Poly, type Pt } from '../types.ts'
 import { arr, num, obj, bool, spec } from '../spec.ts'
 import type { MemberSpec } from '../spec.ts'
 import { polylineLength } from './geom.ts'
@@ -68,27 +68,43 @@ export interface PathAtResult {
   arcLength: number
 }
 
-export function pathAt(input: PathAtInput): PathAtResult {
-  if (typeof input !== 'object' || input === null) fail('E_AUTHORING_PATH_S', '/', 'expected an object')
-  const s = input.s
-  if (!Number.isFinite(s) || s < 0 || s > 1)
-    fail('E_AUTHORING_PATH_S', '/s', 's must be within [0,1], got ' + String(s))
-  const source = input.points ?? input.spline?.points
-  if (!Array.isArray(source) || source.length < 2) {
-    fail('E_AUTHORING_PATH_INPUT', '/points', 'path.at needs points[] (or spline.points) with at least 2 points')
+/** 在准备阶段固定点列及其索引，后续取样不再依赖调用方的可变数组。 */
+export function preparePath(input: Omit<PathAtInput, 's'>) {
+  const points = input?.points ?? input?.spline?.points
+  if (!Array.isArray(points) || points.length < 2 || (input.points && input.spline)) {
+    fail('E_AUTHORING_PATH_INPUT', '/points', 'provide either points or spline.points with at least two points')
   }
-  const closed = input.spline?.closed === true
+  const { closed = false, segments, tension } = input.spline ?? {}
+  if (typeof closed !== 'boolean') fail('E_AUTHORING_PATH_INPUT', '/spline/closed', 'expected a boolean')
+  if (tension !== undefined && !Number.isFinite(tension))
+    fail('E_AUTHORING_SPLINE_TENSION', '/spline/tension', 'expected a finite tension')
+  if (segments !== undefined && (!Number.isInteger(segments) || segments < 1 || segments > 0xfffffffe))
+    fail('E_AUTHORING_SPLINE_SEGMENTS', '/spline/segments', 'expected a positive segment count')
+  const copy = assertPoly(points, '/points', 'E_AUTHORING_PATH_INPUT', 2)
+  // 未指定张力的旧输入是采样后的折线，包括隐式闭合段。
+  const source = input.spline?.tension === undefined ? copy : catmullRom(copy, input.spline)
   const next = (i: number) => at(source, i + 1 < source.length ? i + 1 : 0)
   const table = buildArcLength(source.length - (closed ? 0 : 1), (i) => dist(at(source, i), next(i)))
   if (!table) fail('E_AUTHORING_PATH_DEGENERATE', '/points', 'path has no finite positive arc length')
-  const { index, t } = locateArcLength(table, s)
-  const a = at(source, index)
-  const b = next(index)
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const length = Math.hypot(dx, dy)
-  const position = t === 0 ? { x: a.x, y: a.y } : t === 1 ? { x: b.x, y: b.y } : { x: a.x + dx * t, y: a.y + dy * t }
-  return { position, tangent: { x: dx / length, y: dy / length }, s, arcLength: table.total }
+  function sample(s: number, join: 'incoming' | 'outgoing' = 'incoming'): PathAtResult {
+    if (!Number.isFinite(s) || s < 0 || s > 1 || !['incoming', 'outgoing'].includes(join))
+      fail('E_AUTHORING_PATH_S', '/s', 'expected a fraction in [0,1] and a valid join')
+    const { index, t } = locateArcLength(table!, join === 'outgoing' && closed && s === 1 ? 0 : s, join)
+    const a = at(source, index),
+      b = next(index)
+    const dx = b.x - a.x,
+      dy = b.y - a.y
+    const length = Math.hypot(dx, dy)
+    const position = t === 0 ? { ...a } : t === 1 ? { ...b } : { x: a.x + dx * t, y: a.y + dy * t }
+    return { position, tangent: { x: dx / length, y: dy / length }, s, arcLength: table!.total }
+  }
+  return { length: table.total, at: sample }
+}
+
+export function pathAt(input: PathAtInput): PathAtResult {
+  if (typeof input !== 'object' || input === null || !Number.isFinite(input.s) || input.s < 0 || input.s > 1)
+    fail('E_AUTHORING_PATH_S', '/', 'expected a path and a fraction in [0,1]')
+  return preparePath(input).at(input.s)
 }
 
 /** 用唯一 motionPhase 输出作为归一化弧长 s，逐帧由路径弧长采样位置。 */
@@ -156,13 +172,32 @@ export const PATH_AT_SPEC: MemberSpec = spec({
   params: obj(
     {
       points: arr(obj({ x: num(), y: num() }, ['x', 'y']), { minItems: 2 }),
-      spline: obj({ points: arr(obj({ x: num(), y: num() }, ['x', 'y'])), tension: num(), closed: bool() }),
+      spline: obj(
+        {
+          points: arr(obj({ x: num(), y: num() }, ['x', 'y']), { minItems: 2 }),
+          tension: num({ minimum: 0, maximum: 1 }),
+          segments: num({
+            minimum: 1,
+            maximum: 0xfffffffe,
+            multipleOf: 1,
+            description: '显式张力曲线每段的细分数，默认 12'
+          }),
+          closed: bool()
+        },
+        ['points']
+      ),
       s: num({ minimum: 0, maximum: 1 })
     },
     ['s'],
     { branchGroups: [{ id: 'path-source', relation: 'exactly-one', members: ['points', 'spline'] }] }
   ),
   defaults: {},
-  errors: ['E_AUTHORING_PATH_S', 'E_AUTHORING_PATH_INPUT', 'E_AUTHORING_PATH_DEGENERATE'],
+  errors: [
+    'E_AUTHORING_PATH_S',
+    'E_AUTHORING_PATH_INPUT',
+    'E_AUTHORING_PATH_DEGENERATE',
+    'E_AUTHORING_SPLINE_TENSION',
+    'E_AUTHORING_SPLINE_SEGMENTS'
+  ],
   since: '0.1.0'
 })

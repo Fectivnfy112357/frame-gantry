@@ -40,7 +40,12 @@ export function hasDisplayReferencePage(artifact: object): boolean {
   return overlays.has(artifact)
 }
 
-export function readExposurePage(artifact: object, time?: number, displayReference = false): string | undefined {
+export function readExposurePage(
+  artifact: object,
+  time?: number,
+  displayReference = false,
+  outputFrame?: number
+): string | undefined {
   if (time !== undefined) {
     if (!Number.isFinite(time) || time < 0) throw new Error('E_EXPOSURE_FRAME')
     const source = (displayReference ? overlays : templates).get(artifact)
@@ -53,8 +58,15 @@ export function readExposurePage(artifact: object, time?: number, displayReferen
     const responseMarker = '/*FG_EXPOSURE_RESPONSE*/'
     const markers = source.split(responseMarker).length - 1
     if (markers !== Number(response !== undefined)) throw new Error('E_EXPOSURE_TEMPLATE')
+    // 首尾裁窗后，采样区间的中点未必是输出帧。以计划的绝对帧为准。
+    const center = outputFrame ?? Math.round(time)
+    if (!Number.isSafeInteger(center) || center < 0 || Math.abs(center - time) > 0.5)
+      throw new Error('E_EXPOSURE_FRAME: sample outside output shutter')
     return source
-      .replace(marker, () => 'f = ' + String(time) + '; verifyExposure = true;')
+      .replace(
+        marker,
+        () => 'f = ' + String(time) + '; verifyExposure = true; var exposureCenter = ' + String(center) + ';'
+      )
       .replace(responseMarker, () =>
         response
           ? 'exactResponse = ' +

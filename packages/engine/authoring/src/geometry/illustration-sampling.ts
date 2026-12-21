@@ -1,8 +1,13 @@
 import { prepareContourSpans } from '@framegantry/det'
 import { fail } from '../errors.ts'
 import { sampleTargets } from './sampling.ts'
-
+import { bisector } from 'd3-array'
 type Point = readonly [number, number]
+const spanEnd = bisector<Point, number>((span) => span[1])
+export function inRow(spans: readonly Point[], x: number) {
+  const i = spanEnd.right(spans, x)
+  return i < spans.length && spans[i]![0] <= x
+}
 type Region =
   | { id: string; kind: 'outline'; rings: readonly (readonly Point[])[]; fillRule: 'evenodd' | 'nonzero' }
   | {
@@ -140,14 +145,7 @@ export function illustrationMarks(input: IllustrationSampling, width: number, he
               spans = row
               rows.set(y, spans)
             }
-            let lo = 0
-            let hi = spans.length
-            while (lo < hi) {
-              const mid = Math.floor((lo + hi) / 2)
-              if (spans[mid]![1] <= x) lo = mid + 1
-              else hi = mid
-            }
-            return lo < spans.length && spans[lo]![0] <= x
+            return inRow(spans, x)
           }
         ]
       }

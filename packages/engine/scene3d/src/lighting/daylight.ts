@@ -1,4 +1,6 @@
 import type { Vec3 } from '@framegantry/schema'
+import { polygonHull } from 'd3-polygon'
+import { clipPolygon } from 'lineclip'
 import { boundsCorners, type LightBounds, towardsLight } from './exposure.ts'
 import { hasTerrainBandRender, TERRAIN_BAND_COORDINATE } from '../materials/terrain-band-render.ts'
 
@@ -70,43 +72,14 @@ function rectangle(bounds: LightBounds) {
 }
 
 function hull(points: Point[]): Point[] {
-  const sorted = [...points].sort(([x, y], [a, b]) => x - a || y - b)
-  const orient = ([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-  const edge = (points: Point[]) => {
-    const out: Point[] = []
-    for (const p of points) {
-      while (out.length >= 2 && orient(out.at(-2)!, out.at(-1)!, p) <= 0) out.pop()
-      out.push(p)
-    }
-    return out.slice(0, -1)
-  }
-  return [...edge(sorted), ...edge(sorted.reverse())]
-}
-
-function clipToRectangle(polygon: Point[], min: Point, max: Point) {
-  for (const [axis, bound, sign] of [
-    [0, min[0], 1],
-    [0, max[0], -1],
-    [1, min[1], 1],
-    [1, max[1], -1]
-  ] as const) {
-    const out: Point[] = []
-    for (const [i, point] of polygon.entries()) {
-      const prior = polygon.at(i - 1)!
-      const a = sign * (prior[axis] - bound)
-      const b = sign * (point[axis] - bound)
-      if (a < 0 !== b < 0) {
-        const other = axis === 0 ? 1 : 0
-        const crossing: Point = [0, 0]
-        crossing[axis] = bound
-        crossing[other] = prior[other] + (a / (a - b)) * (point[other] - prior[other])
-        out.push(crossing)
-      }
-      if (b >= 0) out.push(point)
-    }
-    polygon = out
-  }
-  return hull(polygon)
+  // 保留引擎原先从字典序最小点出发、逆时针的光斑顺序。
+  const ring = polygonHull(points)?.reverse()
+  if (!ring || ring.length < 3) return []
+  const start = ring.reduce(
+    (best, [x, y], i) => (x < ring[best]![0] || (x === ring[best]![0] && y < ring[best]![1]) ? i : best),
+    0
+  )
+  return [...ring.slice(start), ...ring.slice(0, start)]
 }
 
 function overlaps(a: Point[], b: Point[]) {
@@ -148,7 +121,9 @@ export function planDaylightOpening(T: typeof import('three'), towardsSun: Vec3,
       point[aperture.v]! - distance * direction[aperture.v]!
     ] as Point
   }
-  const lit = clipToRectangle(hull(footprint.map((p) => [p[receiver.u]!, p[receiver.v]!])), receiver.min, receiver.max)
+  const projected = hull(footprint.map((p) => [p[receiver.u]!, p[receiver.v]!]))
+  // 只擦到接收面边缘时裁剪可能产生重复点，再取凸包以排除零面积交集。
+  const lit = projected.length ? hull(clipPolygon(projected, [...receiver.min, ...receiver.max])) : []
   if (lit.length < 3) throw new Error('E_DOMAIN_DAYLIGHT_COVERAGE: opening does not light the receiving rectangle')
   const addressed = boundsCorners(spec.receiver).map(toOpening)
   if (!addressed.flat().every(Number.isFinite))

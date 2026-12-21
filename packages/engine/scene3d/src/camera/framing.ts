@@ -1,4 +1,5 @@
 import type { Vec3 } from '@framegantry/schema'
+import * as THREE from 'three'
 
 export type ObservedShotFraming = ReadonlyArray<{
   from: number
@@ -9,15 +10,12 @@ export type ObservedShotFraming = ReadonlyArray<{
   referenceUp: Vec3
 }>
 
-const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, n, i) => sum + n * b[i]!, 0)
-
-const cross = ([x, y, z]: Vec3, [a, b, c]: Vec3): Vec3 => [y * c - z * b, z * a - x * c, x * b - y * a]
-
 function frameProjection(offset: Vec3, rollDeg: number, fov: number, aspect: number, referenceUp: Vec3) {
+  // 用 hypot 和逐项除法保留极大、极小视距，避免平方溢出或倒数上溢。
   const length = Math.hypot(...offset)
-  const forward = offset.map((n) => n / length) as Vec3
-  const crossUp = cross(referenceUp, forward)
-  const horizontal = Math.hypot(...crossUp)
+  const forward = new THREE.Vector3(offset[0] / length, offset[1] / length, offset[2] / length)
+  const right = new THREE.Vector3(...referenceUp).cross(forward)
+  const horizontal = Math.hypot(right.x, right.y, right.z)
   if (
     !Number.isFinite(length) ||
     !Number.isFinite(horizontal) ||
@@ -26,21 +24,21 @@ function frameProjection(offset: Vec3, rollDeg: number, fov: number, aspect: num
     aspect <= 0
   )
     return undefined
-  const right = crossUp.map((n) => n / horizontal) as Vec3
-  const up = cross(forward, right)
+  right.set(right.x / horizontal, right.y / horizontal, right.z / horizontal)
+  const up = forward.clone().cross(right)
   const roll = (rollDeg * Math.PI) / 180
   const cos = Math.cos(roll),
     sin = Math.sin(roll)
-  const xAxis = right.map((n, i) => n * cos + up[i]! * sin)
-  const yAxis = up.map((n, i) => n * cos - right[i]! * sin)
+  const xAxis = right.clone().multiplyScalar(cos).addScaledVector(up, sin)
+  const yAxis = up.clone().multiplyScalar(cos).addScaledVector(right, -sin)
+  const p = new THREE.Vector3()
   const tanY = Math.tan((fov * Math.PI) / 360)
   return {
     length,
-    corner: (p: readonly number[]) => ({
-      z: dot(p, forward),
-      x: dot(p, xAxis) / (tanY * aspect),
-      y: dot(p, yAxis) / tanY
-    })
+    corner(x: number, y: number, z: number) {
+      p.set(x, y, z)
+      return { z: p.dot(forward), x: p.dot(xAxis) / (tanY * aspect), y: p.dot(yAxis) / tanY }
+    }
   }
 }
 
@@ -53,7 +51,7 @@ function projectedCorners(
 ): ProjectedCorner[] {
   return [min[0]!, max[0]!].flatMap((x) =>
     [min[1]!, max[1]!].flatMap((y) =>
-      [min[2]!, max[2]!].map((z) => projection.corner([x - target[0]!, y - target[1]!, z - target[2]!]))
+      [min[2]!, max[2]!].map((z) => projection.corner(x - target[0]!, y - target[1]!, z - target[2]!))
     )
   )
 }
@@ -79,6 +77,8 @@ function projectedFrame(corners: readonly ProjectedCorner[], distance: number) {
  * viewport, not only at the surveyed bounding-box center. */
 export function readShotFraming(viewProjection: readonly number[], bounds: { min: Vec3; max: Vec3 }) {
   if (viewProjection.length !== 16 || !viewProjection.every(Number.isFinite)) return undefined
+  const matrix = new THREE.Matrix4().fromArray(viewProjection)
+  const corner = new THREE.Vector4()
   let minX = Infinity,
     maxX = -Infinity,
     minY = Infinity,
@@ -88,13 +88,12 @@ export function readShotFraming(viewProjection: readonly number[], bounds: { min
   for (const x of [bounds.min[0], bounds.max[0]])
     for (const y of [bounds.min[1], bounds.max[1]])
       for (const z of [bounds.min[2], bounds.max[2]]) {
-        const row = (at: number) =>
-          viewProjection[at]! * x + viewProjection[4 + at]! * y + viewProjection[8 + at]! * z + viewProjection[12 + at]!
-        const w = row(3)
+        // 必须先排除观察者背后的角点，Vector3.applyMatrix4 已做除法，不能替代。
+        const { w } = corner.set(x, y, z, 1).applyMatrix4(matrix)
         if (!Number.isFinite(w) || w <= 0) return undefined
-        const u = row(0) / w,
-          v = row(1) / w,
-          depth = row(2) / w
+        const u = corner.x / w,
+          v = corner.y / w,
+          depth = corner.z / w
         if (![u, v, depth].every(Number.isFinite)) return undefined
         minX = Math.min(minX, u)
         maxX = Math.max(maxX, u)

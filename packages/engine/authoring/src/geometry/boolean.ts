@@ -1,122 +1,19 @@
-/**
- * `form.boolean`（并/差/交）与 `form.mirror`（镜像与阵列复制）。
- *
- * 布尔的口径：**输入必须闭合，失败具名不降级**。这里不猜、不用栅格化兜底：
- * 两端相交的通用情形靠「切边 → 分类 → 缝合」；缝合不闭合就抛 `E_AUTHORING_BOOL_UNRESOLVED`，
- * 让作者去修输入，而不是拿到一个看起来像的多边形。包含/相离两种情形走直接分支（挖洞就是其中的差集）。
- *
- * 已知边界（写进）：退化输入（共线重叠边、自交环、互切于一点）不支持；
- * 这是能力边界，不是静默降级——判据侧由「必失败」用例守住。
- */
-import { fail } from '../errors.ts'
-import { at, ensureCCW, signedArea, type Poly, type Pt } from '../types.ts'
+import clipping, { type Polygon } from 'polygon-clipping'
+import { AuthoringError, fail } from '../errors.ts'
+import { assertPoly, signedArea, type Poly, type Pt } from '../types.ts'
 import { arr, num, obj, poly, str, spec } from '../spec.ts'
 import type { MemberSpec } from '../spec.ts'
-import { pointInPoly } from './geom.ts'
 
 export type BooleanOp = 'union' | 'subtract' | 'intersect'
 
-const KEY_DIGITS = 1e7
-
-function key(p: Pt): string {
-  return Math.round(p.x * KEY_DIGITS) + ':' + Math.round(p.y * KEY_DIGITS)
-}
-
-/** 线段 p1p2 与 p3p4 的相交参数 t（沿第一条）；不构成「内部相交」返回 null。 */
-function intersectT(p1: Pt, p2: Pt, p3: Pt, p4: Pt): number | null {
-  const d1x = p2.x - p1.x
-  const d1y = p2.y - p1.y
-  const d2x = p4.x - p3.x
-  const d2y = p4.y - p3.y
-  const den = d1x * d2y - d1y * d2x
-  if (Math.abs(den) < 1e-12) return null
-  const t = ((p3.x - p1.x) * d2y - (p3.y - p1.y) * d2x) / den
-  const u = ((p3.x - p1.x) * d1y - (p3.y - p1.y) * d1x) / den
-  if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) return null
-  return t
-}
-
-function properIntersections(a: Poly, b: Poly): number {
-  let n = 0
-  for (let i = 0; i < a.length; i++) {
-    const a1 = at(a, i)
-    const a2 = at(a, (i + 1) % a.length)
-    for (let j = 0; j < b.length; j++) {
-      if (intersectT(a1, a2, at(b, j), at(b, (j + 1) % b.length)) !== null) n += 1
-    }
-  }
-  return n
-}
-
-function allInside(inner: Poly, outer: Poly): boolean {
-  return inner.every((p) => pointInPoly(p, outer))
-}
-
-interface Seg {
-  a: Pt
-  b: Pt
-}
-
-function splitRing(ring: Poly, other: Poly): Seg[] {
-  const out: Seg[] = []
-  for (let i = 0; i < ring.length; i++) {
-    const a = at(ring, i)
-    const b = at(ring, (i + 1) % ring.length)
-    const ts = [0, 1]
-    for (let j = 0; j < other.length; j++) {
-      const t = intersectT(a, b, at(other, j), at(other, (j + 1) % other.length))
-      if (t !== null) ts.push(t)
-    }
-    ts.sort((x, y) => x - y)
-    for (let k = 1; k < ts.length; k++) {
-      const t0 = at(ts, k - 1)
-      const t1 = at(ts, k)
-      out.push({
-        a: { x: a.x + (b.x - a.x) * t0, y: a.y + (b.y - a.y) * t0 },
-        b: { x: a.x + (b.x - a.x) * t1, y: a.y + (b.y - a.y) * t1 }
-      })
-    }
-  }
-  return out
-}
-
-function midOf(seg: Seg): Pt {
-  return { x: (seg.a.x + seg.b.x) / 2, y: (seg.a.y + seg.b.y) / 2 }
-}
-
-function stitch(segs: Seg[], path: string): Poly[] {
-  const byStart = new Map<string, number[]>()
-  segs.forEach((s, i) => {
-    const k = key(s.a)
-    const list = byStart.get(k)
-    if (list) list.push(i)
-    else byStart.set(k, [i])
-  })
-  const used = new Array<boolean>(segs.length).fill(false)
-  const rings: Poly[] = []
-  for (let seed = 0; seed < segs.length; seed++) {
-    if (used[seed]) continue
-    const startKey = key((segs[seed] as Seg).a)
-    const ring: Poly = []
-    let cursor = seed
-    let guard = 0
-    while (guard++ <= segs.length + 2) {
-      const seg = segs[cursor] as Seg
-      used[cursor] = true
-      ring.push(seg.a)
-      const endKey = key(seg.b)
-      if (endKey === startKey) break
-      const candidates = (byStart.get(endKey) ?? []).filter((i) => !used[i])
-      if (candidates.length === 0) {
-        fail('E_AUTHORING_BOOL_UNRESOLVED', path, 'edge chain does not close (degenerate or touching input)')
-      }
-      if (candidates.length > 1)
-        fail('E_AUTHORING_BOOL_UNRESOLVED', path, 'node has ' + candidates.length + ' outgoing edges (touching input)')
-      cursor = candidates[0] as number
-    }
-    if (ring.length >= 3 && Math.abs(signedArea(ring)) > 1e-9) rings.push(ring)
-  }
-  return rings
+function polygon(input: Poly, path: string): Polygon {
+  const points = assertPoly(input, path, 'E_AUTHORING_BOOL_INPUT')
+  // 先平移再验面积，避免远离原点的小轮廓在叉积相减时丢掉低位。
+  const origin = points[0]!
+  const area = signedArea(points.map(({ x, y }) => ({ x: x - origin.x, y: y - origin.y })))
+  if (!Number.isFinite(area) || Math.abs(area) < 1e-9)
+    fail('E_AUTHORING_BOOL_DEGENERATE', path, 'ring has zero or unrepresentable area')
+  return [points.map(({ x, y }) => [x, y])]
 }
 
 export function formBoolean(input: { op: BooleanOp; a: Poly; b: Poly }): { polygons: Poly[] } {
@@ -125,55 +22,23 @@ export function formBoolean(input: { op: BooleanOp; a: Poly; b: Poly }): { polyg
   if (op !== 'union' && op !== 'subtract' && op !== 'intersect') {
     fail('E_AUTHORING_BOOL_OP', '/op', 'op must be union | subtract | intersect')
   }
-  for (const [ring, path] of [
-    [a, '/a'],
-    [b, '/b']
-  ] as Array<[Poly, string]>) {
-    if (!Array.isArray(ring) || ring.length < 3)
-      fail('E_AUTHORING_BOOL_INPUT', path, 'expected a closed ring with at least 3 points')
-    if (Math.abs(signedArea(ring)) < 1e-9) fail('E_AUTHORING_BOOL_DEGENERATE', path, 'ring has zero area')
-  }
-  const aInB = allInside(a, b)
-  const bInA = allInside(b, a)
-  const crossings = properIntersections(a, b)
-
-  if (op === 'union') {
-    if (aInB) return { polygons: [b] }
-    if (bInA) return { polygons: [a] }
-    if (crossings === 0) return { polygons: [a, b] }
-    const segs = [
-      ...splitRing(a, b).filter((s) => !pointInPoly(midOf(s), b)),
-      ...splitRing(b, a).filter((s) => !pointInPoly(midOf(s), a))
-    ]
-    const polygons = stitch(segs, '/')
-    if (polygons.length === 0) fail('E_AUTHORING_BOOL_UNRESOLVED', '/', 'union produced no ring')
+  const left = polygon(a, '/a')
+  const right = polygon(b, '/b')
+  // 凹多边形不能根据顶点全在内部直接判包含，必须让同一布尔运算处理边的穿越。
+  const operation =
+    op === 'subtract' ? clipping.difference : op === 'intersect' ? clipping.intersection : clipping.union
+  try {
+    const result = operation(left, right)
+    // 库返回显式闭环，外环逆时针、孔顺时针。引擎以绕向表达孔，隐式闭合。
+    const polygons = result.flatMap((part) => part.map((ring) => ring.slice(0, -1).map(([x, y]) => ({ x, y }))))
+    if (polygons.some((ring) => ring.length < 3 || ring.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))))
+      throw new Error('invalid output ring')
     return { polygons }
+  } catch (cause) {
+    throw Object.assign(new AuthoringError('E_AUTHORING_BOOL_UNRESOLVED', '/', op + ' failed: ' + String(cause)), {
+      cause
+    })
   }
-
-  if (op === 'intersect') {
-    if (aInB) return { polygons: [a] }
-    if (bInA) return { polygons: [b] }
-    if (crossings === 0) return { polygons: [] }
-    const segs = [
-      ...splitRing(a, b).filter((s) => pointInPoly(midOf(s), b)),
-      ...splitRing(b, a).filter((s) => pointInPoly(midOf(s), a))
-    ]
-    return { polygons: stitch(segs, '/') }
-  }
-
-  // subtract: a − b
-  if (aInB) return { polygons: [] }
-  if (bInA) return { polygons: [ensureCCW(a), ensureCCW(b).slice().reverse()] }
-  if (crossings === 0) return { polygons: [a] }
-  const segs = [
-    ...splitRing(a, b).filter((s) => !pointInPoly(midOf(s), b)),
-    ...splitRing(b, a)
-      .filter((s) => pointInPoly(midOf(s), a))
-      .map((s) => ({ a: s.b, b: s.a }))
-  ]
-  const polygons = stitch(segs, '/')
-  if (polygons.length === 0) fail('E_AUTHORING_BOOL_UNRESOLVED', '/', 'subtract produced no ring')
-  return { polygons }
 }
 
 export type MirrorAxis = 'x' | 'y' | { point: Pt; dirDeg: number }
@@ -238,7 +103,7 @@ export function formMirror(input: MirrorInput): { polygons: Poly[] } {
 export const BOOLEAN_SPEC: MemberSpec = spec({
   name: 'form.boolean',
   dir: 'geometry',
-  summary: '并/差/交；包含与相离走直接分支（挖洞是差集的包含情形），通用相交走切边缝合，失败具名',
+  summary: '闭合轮廓的并、差、交；按外环和孔的绕向输出隐式闭环，求解失败具名',
   level: 'L0',
   params: obj({ op: str(['union', 'subtract', 'intersect']), a: poly(3), b: poly(3) }, ['op', 'a', 'b']),
   defaults: {},

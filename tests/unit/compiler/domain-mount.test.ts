@@ -62,6 +62,50 @@ test('挂载完成后先准备领域事件再交给消费者，缺失或失败�
   )
 })
 
+test('实例快门允许仅在准备期读取的静态值，拒绝未声明的逐帧表且不启动烘焙', async () => {
+  const common = {
+    identity,
+    cache: context,
+    inputVersion: 'exposure',
+    dependencies: [],
+    control: [],
+    window: { fromSeconds: 0, toSeconds: 1 }
+  }
+  const selected = new Set(['shot'])
+  const staticMount = createDomainMount([])
+  const values: unknown[] = []
+  staticMount
+    .forInstance('shot')
+    .add({ ...common, execution: { level: 'L0', prepare: () => 7 } }, (value) => values.push(value))
+  await staticMount.prepare(selected)
+  staticMount.sample(0.25)
+  assert.deepEqual(values, [7])
+  await staticMount.dispose()
+  const dynamicMount = createDomainMount([])
+  let builds = 0
+  dynamicMount.forInstance('shot').add(
+    {
+      ...common,
+      execution: {
+        level: 'L2',
+        fps: 2,
+        budgetMs: 1000,
+        maxTableBytes: 16,
+        maxBytesPerFrame: 8,
+        bake: () => {
+          builds++
+          return { values: [[3], [7]] }
+        }
+      }
+    },
+    () => assert.fail('拒绝时不应交付结果')
+  )
+  await assert.rejects(dynamicMount.prepare(selected), { code: 'E_EXPOSURE_INSTANCE' })
+  assert.equal(builds, 0)
+  assert.deepEqual(values, [7])
+  await dynamicMount.dispose()
+})
+
 test('动态结果只在活动时刻求值，求值后同步交给绘制且区间外不读取', async () => {
   const mount = createDomainMount([
     {

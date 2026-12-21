@@ -46,7 +46,7 @@
 | `form.mirror` | geometry | count 1；step [0,0]；at 0 | MIRROR_INPUT / MIRROR_AXIS / MIRROR_COUNT / MIRROR_STEP |
 | `form.measure` | geometry | — | MEASURE_INPUT / MEASURE_DEGENERATE |
 | `path.spline` | geometry | tension 0.5；segments 12；fit.maxAnchors 32；fit.snap.cell 1 | SPLINE_INPUT / SPLINE_CONTOUR / SPLINE_ANCHORS / SPLINE_TENSION / SPLINE_SEGMENTS / SNAP_CELL / SNAP_DEGENERATE |
-| `path.at` | geometry | s 0 | PATH_S / PATH_INPUT / PATH_DEGENERATE |
+| `path.at` | geometry | 必填 s，显式张力时每段默认细分 12 次 | PATH_S / PATH_INPUT / PATH_DEGENERATE / SPLINE_TENSION / SPLINE_SEGMENTS |
 | `geo.module` | geometry | grid {cols:1,rows:1,spacing:[0,0]}；openings [] | MODULE_INPUT / MODULE_KIND / MODULE_PARAMS / MODULE_GRID |
 | `geo.array` | geometry | kind linear；origin [0,0,0] | ARRAY_INPUT / ARRAY_COUNT / ARRAY_STEP / ARRAY_ORIGIN / ARRAY_KIND / ARRAY_RADIUS |
 | `geo.scatter` | geometry | avoid [] | SCATTER_INPUT / SCATTER_COUNT / SCATTER_SEED / SCATTER_REGION / SCATTER_AVOID / SCATTER_BUDGET |
@@ -73,6 +73,8 @@
 | `anim.stagger` | motion | curve linear | STAGGER_INPUT / STAGGER_COUNT / STAGGER_INDEX / STAGGER_STEP / STAGGER_CURVE |
 
 ## 运行约束
+
+[`form.boolean`](../../packages/engine/authoring/src/geometry/boolean.ts) 接收两个简单闭合轮廓，坐标须有限。输出省略重复终点，外环为正有向面积，孔为负。交集可能分成多块，并集也可能围出孔，因此面积要按方向相加。不要依赖输入环的起点或冗余共线点被保留。字形的 [`type.mask`](../../packages/engine/authoring/src/typography/type.ts) 则逐环裁剪，按每个字形的非零绕数计算覆盖面积。
 
 文字在挂载期通过引擎的 [`prepareTypography`](../../packages/engine/authoring/src/typography/prepare.ts) 使用实际字体资产，得到字形行盒和轮廓。输入指定字体字节与其资产摘要、文字、字号、方向和轮廓误差容限；缺字体或字形时拒绝。测量和文字揭示复用这一份整形结果，不通过比例表估宽，也不另画字形。
 

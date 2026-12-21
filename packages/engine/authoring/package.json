@@ -8,6 +8,15 @@
     "./internal": "./src/internal.ts"
   },
   "dependencies": {
-    "fontkit": "2.0.4"
+    "d3-array": "3.2.5",
+    "d3-polygon": "3.0.2",
+    "fontkit": "2.0.4",
+    "lineclip": "2.0.0",
+    "polygon-clipping": "0.15.7"
+  },
+  "devDependencies": {
+    "@types/d3-array": "3.2.2",
+    "@types/d3-polygon": "3.0.2",
+    "@types/lineclip": "2.0.0"
   }
 }

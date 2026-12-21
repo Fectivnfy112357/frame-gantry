@@ -5,5 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "d3-array": "3.2.5"
+  },
+  "devDependencies": {
+    "@types/d3-array": "3.2.2"
   }
 }

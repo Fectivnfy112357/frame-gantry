@@ -71,6 +71,11 @@ function checkBox(box: Partial<Rect>): string | null {
 
 /** 页面侧 API 的形状（实现见 adapters/raster-page.ts；两边用同一份类型对账）。 */
 export interface RasterPageApi {
+  readonly shapeFields: typeof import('@framegantry/raster/browser').shapeFields
+  passes(
+    image: RasterImage,
+    program: import('./raster-passes.ts').RasterProgram
+  ): { image: RasterImage; peakBytes: number }
   readonly version: 1
   panel(rect: Rect | null | undefined, composition: CompositionSize): Panel
   grid(spec: GridSpec, rect: Rect): GridCells

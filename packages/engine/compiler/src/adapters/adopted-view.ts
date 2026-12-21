@@ -15,13 +15,12 @@ const viewNumbers = (camera: any): number[] => [
   ...camera.quaternion.toArray(),
   ...camera.up.toArray(),
   ...camera.scale.toArray(),
-  camera.fov,
-  camera.aspect,
+  ...(camera.isOrthographicCamera
+    ? [camera.left, camera.right, camera.top, camera.bottom]
+    : [camera.fov, camera.aspect, camera.filmGauge, camera.filmOffset]),
   camera.near,
   camera.far,
   camera.zoom,
-  camera.filmGauge,
-  camera.filmOffset,
   ...camera.matrixWorld.elements,
   ...camera.matrixWorldInverse.elements,
   ...camera.projectionMatrix.elements,

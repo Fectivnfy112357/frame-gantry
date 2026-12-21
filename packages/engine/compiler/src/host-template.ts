@@ -27,6 +27,7 @@ export type CompileFault =
   | 'no-media-id' // SIL-04：媒体元素缺 id（G6-e 与 lint 各自独立发现）
 
 export interface HostInstance {
+  shutterScale?: number
   instancePath: string
   /**
    * 实例在**合成画幅**内的矩形（plan 0.3.0 的 `rect`，缺省 = 整帧）。
@@ -479,6 +480,8 @@ function bootstrap(
   const scopedFocus = subjectFocus?.filter(({ owner }) => instances.some(({ instancePath }) => instancePath === owner))
   const wantsFocus = !!scopedFocus?.length
   const needsViewProof = cameraWitness || wantsFocus
+  const selective = subframe && instances.some((i) => i.shutterScale !== undefined)
+  const sampleFrame = selective ? 'objectFrame' : 'f'
   const data = instances.map((i) => ({
     p: i.instancePath,
     cid: i.componentId,
@@ -487,6 +490,7 @@ function bootstrap(
     s: i.startFrame,
     e: i.endFrame,
     seed: i.instanceSeed,
+    ...(selective && i.shutterScale !== undefined ? { shutter: i.shutterScale } : {}),
     slots: i.slots,
     refs: i.resultRefs ?? {},
     ...(i.resultInputs ? { refInputs: i.resultInputs } : {}),
@@ -723,6 +727,8 @@ function bootstrap(
     ...(exposureOverlay ? ['    composeExposure.restoreDisplay();'] : []),
     '    if (VEHICLE_CAPTURE && (f < VEHICLE_CAPTURE.from || f >= VEHICLE_CAPTURE.to)) throw new Error("E_DOMAIN_VEHICLE_CAPTURE: frame outside prepared window " + f);',
     '    ' + (wantsFocus ? 'if(focusPass==="normal") ' : '') + 'window.__renderSdk.frame = f;',
+    // 动态求值回调与本次绘制共用一个采样代次，即使重复读取同一帧也要先换代。
+    '    if (RASTER_API) for (var ri = 0; ri < DRAW_ORDER.length; ri++) components[DRAW_ORDER[ri]].rasterScope.beginSample();',
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
     ...(shotExposure?.length ? ['    var sceneExposure = SHOT_EXPOSURE_AT(SHOT_EXPOSURE,f);'] : []),
@@ -736,19 +742,26 @@ function bootstrap(
 
     '    for (var di = 0; di < DRAW_ORDER.length; di++) {',
     '      var k = DRAW_ORDER[di], o = components[k];',
-    '      var active = f >= o.inst.s && f < o.inst.e;',
+    ...(selective
+      ? [
+          '      var objectFrame = f;',
+          '      if (verifyExposure && o.inst.shutter !== undefined) objectFrame = exposureCenter + (f - exposureCenter) * o.inst.shutter;'
+        ]
+      : []),
+    '      var active = ' + sampleFrame + ' >= o.inst.s && ' + sampleFrame + ' < o.inst.e;',
     '      o.el.style.visibility = active ? "visible" : "hidden";',
     '      if (!active) continue;',
     ...(splitExposure ? ['      if(verifyExposure && o.el.closest("[data-fg-exposure-excluded]")) continue;'] : []),
     '      try {',
-    '        o.draws++; o.vectors.forEach(function(draw){draw(f-o.inst.s)});',
+    '        o.draws++; o.vectors.forEach(function(draw){draw(' + sampleFrame + '-o.inst.s)});',
     '        window.__renderSdk.drawCounts[o.inst.p] = o.draws;',
     // 仅挂载的静态组件和托管矢量层可省略回调。显式提供的非函数仍应报告绘制失败。
     preview
       ? '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") { var ctx = ctxFor(o, f); if(o.inst.p===' +
         JSON.stringify(preview) +
         ') { ctx.localPreviewInput=previewInput; ctx.localPreviewTarget=previewTarget; ctx.localPreviewRuleState=previewRuleState; ctx.localPreviewReverse=previewReverse; ctx.localPreviewMotion=previewMotion; } o.c.drawAt(ctx); }'
-      : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, f' +
+      : '        if (o.c.drawAt !== undefined || typeof o.c.mount !== "function") o.c.drawAt(ctxFor(o, ' +
+        sampleFrame +
         (sealResponse ? ', exactResponse' : '') +
         '));',
     // 盒体效果前提被违反时，这一帧不许出——静默空画面不能进成片。
@@ -873,7 +886,7 @@ function bootstrap(
     '    if (typeof o2.c.mount !== "function") { if (Object.keys(inst.refs).length) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + Object.keys(inst.refs)[0]); return; }',
     // fps 的唯一来源是计划（plan.fps）；烘焙要固定步长 dt = 1/fps，组件不应自己猜
     '    var extras = { instancePath: inst.p, get instanceSeed(){return readSeed(o2.inst)}, slots: o2.inst.slots, primitives: PRIMS, prim: PRIM_NS, fps: FPS, frames: inst.e-inst.s, clock: { fps: FPS, projectSeconds: inst.s/FPS, instanceStartFrame: inst.s, localFrame: 0, validFrames: inst.e-inst.s }, dom: __fgDomApi(o2.el, o2.domNodes),',
-    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: o2.raster, authoring: __fgAuthoringMount(AUTHORING_API, authoringNote, o2.rasterScope),',
+    '      rect: o2.inst.r || null, composition: { width: COMP_W, height: COMP_H }, raster: o2.raster, authoring: __fgAuthoringMount(AUTHORING_API, authoringNote, o2.rasterScope, FPS),',
     '      supersample: o2.ss || null, domain: DOMAIN_MOUNT.forInstance(inst.p), results: { bind: function(name, kind, space, required) { if (typeof name !== "string" || !name || typeof required !== "boolean" || !((kind === "screenProjection" && space === "screen") || (kind === "attachPoint" && space === "local"))) throw new Error("E_DOMAIN_BIND_INPUT: " + inst.p); if (o2.boundRefs[name]) throw new Error("E_DOMAIN_DUPLICATE: " + inst.p + "/" + name); o2.boundRefs[name] = true; var declared = inst.refInputs && Object.prototype.hasOwnProperty.call(inst.refInputs,name) ? inst.refInputs[name] : null; if (declared && (declared.kind !== kind || declared.required !== required)) throw new Error("E_DOMAIN_DECLARATION: " + inst.p + "/" + name + " does not match compiled input"); var ref = Object.prototype.hasOwnProperty.call(inst.refs,name) ? inst.refs[name] : null; if (!ref) { if (required) throw new Error("E_DOMAIN_MISSING: " + inst.p + "/" + name); o2.optionalRefs[name] = true; return; } DOMAIN_MOUNT.bind({ instancePath:inst.p, name:name, ref:ref, kind:kind, space:space, required:required, window:{fromSeconds:inst.s/FPS,toSeconds:inst.e/FPS} }); } } };',
     '    extras.dom.vectorLayer=function(spec){var r=o2.inst.r; var draw=window.__renderSdkVector.mountVector(o2.el,spec,function(token){return o2.theme[token]},FPS,o2.inst.e-o2.inst.s,r?r.w:COMP_W,r?r.h:COMP_H,o2.inst.p); if(draw)o2.vectors.push(draw)};',
     '    var tx = threeExtras(o2);' +
@@ -1038,7 +1051,11 @@ function bootstrap(
       '    SUBJECT_FOCUS.forEach(function(intent){intent.ordered.forEach(function(entry){DOMAIN_MOUNT.bind({instancePath:intent.owner,name:entry.name,ref:entry.ref,kind:"screenProjection",space:"screen",required:false,window:{fromSeconds:intent.from/FPS,toSeconds:intent.to/FPS}});});});'
     )
   lines.push(
-    '    var prepared = await DOMAIN_MOUNT.prepare(); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); });'
+    '    var prepared = await DOMAIN_MOUNT.prepare(' +
+      (selective
+        ? 'new Set(INSTANCES.filter(function(i){return i.shutter !== undefined;}).map(function(i){return i.p;}))'
+        : '') +
+      '); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); });'
   )
   lines.push('    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components)); CONTACT_AUDIO_SEALED = true;')
   lines.push('    window.__renderSdk.ready = r;')

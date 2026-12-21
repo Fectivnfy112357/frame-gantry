@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { stageDocSchema } from '@framegantry/schema'
 import { authoring, stageAssemble } from '@framegantry/authoring'
 import { polygonArea, square } from './helpers.ts'
+import { signedArea } from '../../../packages/engine/authoring/src/types.ts'
 
 /**
  * geometry/ 的 10 个求解成员。
@@ -105,6 +106,49 @@ test('UT-AUTHORING-002 form.offset：外扩/内缩、stroke 环、ribbon 面积�
   assert.throws(() => authoring['form.offset']({ path: box, delta: 0 }), /E_AUTHORING_OFFSET_DELTA/)
   assert.throws(() => authoring['form.offset']({ path: box, widths: [1, 2] }), /E_AUTHORING_OFFSET_PROFILE/)
   assert.throws(() => authoring['form.offset']({ path: box, width: 1 }), /E_AUTHORING_OFFSET_ROLE/)
+})
+
+test('凹口横跨另一环的边时，四个顶点均在内部也不能判定为包含', () => {
+  const outer = [
+    [0, 0],
+    [6, 0],
+    [6, 6],
+    [4, 6],
+    [4, 2],
+    [2, 2],
+    [2, 6],
+    [0, 6]
+  ] as const
+  for (const offset of [0, 1e9]) {
+    const a = outer.map(([x, y]) => ({ x: x + offset, y: y + offset }))
+    const b = square(1 + offset, 3 + offset, 4, 1)
+    const original = structuredClone([a, b])
+    // 横条封住凹口，孔面积 2，外环面积 32。交集则是两个不相连的方块。
+    for (const [op, areas] of [
+      ['union', [32, -2]],
+      ['intersect', [1, 1]],
+      ['subtract', [26]]
+    ] as const) {
+      const { polygons } = authoring['form.boolean']({ op, a, b })
+      assert.deepEqual(
+        polygons.map((p) => signedArea(p.map(({ x, y }) => ({ x: x - offset, y: y - offset })))),
+        areas
+      )
+      assert.deepEqual(authoring['form.boolean']({ op, a: [...a].reverse(), b: [...b].reverse() }).polygons, polygons)
+      for (const p of polygons) assert.notDeepEqual(p[0], p.at(-1))
+    }
+    assert.deepEqual([a, b], original)
+  }
+})
+
+test('布尔运算拒绝含非有限坐标的轮廓并定位输入点', () => {
+  const a = square(0, 0, 2, 2)
+  const b = square(1, 1, 2, 2)
+  b[2]!.x = NaN
+  assert.throws(() => authoring['form.boolean']({ op: 'union', a, b }), {
+    code: 'E_AUTHORING_BOOL_INPUT',
+    path: '/b/2'
+  })
 })
 
 test('UT-AUTHORING-003 form.boolean：并/差/交、包含挖洞、失败具名', () => {

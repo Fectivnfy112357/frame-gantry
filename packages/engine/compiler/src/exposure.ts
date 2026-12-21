@@ -1,11 +1,7 @@
 /**
- * 逐帧独立运动模糊的**曝光窗**——默认关闭，只作隔离取证。
+ * 逐帧独立运动模糊的曝光窗默认关闭，仅接受显式授权。
  *
- * 用户裁决未到之前，这里没有「打开就可用」的开关：`MOTION_BLUR_DEFAULT_ENABLED` 恒为 false，
- * `assertMotionBlurAllowed` 对任何未授权请求直接拒绝。它存在的意义是把「若要开放，
- * 必须满足什么」写成可执行的判据，而不是先做出来再解释。
- *
- * 等价性口径（计划）：
+ * 曝光约束：
  *  - 曝光窗、采样步长、快门相位锁在**全片绝对帧时**与同一条轨上；
  *  - 工作分片/局部导出边界**不裁窗**；只有镜头端点、硬切、已声明停点按语义裁窗并归一；
  *  - 不读上帧结果、不积历史、不借下一镜像素；
@@ -22,12 +18,12 @@ export class ExposureError extends Error {
   }
 }
 
-/** 未获授权时的唯一结论：能力未建立，不是「悄悄关掉」。 */
+/** 未获授权的请求直接拒绝，避免静默关闭效果。 */
 export function assertMotionBlurAllowed(authorized: boolean): void {
   if (authorized !== true)
     throw new ExposureError(
       'E_MOTION_BLUR_NOT_AUTHORIZED',
-      'per-frame motion blur is default-off; it needs the reviewer evidence, Bunny summary and the user decision on design 3.3.1/3.3.3/7.2.2 first'
+      'per-frame motion blur requires explicit authorization (authorized: true)'
     )
 }
 

@@ -5,7 +5,7 @@
  * 一旦分居两处就会漂移。这里让「函数实现 + 规格」同文件，`catalog.json` 由脚本从本模块生成
  * （生成物不许手改，判据是 `UT-AUTHORING-000` 的源码 ↔ 生成物一致）。
  *
- * 只覆盖 describe 需要的子集：type / properties / required / items / enum / minimum / maximum / additionalProperties。
+ * 只覆盖 describe 需要的子集：type / properties / required / items / enum / minimum / maximum / multipleOf / additionalProperties。
  */
 import { fail } from './errors.ts'
 
@@ -34,6 +34,7 @@ export interface JsonSchema {
   enum?: readonly (string | number)[]
   minimum?: number
   maximum?: number
+  multipleOf?: number
   minItems?: number
   maxItems?: number
   description?: string
@@ -165,6 +166,8 @@ function walk(schema: JsonSchema, value: unknown, path: string, out: string[]): 
       out.push(path + ': expected number')
       return
     }
+    if (schema.multipleOf !== undefined && !Number.isInteger(value / schema.multipleOf))
+      out.push(path + ': expected a multiple of ' + schema.multipleOf)
     if (schema.minimum !== undefined && value < schema.minimum) out.push(path + ': below minimum ' + schema.minimum)
     if (schema.maximum !== undefined && value > schema.maximum) out.push(path + ': above maximum ' + schema.maximum)
   }

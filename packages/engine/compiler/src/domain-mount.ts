@@ -36,8 +36,19 @@ export function createDomainMount(
     if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
     publicOutputs.push(producer)
   }
-  async function prepareSnapshot() {
+  async function prepareSnapshot(instanceShutters?: ReadonlySet<string>) {
     const items = consumers
+    // 动态节点也可以只在挂载时注册，不能仅依靠装配里显式声明的 solve。
+    // 这些节点跟随全片采样时钟，不能在实例快门的另一时刻消费。
+    if (instanceShutters?.size) {
+      for (const { node } of items) {
+        const path = node.identity.instancePath
+        if (node.execution.level !== 'L0' && instanceShutters.has(path))
+          throw Object.assign(new Error('E_EXPOSURE_INSTANCE: dynamic solver on ' + path), {
+            code: 'E_EXPOSURE_INSTANCE'
+          })
+      }
+    }
     let nextBindings: ReturnType<typeof resolveDomainBindings>
     let next: Awaited<ReturnType<typeof prepareDeclaredSolvers>>
     try {
@@ -184,10 +195,10 @@ export function createDomainMount(
       disposal = Promise.resolve().then(() => scheduler.dispose())
       return disposal
     },
-    prepare() {
+    prepare(instanceShutters?: ReadonlySet<string>) {
       if (started || disposed) throw new Error('E_DOMAIN_MOUNT: already preparing or disposed')
       started = true
-      return prepareSnapshot()
+      return prepareSnapshot(instanceShutters)
     },
     sample(seconds: number) {
       if (!prepared) throw new Error('E_DOMAIN_NOT_READY: mount not prepared')

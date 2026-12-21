@@ -333,7 +333,7 @@
     {
       "name": "form.boolean",
       "dir": "geometry",
-      "summary": "并/差/交；包含与相离走直接分支（挖洞是差集的包含情形），通用相交走切边缝合，失败具名",
+      "summary": "闭合轮廓的并、差、交；按外环和孔的绕向输出隐式闭环，求解失败具名",
       "level": "L0",
       "since": "0.1.0",
       "params": {
@@ -733,16 +733,28 @@
                     "y"
                   ],
                   "additionalProperties": false
-                }
+                },
+                "minItems": 2
               },
               "tension": {
-                "type": "number"
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "segments": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 4294967294,
+                "multipleOf": 1,
+                "description": "显式张力曲线每段的细分数，默认 12"
               },
               "closed": {
                 "type": "boolean"
               }
             },
-            "required": [],
+            "required": [
+              "points"
+            ],
             "additionalProperties": false
           },
           "s": {
@@ -770,7 +782,9 @@
       "errors": [
         "E_AUTHORING_PATH_S",
         "E_AUTHORING_PATH_INPUT",
-        "E_AUTHORING_PATH_DEGENERATE"
+        "E_AUTHORING_PATH_DEGENERATE",
+        "E_AUTHORING_SPLINE_TENSION",
+        "E_AUTHORING_SPLINE_SEGMENTS"
       ]
     },
     {

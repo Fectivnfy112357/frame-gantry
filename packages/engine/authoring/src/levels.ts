@@ -104,124 +104,121 @@ export interface BakedTable {
   frames: number[]
   values: number[][]
   bytes: number
+  indexBytes: number
   degraded: AuthoringDegrade[]
 }
 
-function tableBytes(values: number[][]): number {
-  let cells = 0
-  for (const row of values) cells += row.length
-  return cells * BYTES_PER_VALUE
-}
-
-/** 线性插值取值——只用于**算误差**与抽样后的取值，不作为「悄悄降级」的实现。 */
-function sampleAt(kept: number[], frames: number, column: number, at: number, values: number[][]): number {
-  let lo = 0
-  while (lo + 1 < kept.length && (kept[lo + 1] as number) <= at) lo++
-  const a = kept[lo] as number
-  const b = kept[lo + 1] ?? a
-  const va = (values[a] as number[])[column] as number
-  if (b === a) return va
-  const vb = (values[b] as number[])[column] as number
-  void frames
-  return va + ((vb - va) * (at - a)) / (b - a)
-}
-
-/**
- * 有界烘焙：给一张逐帧表，返回产量表 + 降级记录。
- *
- * 三个出口都要能判：`baked`（未降级）/ `keyframes`（显式降级 + 误差上限）/ 抛错（明确拒绝）。
- * 没有第四个「差不多能用」的出口。
- */
-export function bakeBounded(input: BakeInput): BakedTable {
-  const frames = input.values.length
-  if (frames === 0) fail('E_AUTHORING_BAKE_EMPTY', '/' + input.id, 'bake needs at least one frame')
-  const width = (input.values[0] as number[]).length
-  if (width === 0) fail('E_AUTHORING_BAKE_EMPTY', '/' + input.id, 'bake needs at least one value per frame')
-  for (const [i, row] of input.values.entries()) {
-    if (row.length !== width) {
-      fail('E_AUTHORING_BAKE_SHAPE', '/' + input.id + '/' + i, 'row has ' + row.length + ' values, expected ' + width)
-    }
-  }
-
-  const maxBytesPerFrame = input.maxBytesPerFrame ?? AUTHORING_BUDGETS.L2.maxBytesPerFramePerEntity
-  const maxTableBytes = input.maxTableBytes ?? AUTHORING_BUDGETS.L2.maxTableBytes
-  const total = tableBytes(input.values)
-  const perFrame = width * BYTES_PER_VALUE
-  const allFrames = input.values.map((_, i) => i)
-
-  // ① 记录本身太宽：改列宽不是降级能解决的事 → 明确拒绝
-  if (perFrame > maxBytesPerFrame) {
-    fail(
-      'E_AUTHORING_BUDGET_REFUSED',
-      '/' + input.id,
-      'record is ' +
-        perFrame +
-        ' B/frame/entity > ' +
-        maxBytesPerFrame +
-        ' B; keyframe sampling cannot shrink a record, so this is refused (widen the budget deliberately)'
-    )
-  }
-  // ② 在预算内：原样返回，不产生降级记录
-  if (total <= maxTableBytes) {
-    return { id: input.id, storageMode: 'baked', frames: allFrames, values: input.values, bytes: total, degraded: [] }
-  }
-  // ③ 超整表预算：缺省明确拒绝
-  const mode = input.onOverBudget ?? 'refuse'
-  if (mode === 'refuse') {
-    fail(
-      'E_AUTHORING_BUDGET_REFUSED',
-      '/' + input.id,
-      'table is ' +
-        total +
-        ' B > ' +
-        maxTableBytes +
-        ' B; pass onOverBudget:"degrade" with a maxError to accept a keyframe table with a recorded error bound'
-    )
-  }
-  // ④ 显式要求降级：按需要抽样，算误差上限，超过 maxError 仍拒绝
+/** 在任何逐帧分配前判定容量。预算按数值载荷计，帧索引单列。 */
+export function bakeCapacity(input: Omit<BakeInput, 'values'>, length: number, width: number, entityWidth = width) {
+  const path = '/' + input.id
+  const frameLimit = input.maxBytesPerFrame ?? AUTHORING_BUDGETS.L2.maxBytesPerFramePerEntity
+  const totalLimit = input.maxTableBytes ?? AUTHORING_BUDGETS.L2.maxTableBytes
   const maxError = input.maxError ?? 0.02
-  const stride = Math.max(2, Math.ceil(total / maxTableBytes))
-  const kept: number[] = []
-  for (let f = 0; f < frames; f += stride) kept.push(f)
-  if (kept[kept.length - 1] !== frames - 1) kept.push(frames - 1)
+  const perFrame = width * BYTES_PER_VALUE
+  if (
+    ![length, width, perFrame * length, frameLimit, totalLimit].every((n) => Number.isSafeInteger(n) && n > 0) ||
+    !Number.isFinite(maxError) ||
+    maxError < 0 ||
+    entityWidth * BYTES_PER_VALUE > frameLimit ||
+    !Number.isSafeInteger(entityWidth) ||
+    entityWidth <= 0 ||
+    entityWidth > width
+  )
+    fail('E_AUTHORING_BUDGET_REFUSED', path, 'invalid or excessive row width, duration, byte limit or error bound')
+  const count = Math.min(length, Math.floor(totalLimit / perFrame))
+  if (count < Math.min(length, 2) || (count < length && input.onOverBudget !== 'degrade'))
+    fail('E_AUTHORING_BUDGET_REFUSED', path, 'table exceeds ' + totalLimit + ' B or required endpoints do not fit')
+  return { count, bytes: count * perFrame, maxError }
+}
 
+export function interpolateFrames(a: number, b: number, t: number) {
+  // 命中关键帧时直接取原值。两端量级悬殊时 a + (b - a) 可能丢掉 b。
+  if (t === 0) return a
+  if (t === 1) return b
+  const delta = b - a
+  return Number.isFinite(delta) ? a + delta * t : a * (1 - t) + b * t
+}
+
+/** 只保留目标行和相邻两个端点。对被省略的每一帧比较同一条读取公式。 */
+export function bakeRows(
+  input: Omit<BakeInput, 'values'>,
+  length: number,
+  width: number,
+  read: (frame: number) => number[],
+  store: (row: number[]) => void
+): Omit<BakedTable, 'values'> {
+  const { count, bytes, maxError } = bakeCapacity(input, length, width)
+  const frames: number[] = []
+  const rowAt = (f: number) => {
+    const row = read(f)
+    if (!Array.isArray(row) || row.length !== width)
+      fail('E_AUTHORING_BAKE_SHAPE', '/' + input.id + '/' + f, 'invalid row width')
+    for (let c = 0; c < width; c++)
+      if (!Number.isFinite(row[c]))
+        fail('E_AUTHORING_BAKE_SHAPE', '/' + input.id + '/' + f + '/' + c, 'expected finite value')
+    return row
+  }
   let errorBound = 0
-  for (let column = 0; column < width; column++) {
-    for (let f = 0; f < frames; f++) {
-      const exact = (input.values[f] as number[])[column] as number
-      const approx = sampleAt(kept, frames, column, f, input.values)
-      const delta = Math.abs(exact - approx)
-      if (delta > errorBound) errorBound = delta
+  let lo = 0
+  let left = rowAt(lo)
+  frames.push(lo)
+  store(left)
+  for (let i = 1; i < count; i++) {
+    // 先预留首尾两端，再把可用行均匀分布到闭区间，避免追加尾帧突破容量。
+    const hi = count === length ? i : Math.round((i / (count - 1)) * (length - 1))
+    const right = rowAt(hi)
+    for (let f = lo + 1; f < hi; f++) {
+      const exact = rowAt(f)
+      for (let c = 0; c < width; c++) {
+        const approx = interpolateFrames(left[c]!, right[c]!, (f - lo) / (hi - lo))
+        const delta = Math.abs(exact[c]! - approx)
+        if (!Number.isFinite(delta) || delta > maxError)
+          fail(
+            'E_AUTHORING_BUDGET_REFUSED',
+            '/' + input.id + '/' + f + '/' + c,
+            'keyframe error ' + delta + ' exceeds ' + maxError
+          )
+        errorBound = Math.max(errorBound, delta)
+      }
     }
+    frames.push(hi)
+    store(right)
+    left = right
+    lo = hi
   }
-  if (errorBound > maxError) {
-    fail(
-      'E_AUTHORING_BUDGET_REFUSED',
-      '/' + input.id,
-      'keyframe fallback error bound ' +
-        Number(errorBound.toFixed(4)) +
-        ' > maxError ' +
-        maxError +
-        '; lowering the budget would change the motion, so this is refused'
-    )
-  }
-  const keptValues = kept.map((f) => input.values[f] as number[])
+  const sparse = count < length
   return {
     id: input.id,
-    storageMode: 'keyframes',
-    frames: kept,
-    values: keptValues,
-    bytes: tableBytes(keptValues),
-    degraded: [
-      {
-        node: input.id,
-        level: 'L2',
-        reason: 'table-over-budget: ' + total + ' B > ' + maxTableBytes + ' B, baked every ' + stride + ' frames',
-        errorBound,
-        storageMode: 'keyframes'
-      }
-    ]
+    storageMode: sparse ? 'keyframes' : 'baked',
+    frames,
+    bytes,
+    indexBytes: frames.length * BYTES_PER_VALUE,
+    degraded: sparse
+      ? [
+          {
+            node: input.id,
+            level: 'L2',
+            reason: 'table-over-budget: retained ' + count + ' of ' + length + ' frames',
+            errorBound,
+            storageMode: 'keyframes'
+          }
+        ]
+      : []
   }
+}
+
+export function bakeBounded(input: BakeInput): BakedTable {
+  const width = input.values[0]?.length
+  if (!width) fail('E_AUTHORING_BAKE_EMPTY', '/' + input.id, 'bake needs at least one frame and value')
+  const values: number[][] = []
+  const table = bakeRows(
+    input,
+    input.values.length,
+    width,
+    (f) => input.values[f]!,
+    (row) => values.push(row)
+  )
+  return { ...table, values }
 }
 
 function isCheckpointJson(value: unknown, ancestors = new Set<object>()): boolean {
