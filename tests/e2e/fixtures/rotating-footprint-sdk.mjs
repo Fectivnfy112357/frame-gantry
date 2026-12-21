@@ -48,7 +48,7 @@ export default {
     const enter = contacts[0]?.event.seconds
     const fence = enter === undefined ? [] : [read({from: 0, to: enter}).length, read({from: enter, to: 1}).length]
     const T = ctx.three
-    ctx.light('key')
+    ctx.light('key').position.set(3, 4, 5)
     ctx.light('ambient')
     ctx.camera.position.set(3, 5, 7)
     ctx.camera.lookAt(0, .35, 0)

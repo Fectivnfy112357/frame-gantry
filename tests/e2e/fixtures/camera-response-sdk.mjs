@@ -42,7 +42,7 @@ export default {
       }
     }
     scene.add(body,tail)
-    opts.light('key')
+    opts.light('key').position.set(3, 4, 5)
     opts.light('ambient')
     el.body = body
     el.tail = tail

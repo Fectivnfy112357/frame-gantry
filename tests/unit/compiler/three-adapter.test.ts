@@ -379,6 +379,40 @@ test('UT-THREE-03 运行时 material/light/post 由主题值构造，未知 toke
   assert.equal(api.material('not-a-token'), null)
 })
 
+test('a directional studio source must have an authored world direction before drawing', () => {
+  const { win, THREE } = fakeWindow()
+  Object.assign(THREE, { DirectionalLight: T.DirectionalLight, Vector3: T.Vector3 })
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  const source = api.light('key')
+  assert.throws(() => api.render(), /E_DOMAIN_LIGHT_DIRECTION: \/seg\/shot\/three\/key/)
+  assert.equal(THREE.calls.render, 0)
+  // A valid author direction can point exactly along any nondegenerate axis.
+  source.position.set(0, 1, 0)
+  api.render()
+  assert.ok(THREE.calls.render > 0)
+  source.target.position.set(0, 1, 0)
+  assert.throws(() => api.render(), /E_DOMAIN_LIGHT_DIRECTION/)
+  api.dispose()
+})
+
+test('host teardown releases detached retained resources but not resources already explicitly retired', () => {
+  const { win } = fakeWindow()
+  const api = installThreeRuntime(win as never).create({ appendChild() {} }, cfg())
+  const detached = new T.BufferGeometry()
+  const retired = new T.BufferGeometry()
+  let detachedReleases = 0
+  let retiredReleases = 0
+  detached.addEventListener('dispose', () => detachedReleases++)
+  retired.addEventListener('dispose', () => retiredReleases++)
+  api.retainResource(detached)
+  api.retainResource(detached)
+  api.retainResource(retired)
+  retired.dispose()
+  api.dispose()
+  assert.equal(detachedReleases, 1)
+  assert.equal(retiredReleases, 1)
+})
+
 // 每帧恰好一次场景 render（DET-007 的运行时根因）+ 多趟后处理
 test('UT-THREE-04 无发光源时只绘制场景与合成，并且不分配泛光目标', () => {
   const { win, THREE } = fakeWindow()

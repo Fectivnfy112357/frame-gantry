@@ -1,5 +1,6 @@
 export default {
   mount(el, ctx) {
+    ctx.light('fill').position.set(-4, 2, -3)
     el.take = ctx.scene3d.direct(ctx, {
       camera: {
         type: 'path',
@@ -16,7 +17,6 @@ export default {
         horizon: 'color.surface',
         sun: { elevation: 55, azimuth: 309 }
       },
-      fill: true,
       pieces: {
         materials: {
           ink: { kind: 'stone', color: 'color.muted' },

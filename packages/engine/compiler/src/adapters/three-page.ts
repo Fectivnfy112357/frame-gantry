@@ -320,7 +320,11 @@ export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
   componentCamera: unknown
-  retainResource(resource: { dispose(): void }): void
+  retainResource(resource: {
+    dispose(): void
+    addEventListener(type: 'dispose', listener: () => void): void
+    removeEventListener(type: 'dispose', listener: () => void): void
+  }): void
   ownsOpaqueUpload(): boolean
   onBeforePaintFromView(update: (view: PaintView) => void): void
   lockView(track?: CameraPose, fractional?: boolean, exposure?: ShotExposureIntent): void
@@ -1308,7 +1312,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       componentCamera,
       retainResource(resource) {
         ensureLive()
+        if (owned.has(resource)) return
+        const release = () => {
+          owned.delete(resource)
+          resource.removeEventListener('dispose', release)
+        }
         owned.add(resource)
+        resource.addEventListener('dispose', release)
       },
       ownsOpaqueUpload: () => activeRenderer === renderer,
       onBeforePaintFromView(update) {
@@ -1504,8 +1514,8 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
         const l = new THREE.DirectionalLight(color, intensity)
         owned.add(l)
-        const pos = kind === 'key' ? [3, 4, 5] : [-4, 2, -3]
-        l.position.set(pos[0] as number, pos[1] as number, pos[2] as number)
+        // A directional source starts undefined, not at a plausible-looking studio position.
+        l.position.set(0, 0, 0)
         l.castShadow = kind === 'key' && cfg.shadows.enabled
         if (l.castShadow) {
           const shadow = l.shadow as Record<string, any>
@@ -1744,6 +1754,15 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           for (const binding of bindings) binding.update(f, absolute, fps)
           entities.update(absolute)
           finalView.read()
+          for (const kind of ['key', 'fill']) {
+            const light = lights[kind]
+            if (!light || light.visible === false) continue
+            const position = light.getWorldPosition(light.position.clone())
+            const target = light.target.getWorldPosition(light.target.position.clone())
+            const length = Math.hypot(position.x - target.x, position.y - target.y, position.z - target.z)
+            if (!(length > 0 && Number.isFinite(length)))
+              throw new Error('E_DOMAIN_LIGHT_DIRECTION: ' + cfg.instancePath + '/' + kind + ' has no finite direction')
+          }
           shadows.update(camera, renderer.shadowMap.enabled === true)
           mirrors.render()
           finalView.read()

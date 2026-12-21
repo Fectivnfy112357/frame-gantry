@@ -22,8 +22,8 @@ export default {
       periodSeconds: 4,
       bendPerSpeed: 0
     })
-    opts.light('key')
-    opts.light('fill')
+    const key = opts.light('key')
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     // 天幕：远距离大背板（材质取自主题的弱化色）
@@ -34,6 +34,7 @@ export default {
     const sun = new three.Mesh(new three.SphereGeometry(1.05, 24, 18), material('color.accent'))
     sun.position.set(-4.2, 2.2, -20)
     scene.add(sun)
+    key.position.copy(sun.position)
 
     const clouds = []
     for (let i = 0; i < CLOUDS; i++) {
@@ -51,7 +52,7 @@ export default {
 
     camera.position.set(0, 1.1, 6)
     camera.lookAt(0, 1.4, -20)
-    el.__sky = { sun, clouds, horizon, camera, wind }
+    el.__sky = { sun, clouds, horizon, camera, wind, key }
   },
 
   drawAt(ctx) {
@@ -68,6 +69,7 @@ export default {
       c.mesh.position.y = c.anchor[1] + Math.sin(seconds * 1.2 + i) * 0.12
     }
     st.sun.position.y = 2.2 + Math.sin(seconds * 0.96) * 0.5
+    st.key.position.copy(st.sun.position)
     st.camera.position.y = 1.1 + Math.sin(seconds * 1.2) * 0.08
     st.camera.lookAt(0, 1.4, -20)
   }

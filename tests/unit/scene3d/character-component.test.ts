@@ -22,7 +22,7 @@ function mount(component: typeof action | typeof character, label?: string) {
     camera,
     clock: clockAt(0),
     material: () => material,
-    light: () => undefined,
+    light: () => ({ position: { set() {}, copy() {} } }),
     slots: { label },
     scene3d: {
       character: {

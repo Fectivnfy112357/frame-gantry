@@ -7,8 +7,8 @@ export default {
     const camera = opts && opts.camera
     const material = opts && opts.material
     if (!three || !scene || !camera || !material) throw new Error('shot.vehicle requires the three channel')
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     const road = new three.Mesh(new three.PlaneGeometry(18, 18), material('color.surface'))

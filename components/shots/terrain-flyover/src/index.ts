@@ -13,8 +13,8 @@ export default {
     const spatial = opts && opts.scene3d
     if (!three || !scene || !camera || !material || !spatial)
       throw new Error('shot.terrain-flyover requires the three channel')
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     // 天幕：一整块背板，避免画面以外露黑

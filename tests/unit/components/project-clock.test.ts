@@ -40,7 +40,7 @@ for (const name of components) {
         camera,
         clock,
         material: () => new T.MeshStandardMaterial(),
-        light: () => {},
+        light: () => ({ position: { set() {}, copy() {} } }),
         slots: {}
       })
       const time = { ...clock, projectSeconds: 2 + seconds, localFrame: seconds * fps }

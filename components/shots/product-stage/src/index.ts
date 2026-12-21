@@ -15,8 +15,8 @@ export default {
       part: { pivot: [0, 0, 0], axis: [0, 0, -1] },
       limit: [-haloTravel, haloTravel]
     })
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     const floor = new three.Mesh(new three.PlaneGeometry(16, 16), material('color.surface'))

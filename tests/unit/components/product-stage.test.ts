@@ -14,7 +14,7 @@ const fixture = (scene3d: unknown = install({ THREE: T }).bind({})) => {
     scene,
     camera,
     material: () => new T.MeshStandardMaterial(),
-    light: () => {}
+    light: () => ({ position: { set() {}, copy() {} } })
   }
   return { el, opts, scene }
 }

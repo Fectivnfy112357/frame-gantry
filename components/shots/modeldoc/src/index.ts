@@ -10,8 +10,8 @@ export default {
     if (!opts.scene3d || typeof opts.scene3d.build !== 'function')
       throw new Error('shot.modeldoc requires ctx.scene3d (vendor/scene3d.min.js)')
 
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     const [kartDoc, mascotDoc] = await Promise.all([

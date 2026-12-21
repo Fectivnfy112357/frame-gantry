@@ -23,8 +23,8 @@ export default {
     const light = opts && opts.light
     if (!three || !scene || !camera || !material) return
 
-    light('key')
-    light('fill')
+    light('key').position.set(3, 4, 5)
+    light('fill').position.set(-4, 2, -3)
     light('ambient')
 
     const raw = opts && opts.slots && typeof opts.slots.label === 'string' ? opts.slots.label : ''

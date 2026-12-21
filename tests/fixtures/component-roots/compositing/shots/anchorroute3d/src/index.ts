@@ -28,8 +28,8 @@ export default {
     if (!opts.authoring || !opts.authoring.solve || typeof opts.authoring.solve.anchor !== 'function')
       throw new Error('shot.anchorroute3d requires ctx.authoring.solve.anchor')
 
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     const gap = Number((opts.slots || {}).gap)

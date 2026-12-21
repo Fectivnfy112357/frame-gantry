@@ -9,8 +9,8 @@ export default {
     const character = opts && opts.scene3d && opts.scene3d.character
     if (!three || !scene || !camera || !material || !character)
       throw new Error('shot.character requires the Three character channel')
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     const floor = new three.Mesh(new three.PlaneGeometry(14, 14), material('color.surface'))

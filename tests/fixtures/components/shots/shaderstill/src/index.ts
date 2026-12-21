@@ -37,7 +37,7 @@ export default {
     if (!three || !scene || !camera) throw new Error('shot.shaderstill requires the three channel')
     if (typeof opts.shader !== 'function') throw new Error('shot.shaderstill requires ctx.shader (custom shading)')
 
-    opts.light('key')
+    opts.light('key').position.set(3, 4, 5)
     opts.light('ambient')
 
     const backdrop = new three.Mesh(new three.PlaneGeometry(9, 9), opts.material('color.surface'))

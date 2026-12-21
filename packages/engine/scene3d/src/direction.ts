@@ -1,4 +1,5 @@
 import { gazeReference } from './character/gaze.ts'
+import { createAtmosphere } from './environment/atmosphere.ts'
 import { mountSpray } from './environment/spray-mesh.ts'
 import { requireWaterSurface } from './environment/water-footprint.ts'
 import { createDomainClock, localSecondsOf, type DomainClock } from '@framegantry/det'
@@ -184,7 +185,10 @@ export function createDirection(
           seconds
         )
     }
-    if (s.fill) o.light('fill')
+    if (s.fill) {
+      const [x, y, z] = createAtmosphere({ sun: s.sky.sun }).sunDirection
+      o.light('fill').position.set(-x, Math.abs(y), -z)
+    }
     // Reflection owns a view buffer, never a physical contact namespace.
     const surface = floor?.id ?? 'surface'
     let cast: ReturnType<typeof mountCharacters> | undefined

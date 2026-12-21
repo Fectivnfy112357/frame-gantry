@@ -9,8 +9,8 @@ export default {
     const camera = opts && opts.camera
     if (!three || !scene || !camera) throw new Error('shot.asset3d requires the three channel')
 
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     // 环境光照：HDR → PMREM → scene.environment（金属反射与柔和环境光）

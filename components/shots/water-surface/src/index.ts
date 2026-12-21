@@ -13,8 +13,8 @@ export default {
     if (!three || !scene || !camera || !material) throw new Error('shot.water-surface requires the three channel')
     const environment = opts.scene3d?.environment
     if (typeof environment?.waterPhaseAt !== 'function') throw new Error('E_WATER_PHASE_BINDING')
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     const water = new three.Mesh(new three.PlaneGeometry(SPAN, SPAN, 1, 1), material('color.accent'))

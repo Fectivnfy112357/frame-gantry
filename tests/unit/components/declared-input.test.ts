@@ -94,7 +94,7 @@ function fakeThree() {
     scene,
     camera,
     material: () => ({}),
-    light: () => {},
+    light: () => ({ position: { set() {}, copy() {} } }),
     slots: {} as Record<string, unknown>
   }
   return { three, scene, camera, opts, created }

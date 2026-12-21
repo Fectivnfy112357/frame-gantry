@@ -18,8 +18,8 @@ export default {
     const scene = opts && opts.scene
     const material = opts && opts.material
     if (!three || !scene || !material) throw new Error('shot.scale-flight requires the three channel')
-    opts.light('key')
-    opts.light('fill')
+    opts.light('key').position.set(3, 4, 5)
+    opts.light('fill').position.set(-4, 2, -3)
     opts.light('ambient')
 
     const ground = new three.Mesh(new three.PlaneGeometry(30, 30), material('color.surface'))
