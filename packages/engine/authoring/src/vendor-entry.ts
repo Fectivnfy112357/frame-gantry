@@ -56,9 +56,9 @@ export function install(win: any): any {
       illustrate(
         pixi: { texture(spec: { width: number; height: number }): { commit(image: unknown): void } },
         design: IllustrationDesign,
-        position?: { x: number; y: number }
+        position: { x: number; y: number } | undefined,
+        render: ((scene: ReturnType<typeof composeIllustration>) => unknown) | undefined
       ) {
-        const render = win.__renderSdkRaster?.renderIllustration
         if (typeof render !== 'function' || typeof pixi?.texture !== 'function')
           fail('E_AUTHORING_ILLUSTRATION', '/pixi', 'needs a Pixi mount')
         const scene = composeIllustration(design)

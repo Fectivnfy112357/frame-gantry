@@ -222,6 +222,7 @@ function installSightlineFixture() {
 async function inspectDirector(onlyDepth = false) {
   installSightlineFixture()
   let defaultFramingShots
+  let lockedFramingEvidence
   const build = (name, label, locked = false, unsplit = false, subframe = false, lockedFraming, native) =>
     compile(
       {
@@ -435,15 +436,21 @@ async function inspectDirector(onlyDepth = false) {
             roll === 30 && observations.every(({ view }) => view && Math.abs(view.up[0]) > 0.2)
         )
       )
-    if (label === 'framed-custom-up') {
+    if (label === 'framed' || label === 'framed-custom-up') {
       const views = trace.measured.flatMap(({ observations }) => observations.map(({ view }) => view))
-      assert.ok(
-        views.length > 0 &&
-          views.every(
-            ({ referenceUp, up, viewProjection }) =>
-              referenceUp[0] === 0.5 && Math.abs(up[0]) > 0.2 && viewProjection.length === 16
-          )
-      )
+      assert.ok(views.length && views.every((view) => view?.viewProjection.length === 16))
+      const basis = views.map(({ referenceUp, right, up, viewProjection }) => ({
+        referenceUp,
+        right,
+        up,
+        viewProjection
+      }))
+      if (label === 'framed') lockedFramingEvidence = { basis, pictures }
+      else {
+        assert.ok(lockedFramingEvidence)
+        assert.deepEqual(basis, lockedFramingEvidence.basis, 'the host track ignores a component draft up-axis')
+        assert.deepEqual(pictures, lockedFramingEvidence.pictures, 'the final image matches the host-track control')
+      }
     }
     assert.ok(
       trace.measured

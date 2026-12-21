@@ -17,13 +17,14 @@ export const AUTHORING_VENDOR_FILE = 'vendor/authoring.min.js'
 export const AUTHORING_VENDOR_ENTRY = 'packages/engine/authoring/src/vendor-entry.ts'
 
 /** 页面侧源码（可读版；单测直接求值它）。 */
-export const AUTHORING_PAGE_SOURCE = `function __fgAuthoringMount(api, note) {
+export const AUTHORING_PAGE_SOURCE = `function __fgAuthoringMount(api, note, rasterScope) {
   if (!api) return null;
-  console.info("__renderSdk:authoring-channel");
   return {
     version: api.version,
     levels: api.levels,
-    solve: api.solve,
+    solve: Object.freeze(Object.assign({}, api.solve, { illustrate: function(pixi, design, position) {
+      return api.solve.illustrate(pixi, design, position, rasterScope && rasterScope.renderIllustration);
+    } })),
     note: function (rec) { note(rec) }
   };
 }

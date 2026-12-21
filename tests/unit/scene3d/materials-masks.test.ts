@@ -233,7 +233,7 @@ test('only the real environment can register dynamic wetness in the materials re
   assert.throws(() => registry.coverageAt('deck', 'deck-a', 'rain', [4.5, 0, 0.5], 1, 'environment'), /E_MASK_MISSING/)
 })
 
-test('unloading the adopted wet ancestor retires dynamic and static leases before a same-name cold rebuild', () => {
+test('reparenting preserves wet leases; resource teardown retires them before a same-name rebuild', () => {
   const scene = new T.Scene()
   const instancePath = bound.owner.instancePath
   const mutableRoughness = { dry: 0.75, wet: 0.25 }
@@ -291,7 +291,14 @@ test('unloading the adopted wet ancestor retires dynamic and static leases befor
   Object.assign(mutableRoughness, { dry: 0.75, wet: 0.25 })
   let disposed = 0
   old.addEventListener('dispose', () => disposed++)
-  scene.remove(ancestor)
+  const regrouped = new T.Group()
+  scene.add(regrouped)
+  regrouped.add(ancestor)
+  assert.equal(disposed, 0)
+  assert.equal(read(4.5, 14), 1)
+  regrouped.remove(ancestor)
+  assert.throws(() => read(4.5, 14), /E_COVERAGE_SCOPE.*not bound/)
+  wet.mesh.material.dispose()
   assert.equal(disposed, 1)
   assert.throws(() => read(4.5, 14), /E_MASK_MISSING/)
   assert.throws(() => wet.at(14.25), /E_COVERAGE_SCOPE.*released/)

@@ -101,6 +101,15 @@ test('same-named rain yard surfaces consume only their own coverage and seek wit
   rain.draw(1.65)
   assert.equal(rain.falling.drops.count, previousCount)
   assert.deepEqual(rain.falling.drops.instanceMatrix.array, previousDrops)
+  const landingAt = () => rain.falling.emitter.sampleAt(1.65)
+  const sheltered = landingAt()
+  canopy.material.visible = false
+  const warmVisibleChange = landingAt()
+  rain.falling.emitter.sampleAt(9)
+  assert.deepEqual(landingAt(), warmVisibleChange, 'visibility changes cannot reuse stale launch contacts')
+  assert.notDeepEqual(warmVisibleChange, sheltered)
+  canopy.material.visible = true
+  assert.deepEqual(landingAt(), sheltered, 'the same mesh resumes the original contact set')
   // Keep the very same adopted scene; the old binding used only this fact
   // and would cast against the changed footprint with an unchanged mask.
   canopy.scale.x = 2

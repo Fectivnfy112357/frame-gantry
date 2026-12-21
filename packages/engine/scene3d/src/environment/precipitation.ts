@@ -194,6 +194,9 @@ export function createPrecipitationEmitter(input: {
   let previous = new Map<number, ReturnType<typeof launch>>()
   return {
     capacity: window.capacity,
+    clearStationaryLaunches() {
+      previous.clear()
+    },
     sampleAt(seconds: number) {
       const drops: { index: number; point: Vec3; landing: Landing | null }[] = []
       const current = reuse ? new Map<number, ReturnType<typeof launch>>() : undefined

@@ -22,6 +22,7 @@ import {
   inspectMaterials,
   parseHex,
   RasterError,
+  renderIllustration,
   type RasterImage,
   pixelAt,
   pixelate,
@@ -156,6 +157,7 @@ export function bindRasterPage(owner: string) {
   }
   return {
     api: Object.freeze(api),
+    renderIllustration: issuing(renderIllustration),
     owns(image: unknown) {
       return active && isRasterImage(image) && images.has(image)
     },
@@ -169,5 +171,3 @@ export function bindRasterPage(owner: string) {
 // Vendor consumers such as the Pixi upload only read signed buffers with this
 // API. Components receive their own separate owner-bound table from the host.
 export const api = bindRasterPage('raster-page').api
-// 由挂载求解器调用。使用本页签发的缓冲，避免多个 bundle 各自持有图像。
-export { renderIllustration } from '@framegantry/raster/browser'

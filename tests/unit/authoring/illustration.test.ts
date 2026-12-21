@@ -68,8 +68,7 @@ test('连杆输入冲突、环和无效参照不能进入绘制', () => {
   assert.throws(() => draw({ ...a, linkages: [] }), { path: '/slots/linkages' })
 })
 test('静帧与组件使用同一解，挂载和查询分离', () => {
-  const win = { __renderSdkRaster: { renderIllustration } }
-  const api = install(win)
+  const api = install({})
   const input = { ...viewport, slots: slots(45) }
   let actual
   api.solve.illustrate(
@@ -80,11 +79,13 @@ test('静帧与组件使用同一解，挂载和查询分离', () => {
         }
       })
     },
-    input
+    input,
+    undefined,
+    renderIllustration
   )
   assert.deepEqual(actual, renderIllustration(composeIllustration(input)))
   assert.equal(api.query.illustrate, undefined)
-  assert.throws(() => api.solve.illustrate(null, input), { path: '/pixi' })
+  assert.throws(() => api.solve.illustrate(null, input, undefined, renderIllustration), { path: '/pixi' })
 })
 
 test('装饰沿弯曲侧边按弧长排布，载体和后续结构保持固定', () => {

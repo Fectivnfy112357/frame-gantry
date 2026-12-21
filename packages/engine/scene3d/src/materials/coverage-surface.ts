@@ -15,7 +15,7 @@ export function buildCoverageSurface(
   T: any,
   input: Parameters<typeof createWetCoverage>[0] & { staticMask?: StaticSurfaceMask },
   tint: { dry: string; wet: string; roughness?: { dry: number; wet: number } },
-  mount: Readonly<{ instancePath: string; scene: unknown }>
+  mount: Readonly<{ instancePath: string; scene: unknown; retainResource?: (resource: { dispose(): void }) => void }>
 ) {
   const { instancePath, scene } = mount
   const author = input?.descriptor?.owner?.instancePath
@@ -97,49 +97,6 @@ export function buildCoverageSurface(
   let releaseBase: (() => void) | undefined
   const ownedTextures = new Set<any>()
   let disposed = false
-  let boundToScene = false
-  let placementNodes: any[] = []
-  function stopWatchingPlacement() {
-    for (const node of placementNodes) {
-      node.removeEventListener('added', watchPlacement)
-      node.removeEventListener('removed', placementRemoved)
-    }
-    placementNodes = []
-  }
-  function watchPlacement() {
-    if (disposed) return
-    stopWatchingPlacement()
-    let candidate = mesh
-    // Observe only the physical adoption chain. Watching the Scene itself
-    // would mistake its use as a render root for a component relocation.
-    while (candidate && candidate !== scene) {
-      placementNodes.push(candidate)
-      candidate.addEventListener('added', watchPlacement)
-      candidate.addEventListener('removed', placementRemoved)
-      candidate = candidate.parent
-    }
-    boundToScene ||= candidate === scene
-  }
-  function placementRemoved({ target }: { target: unknown }) {
-    if (!boundToScene || target === mesh) {
-      // A direct mesh removal also occurs when regrouping. Its owner can
-      // dispose it explicitly; all reads still require adoption by this scene.
-      watchPlacement()
-      return
-    }
-    // Unloading the component ancestor takes all its descendants out of
-    // the host's shutdown traversal, so retire the surface and its leases.
-    const errors: unknown[] = []
-    for (const cleanup of [dispose, () => geometry.dispose(), () => material.dispose()]) {
-      try {
-        cleanup()
-      } catch (error) {
-        errors.push(error)
-      }
-    }
-    if (errors.length === 1) throw errors[0]
-    if (errors.length) throw new AggregateError(errors, 'detached coverage disposal failed')
-  }
   function requireAdopted() {
     if (disposed) throw new Error('E_COVERAGE_SCOPE: ' + instancePath + '/' + d.surfaceId + ' released')
     let owner = mesh?.parent
@@ -158,7 +115,6 @@ export function buildCoverageSurface(
     const errors: unknown[] = []
     try {
       for (const cleanup of [
-        stopWatchingPlacement,
         () => material?.removeEventListener('dispose', dispose),
         () => geometry?.removeEventListener('dispose', dispose),
         ...textures.map((t) => () => t.dispose())
@@ -285,7 +241,9 @@ export function buildCoverageSurface(
     // be attached under a moving/scaled transform while using a static grid.
     material.addEventListener('dispose', dispose)
     geometry.addEventListener('dispose', dispose)
-    watchPlacement()
+    // The host owns these resources even when the surface is detached before teardown.
+    mount.retainResource?.(material)
+    mount.retainResource?.(geometry)
     // Guard the actual material resource, not just the original mesh hook.
     // A second mesh may not borrow a wetness texture by reusing this material.
     material.onBeforeRender = (

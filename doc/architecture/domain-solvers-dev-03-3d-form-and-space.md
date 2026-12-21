@@ -221,7 +221,7 @@ export function samplesByArcLength(path: Vec3[], spacing: number, closed?: boole
 
 **与 G-9 的分工**：本节只管「几何与弧长」，`at(seconds)`／`arrivalAt(arcLength)` 这两个带时刻的查询归 G-9，落点同是 `geometry/route.ts`。一个文件、两个职责：几何侧不读速度计划，时间侧不重算曲线。
 
-**现状锚点**：[scenery.ts](../../packages/engine/scene3d/src/scenery.ts) 的 `sweep(path, outline, steps)` 用 `Shape` + `ExtrudeGeometry({ steps, extrudePath: CatmullRomCurve3 })`，注释写明「Three 在连续路径上平行运输截面，避免逐段独立选轴时翻转」；错误码 `E_SWEEP_INPUT`（少于两点、步数非正、相邻点全等）与 `E_SWEEP_SECTION`（截面面积为 0）。[motion.ts](../../packages/engine/scene3d/src/geometry/route.ts) 的 `routeSamples` 按总弧长均分，闭环接头只返回一次。
+**现状锚点**：[scenery.ts](../../packages/engine/scene3d/src/geometry/route.ts) 的 `sweep(path, outline, steps)` 用 `Shape` + `ExtrudeGeometry({ steps, extrudePath: CatmullRomCurve3 })`，注释写明「Three 在连续路径上平行运输截面，避免逐段独立选轴时翻转」；错误码 `E_SWEEP_INPUT`（少于两点、步数非正、相邻点全等）与 `E_SWEEP_SECTION`（截面面积为 0）。[motion.ts](../../packages/engine/scene3d/src/geometry/route.ts) 的 `routeSamples` 按总弧长均分，闭环接头只返回一次。
 
 **禁止**：逐段独立选轴后在结果里修补；用折线弦长代替曲线弧长后宣称等距；把世界弧长与局部弧长的换算藏在调用方。
 
@@ -254,7 +254,7 @@ export function scatterOn(spec: ScatterSpec): {
 export function batchStatic(meshes: unknown[]): unknown
 ```
 
-**现状锚点**：[model-doc.ts](../../packages/engine/scene3d/src/model-doc.ts) 的 `instance` 节点（`source`／`count`／`transforms`，且 `count` 必须等于 `transforms.length`）；[set-pieces.ts](../../packages/engine/scene3d/src/set-pieces.ts) 的 `repeat { count, step }`；[scenery.ts](../../packages/engine/scene3d/src/scenery.ts) 的 `staticGroup` 已实现一整套**保持独立**的判据（透明、`transmission > 0`、shader 材质、`onBeforeCompile`／四个渲染与阴影回调被改写、实例化或已合批、有子节点、不可见、材质数组、`drawRange` 被截断、负行列式、形变属性、自定义深度材质），并按材质 uuid 加九项状态分组合批；[staging.ts](../../packages/engine/scene3d/src/staging.ts) 的 `spray` 用 `InstancedMesh` 并把 `frustumCulled` 关掉。
+**现状锚点**：[model-doc.ts](../../packages/engine/scene3d/src/model-doc.ts) 的 `instance` 节点（`source`／`count`／`transforms`，且 `count` 必须等于 `transforms.length`）；[set-pieces.ts](../../packages/engine/scene3d/src/set-pieces.ts) 的 `repeat { count, step }`；[scenery.ts](../../packages/engine/scene3d/src/geometry/batching.ts) 的 `staticGroup` 已实现一整套**保持独立**的判据（透明、`transmission > 0`、shader 材质、`onBeforeCompile`／四个渲染与阴影回调被改写、实例化或已合批、有子节点、不可见、材质数组、`drawRange` 被截断、负行列式、形变属性、自定义深度材质），并按材质 uuid 加九项状态分组合批；[staging.ts](../../packages/engine/scene3d/src/staging.ts) 的 `spray` 用 `InstancedMesh` 并把 `frustumCulled` 关掉。
 
 **禁止**：把散布的随机来源接到运动游标（设计 §所有领域共用的最小约定 · L878 与 §改造方法与交付条件 · L992 都点名这条）；为了少几个 draw call 合并透明对象；用「资源数组为空」代替「未创建」（B-C8 的断言口径）。
 
@@ -358,7 +358,7 @@ export function prepareStatic(input: unknown, clock: DomainClock): StaticPrepare
 |---|---|---|
 | `E_BEAM_LENGTH` | 两端点重合 | [motion.ts](../../packages/engine/scene3d/src/geometry/alignment.ts) `beamPose` |
 | `E_BEAM_SECTION` | 截面非正或含非有限值 | 同上 |
-| `E_SWEEP_INPUT` | 路径少于两点、步数非正、相邻点全等 | [scenery.ts](../../packages/engine/scene3d/src/scenery.ts) `sweep` |
+| `E_SWEEP_INPUT` | 路径少于两点、步数非正、相邻点全等 | [scenery.ts](../../packages/engine/scene3d/src/geometry/route.ts) `sweep` |
 | `E_SWEEP_SECTION` | 截面面积为 0 | 同上 |
 | `E_RAIL_HEIGHT` | 栏杆高度非正 | [staging.ts](../../packages/engine/scene3d/src/staging.ts) `rail` |
 | `E_STAIRS` | 台阶数为非正整数、坡长为零、宽度非正 | 同上 `stairs` |

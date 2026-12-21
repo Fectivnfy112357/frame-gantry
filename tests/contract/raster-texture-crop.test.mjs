@@ -11,7 +11,7 @@ test('browser raster crop uploads the right RGBA texels to a fresh Pixi texture'
       resolveDir: process.cwd(),
       contents: `
 import * as PIXI from 'pixi.js'
-import {api as raster} from './packages/engine/compiler/src/adapters/raster-page.ts'
+import {bindRasterPage} from './packages/engine/compiler/src/adapters/raster-page.ts'
 import {installPixiRuntime} from './packages/engine/compiler/src/adapters/pixi-page.ts'
 
 window.cropUpload = () => {
@@ -24,12 +24,13 @@ window.cropUpload = () => {
   }
   // Substitute the renderer only; the component-facing page APIs, Pixi texture
   // and sprite, ImageData and Canvas backing store are actual implementations.
+  const rasterScope = bindRasterPage('pixel-atom')
+  const raster = rasterScope.api
   const graphics = installPixiRuntime({
-    document, console, ImageData, PIXI:{...PIXI, Application:TextureOnlyApplication},
-    __renderSdkRaster:{api:raster}
+    document, console, ImageData, PIXI:{...PIXI, Application:TextureOnlyApplication}
   }).create(document.body, {
     width:4,height:3,instancePath:'pixel-atom',tokens:{},raster:{}
-  })
+  }, rasterScope)
   const surface = graphics.texture({width:2,height:2})
   const sprite = graphics.stage.children[0]
   const canvas = sprite.texture.baseTexture.resource.source

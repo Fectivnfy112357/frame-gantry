@@ -58,12 +58,15 @@ const base = {
 test('UT-AUTHORING-046 宿主接线：authoring 源码只占一行、两条通道分开、宿主行数未越 G7 的 300 行', () => {
   const html = renderHostHtml({ plan: plan(), instances: [base], scriptFiles: [], extraCss: '' })
   // 一行注入里同时定义 mount 与 query 两个函数：按「含函数定义那一行」数必须恰好 1
-  const injected = html.split('\n').filter((l) => l.includes('function __fgAuthoringMount(api, note)'))
+  const injected = html.split('\n').filter((l) => l.includes('function __fgAuthoringMount(api, note, rasterScope)'))
   assert.equal(injected.length, 1, 'authoring 页面源码必须只占一行')
   assert.equal(html.split('\n').filter((l) => l.includes('function __fgAuthoringQuery')).length, 1)
   assert.equal(AUTHORING_PAGE_INLINE.includes('\n'), false, '单行版不得含换行')
   assert.equal(AUTHORING_PAGE_SOURCE.includes('//'), false, '折叠成单行时不得含 // 行注释（会把后面整段注释掉）')
-  assert.ok(html.includes('authoring: AUTHORING_MOUNT'), 'mount 期通道进 extras')
+  assert.ok(
+    html.includes('authoring: __fgAuthoringMount(AUTHORING_API, authoringNote, o2.rasterScope)'),
+    'mount 期通道进 extras'
+  )
   assert.ok(
     html.includes('window.__renderSdkAuthoringVendor.install(window)'),
     '页面必须从已打包的 vendor 安装 authoring API'
@@ -108,7 +111,7 @@ test('UT-AUTHORING-047 页面源码行为：无 api 时两条通道都是 null�
   assert.equal(mount.version, '0.2.0')
   assert.ok(mount.solve, 'mount 期拿得到 solve（L0/L2）')
   assert.equal('query' in mount, false, 'mount 期不给 L1 通道（避免 drawAt 用 mount 的东西）')
-  assert.ok(logs.includes('__renderSdk:authoring-channel'))
+  assert.deepEqual(logs, [], 'per-instance authoring does not emit duplicate host channel markers')
 
   const query = api.query(fake) as Record<string, unknown>
   assert.deepEqual(query, { version: '0.2.0', query: fake.query }, 'L1 通道只有 version + query')

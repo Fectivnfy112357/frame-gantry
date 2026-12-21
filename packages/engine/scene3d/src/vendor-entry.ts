@@ -93,7 +93,8 @@ export function install(
     paintDepthMaximum?: (
       rectangle: readonly [number, number, number, number],
       viewport: { width: number; height: number }
-    ) => number | null
+    ) => number | null,
+    retainResource?: (resource: { dispose(): void }) => void
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -187,6 +188,7 @@ export function install(
           const groups = JSON.stringify(geometry.groups)
           const materials = Array.isArray(mesh.material) ? [...mesh.material] : [mesh.material]
           const matrix = mesh.matrixWorld.clone()
+          let drawn = materials.map((material) => !!material?.visible)
           return {
             mesh,
             geometry,
@@ -194,7 +196,7 @@ export function install(
             surfaceId,
             verify() {
               requireScene(mesh, surfaceId)
-              const current = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+              const current: any[] = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
               if (
                 !mesh.matrixWorld.equals(matrix) ||
                 mesh.geometry !== geometry ||
@@ -215,6 +217,11 @@ export function install(
                 materials.some((material, i) => material !== current[i])
               )
                 throw new Error('E_PRECIPITATION_BINDING: ' + surfaceId + ' changed after stationary adoption')
+              const visibility = current.map((material) => !!material?.visible)
+              const changed = visibility.some((value, i) => value !== drawn[i])
+              // The shared ray selects drawable triangles. Renew cached births when that input changes.
+              drawn = visibility
+              return changed
             }
           }
         })
@@ -248,7 +255,7 @@ export function install(
           capacity: emitter.capacity,
           sampleAt(seconds: number) {
             if (releasedSurface) throw new Error('E_PRECIPITATION_SCOPE: ' + releasedSurface + ' released')
-            for (const target of bound) target.verify()
+            for (const target of bound) if (target.verify()) emitter.clearStationaryLaunches()
             return emitter.sampleAt(seconds)
           }
         }
@@ -268,7 +275,7 @@ export function install(
             wet: readCoverageTint(tint.wet),
             ...(tint.roughness !== undefined ? { roughness: tint.roughness } : {})
           },
-          { instancePath, scene: readScene() }
+          { instancePath, scene: readScene(), retainResource }
         )
       },
       bindings,
@@ -470,6 +477,7 @@ export function install(
         viewport: { width: number; height: number }
       ) => number | null
       prepared?: ScenePreparedSource
+      retainResource?: (resource: { dispose(): void }) => void
     } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
@@ -489,7 +497,8 @@ export function install(
       hooks?.instancePath,
       hooks?.paintDepthBits,
       hooks?.readTrackingDraws,
-      hooks?.paintDepthMaximum
+      hooks?.paintDepthMaximum,
+      hooks?.retainResource
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

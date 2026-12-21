@@ -37,7 +37,7 @@
 
 | 计算 | 设计出处 | 设计给的目标模块 | 现状锚点 |
 |---|---|---|---|
-| 材质意图转表面参数（基础色、纹理、法线或凹凸、粗糙度、清漆、污渍、磨损） | §七、材质与视觉效果领域 · L382–L387；§表面与成像的通用场景 · L393 | 拟设 `scene3d/src/materials/surface.ts` | 待拆：[scenery.ts](../../packages/engine/scene3d/src/scenery.ts) 的 `surface()` 与 `finishes` 表 |
+| 材质意图转表面参数（基础色、纹理、法线或凹凸、粗糙度、清漆、污渍、磨损） | §七、材质与视觉效果领域 · L382–L387；§表面与成像的通用场景 · L393 | 拟设 `scene3d/src/materials/surface.ts` | 待拆：[scenery.ts](../../packages/engine/scene3d/src/materials/surface.ts) 的 `surface()` 与 `finishes` 表 |
 | 地表混合（高度、坡度、覆盖遮罩转纹理权重与映射方向） | §表面与成像的通用场景 · L394 | 拟设 `scene3d/src/materials/terrain.ts` | 待拆：[scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) 建地形时的顶点色混合 |
 | 局部变化（湿润、磨损、污渍、积雪） | §表面与成像的通用场景 · L395 | `scene3d/src/materials/masks.ts` | 已有实例级登记与采样，待验证最终材质响应 |
 | 反射与透射的通道与资源 | §表面与成像的通用场景 · L396；§技术复用清单 · L512 | 现有 [planar-reflection.ts](../../packages/engine/compiler/src/adapters/planar-reflection.ts) | 现有·待拆：登记与释放内联，缺统一账本 |
@@ -87,7 +87,7 @@
 
 **〔设计〕** 作者指定材质种类、老化、湿度、表面处理和局部遮罩；引擎产生颜色、纹理、物理材质参数、着色程序绑定和所需通道（设计 §七、材质与视觉效果领域 · L382）。以木材为例，按局部坐标与尺度生成木纹、基础色、法线或凹凸、粗糙度、清漆、污渍和磨损；局部水膜只改变遮罩内的响应；优先映射到 Three 物理材质，缺失的效果使用受控 GLSL；二维消费者按自己的颜色和像素规则出图（设计 §七、材质与视觉效果领域 · L385）。验收口径是固定光源换材料，核对高光与纹理尺度（设计 §表面与成像的通用场景 · L393）。
 
-**〔现状〕** [scenery.ts](../../packages/engine/scene3d/src/scenery.ts) 的 `surface({ kind, color, scale, seed, wear })` 覆盖 5 种 `Finish`（wood、metal、glass、cloth、stone）：每个种类给一组 `[roughness, metalness, bumpScale]`，生成 128×128 的 RGBA `DataTexture` 同时挂成 bump、roughness、metalness 三张图，`wear` 只控制划痕概率，贴图在材质 `dispose` 时释放。[direction.ts](../../packages/engine/scene3d/src/direction.ts) 用 `k.surface` 起 `finish`，紧接着覆写 `metal.metalness`、`metal.emissive`、`wood.roughness`、`wood.clearcoat`、`wood.clearcoatRoughness` 与颜色乘子；[architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 另有固定 `roughness` 与按 token 缩放的 `emissive`。这些逐处覆写正是设计点名的题材特化（设计 §代码去向与过拟合风险 · L522；§七、材质与视觉效果领域 · L384）。
+**〔现状〕** [scenery.ts](../../packages/engine/scene3d/src/materials/surface.ts) 的 `surface({ kind, color, scale, seed, wear })` 覆盖 5 种 `Finish`（wood、metal、glass、cloth、stone）：每个种类给一组 `[roughness, metalness, bumpScale]`，生成 128×128 的 RGBA `DataTexture` 同时挂成 bump、roughness、metalness 三张图，`wear` 只控制划痕概率，贴图在材质 `dispose` 时释放。[direction.ts](../../packages/engine/scene3d/src/direction.ts) 用 `k.surface` 起 `finish`，紧接着覆写 `metal.metalness`、`metal.emissive`、`wood.roughness`、`wood.clearcoat`、`wood.clearcoatRoughness` 与颜色乘子；[architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 另有固定 `roughness` 与按 token 缩放的 `emissive`。这些逐处覆写正是设计点名的题材特化（设计 §代码去向与过拟合风险 · L522；§七、材质与视觉效果领域 · L384）。
 
 **职责边界**　本模块只回答「给定意图与主题 token，表面参数与纹理需求是什么」，并用注入的 Three 把参数组装成材质对象。组装留在同一文件，是为了让散落在 `direction` 与 `architecture` 的覆写有唯一去处；它不是第二个材质实现。它不回答「用哪种材质」——选木板、选金属、选肤色属于组件与角色预设（设计 §代码去向与过拟合风险 · L522）。
 
@@ -525,7 +525,7 @@ export function terrainShading(
 
 | 现有实现 | 目标模块与职责 | 调用方与删除边界 | 设计依据 |
 |---|---|---|---|
-| [scenery.ts](../../packages/engine/scene3d/src/scenery.ts) 的 `surface()`、`finishes`、`random`、128×128 程序纹理 | `materials/surface.ts`：意图转参数、纹理需求、材质组装 | 调用方是 [direction.ts](../../packages/engine/scene3d/src/direction.ts) 的 `finish` 与 [architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 的 `kit.surface`。`surface` 迁出后 `scenery` 只留 `sweep`、`staticGroup` 等造型能力；`E_SURFACE_INPUT` 换成具名域码 | §七、材质与视觉效果领域 · L384；§表面与成像的通用场景 · L393 |
+| [scenery.ts](../../packages/engine/scene3d/src/materials/surface.ts) 的 `surface()`、`finishes`、`random`、128×128 程序纹理 | `materials/surface.ts`：意图转参数、纹理需求、材质组装 | 调用方是 [direction.ts](../../packages/engine/scene3d/src/direction.ts) 的 `finish` 与 [architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 的 `kit.surface`。`surface` 迁出后 `scenery` 只留 `sweep`、`staticGroup` 等造型能力；`E_SURFACE_INPUT` 换成具名域码 | §七、材质与视觉效果领域 · L384；§表面与成像的通用场景 · L393 |
 | [architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 的固定 `roughness` 与按 token 缩放的 `emissive` | 参数改由 8A 的预设给出；架构只交形态与连接点 | 删除材质常数；「固定配色」按拆分表迁到实际镜头组件配置 | §现有代码怎样拆 · L162；§代码去向与过拟合风险 · L523 |
 | [direction.ts](../../packages/engine/scene3d/src/direction.ts) 的木板与金属覆写、贴图尺寸与阴影尺度 | 材质走预设；阴影配置归 07 与适配器 | 删除 `metal.metalness`、`metal.emissive`、`wood.roughness`、`wood.clearcoat*`、颜色乘子；`Shot` 不再认识材质字段 | §代码去向与过拟合风险 · L522、L531 |
 | [scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) 建地形时的顶点色混合 | `materials/terrain.ts`：权重与映射方向；材质对象由适配器按参数建 | 保留 `heightFieldOf`、`buildScene` 入口；只构造一份地表数据 | §现有代码怎样拆 · L161；§表面与成像的通用场景 · L394 |
@@ -621,7 +621,7 @@ export function terrainShading(
 
 **改动范围**　新建 `materials/surface.ts`；把 `scenery` 的 `surface`、`finishes`、程序纹理与 `wear` 迁出；把 `direction` 与 `architecture` 的材质覆写改成预设参数；按 C8-1 的失败边界给具名错误。
 
-**落点**　`packages/engine/scene3d/src/materials/surface.ts`；[scenery.ts](../../packages/engine/scene3d/src/scenery.ts)、[direction.ts](../../packages/engine/scene3d/src/direction.ts)、[architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 只保留调用。
+**落点**　`packages/engine/scene3d/src/materials/surface.ts`；[scenery.ts](../../packages/engine/scene3d/src/materials/surface.ts)、[direction.ts](../../packages/engine/scene3d/src/direction.ts)、[architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 只保留调用。
 
 **出口**
 

@@ -319,6 +319,7 @@ export interface ThreeAdapterApi {
   scene: unknown
   camera: unknown
   componentCamera: unknown
+  retainResource(resource: { dispose(): void }): void
   ownsOpaqueUpload(): boolean
   onBeforePaintFromView(update: (view: PaintView) => void): void
   lockView(track?: CameraPose, fractional?: boolean, exposure?: ShotExposureIntent): void
@@ -1303,6 +1304,10 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         return finalView.read()
       },
       componentCamera,
+      retainResource(resource) {
+        ensureLive()
+        owned.add(resource)
+      },
       ownsOpaqueUpload: () => activeRenderer === renderer,
       onBeforePaintFromView(update) {
         ensureLive()

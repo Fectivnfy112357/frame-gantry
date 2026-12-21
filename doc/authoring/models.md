@@ -30,7 +30,7 @@
 
 ## 表面、构件与人群
 
-组件在挂载时通过 `opts.scene3d` 取得 [场景构件工具](../../packages/engine/scene3d/src/scenery.ts)。用法与正反用例见 [实例绑定测试](../../tests/unit/scene3d/scenery.test.ts)。
+组件在挂载时通过 `opts.scene3d` 取得 [场景构件工具](../../packages/engine/scene3d/src/vendor-entry.ts)。用法与正反用例见 [实例绑定测试](../../tests/unit/scene3d/scenery.test.ts)。
 
 - `surface({kind, color, scale, seed, wear})` 以主题颜色 token 和几何 UV 生成稳定的凹凸、粗糙度与金属度纹理。kind 可选 wood、metal、stone、cloth、glass。scale 是正的 UV 重复次数，seed 为整数，wear 范围为 0 到 1。玻璃用透明表面近似。共享同一材质可复用纹理，释放材质时一同释放纹理。
 - `sweep(path, outline, steps)` 将二维截面沿三维曲线扫掠为几何。路径至少两点，不能含相邻重复点。截面至少三点并有非零面积。曲线用 Catmull-Rom 插值，转角处增加 steps 有助于保持圆滑。
