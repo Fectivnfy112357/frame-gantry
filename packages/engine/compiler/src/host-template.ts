@@ -838,6 +838,7 @@ function bootstrap(
     '  }',
     ...(wantsFocus
       ? [
+          '  window.__framegantryReadFocusEpoch=function(frame){if(!Number.isSafeInteger(frame)||!window.__renderSdk.ready?.ok||draining||GRAPHICS_FAILURE)return null; var intent=SUBJECT_FOCUS.find(function(row){return frame>=row.from&&frame<row.to;}); if(!intent||!components[intent.owner]?.threeApi)return null; var from=Math.max(intent.from,focusCut(intent,frame)), owner=components[intent.owner]; return {owner:intent.owner,from:from,sourceSeconds:frame/FPS-owner.inst.s/FPS,subject:structuredClone(owner.threeApi.acceptedFocusSubject(frame,JSON.stringify([intent.from,intent.to,from])))};};',
           '  window.__framegantrySubmitFocusedFrame=function(frame){',
           '    function refuse(reason){throw Object.assign(new Error("E_DOMAIN_TEMPORAL_HISTORY: "+reason),{code:"E_DOMAIN_TEMPORAL_HISTORY"});}',
           '    if(submittingFocusFrame||focusPass!=="normal")throw Object.assign(new Error("E_DOMAIN_TEMPORAL_REENTRANT: composition already submitting a frame"),{code:"E_DOMAIN_TEMPORAL_REENTRANT"});',

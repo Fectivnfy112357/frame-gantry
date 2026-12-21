@@ -365,6 +365,10 @@ export interface ThreeAdapterApi {
    */
   render(frameIndex?: number, absolute?: number, fps?: number, focusMode?: FocusHistoryMode): (() => void) | undefined
   hasAcceptedFocus(frame: number, scope: string): boolean
+  acceptedFocusSubject(
+    frame: number,
+    scope: string
+  ): { instancePath: string; objectId: string; resultName: string } | null | undefined
   cancelFocusAttempt(invalidate: boolean): void
   sceneExposureWrite(): Readonly<ShotExposureIntent & { frame: number }> | undefined
   colorWrite(): Readonly<ColorWritePoint & { applied: boolean }> | undefined
@@ -1796,6 +1800,9 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       sceneExposureWrite: () => sceneExposureReceipt,
       hasAcceptedFocus(frame, scope) {
         return focusHistory?.hasAccepted(frame, scope) ?? false
+      },
+      acceptedFocusSubject(frame, scope) {
+        return focusHistory?.acceptedSubject(frame, scope)
       },
       cancelFocusAttempt(invalidate: boolean) {
         if (invalidate) focusHistory?.clear()

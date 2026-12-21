@@ -2,7 +2,7 @@ import puppeteer from 'puppeteer-core'
 import { createServer } from 'node:http'
 import { readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, normalize, resolve } from 'node:path'
-import type { BuildArtifact, ProbeReport, RenderPlan } from '@framegantry/schema'
+import { digestOf, type BuildArtifact, type ProbeReport, type RenderPlan } from '@framegantry/schema'
 import type { ResultRef, ScreenProjection } from '@framegantry/schema/internal/results'
 import { detectChromeVersion, findCaptureBrowser } from './render-env.ts'
 import { EXPECTED_GL_FLAGS } from './render-env.ts'
@@ -96,7 +96,9 @@ export async function serveWorkDir(root: string): Promise<{ url: string; close()
  * fonts 判据必须是 check() + FontFace.status：CSS Font Loading规定加载失败也会把
  * FontFaceSet 切到 loaded，仅 document.fonts.ready 无法发现字体回退（SIL-05）。
  */
-async function launchProbe(opts: Pick<ProbeOptions, 'browserPath' | 'disableWebgl' | 'disableWebgl2'>) {
+async function launchProbe(
+  opts: Pick<ProbeOptions, 'browserPath' | 'disableWebgl' | 'disableWebgl2'> & { timeoutMs?: number }
+) {
   const executablePath =
     opts.browserPath ??
     findCaptureBrowser(process.env as Record<string, string | undefined>, process.env.HOME ?? '/root') ??
@@ -105,6 +107,7 @@ async function launchProbe(opts: Pick<ProbeOptions, 'browserPath' | 'disableWebg
   const browser = await puppeteer.launch({
     executablePath,
     headless: 'shell',
+    ...(opts.timeoutMs === undefined ? {} : { timeout: opts.timeoutMs }),
     args: [
       ...EXPECTED_GL_FLAGS,
       '--no-sandbox',
@@ -187,6 +190,155 @@ export async function prepareContactAudio(artifact: BuildArtifact, plan: RenderP
   } finally {
     await browser.close().catch(() => undefined)
   }
+}
+
+/**
+ * Capture one native focus target in an owned page, never a caller's mounted page.
+ * Until a trusted state-recovery contract exists, only an epoch starting at
+ * composition zero can reproduce the actual cold initial state of all components.
+ */
+export async function captureIsolatedFocusFrame(
+  artifact: BuildArtifact,
+  plan: RenderPlan,
+  request: {
+    frame: number
+    prefix: readonly [from: number, to: number]
+    maxPrefixFrames: number
+    timeoutMs: number
+  }
+) {
+  const refuse = (reason: string): never => {
+    throw new Error('E_DOMAIN_TEMPORAL_CAPTURE: ' + reason)
+  }
+  const { frame, prefix, maxPrefixFrames, timeoutMs } = request
+  if (
+    !Number.isSafeInteger(frame) ||
+    frame < 0 ||
+    frame >= plan.durationFrames ||
+    !Array.isArray(prefix) ||
+    prefix.length !== 2 ||
+    prefix[0] !== 0 ||
+    prefix[1] !== frame ||
+    !Number.isSafeInteger(maxPrefixFrames) ||
+    maxPrefixFrames < frame ||
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs <= 0 ||
+    timeoutMs > 2 ** 31 - 1
+  )
+    refuse('explicit bounded prefix [0, target) and positive timeout required')
+  if (plan.cuts.some((cut) => cut.kind === 'hard' && cut.frame > 0 && cut.frame <= frame))
+    refuse('prefix and target cannot cross a hard cut')
+  const { compositionWidth: width, compositionHeight: height, compositionId: id, fps } = plan
+  if (
+    ![width, height].every((value) => Number.isSafeInteger(value) && value > 0) ||
+    width !== plan.outputWidth ||
+    height !== plan.outputHeight
+  )
+    refuse('native capture requires matching composition and output pixel dimensions')
+
+  const credential = admitCapture(artifact, plan)
+  const entry = artifact.entry
+  const planDigest = digestOf(plan)
+  if (planDigest !== artifact.planDigest) refuse('full render plan differs from the compiled artifact')
+  const start = performance.now()
+  const { browser } = await launchProbe({ timeoutMs })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let served: Awaited<ReturnType<typeof serveWorkDir>> | undefined
+  let context: Awaited<ReturnType<typeof browser.createBrowserContext>> | undefined
+  let timedOut = false
+  const run = async () => {
+    served = await serveWorkDir(dirname(entry))
+    const base = served.url
+    const remaining = timeoutMs - (performance.now() - start)
+    if (remaining <= 0) refuse('capture timed out')
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true
+        reject(new Error('E_DOMAIN_TEMPORAL_CAPTURE: capture timed out'))
+        browser.process()?.kill('SIGKILL')
+      }, Math.ceil(remaining))
+    })
+    const capture = async () => {
+      context = await browser.createBrowserContext()
+      const page = await context.newPage()
+      const url = base + '/' + encodeURIComponent(basename(entry))
+      await page.setViewport({ width, height, deviceScaleFactor: 1 })
+      await page.goto(url, { waitUntil: 'domcontentloaded' })
+      type FocusEpoch = { owner: string; from: number; sourceSeconds: number; subject?: ResultRef | null }
+      type FocusReceipt = { frame: number; history: 'epoch-start' | 'committed' }
+      const target = await page.evaluate(
+        async ({ frame, id, fps }) => {
+          const host = window as Window & {
+            __ready?: Promise<boolean>
+            __timelines?: Record<
+              string,
+              {
+                time(seconds: number, suppressEvents: boolean): void
+                eventCallback(event: 'onUpdate'): () => void
+              }
+            >
+            __framegantryReadFocusEpoch?: (frame: number) => FocusEpoch | null
+            __framegantrySubmitFocusedFrame?: (frame: number) => FocusReceipt
+          }
+          if ((await host.__ready) !== true) throw new Error('E_DOMAIN_TEMPORAL_CAPTURE: native host not ready')
+          const timeline = host.__timelines?.[id]
+          const epoch = host.__framegantryReadFocusEpoch?.(frame)
+          const submit = host.__framegantrySubmitFocusedFrame
+          if (!timeline || !epoch || epoch.from !== 0 || !submit)
+            throw new Error('E_DOMAIN_TEMPORAL_CAPTURE: target has no reconstructible focus epoch at composition start')
+          for (let sample = 0; sample < frame; sample++) {
+            const step = host.__framegantryReadFocusEpoch?.(sample)
+            if (!step || step.owner !== epoch.owner || step.from !== epoch.from)
+              throw new Error('E_DOMAIN_TEMPORAL_CAPTURE: replay left the declared focus owner or epoch')
+            timeline.time(sample / fps, true)
+            timeline.eventCallback('onUpdate')()
+          }
+          timeline.time(frame / fps, true)
+          const receipt = submit(frame)
+          const accepted = host.__framegantryReadFocusEpoch?.(frame)
+          if (
+            receipt.frame !== frame ||
+            receipt.history !== (frame === 0 ? 'epoch-start' : 'committed') ||
+            accepted?.owner !== epoch.owner ||
+            accepted.from !== epoch.from ||
+            accepted.subject === undefined
+          )
+            throw new Error('E_DOMAIN_TEMPORAL_CAPTURE: native submission did not accept the requested frame')
+          return {
+            frame,
+            owner: epoch.owner,
+            sourceSeconds: epoch.sourceSeconds,
+            epochStart: epoch.from,
+            subject: accepted.subject
+          }
+        },
+        { frame, id, fps }
+      )
+      const png = await page.screenshot({ type: 'png', captureBeyondViewport: false })
+      if (page.url() !== url) refuse('capture navigated away from the admitted page')
+      admitCapture(artifact, plan)
+      if (artifact.entry !== entry || digestOf(plan) !== planDigest)
+        refuse('entry or render plan changed during capture')
+      return { png, receipt: { ...target, planDigest, credentialDigest: credential.digest } }
+    }
+    return Promise.race([capture(), deadline])
+  }
+  const [result] = await Promise.allSettled([run()])
+  const cleanupErrors: unknown[] = []
+  const collect = (error: unknown) => {
+    cleanupErrors.push(error)
+  }
+  try {
+    await context?.close().catch(collect)
+    await browser.close().catch(collect)
+    await served?.close().catch(collect)
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+  if (result.status === 'rejected') throw result.reason
+  if (timedOut) refuse('capture timed out')
+  if (cleanupErrors.length) throw new AggregateError(cleanupErrors, 'E_DOMAIN_TEMPORAL_CAPTURE: cleanup failed')
+  return result.value
 }
 
 /** Own one local browser; each candidate builds and draws through its actual narrowed view. */

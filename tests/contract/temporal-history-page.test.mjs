@@ -6,7 +6,8 @@ import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { compileAssembly } from '@framegantry/compiler'
-import { findCaptureBrowser } from '@framegantry/runtime'
+import { captureIsolatedFocusFrame, findCaptureBrowser } from '@framegantry/runtime'
+import { PNG } from 'pngjs'
 import { engineComponentRoot, fixtureManifest, fixtureTheme } from '../helpers/engine-fixtures.ts'
 
 test(
@@ -69,17 +70,17 @@ test(
             try { timeline.time(3 / 24,true); timeline.eventCallback('onUpdate')(); }
             finally { timeline.time(time,true); }
           }
-          if(window.refuseLateCanvas || window.refuseFocusFrame===el.frame)throw new Error('late canvas draw refused');
+          if(window.refuseLateCanvas || window.refuseFocusFrame===el.frame || (el.focusFrames.size===6 && el.frame===5))throw new Error('late canvas draw refused');
         };
         o.scene.add(mesh);
       },
-      drawAt({el,frameIndex}) { el.frame=frameIndex; }
+      drawAt({el,frameIndex}) { el.frame=frameIndex; (el.focusFrames ??= new Set()).add(frameIndex); }
     }`
     )
     const ref = (objectId) => ({ instancePath: 'cast', objectId, resultName: 'eye' })
     const id = 'native-temporal'
     const FPS = 24
-    const { artifact } = await compileAssembly(
+    const { artifact, plan } = await compileAssembly(
       {
         assemblyVersion: 'qpa/1.1.0',
         composition: { id, width: 320, height: 180, fps: FPS, durationFrames: 8, seed: 7 },
@@ -324,6 +325,63 @@ test(
       const kept = await strict(failurePage, 2)
       assert.deepEqual(kept.result, { frame: 2, history: 'committed' })
       assert.equal(kept.records[1].fromFrame, 1)
+      // Compare a real, already displayed page with a separately owned runtime page.
+      const sequence = await open()
+      for (let f = 0; f < 4; f++) assert.equal((await seek(sequence, f)).rejected, undefined)
+      const continuous = await seek(sequence, 4)
+      assert.equal(continuous.rejected, undefined)
+      const shown = Buffer.from(await sequence.screenshot())
+      const request = { frame: 4, prefix: [0, 4], maxPrefixFrames: 5, timeoutMs: 20000 }
+      const isolated = await captureIsolatedFocusFrame(artifact, plan, request)
+      assert.deepEqual(PNG.sync.read(Buffer.from(isolated.png)).data, PNG.sync.read(shown).data)
+      assert.deepEqual(isolated.receipt.subject, continuous.records[0].subject)
+      assert.deepEqual(
+        {
+          frame: isolated.receipt.frame,
+          epochStart: isolated.receipt.epochStart,
+          sourceSeconds: isolated.receipt.sourceSeconds,
+          owner: isolated.receipt.owner,
+          planDigest: isolated.receipt.planDigest
+        },
+        { frame: 4, epochStart: 0, sourceSeconds: 4 / FPS, owner: 'cast', planDigest: artifact.planDigest }
+      )
+      await assert.rejects(
+        captureIsolatedFocusFrame(artifact, plan, {
+          ...request,
+          frame: 5,
+          prefix: [0, 5]
+        }),
+        /late canvas draw refused/
+      )
+      await assert.rejects(
+        captureIsolatedFocusFrame(artifact, plan, {
+          ...request,
+          frame: 6,
+          prefix: [0, 6],
+          maxPrefixFrames: 6
+        }),
+        /hard cut|no reconstructible focus epoch/
+      )
+      await assert.rejects(
+        captureIsolatedFocusFrame(
+          artifact,
+          {
+            ...plan,
+            reproStrategy: plan.reproStrategy === 'none' ? 'self-compare' : 'none'
+          },
+          request
+        ),
+        /full render plan/
+      )
+      await assert.rejects(
+        captureIsolatedFocusFrame(artifact, plan, {
+          ...request,
+          maxPrefixFrames: 3
+        }),
+        /bounded prefix/
+      )
+      assert.equal(await sequence.evaluate(() => window.__renderSdk.frame), 4)
+      assert.deepEqual(PNG.sync.read(Buffer.from(await sequence.screenshot())).data, PNG.sync.read(shown).data)
     } finally {
       await browser.close()
     }
