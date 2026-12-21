@@ -932,17 +932,48 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         w.rotation ? '/water/rotation' : '/water/translation',
         'moving water cannot consume static-plane interaction tracks'
       )
-    const rotation = w.rotation && prepareWaterRotation(w.rotation, w.size, w.level, initialClock.validFrames / fps)
+    // One mounted triangle query owns the lower boundary for both contact
+    // preparation and depth reads. No hit means no known solid encroachment.
+    function groundAt([x, z]: readonly [number, number], _seconds: number, referenceY: number) {
+      if (!terrain) return null
+      const down = terrain.raySurface([x, referenceY, z], [0, -1, 0], Number.MAX_VALUE)[0]
+      const up = down ? undefined : terrain.raySurface([x, referenceY, z], [0, 1, 0], Number.MAX_VALUE)[0]
+      return (down ?? up)?.worldPoint[1] ?? null
+    }
+    function notInGround([x, y, z]: Vec3, seconds: number) {
+      const ground = groundAt([x, z], seconds, y)
+      return ground === null || ground < y
+    }
+    // Fixed witnesses in the solid never enter the water column. Exclude
+    // the entire witness before solving, rather than truncating event pairs.
+    function aboveTerrain<P extends { point: Vec3 }>(points: P[]) {
+      return terrain ? points.filter(({ point }) => notInGround(point, 0)) : points
+    }
+    const rotation =
+      w.rotation &&
+      prepareWaterRotation(
+        { ...w.rotation, stationaryPoints: aboveTerrain(w.rotation.stationaryPoints) },
+        w.size,
+        w.level,
+        initialClock.validFrames / fps
+      )
     const translation =
-      w.translation && prepareWaterTranslation(w.translation, w.size, w.level, initialClock.validFrames / fps)
+      w.translation &&
+      prepareWaterTranslation(
+        { ...w.translation, stationaryPoints: aboveTerrain(w.translation.stationaryPoints) },
+        w.size,
+        w.level,
+        initialClock.validFrames / fps
+      )
     const moving = rotation ?? translation
     const effects = prepareWaterWaves(
       moving ? moving.waveSources : waveSources,
       moving
         ? moving.localImpact
-        : ({ worldPoint: [x, y, z] }) => {
+        : ({ worldPoint: point, seconds }) => {
+            const [x, y, z] = point
             if (y !== w.level) fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
-            return footprint.contains(x, z) ? [x, z] : null
+            return footprint.contains(x, z) && notInGround(point, seconds) ? [x, z] : null
           }
     )
     const seg = w.segments ?? 32
@@ -961,8 +992,39 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       euler: new THREE.Euler(),
       quaternion: new THREE.Quaternion()
     }
+    const groundSeal = (() => {
+      if (!terrain || !(w.rotation ?? w.translation)?.stationaryPoints.length) return undefined
+      const ground = terrain.mesh
+      ground.updateWorldMatrix(true, false)
+      const geometry = ground.geometry
+      const position = geometry.getAttribute('position')
+      const index = geometry.getIndex()
+      return {
+        ground,
+        geometry,
+        position,
+        index,
+        positionVersion: position.version,
+        indexVersion: index?.version,
+        world: ground.matrixWorld.clone()
+      }
+    })()
     function checkMovingMount() {
       if (!worldBasis) return
+      if (groundSeal) {
+        const { ground, geometry, position, index, positionVersion, indexVersion, world } = groundSeal
+        ground.updateWorldMatrix(true, false)
+        if (
+          ground.parent !== owner ||
+          ground.geometry !== geometry ||
+          geometry.getAttribute('position') !== position ||
+          geometry.getIndex() !== index ||
+          position.version !== positionVersion ||
+          index?.version !== indexVersion ||
+          !world.equals(ground.matrixWorld)
+        )
+          fail('E_DOMAIN_WATER_MOTION', '/water', 'terrain changed; prepare the moving water contacts again')
+      }
       const adopted = readWater()
       owner.updateWorldMatrix(true, false)
       if (
@@ -999,17 +1061,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         adopted.updateWorldMatrix(true, false)
         return adopted.matrixWorld
       },
-      ...(terrain
-        ? {
-            groundAt([x, z], _seconds, planeY) {
-              // Read the mounted terrain's actual triangles, not its scalar vehicle approximation.
-              // The supported terrain is a height field: one visible surface per vertical line.
-              const down = terrain.raySurface([x, planeY, z], [0, -1, 0], Number.MAX_VALUE)[0]
-              const up = down ? undefined : terrain.raySurface([x, planeY, z], [0, 1, 0], Number.MAX_VALUE)[0]
-              return (down ?? up)?.worldPoint[1] ?? null
-            }
-          }
-        : {})
+      ...(terrain ? { groundAt } : {})
     })
     const r = reflection
     const mat = (() => {
@@ -1091,14 +1143,21 @@ export function createSceneDoc(opts: SceneBuildOptions): {
       while (slot < waves.length) waves[slot++]!.z = -1
     }
     if (moving) setFrame(initialClock)
-    return {
+    const result: NonNullable<BuiltScene['water']> = {
       mesh,
       surface,
-      ...(rotation && { rotationContacts: rotation.contacts }),
-      ...(translation && { translationContacts: translation.contacts }),
       phaseAt: (clock: DomainClock) => surface.phaseAt(sourceSecondsAt(clock)),
       setFrame
     }
+    if (moving)
+      Object.defineProperty(result, rotation ? 'rotationContacts' : 'translationContacts', {
+        enumerable: true,
+        get() {
+          checkMovingMount()
+          return moving.contacts
+        }
+      })
+    return result
   }
 
   /**

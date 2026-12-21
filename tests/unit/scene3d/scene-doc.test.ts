@@ -619,7 +619,11 @@ test('水面按来源查询排除初始浸没冲击，缺失来源拒绝', () =>
     0,
     24
   )
-  const doc = sceneDoc({ entities: [], water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' } })
+  const doc = sceneDoc({
+    entities: [],
+    terrain: null,
+    water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' }
+  })
   const source = track.contactSource('shot')
   const foreign = waterTrack(
     'other',
@@ -679,7 +683,11 @@ test('入水时刻、波源和弹道水滴同源，沉水、上岸和岸边移�
     sampleWake(track.surfaceTimeline, 2 / fps, 1, () => true).find((e) => e.seconds === 11.5 / fps)?.worldPoint,
     [11.5, 0, 0]
   )
-  const doc = sceneDoc({ entities: [], water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' } })
+  const doc = sceneDoc({
+    entities: [],
+    terrain: null,
+    water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' }
+  })
   const other = waterTrack('ball', 'body', 'pool', keys, 0, fps)
   const source = track.contactSource('shot')
   assert.throws(
@@ -867,7 +875,11 @@ test('真实水面只消费一次同源接触，拒绝同身份的不同版本',
   const track = trajectory(0)
   const changed = trajectory(1)
   const group = (path: string) => ({ contacts: track.entries, wakes: [], source: track.contactSource(path) })
-  const doc = sceneDoc({ entities: [], water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' } })
+  const doc = sceneDoc({
+    entities: [],
+    terrain: null,
+    water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' }
+  })
   const sample = (waveSources: NonNullable<Parameters<typeof sceneApi.build>[1]>['waveSources']) => {
     const water = sceneApi.build(doc, { clock: clockAt(0, fps), waveSources }).water!
     water.setFrame(clockAt(16, fps))
@@ -918,6 +930,7 @@ test('接触候选冲突发生在水面资源创建之前，有效重试仅分�
   assert.notEqual(first.contacts[0]!.crossingIndex, conflicting.contacts[0]!.crossingIndex)
   const shot = sceneDoc({
     entities: [],
+    terrain: null,
     water: {
       angularSpeed: 1.44,
       level: 0,
@@ -955,7 +968,11 @@ test('波源窗口右端不再活跃，冷跳到更早的时刻仍能取回该�
   )
   assert.equal(track.entries[0]!.seconds, 1)
   const built = sceneApi.build(
-    sceneDoc({ entities: [], water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' } }),
+    sceneDoc({
+      entities: [],
+      terrain: null,
+      water: { angularSpeed: 1.44, level: 0, size: [40, 40], color: 'color.accent' }
+    }),
     {
       clock: clockAt(0, fps),
       waveSources: [{ contacts: track.entries, wakes: [], source: track.contactSource('shot') }]
@@ -2014,7 +2031,7 @@ test('rotating water adopts the motion receipts and anchors waves at the same so
       ]
     }
   }
-  const input = sceneDoc({ entities: [], water: spec })
+  const input = sceneDoc({ entities: [], terrain: null, water: spec })
   const waterClock = (seconds: number, fps: number) => ({ ...clockAt(seconds * fps, fps), validFrames: fps * 9 })
   const mount = (fps: number, source = 0) => sceneApi.build(input, { clock: waterClock(source, fps) })
   const built = mount(24)
@@ -2071,6 +2088,7 @@ test('rotating water adopts the motion receipts and anchors waves at the same so
   const still = sceneApi.build(
     sceneDoc({
       entities: [],
+      terrain: null,
       water: { ...spec, rotation: { ...spec.rotation, radiansPerSecond: 0 } }
     }),
     { clock: clockAt(0, 24) }
@@ -2088,6 +2106,7 @@ test('rotating water adopts the motion receipts and anchors waves at the same so
       sceneApi.build(
         sceneDoc({
           entities: [],
+          terrain: null,
           water: {
             ...spec,
             rotation: { ...spec.rotation, stationaryPoints: [{ id: 'stationary', point: [2, -0.5, 0], maxRoots: 0 }] }
@@ -2167,4 +2186,104 @@ test('translated native water shares one source clock for adopted draw, finite q
   )
   surface.mesh.position.x += 1
   assert.throws(() => surface.surface.heightAt([0, 0], 2), /E_DOMAIN_WATER_MOTION/)
+})
+
+test('adopted terrain closes the finite water column before fixed-point contacts and wave publication', () => {
+  const terrain = {
+    size: [20, 20],
+    segments: 16,
+    heightScale: 3,
+    seed: 7,
+    colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+  }
+  const clock = (t: number) => ({ ...clockAt(t * 24, 24), validFrames: 24 * 5 })
+  const groundScene = sceneApi.build(sceneDoc({ entities: [], terrain, water: null }), { clock: clock(0) })
+  const ground = groundScene.terrain!.raySurface([0, 10, 0], [0, -1, 0], 20)[0]!.worldPoint[1]
+  const construct = (level: number, witnessY: number, withGround: boolean) =>
+    sceneApi.build(
+      sceneDoc({
+        entities: [],
+        terrain: withGround ? terrain : null,
+        water: {
+          color: 'color.accent',
+          angularSpeed: 1,
+          level,
+          size: [2, 2],
+          translation: {
+            offset: [-2, 0, 0],
+            velocity: [1, 0, 0],
+            stationaryPoints: [{ id: 'fixed', point: [0, witnessY, 0], maxRoots: 2 }]
+          }
+        }
+      }),
+      { clock: clock(0) }
+    ).water!
+  const hidden = construct(-10, -11, true)
+  const open = construct(-10, -11, false)
+  const wet = construct(ground + 2, ground + 1, true)
+  const onGround = construct(ground + 2, ground, true)
+  for (const water of [hidden, open, wet, onGround]) water.setFrame(clock(1.5))
+  assert.equal(hidden.surface.depthAt([0, 0], 1.5), 0)
+  assert.equal(open.surface.depthAt([0, 0], 1.5), null)
+  assert.equal(wet.surface.depthAt([0, 0], 1.5), 2)
+  assert.deepEqual(hidden.translationContacts, [])
+  assert.deepEqual(onGround.translationContacts, [])
+  assert.equal(hidden.mesh.material.uniforms.uImpacts, undefined)
+  assert.equal(onGround.mesh.material.uniforms.uImpacts, undefined)
+  for (const water of [open, wet]) {
+    assert.deepEqual(
+      water.translationContacts?.map(({ event }) => [event.kind, event.seconds]),
+      [
+        ['enter', 1],
+        ['exit', 3]
+      ]
+    )
+    assert.equal(water.mesh.material.uniforms.uImpacts.value[0].z, 0.5)
+  }
+})
+
+test('the same solid boundary excludes submerged fixed rotation witnesses and known static wave emissions', () => {
+  const terrain = {
+    size: [20, 20],
+    segments: 16,
+    heightScale: 3,
+    seed: 7,
+    colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+  }
+  const clock = { ...clockAt(0, 24), validFrames: 24 * 5 }
+  const pool = { size: [6, 2], level: -10, angularSpeed: 1, color: 'color.accent' }
+  const rotation = {
+    initialYaw: Math.PI / 2,
+    radiansPerSecond: -1,
+    stationaryPoints: [{ id: 'fixed', point: [2, -11, 0], maxRoots: 8 }]
+  }
+  const track = waterTrack(
+    'orb',
+    'body',
+    'pool',
+    [
+      { frame: 0, position: [0, -9, 0] },
+      { frame: 24, position: [0, -11, 0] }
+    ],
+    -10,
+    24
+  )
+  for (const solid of [terrain, null]) {
+    const rotatingScene = sceneApi.build(sceneDoc({ entities: [], terrain: solid, water: { ...pool, rotation } }), {
+      clock
+    })
+    const rotating = rotatingScene.water!
+    const still = sceneApi.build(sceneDoc({ entities: [], terrain: solid, water: pool }), {
+      clock,
+      waveSources: [{ contacts: track.entries, wakes: [], source: track.contactSource('shot') }]
+    }).water!
+    assert.equal(rotating.rotationContacts!.length > 0, solid === null)
+    assert.equal(rotating.mesh.material.uniforms.uImpacts !== undefined, solid === null)
+    assert.equal(still.mesh.material.uniforms.uImpacts !== undefined, solid === null)
+    if (rotatingScene.terrain) {
+      rotatingScene.terrain.mesh.position.y = -20
+      assert.throws(() => rotating.rotationContacts, /terrain changed/)
+      assert.throws(() => rotating.setFrame(clock), /terrain changed/)
+    }
+  }
 })
