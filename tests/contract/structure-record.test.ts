@@ -166,9 +166,8 @@ test('CT 实际装配相机冲突降级，操作 ID 冲突仍由操作绑定检�
     components: [
       {
         path: 'flight',
-        component: { id: 'shot.scale-flight', version: '1.0.0' },
-        stage: 'three',
-        slots: { speed: 12, altitude: 0.5 }
+        component: { id: 'shot.render-probe', version: '1.0.0' },
+        stage: 'three'
       }
     ],
     camera: {

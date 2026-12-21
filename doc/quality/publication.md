@@ -1,22 +1,41 @@
 # 交付证据契约
 
-`PUB` 是[引擎检查注册表](../../packages/engine/gates/src/registry.ts)保留的阶段名，不是产品发布入口。调用方如需核对交付记录，注册规则后以已收集的 [`GateContext`](../../packages/engine/gates/src/index.ts) 调用 `runGates('PUB', ctx)`。该阶段不代调用方运行捕获、补造缺失证据或发布内容，也不判定素材授权。
+`PUB` 是[引擎检查注册表](../../packages/engine/gates/src/registry.ts)保留的阶段，不是产品发布入口。调用方注册规则后，把实际收集的 [`GateContext`](../../packages/engine/gates/src/index.ts) 交给 `runGates('PUB', ctx)`。引擎不代运行捕获、不补造证据、不发布内容，也不判定素材授权。
 
-| 检查 | 核对什么 | 实现 |
-|---|---|---|
-| G25 组件定义证据 | 调用方定义的清单字段、实际消费方、索引、版本化构建输入与模块摘要；交叉对照至少两种主题和两种实质不同的内容 | [component-publication](../../packages/engine/gates/src/publish/component-publication.ts) |
-| G27 依赖回归 | 声明基线和锁文件差异；依赖变更时核对回归记录实际覆盖的行为 | [dependency-regression](../../packages/engine/gates/src/publish/dependency-regression.ts) |
-| G28 候选浏览器 | 候选版本真实设备、后端与捕获模式的观测及回归结果 | [browser-upgrade](../../packages/engine/gates/src/publish/browser-upgrade.ts) |
-| G29 主题隔离 | 源码、样式、执行摘要、真实令牌读取与同内容换主题的像素结果 | [theme-isolation](../../packages/engine/gates/src/publish/theme-isolation.ts) |
-| G30 契约版本 | 冻结快照、运行时 schema、字段说明和[版本记录](../reference/releases.md)的一致性 | [contract-version](../../packages/engine/gates/src/publish/contract-version.ts) |
-| G31 交付证据 | 计划、实际运行结果和指纹相符；核对阶段执行集合、因阻断跳过的检查、强制、豁免和资格声明 | [delivery-evidence](../../packages/engine/gates/src/publish/delivery-evidence.ts) |
+## 组件定义证据
 
-## 依赖和浏览器对照
+依据为入库报告、组件与槽值、组件索引。
 
-G27 和 G28 的回归证据分别提交。触发检查时，报告总状态与 `sequentialRerender`、`seek`、`spec`、`validator` 四项都须为 `pass`，不能由锁文件、启动成功或静态检查输出代替。候选浏览器报告缺项触发 `G28/REPORT-INCOMPLETE`；形态错误或有失败触发 `G28/REPORT-FAILED`。
+[G25](../../packages/engine/gates/src/publish/component-publication.ts) 核对调用方的清单、实际消费方、索引、构建输入和模块摘要。要求对照时，应有两种主题和两种实质不同的内容；现在没有内置组件库替调用方产生报告。
 
-## 核对运行记录
+## 依赖回归
 
-以原计划复查摘要、画幅、帧率、种子、阈值与输入，再用本次捕获返回的环境、退出状态和帧数核对指纹。调用方可从[捕获返回值](../../packages/engine/runtime/src/index.ts)取观测字段。后续未执行只能记录为未执行，不能把正式证据集合改小来消除缺项。强制放行、环境漂移和故障注入不能标记为合格；未观测的字体回退与设备身份保留缺失，不填臆造值。
+依据为依赖变更。
+
+[G27](../../packages/engine/gates/src/publish/dependency-regression.ts) 对照明确基线和锁文件差异。触发检查时，调用方提供的 `publish.regressionReport` 需要真实覆盖顺序复渲、独立 seek、规格核验和 Validator；不能用静态检查输出代替。
+
+## 候选浏览器
+
+依据为浏览器回归、锁定工具。
+
+[G28](../../packages/engine/gates/src/publish/browser-upgrade.ts) 检查候选浏览器的实际探测、后端、捕获及回归。缺项和失败分别归为 `G28/REPORT-INCOMPLETE` 和 `G28/REPORT-FAILED`。
+
+## 主题隔离
+
+依据为执行和主题对照、主题覆盖、入库报告、主题源码检查。
+
+[G29](../../packages/engine/gates/src/publish/theme-isolation.ts) 从组件和样式的主题使用、本次执行摘要及实际换主题的像素对照判断隔离；主题声明不是读取证明。
+
+## 契约版本
+
+依据为契约版本。
+
+[G30](../../packages/engine/gates/src/publish/contract-version.ts) 对照冻结快照、运行时 schema、字段说明和[版本记录](../reference/releases.md)。检查绑定的是引擎契约，不代表本仓保留 SDK 发布流程。
+
+## 交付证据
+
+依据为渲染事件、预期检查、渲染指纹、运行清单。
+
+[G31](../../packages/engine/gates/src/publish/delivery-evidence.ts) 以原计划核对摘要、画幅、帧率、种子、阈值和输入，再从[捕获返回值](../../packages/engine/runtime/src/index.ts)核对环境、退出状态和帧数。后续未执行只能记录为未执行；强制放行、环境漂移与故障注入不会变成合格。未观测的设备身份与字体回退保持缺失。
 
 [返回文档目录](../README.md)

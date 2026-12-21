@@ -841,7 +841,7 @@ test('完整不透明 Three 场景提供可见性，实际标注与遮挡像素�
     declareResults(dir, declaration)
   }
   const doc = structuredClone(input)
-  doc.theme.overrides['color.surface'] = '#16f135'
+  doc.theme.overrides = { ...doc.theme.overrides, 'color.surface': '#16f135' }
   doc.components[0].component.id = 'shot.opaque-anchor'
   doc.components.unshift({
     path: 'label',
