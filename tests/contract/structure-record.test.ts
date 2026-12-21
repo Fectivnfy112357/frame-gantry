@@ -161,7 +161,7 @@ test('CT 操作链：触发→状态可算，触发→首次可见没有见证�
   assert.ok((op.firstVisible.reason ?? '').includes('合成见证'))
 })
 
-test('CT 实际装配相机冲突降级，操作 ID 冲突仍由操作绑定检查拒绝', async () => {
+test('CT 实际装配拒绝双重相机意图，操作 ID 冲突仍由操作绑定检查拒绝', async () => {
   const d = doc({
     components: [
       {
@@ -184,10 +184,10 @@ test('CT 实际装配相机冲突降级，操作 ID 冲突仍由操作绑定检�
       ]
     }
   } as Partial<AssemblyDoc>)
-  const compiled = await compile('dual-camera', d)
-  const record = readStructureRecord(compiled.artifact)!
-  assert.equal(record.camera.status, 'declared-unconfirmed')
-  assert.ok(record.conflicts.some((c) => c.key === 'camera/0'))
+  await assert.rejects(
+    compile('dual-camera', d),
+    /E_DOMAIN_CAMERA_TWO_SOURCES:.*\/camera\/shots.*\/camera\/plan.*independent/
+  )
   const op = {
     id: 'reveal',
     trigger: { frame: 2 },

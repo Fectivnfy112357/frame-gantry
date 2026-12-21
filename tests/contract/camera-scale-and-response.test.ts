@@ -332,9 +332,33 @@ test('只有实际采用的路径为捕获登记作者硬切', async () => {
   }
   const adopted = await compileInto('authored-cut-adopted', doc({ camera }))
   assert.deepEqual(adopted.plan.cuts, [{ frame: 6, kind: 'hard' }])
-  const competing = await compileInto('authored-cut-record-only', doc({ camera: { ...camera, shots: [original] } }))
-  assert.deepEqual(competing.plan.cuts, [])
-  assert.equal(readStructureRecord(competing.artifact)!.camera.status, 'declared-unconfirmed')
+  await assert.rejects(
+    compileInto('authored-cut-competing', doc({ camera: { ...camera, shots: [original] } })),
+    /E_DOMAIN_CAMERA_TWO_SOURCES:.*two-views/
+  )
+  const [first] = solveShotTrack(doc(), { frameHeightPx: 180 })!.hostTrack
+  const pose = first!.position
+  const equivalent = await compileInto(
+    'authored-cut-equivalent',
+    doc({
+      camera: {
+        shots: [original],
+        plan: {
+          ...camera.plan,
+          shots: camera.plan.shots.map((shot) => ({
+            ...shot,
+            from: 0,
+            to: 0,
+            path: { points: [pose, [pose[0] + 1, pose[1], pose[2]]] }
+          }))
+        }
+      }
+    })
+  )
+  assert.deepEqual(equivalent.plan.cuts, [{ frame: 6, kind: 'hard' }])
+  const recorded = readStructureRecord(equivalent.artifact)!.camera
+  assert.equal(recorded.status, 'confirmed')
+  assert.deepEqual((recorded.value as { cutBreaks: number[] }).cutBreaks, [6])
 })
 
 test('fixed rig and mixed path adopt one host view for authored focus; unsupported focus does not degrade', async () => {

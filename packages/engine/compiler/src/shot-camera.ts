@@ -159,6 +159,57 @@ export function solveShotTrack(
   }
 }
 
+/**
+ * Two complete authored views are requirements, not a priority list. Prove
+ * equality of the actual frame, including the whole range between film frames.
+ * Target distance alone is not a camera difference when its bearing agrees.
+ */
+export function requireEquivalentCameraSources(
+  bindings: ShotTrack,
+  plan: NonNullable<NonNullable<AssemblyDoc['camera']>['plan']>,
+  path: readonly ShotPose[] | undefined
+) {
+  function refuse(detail: string): never {
+    throw new Error(
+      'E_DOMAIN_CAMERA_TWO_SOURCES: /camera/shots (scale/view) and /camera/plan (' + plan.id + '): ' + detail
+    )
+  }
+  if (plan.shots.some(({ dof }) => dof !== undefined)) refuse('authored focus is not produced by the scale/view track')
+  if (!path || path.length !== bindings.hostTrack.length)
+    return refuse('both views could not be proved on the same aperture')
+  function direction(pose: ShotPose) {
+    const delta = pose.target.map((value, i) => value - pose.position[i]!)
+    const norm = Math.hypot(...delta)
+    return Number.isFinite(norm) && norm > 0 ? { unit: delta.map((v) => v / norm), norm } : null
+  }
+  const angularTolerance = 32 * Number.EPSILON
+  for (const { span, path: spline, from, to } of plan.shots) {
+    // A path covering multiple frames can leave and return between equal
+    // integer samples (e.g. a closed loop). A fixed path parameter, or a
+    // one-frame span, is a constant view under the existing progress rule.
+    if (spline && span[0] < path.length && span[1] - span[0] > 1 && (from ?? 0) !== (to ?? 1))
+      refuse('cannot coalesce a continuously changing path at source frame ' + span[0])
+  }
+  for (const [i, a] of bindings.hostTrack.entries()) {
+    const b = path[i]!
+    const left = direction(a)
+    const right = direction(b)
+    if (!left || !right) return refuse('degenerate view at source frame ' + a.frame)
+    // Bound floating loss by the local viewing baselines, not global origin.
+    const positionTolerance = angularTolerance * Math.min(1, left.norm, right.norm)
+    const roll = (((a.roll ?? 0) - (b.roll ?? 0)) * Math.PI) / 180
+    if (
+      a.frame !== b.frame ||
+      a.fov !== b.fov ||
+      !Number.isFinite(roll) ||
+      a.position.some((p, axis) => Math.abs(p - b.position[axis]!) > positionTolerance) ||
+      left.unit.some((v, axis) => Math.abs(v - right.unit[axis]!) > angularTolerance) ||
+      Math.abs(Math.atan2(Math.sin(roll), Math.cos(roll))) > angularTolerance
+    )
+      refuse('different position, viewing direction, roll or field of view at source frame ' + a.frame)
+  }
+}
+
 /** Only adopt complete, directly solvable views; an authored focus may not silently disappear. */
 export function hostPathTrack(
   intents: NonNullable<NonNullable<AssemblyDoc['camera']>['plan']>,

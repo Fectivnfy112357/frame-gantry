@@ -46,7 +46,7 @@ import { checkResultDeclarations } from './result-declarations.ts'
 import { resolveTheme } from './theme-resolve.ts'
 import { buildDeclaredStructure, solveCameraTrack } from './structure-record.ts'
 import type { SolvableCameraPlan } from './structure-record.ts'
-import { hostPathTrack, solveShotTrack } from './shot-camera.ts'
+import { hostPathTrack, requireEquivalentCameraSources, solveShotTrack } from './shot-camera.ts'
 import type { ObservedShotFraming } from '@framegantry/scene3d/internal'
 import { bindResponses, sampleResponses, type ResponseTrack } from './response-track.ts'
 import { resolveScale } from '@framegantry/authoring/internal'
@@ -900,7 +900,7 @@ export async function compileAssembly(
     observed: opts[observedFraming]
   })
   // 可选的独立 declared-scene-unit 相机计划（与镜绑定解算轨同语义、同单位）。
-  // 两条都交给结构记录归并：同帧同值去重，不一致记 conflicts 并把相机节降级，不择一。
+  // 两条若竞争同一视图，只能证明等价后合并，否则报告双方并拒绝提交。
   const cameraPlan: SolvableCameraPlan | null = doc.camera?.plan
     ? ({
         id: doc.camera.plan.id,
@@ -940,16 +940,25 @@ export async function compileAssembly(
     : undefined
   const requestedFocus = doc.camera?.plan?.shots.filter((shot) => shot.dof !== undefined) ?? []
   const subjectFocus = prepareSubjectFocus(doc.camera?.plan, resolved.plan.components, declarations.outputsByInstance)
-  if (shotTrack && requestedFocus.length)
-    throw new Error(
-      'E_DOMAIN_CAMERA_TWO_SOURCES: authored focus from ' + cameraPlan!.id + ' competes with the scale/view shot track'
+  let planTrack
+  if (doc.camera?.plan && preparedCameraPlan) {
+    if (shotTrack && requestedFocus.length)
+      throw new Error(
+        'E_DOMAIN_CAMERA_TWO_SOURCES: /camera/shots (scale/view) and /camera/plan (' +
+          doc.camera.plan.id +
+          '): authored focus is not produced by the scale/view track'
+      )
+    planTrack = hostPathTrack(
+      doc.camera.plan,
+      shotTrack ? [] : doc.camera.shots,
+      preparedCameraPlan,
+      resolved.plan.durationFrames
     )
-  // 镜绑定的既有提交不被装配计划静默覆盖。无竞争时才使用完整路径的同一预解。
-  const hostCameraTrack =
-    shotTrack?.hostTrack ??
-    (doc.camera?.plan && preparedCameraPlan
-      ? hostPathTrack(doc.camera.plan, doc.camera.shots, preparedCameraPlan, resolved.plan.durationFrames)
-      : undefined)
+    if (shotTrack) requireEquivalentCameraSources(shotTrack, doc.camera.plan, planTrack)
+  }
+  // Equivalent declarations share one actual binding submission. The
+  // competing plan remains in the sealed authored input, not as a second fact.
+  const hostCameraTrack = shotTrack?.hostTrack ?? planTrack
   for (const shot of doc.camera?.shots ?? []) {
     if (!shot.view?.lock && shot.scale?.maxCrop === undefined) continue
     if (
@@ -979,7 +988,11 @@ export async function compileAssembly(
   // path must not split the actual shutter or create an artificial segment boundary.
   const adoptedCuts =
     submittedPath?.shots.map(({ span }) => span[0]) ??
-    (shotTrack && opts[directedCuts] ? shotTrack.value.cutBreaks : [])
+    (shotTrack && planTrack
+      ? [...shotTrack.value.cutBreaks, ...doc.camera!.plan!.shots.map(({ span }) => span[0])]
+      : shotTrack && opts[directedCuts]
+        ? shotTrack.value.cutBreaks
+        : [])
   if (adoptedCuts.length) {
     const outside = (frame: number) => frame <= 0 || frame >= resolved.plan.durationFrames
     const hasThreeAt = (frame: number) =>
@@ -1058,9 +1071,9 @@ export async function compileAssembly(
       plan: resolved.plan,
       assembly: doc,
       interpretation: interpreted.interpretation,
-      cutFrames,
+      cutFrames: resolved.plan.cuts.filter(({ kind }) => kind === 'hard').map(({ frame }) => frame),
       ...(shotTrack ? { shotTrack: shotTrack.value } : {}),
-      ...(cameraPlan ? { cameraPlan, preparedCameraPlan } : {})
+      ...(cameraPlan && !shotTrack ? { cameraPlan, preparedCameraPlan } : {})
     })
   )
 
