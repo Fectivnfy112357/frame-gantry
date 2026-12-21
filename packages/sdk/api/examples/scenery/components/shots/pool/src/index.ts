@@ -1,4 +1,5 @@
 import { createVenuePreset } from './venue-preset.ts'
+import { buildWalkway } from './walkway-preset.ts'
 
 export default {
   mount(el, ctx) {
@@ -94,7 +95,7 @@ export default {
         stairs: [[[-10.5, 0.3, -1], [-9, 4.8, -1], 1, 16]]
       }
     ])
-      ctx.scene3d.geom.platform(deck, platform, boards, metal)
+      buildWalkway(ctx.scene3d.geom.curve, deck, platform, boards, metal)
     ctx.scene.add(deck.build())
     el.take = ctx.scene3d.direct(ctx, {
       samples: 4,

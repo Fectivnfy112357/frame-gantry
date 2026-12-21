@@ -1,8 +1,74 @@
-import { createCurveQuery, routeSamples } from '../geometry/route.ts'
-import { ModelDocError, type Vec3 } from '../model-doc.ts'
-import { platformLayout, type Axis, type DeckEdge } from './layout.ts'
-import type { createStaging } from '../staging.ts'
-import { stairParts } from './parts.ts'
+// The walkway profile is authored by the pool example, not by scene3d.
+type Vec3 = [number, number, number]
+type CurvePlacement = { elements: readonly number[] } | readonly number[]
+type CurveFactory = (
+  points: Vec3[],
+  worldMatrixAt: (seconds: number) => CurvePlacement
+) => { sampleAt(distance: number, seconds: number, metric: 'local' | 'world'): { worldPoint: Vec3 } }
+
+interface AttachPoint {
+  objectId: string
+  pointId: string
+  localPosition: Vec3
+  localNormal: Vec3
+  localForward: Vec3
+}
+
+interface Structure {
+  box(p: Vec3, size: Vec3, material: any): unknown
+  beam(a: Vec3, b: Vec3, section: [number, number], material: any): unknown
+  rail(path: Vec3[], height: number, spacing: number, width: number, material: any): unknown
+  stairs(a: Vec3, b: Vec3, width: number, count: number, material: any): void
+  claimObject(id: string): boolean
+}
+
+function presetError(code: string, pointer: string, message: string) {
+  return Object.assign(new Error(code + ' ' + pointer + ': ' + message), { code, pointer })
+}
+
+type Axis = 'x' | 'z'
+type DeckEdge = 'negative' | 'positive'
+
+function platformLayout(objectId: string, center: Vec3, size: [number, number], axis: Axis) {
+  const [x, y, z] = center,
+    [w, d] = size
+  if (![x, y, z, w, d].every(Number.isFinite) || w <= 0 || d <= 0 || (axis !== 'x' && axis !== 'z'))
+    throw presetError(
+      'E_PLATFORM',
+      '/platform',
+      'expected finite center and positive dimensions with a declared deck axis'
+    )
+  const [length, width] = axis === 'x' ? [w, d] : [d, w]
+  const forward: Vec3 = axis === 'x' ? [1, 0, 0] : [0, 0, 1]
+  const local = (along: number, height: number, across: number): Vec3 =>
+    axis === 'x' ? [along, height, across] : [across, height, along]
+  return {
+    length,
+    width,
+    point(along: number, height: number, across: number): Vec3 {
+      const [lx, ly, lz] = local(along, height - y, across)
+      return [x + lx, y + ly, z + lz]
+    },
+    railGrip(pointId: string, along: number, height: number, edge: DeckEdge, direction: -1 | 1): AttachPoint {
+      if (
+        !pointId ||
+        !Number.isFinite(along) ||
+        Math.abs(along) > length / 2 ||
+        !Number.isFinite(height) ||
+        height <= 0 ||
+        (edge !== 'negative' && edge !== 'positive')
+      )
+        throw presetError('E_PLATFORM_RAIL', '/rails', 'expected edge grip on the deck and finite height')
+      return {
+        objectId,
+        pointId,
+        localPosition: local(along, height, (edge === 'negative' ? -1 : 1) * width * 0.46),
+        localNormal: [0, 1, 0],
+        localForward: [forward[0] ? direction : 0, 0, forward[2] ? direction : 0]
+      }
+    }
+  }
+}
 
 export interface Platform {
   objectId: string
@@ -14,28 +80,21 @@ export interface Platform {
   chute?: { start: Vec3; end: Vec3; width: number }
   stairs?: [Vec3, Vec3, number, number][]
 }
-export function platform(
-  T: any,
-  frame: ReturnType<ReturnType<typeof createStaging>['structure']>,
-  spec: Platform,
-  boards: any[],
-  metal: any
-) {
+export function buildWalkway(curve: CurveFactory, frame: Structure, spec: Platform, boards: any[], metal: any) {
   const { box, beam, rail } = frame
   const { objectId, center, size, base } = spec
   const y = center[1]
-  if (!Number.isFinite(base) || base + 0.08 >= y)
-    throw new ModelDocError('E_PLATFORM', '/base', 'expected base below deck')
+  if (!Number.isFinite(base) || base + 0.08 >= y) throw presetError('E_PLATFORM', '/base', 'expected base below deck')
   const layout = platformLayout(objectId, center, size, spec.axis)
   const { length, width, point } = layout
   if (typeof objectId !== 'string' || !objectId.trim())
-    throw new ModelDocError('E_PLATFORM_ID', '/objectId', 'expected a stable platform identity')
+    throw presetError('E_PLATFORM_ID', '/objectId', 'expected a stable platform identity')
   const names = new Set<string>()
   const rails = (spec.rails ?? []).map(({ id, edge, from, to, height }, i) => {
     if (typeof id !== 'string' || !id.trim() || names.has(id))
-      throw new ModelDocError('E_PLATFORM_ID', '/rails/' + i + '/id', 'expected unique rail identity on this platform')
+      throw presetError('E_PLATFORM_ID', '/rails/' + i + '/id', 'expected unique rail identity on this platform')
     names.add(id)
-    if (from === to) throw new ModelDocError('E_PLATFORM_RAIL', '/rails/' + i, 'rail endpoints must differ')
+    if (from === to) throw presetError('E_PLATFORM_RAIL', '/rails/' + i, 'rail endpoints must differ')
     // Length-prefix avoids collisions for arbitrary authored object and rail IDs.
     const address = objectId.length + ':' + objectId + '/' + id
     const direction = to < from ? -1 : 1
@@ -47,7 +106,7 @@ export function platform(
     }
   })
   if (boards.length < 2 || !boards.every(Boolean) || !metal)
-    throw new ModelDocError('E_PLATFORM_MATERIAL', '/materials', 'expected deck and support finishes')
+    throw presetError('E_PLATFORM_MATERIAL', '/materials', 'expected deck and support finishes')
   if (spec.chute) {
     const { start, end, width } = spec.chute
     if (
@@ -60,35 +119,38 @@ export function platform(
       !Number.isFinite(end[2] - start[2]) ||
       (end[0] === start[0] && end[2] === start[2])
     )
-      throw new ModelDocError('E_CHUTE', '/chute', 'expected descending run with horizontal extent and positive width')
+      throw presetError('E_CHUTE', '/chute', 'expected descending run with horizontal extent and positive width')
   }
   const bays = Math.ceil(length / 1.55)
   const stride = length / bays
   const slats = Math.ceil(width / 0.18)
   if (![bays, slats, Math.ceil(length / 3.6) * slats].every(Number.isSafeInteger))
-    throw new ModelDocError('E_PLATFORM', '/size', 'deck subdivision is unrepresentable')
-  // Verify all authored stairs before mutating the shared structure's meshes or identity table.
-  const authoredStairs = (spec.stairs ?? []).map(([a, b, width, count]) => ({
-    a,
-    b,
-    width,
-    steps: stairParts(a, b, width, count)
-  }))
+    throw presetError('E_PLATFORM', '/size', 'deck subdivision is unrepresentable')
+  const authoredStairs = spec.stairs ?? []
+  // Validate this entire preset before claiming the platform or composing any shared meshes.
+  for (const [start, end, width, count] of authoredStairs) {
+    const run = Math.hypot(end[0] - start[0], end[2] - start[2])
+    const rise = (end[1] - start[1]) / count
+    if (
+      !Number.isSafeInteger(count) ||
+      count < 1 ||
+      ![...start, ...end, width, run, rise].every(Number.isFinite) ||
+      width <= 0 ||
+      !run ||
+      !rise
+    )
+      throw presetError('E_STAIRS', '/stairs', 'expected a nonempty run and rise, positive width and step count')
+  }
   if (!frame.claimObject(objectId))
-    throw new ModelDocError('E_PLATFORM_ID', '/objectId', 'platform identity is already used in this structure')
+    throw presetError('E_PLATFORM_ID', '/objectId', 'platform identity is already used in this structure')
   const anchors = rails.flatMap(({ first, last }) => [first, last])
   for (let i = 0; i < slats; i++) {
     const v = width * ((i + 0.5) / slats - 0.5)
     // 长栈道错缝铺板，每片独立使用 UV，避免木纹在全长上被拉伸。
     const pieces = Math.ceil(length / 3.6)
     const offset = (i % 3) * 0.3
-    const route = routeSamples([point(-length / 2, y - 0.04, v), point(length / 2, y - 0.04, v)], length / pieces)
-    const intervals = route.length - 1
-    const at = (ratio: number): Vec3 => {
-      const k = Math.min(intervals - 1, Math.floor(ratio * intervals))
-      const fraction = ratio * intervals - k
-      return route[k]!.map((n, axis) => n + (route[k + 1]![axis]! - n) * fraction) as Vec3
-    }
+    // These are authored straight spans; the generic structure builder places each beam.
+    const at = (ratio: number) => point(length * (ratio - 0.5), y - 0.04, v)
     for (let j = 0; j <= pieces; j++) {
       const a = Math.max(0, j - offset) / pieces,
         b = Math.min(1, (j + 1 - offset) / pieces)
@@ -146,8 +208,8 @@ export function platform(
       beam(side(start, offset, 0.32), side(end, offset, 0.32), [0.04, 0.04], metal)
     }
   }
-  for (const { a, b, width, steps } of authoredStairs) {
-    for (const { position, size, yaw } of steps) box(position, size, boards[0]).rotation.y = yaw
+  for (const [a, b, width, count] of authoredStairs) {
+    frame.stairs(a, b, width, count, boards[0])
     const angle = Math.atan2(b[2] - a[2], b[0] - a[0])
     for (const sign of [-1, 1]) {
       const side = ([x, h, z]: Vec3): Vec3 => [
@@ -164,8 +226,8 @@ export function platform(
     rails: rails.map(({ id, first, last }) => ({
       id,
       objectId,
-      query: (worldMatrixAt: (seconds: number) => any) =>
-        createCurveQuery(T, [first.localPosition, last.localPosition], worldMatrixAt)
+      query: (worldMatrixAt: (seconds: number) => CurvePlacement) =>
+        curve([first.localPosition, last.localPosition], worldMatrixAt)
     }))
   }
 }

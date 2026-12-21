@@ -1,5 +1,4 @@
 import { spaceLayout } from '../architecture/layout.ts'
-import { platform } from '../architecture/platform.ts'
 import { structureGrid } from '../architecture/structure.ts'
 import { beamPose } from './alignment.ts'
 import { arrayOf } from './array.ts'
@@ -65,7 +64,6 @@ export const geometryOperations = {
   batch: withThree(staticGroup),
   structureGrid: inSpace(structureGrid),
   layout: inSpace(spaceLayout),
-  platform: withThree(platform),
   slideAssembly: withThree(createSlideAssembly),
   query: withThree(bindSurfaceQueries),
   worldBounds: withThree(snapshotBounds),

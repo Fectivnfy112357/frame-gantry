@@ -1,50 +1,6 @@
 import { ModelDocError, type Vec3 } from '../model-doc.ts'
-import type { AttachPoint, SurfaceHit } from '@framegantry/schema'
+import type { SurfaceHit } from '@framegantry/schema'
 import type { bindSurfaceQueries } from '../geometry/surface-selection.ts'
-
-export type Axis = 'x' | 'z'
-export type DeckEdge = 'negative' | 'positive'
-
-export function platformLayout(objectId: string, center: Vec3, size: [number, number], axis: Axis) {
-  const [x, y, z] = center,
-    [w, d] = size
-  if (![x, y, z, w, d].every(Number.isFinite) || w <= 0 || d <= 0 || (axis !== 'x' && axis !== 'z'))
-    throw new ModelDocError(
-      'E_PLATFORM',
-      '/platform',
-      'expected finite center and positive dimensions with a declared deck axis'
-    )
-  const [length, width] = axis === 'x' ? [w, d] : [d, w]
-  const forward: Vec3 = axis === 'x' ? [1, 0, 0] : [0, 0, 1]
-  const local = (along: number, height: number, across: number): Vec3 =>
-    axis === 'x' ? [along, height, across] : [across, height, along]
-  return {
-    length,
-    width,
-    point(along: number, height: number, across: number): Vec3 {
-      const [lx, ly, lz] = local(along, height - y, across)
-      return [x + lx, y + ly, z + lz]
-    },
-    railGrip(pointId: string, along: number, height: number, edge: DeckEdge, direction: -1 | 1): AttachPoint {
-      if (
-        !pointId ||
-        !Number.isFinite(along) ||
-        Math.abs(along) > length / 2 ||
-        !Number.isFinite(height) ||
-        height <= 0 ||
-        (edge !== 'negative' && edge !== 'positive')
-      )
-        throw new ModelDocError('E_PLATFORM_RAIL', '/rails', 'expected edge grip on the deck and finite height')
-      return {
-        objectId,
-        pointId,
-        localPosition: local(along, height, (edge === 'negative' ? -1 : 1) * width * 0.46),
-        localNormal: [0, 1, 0],
-        localForward: [forward[0] ? direction : 0, 0, forward[2] ? direction : 0]
-      }
-    }
-  }
-}
 
 interface Footprint {
   min: readonly [number, number]

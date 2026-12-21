@@ -22,6 +22,7 @@ import { bindShader, type CustomShaderSpec } from './shader-bindings.ts'
 export type { ShaderUniformSource, CustomShaderSpec } from './shader-bindings.ts'
 import type { ThreeInstanceConfig } from './three.ts'
 import { createColorWrites, type ColorWritePoint } from '@framegantry/authoring/internal'
+import { DEPTH_REDUCTION_FRAGMENT, depthReductionSize } from './camera-depth-reduction.ts'
 import type { ShotExposureIntent } from '../shot-exposure.ts'
 import { COLOR_V1, SCENE_OUTPUT_GLSL, patchCustomToneMapping } from '../color/v1.ts'
 import { attachBoxEffects as attachBoxEffectsImpl, assertBoxEffectsCameraPoses } from './box-effects.ts'
@@ -1256,10 +1257,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                       renderer.setRenderTarget(witnessedTarget)
                       const current = cameraDrawStorage(gl)
                       if (!current || !sameCameraDrawStorage(mainStorage, current)) return null
-                      staging = rt(width, height, { type: three.UnsignedByteType, depthBuffer: false })
+                      const [tilesX, tilesY] = depthReductionSize(width, height)
+                      staging = rt(tilesX, tilesY, { type: three.UnsignedByteType, depthBuffer: false })
                       const uniforms = {
                         sourceDepth: { value: attachmentTexture },
-                        addressedTexel: { value: new three.Vector2(x, cfg.height - y - height) }
+                        addressedTexel: { value: new three.Vector2(x, cfg.height - y - height) },
+                        extent: { value: new three.Vector2(width, height) }
                       }
                       const sampler = new three.Scene()
                       material = new three.ShaderMaterial({
@@ -1270,14 +1273,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
                         blending: three.NoBlending,
                         toneMapped: false,
                         vertexShader: 'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',
-                        fragmentShader:
-                          'precision highp float; uniform highp sampler2D sourceDepth; uniform vec2 addressedTexel; out vec4 outputDepth; void main(){float depth=texelFetch(sourceDepth,ivec2(addressedTexel)+ivec2(gl_FragCoord.xy),0).r; float u=floor(depth*65535.0); outputDepth=vec4(floor(u/256.0),mod(u,256.0),173.0,97.0)/255.0;}'
+                        fragmentShader: DEPTH_REDUCTION_FRAGMENT
                       })
                       sampler.add(new three.Mesh(quadGeo, material))
                       renderer.setRenderTarget(staging)
-                      const rendered = new Uint8Array(width * height * 4)
+                      const rendered = new Uint8Array(tilesX * tilesY * 4)
                       drawRenderer.render(sampler, quadCamera)
-                      drawRenderer.readRenderTargetPixels(staging, 0, 0, width, height, rendered)
+                      drawRenderer.readRenderTargetPixels(staging, 0, 0, tilesX, tilesY, rendered)
                       let maximum = 0
                       for (let i = 0; i < rendered.length; i += 4) {
                         if (rendered[i + 2] !== 173 || rendered[i + 3] !== 97) return null

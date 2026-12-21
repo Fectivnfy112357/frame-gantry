@@ -4,7 +4,10 @@ import * as T from 'three'
 import type { Vec3 } from '@framegantry/schema'
 import { createStaging } from '../../../packages/engine/scene3d/src/staging.ts'
 import { attachWorldAt } from '../../../packages/engine/scene3d/src/geometry/attachments.ts'
-import { platform } from '../../../packages/engine/scene3d/src/architecture/platform.ts'
+import { buildWalkway } from '../../../packages/sdk/api/examples/scenery/components/shots/pool/src/walkway-preset.ts'
+import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
+
+const curve = install({ THREE: T }).bind({}).geom.curve
 
 test('走道不自动选长轴，边栏和坡道按声明布置', () => {
   const stage = createStaging(T, () => new T.Group()).structure()
@@ -15,8 +18,8 @@ test('走道不自动选长轴，边栏和坡道按声明布置', () => {
     return original(a, b, section, material)
   }
   const mat = new T.MeshStandardMaterial()
-  const { anchors } = platform(
-    T,
+  const { anchors } = buildWalkway(
+    curve,
     stage,
     {
       objectId: 'main-walk',
@@ -35,8 +38,8 @@ test('走道不自动选长轴，边栏和坡道按声明布置', () => {
   assert.ok(beamed.some(([a, b]) => a![2] > 1 && b![2] < -1))
   assert.throws(
     () =>
-      platform(
-        T,
+      buildWalkway(
+        curve,
         stage,
         {
           objectId: 'off-deck',
@@ -73,18 +76,27 @@ test('栏杆身份不依赖声明顺序，握点与镜像旋转后的实际扶�
     base: 1,
     rails
   }
-  const { anchors: a, rails: authored } = platform(T, build, ordered, [mat, mat], mat)
-  const { anchors: b } = platform(T, Tstage.structure(), { ...ordered, rails: [...rails].reverse() }, [mat, mat], mat)
+  const { anchors: a, rails: authored } = buildWalkway(curve, build, ordered, [mat, mat], mat)
+  const { anchors: b } = buildWalkway(
+    curve,
+    Tstage.structure(),
+    { ...ordered, rails: [...rails].reverse() },
+    [mat, mat],
+    mat
+  )
   assert.deepEqual(a.map((x) => x.pointId).sort(), b.map((x) => x.pointId).sort())
   const west = a.find((x) => x.pointId.endsWith('/west:start'))!
   assert.equal(west.objectId, 'raised')
   assert.deepEqual(west.localForward, [-1, 0, 0])
-  const { anchors: other } = platform(T, build, { ...ordered, objectId: 'lower' }, [mat, mat], mat)
+  const { anchors: other } = buildWalkway(curve, build, { ...ordered, objectId: 'lower' }, [mat, mat], mat)
   assert.ok(a.every((pt) => other.every((q) => pt.pointId !== q.pointId)))
-  assert.throws(() => platform(T, build, ordered, [mat, mat], mat), { pointer: '/objectId' })
-  assert.throws(() => platform(T, Tstage.structure(), { ...ordered, rails: [rails[0]!, rails[0]!] }, [mat, mat], mat), {
-    pointer: '/rails/1/id'
-  })
+  assert.throws(() => buildWalkway(curve, build, ordered, [mat, mat], mat), { pointer: '/objectId' })
+  assert.throws(
+    () => buildWalkway(curve, Tstage.structure(), { ...ordered, rails: [rails[0]!, rails[0]!] }, [mat, mat], mat),
+    {
+      pointer: '/rails/1/id'
+    }
+  )
   const parent = new T.Matrix4().makeRotationY(Math.PI / 2).scale(new T.Vector3(-2, 1.5, 0.5))
   const localToStructure = new T.Matrix4().makeTranslation(...ordered.center)
   const world = parent.clone().multiply(localToStructure)
@@ -117,7 +129,11 @@ test('栏杆身份不依赖声明顺序，握点与镜像旋转后的实际扶�
 })
 
 test('无效的坡道不能先写入结构或消耗同一平台的稳定身份', () => {
-  const build = createStaging(T, (meshes) => new T.Group().add(...meshes)).structure()
+  const build = createStaging(T, (meshes) => {
+    const group = new T.Group()
+    for (const mesh of meshes) group.add(mesh)
+    return group
+  }).structure()
   const mat = new T.MeshStandardMaterial()
   const spec = {
     objectId: 'same-platform',
@@ -127,10 +143,15 @@ test('无效的坡道不能先写入结构或消耗同一平台的稳定身份',
     base: 0
   }
   assert.throws(
-    () => platform(T, build, { ...spec, chute: { start: [0, 2, 0], end: [1, 3, 0], width: 0.4 } }, [mat, mat], mat),
+    () =>
+      buildWalkway(curve, build, { ...spec, chute: { start: [0, 2, 0], end: [1, 3, 0], width: 0.4 } }, [mat, mat], mat),
     { pointer: '/chute' }
   )
+  assert.throws(
+    () => buildWalkway(curve, build, { ...spec, stairs: [[[0, 2, 0], [0, 1, 0], 1, 3]] }, [mat, mat], mat),
+    { pointer: '/stairs' }
+  )
   assert.equal(build.build().children.length, 0)
-  assert.doesNotThrow(() => platform(T, build, spec, [mat, mat], mat))
+  assert.doesNotThrow(() => buildWalkway(curve, build, spec, [mat, mat], mat))
   assert.ok(build.build().children.length > 0)
 })

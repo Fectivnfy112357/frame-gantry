@@ -521,7 +521,7 @@ flowchart TD
 |---|---|---|
 | [direction.ts](../../packages/engine/scene3d/src/direction.ts) 的 Shot、direct | 中心接口认识 hall、platforms、spectators、swimmers、dives、spray，且选择肤色、衣物、木板、主光阴影范围和 2048 贴图 | 编排层只保留实例、时钟、对象引用、采样顺序和资源登记。外观交给主题及角色预设，阴影配置交摄影与适配器，领域配置在装配时展开。新增题材不扩中央字段 |
 | [architecture.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/venue-preset.ts) 的 hall、profile、pendant、clockX | 跨度和开间能变化，但固定坡顶剖面、单侧回廊、看台、每隔开间的吊灯、钟与拱门的关系构成特定设计 | 抽柱网、跨距、分段剖面、桁架、立面分格、层级与锚点。历史玻璃大厅保留为可选组合。用无钟、双侧回廊、平顶厂房证明形态可变 |
-| [platform.ts](../../packages/engine/scene3d/src/architecture/platform.ts) 的 platform、rails、chute | 自动选长边、栏杆固定在负侧、滑道终点要求 Z 增大。改朝向会影响合法输入。支撑高度还决定构件密度 | 用局部坐标、边标识、路径与附着点定义走道和坡道。错缝、木色和支撑样式由预设配置。整体旋转后长度、连接与高度差保持 |
+| [platform.ts](../../packages/sdk/api/examples/scenery/components/shots/pool/src/walkway-preset.ts) 的 platform、rails、chute | 自动选长边、栏杆固定在负侧、滑道终点要求 Z 增大。改朝向会影响合法输入。支撑高度还决定构件密度 | 用局部坐标、边标识、路径与附着点定义走道和坡道。错缝、木色和支撑样式由预设配置。整体旋转后长度、连接与高度差保持 |
 | [staging.ts](../../packages/engine/scene3d/src/staging.ts)、[set-pieces.ts](../../packages/engine/scene3d/src/set-pieces.ts) | 梁、栏杆、楼梯和可变换编组有复用价值。静态构件、喷溅、地板反射混在一个工厂，spin 以每帧角度表达 | 按几何、运动、表面响应归属拆分。保留静态组和活动组的差别。重复布局先计算局部变换，避免逐帧重建 |
 | [performers.ts](../../packages/engine/scene3d/src/character/index.ts) 的 anatomy、groundCast、performers | 人体比例、服装细节、相向交谈、泳姿、腾空求交和批次更新同处。转体采用 0.91π 和飞行时间的 0.88，属于编排选择 | 领域保留关节、目标、姿态采样和变换。动作片段持有转角、节奏与伸展。抛体仅求根运动，手部经世界变换后送入接触计算。个体外观由稳定对象标识派生 |
 | [motion.ts](../../packages/engine/scene3d/src/motion/water-contact-track.ts) 的 waterTrack、[scene-doc.ts](../../packages/engine/scene3d/src/scene-doc.ts) 的 buildWater | 只测高度穿越，缺少水域几何。水面按帧推进，游姿按秒推进，尾迹按取整的帧间隔发射 | 将轨迹插值、有限面求交、入水与持续尾迹、波纹响应分开。用持续时间计算发射时刻，事件分发前统一判定边界 |
