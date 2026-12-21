@@ -10,6 +10,8 @@ Three 的 [镜头配置](../../packages/engine/scene3d/src/direction.ts) 在组�
 
 组件可选声明 [SceneDoc 水域固定中心旋转](../../packages/engine/scene3d/src/scene-doc.ts)。运动接触与水域查询共享实例源秒；静止点交付既有 DomainContact 形状，装配和跨实例引用不变。
 
+[三维天气挂载](../../packages/engine/scene3d/src/environment/mounted-weather.ts)不需要水域。既有 `precipitation(input, ground, roofs)` 仍使用竖直雨和显式挂载的静止遮蔽物；可选第四参数 `{ wind, nozzle }` 把有界风场及真实喷口接到同一落点查询。降水在发射时采样水平风速，寿命内沿所得速度求交；不是随着雨滴移动积分阵风，也不生成水体接触。声明喷口时，发射中心改用其世界位置，初速方向取其向下的局部向量经实际世界变换后的单位方向。锚点离开当前场景或固定喷口变换改变时拒绝采样。 `environment.flow(input, nozzle)` 复用相同的喷口定位，但按流发射器独立演化。 `environment.canopy({ root, crown, wind })` 在实际树冠锚点读取弯曲参数，返回根与冠的位置，不代替几何域变形或挪动树根。均使用源秒，不改装配字段。
+
 SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太阳提供。仅约束该日光的影子生产，不新增装配字段；见[引擎源码](../../packages/engine/scene3d/src/direction.ts)。
 
 可选棚拍布光由组件绑定本挂载的刚性主体。实际主视图和绘制范围决定主／补／轮廓光，主视图和反射共用本帧描述。灯位范围无解不会退回固定位置。它不改变装配或日光声明；见[引擎源码](../../packages/engine/scene3d/src/direction.ts)。

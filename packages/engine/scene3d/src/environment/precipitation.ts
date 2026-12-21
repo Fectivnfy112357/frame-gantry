@@ -101,6 +101,7 @@ export function createPrecipitationEmitter(input: {
   size: readonly [number, number]
   yaw: number
   fallSpeed: number
+  launchDirection?: Readonly<Vec3>
   startSeconds: number
   stopSeconds: number
   ratePerSecond: number
@@ -115,6 +116,11 @@ export function createPrecipitationEmitter(input: {
   const origin = [...input.origin] as Vec3
   const [width, depth] = input.size
   const { yaw, fallSpeed, lifeSeconds, ray, wind } = input
+  const directionUnit = input.launchDirection ? [...input.launchDirection] : [0, -1, 0]
+  if (directionUnit.length !== 3 || !directionUnit.every(Number.isFinite) || !(directionUnit[1]! < 0))
+    throw new Error('E_PRECIPITATION_SOURCE: nozzle must point below the horizon')
+  const launchSpeed = Math.hypot(...directionUnit)
+  const base: Vec3 = directionUnit.map((component) => (component / launchSpeed) * fallSpeed) as Vec3
   const shelters = new Set(input.shelters)
   const receivers = new Set(input.receivers)
   if (
@@ -124,6 +130,7 @@ export function createPrecipitationEmitter(input: {
     width <= 0 ||
     depth <= 0 ||
     fallSpeed <= 0 ||
+    !(base[1] < 0) ||
     shelters.size !== input.shelters.length ||
     receivers.size !== input.receivers.length ||
     [...shelters].some((id) => !id || receivers.has(id)) ||
@@ -146,14 +153,14 @@ export function createPrecipitationEmitter(input: {
     const z = (across.at(index) - 0.5) * depth
     const start: Vec3 = [origin[0] + x * cos + z * sin, origin[1], origin[2] - x * sin + z * cos]
     const ambient = wind?.sampleAt(start, seconds)
-    const vx = ambient?.[0] ?? 0
-    const vz = ambient?.[2] ?? 0
-    const speed = Math.hypot(vx, fallSpeed, vz)
+    const vx = base[0] + (ambient?.[0] ?? 0)
+    const vz = base[2] + (ambient?.[2] ?? 0)
+    const speed = Math.hypot(vx, base[1], vz)
     const maxDistance = speed * lifeSeconds
     if (![...start, speed, maxDistance].every(Number.isFinite) || speed <= 0 || maxDistance <= 0)
       throw new Error('E_PRECIPITATION_SAMPLE: nonfinite launch or fall reach')
-    const velocity: Vec3 = [vx, -fallSpeed, vz]
-    const direction: Vec3 = [vx / speed, -fallSpeed / speed, vz / speed]
+    const velocity: Vec3 = [vx, base[1], vz]
+    const direction: Vec3 = [vx / speed, base[1] / speed, vz / speed]
     const candidates = ray({ origin: start, direction, maxDistance })
     let best: SurfaceHit | undefined
     for (const hit of candidates) {

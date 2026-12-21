@@ -4,6 +4,7 @@ import { createPrecipitationEmitter } from './environment/precipitation.ts'
 import { bindSurfaceQueries } from './geometry/surface-selection.ts'
 import { requireStaticRaySurface } from './geometry/intersections.ts'
 import { environmentOperations } from './environment/index.ts'
+import { bindMountedWeather, type WeatherNozzle, type WeatherWind } from './environment/mounted-weather.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
 import { createPlanarSurface } from './materials/planar-surface.ts'
@@ -142,21 +143,25 @@ export function install(
     const opaqueObjects = new Map<string, WeakRef<{ name: string; isGroup?: boolean }> | null>()
     const { motion: componentMotion, geom } = bindComponentDomains(THREE)
     const { motion: scheduledMotion, ...otherDomains } = domains
+    const { bindNozzle, ...weather } = bindMountedWeather(THREE, readScene, instancePath)
     const kit = {
       character: bindCharacter(THREE),
-      environment: environmentOperations,
+      environment: { ...environmentOperations, ...weather },
       surface,
       ...createPlanarSurface(THREE, graphics),
       precipitation: (
         input: Omit<
           Parameters<typeof createPrecipitationEmitter>[0],
-          'id' | 'ray' | 'shelters' | 'receivers' | 'wind' | 'reuseStationaryLaunches'
+          'id' | 'ray' | 'shelters' | 'receivers' | 'wind' | 'reuseStationaryLaunches' | 'launchDirection'
         >,
         ground: any,
-        roofs: readonly any[]
+        roofs: readonly any[],
+        options?: { wind?: WeatherWind; nozzle?: WeatherNozzle }
       ) => {
         const scene = readScene?.()
         if (!instancePath || !scene) throw new Error('E_PRECIPITATION_SCOPE: no adopted component mount')
+        const nozzle = options?.nozzle && bindNozzle(options.nozzle)
+        const wind = options?.wind && environmentOperations.wind(options.wind)
         const groundId = instancePath + '/yard-top'
         const shelters = roofs.map((_, index) => instancePath + '/roof/' + index)
         const targets = [
@@ -232,6 +237,8 @@ export function install(
         const surfaces = bindSurfaceQueries(THREE, targets)
         const emitter = createPrecipitationEmitter({
           ...input,
+          ...(nozzle ? { origin: nozzle.origin, launchDirection: nozzle.direction } : {}),
+          ...(wind ? { wind } : {}),
           id: instancePath,
           shelters,
           receivers: [groundId],
@@ -259,6 +266,7 @@ export function install(
           capacity: emitter.capacity,
           sampleAt(seconds: number) {
             if (releasedSurface) throw new Error('E_PRECIPITATION_SCOPE: ' + releasedSurface + ' released')
+            nozzle?.verify()
             for (const target of bound) if (target.verify()) emitter.clearStationaryLaunches()
             return emitter.sampleAt(seconds)
           }
