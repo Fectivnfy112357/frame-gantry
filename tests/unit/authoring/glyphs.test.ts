@@ -183,3 +183,19 @@ test('the real font counter agrees with a material part opening on the same samp
   assert.equal(text.samples[centerY * width + centerX], 0)
   assert.ok(text.samples.includes(255))
 })
+
+test('Windows 和单独 CR 硬换行不查字形，并保留混合换行后的原文索引', () => {
+  const run = shapeGlyphRun({ font, text: 'AV\r\nA\rV\nA\r\n', fontSize: 32, maxAdvance: 23 })
+  assert.deepEqual(
+    run.lines.map((line) => line.glyphs.map(({ cluster }) => cluster)),
+    [
+      [{ start: 0, end: 1 }],
+      [{ start: 1, end: 2 }],
+      [{ start: 4, end: 5 }],
+      [{ start: 6, end: 7 }],
+      [{ start: 8, end: 9 }],
+      []
+    ]
+  )
+  assert.equal(run.overflow, false)
+})

@@ -162,9 +162,13 @@ export function shapeGlyphRun({
       box: vertical ? { x: cross, y: 0, w: lineStep, h: along } : { x: 0, y: cross, w: along, h: lineStep }
     })
   }
-  for (const paragraph of text.split('\n')) {
+  // Keep delimiters so glyph clusters continue to address the original input,
+  // including the two UTF-16 code units consumed by a Windows line break.
+  const paragraphs = text.split(/(\r\n|\n|\r)/)
+  for (let i = 0; i < paragraphs.length; i += 2) {
+    const paragraph = paragraphs[i]!
     const glyphs = shape(paragraph, first)
-    first += paragraph.length + 1
+    first += paragraph.length + (paragraphs[i + 1]?.length ?? 0)
     if (lineWidth(glyphs) <= maxAdvance || glyphs.length === 0) {
       emit(glyphs)
       continue
