@@ -71,6 +71,10 @@ export function prepareCrowdRoot(
   const duration = length === undefined ? undefined : length / speed
   const initialRotation = yawRotation(T, facing)
   let velocityAt: ReturnType<typeof curveVelocity> | undefined
+  // With exactly two distinct controls Three extrapolates equal end
+  // tangents: the cubic and its arc map reduce to the same straight line.
+  const chord = curve?.points.length === 2 ? curve.points[1]!.clone().sub(curve.points[0]!) : undefined
+  const chordLength = chord ? Math.hypot(chord.x, chord.y, chord.z) : NaN
   function pathAt(seconds: number) {
     if (!curve || duration === undefined)
       return { poseSeconds: seconds, position: origin.toArray() as Vec3, parameter: 0, u: 0 }
@@ -97,6 +101,10 @@ export function prepareCrowdRoot(
       if (!curve || duration === undefined) return { finished: false, velocity: null }
       if (seconds < 0 || seconds > duration) return { finished: seconds > duration, velocity: [0, 0, 0] as Vec3 }
       if (seconds === 0 || seconds === duration) return { finished: seconds === duration, velocity: null }
+      if (chord && Number.isFinite(chordLength) && chordLength > 0 && (chord.x !== 0 || chord.z !== 0)) {
+        const velocity = chord.toArray().map((v: number) => (v / chordLength) * speed) as Vec3
+        if (velocity.every(Number.isFinite)) return { finished: false, velocity, headingFixed: true }
+      }
       const divisions = curve.getLengths().length - 1
       const bin = parameter * divisions
       const span = parameter * (curve.points.length - 1)

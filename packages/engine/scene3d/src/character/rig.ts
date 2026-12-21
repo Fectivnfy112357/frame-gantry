@@ -33,7 +33,8 @@ export function adoptedEffectorMotion(
   joint: Group,
   offset: Vec3,
   rootVelocity: Vec3,
-  angular: (node: Group) => InstanceType<typeof Three.Vector3> | undefined
+  angular: (node: Group) => InstanceType<typeof Three.Vector3> | undefined,
+  linear?: (node: Group) => InstanceType<typeof Three.Vector3> | undefined
 ) {
   const point = new T.Vector3(...offset)
   const velocity = new T.Vector3()
@@ -44,6 +45,8 @@ export function adoptedEffectorMotion(
     velocity.multiply(node.scale).applyQuaternion(node.quaternion)
     const spin = angular(node)
     if (spin) velocity.add(spin.clone().cross(point))
+    const shift = linear?.(node)
+    if (shift) velocity.add(shift)
     point.add(node.position)
     if (node === root)
       return {

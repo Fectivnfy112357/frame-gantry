@@ -31,6 +31,12 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
   type Rates = Map<string, InstanceType<(typeof T)['Vector3']>>
   let rates: Rates | undefined
   let swayVelocity = 0
+  let unavailable: Set<string> | undefined
+  let pelvisVelocity = 0
+  function trackRotation(id: string, x: number, y: number, z: number, dx: number, dy: number, dz: number) {
+    if (rates) rates.set(id, xyzAngularVelocity(T, x, y, dx, dy, dz))
+    return rotation(x, y, z)
+  }
   const swayRotation = (id: string, sway: number, x: Angle, y: Angle = [0, 0], z: Angle = [0, 0]) => {
     const rx = x[0] + x[1] * sway
     const ry = y[0] + y[1] * sway
@@ -72,6 +78,7 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
 
   const half = stride * 0.25
   const legs = actor.dimensions.upperLeg + actor.dimensions.lowerLeg
+  const phaseRate = (tau * speed) / (stride * actor.scale)
   const phaseAt = (seconds: number) => actor.phase + (tau * seconds * speed) / (stride * actor.scale)
   const depthAt = (phase: number) =>
     walking
@@ -89,10 +96,19 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
     const joints: Record<string, JointPose[string]> = {
       head: rotation(gaze.pitch, gaze.yaw, 0, 'YXZ'),
       chest: walking
-        ? rotation(0.075, 0.095 * Math.cos(phase), -0.04 * Math.sin(phase))
+        ? trackRotation(
+            'chest',
+            0.075,
+            0.095 * Math.cos(phase),
+            -0.04 * Math.sin(phase),
+            0,
+            -0.095 * Math.sin(phase) * phaseRate,
+            -0.04 * Math.cos(phase) * phaseRate
+          )
         : swayRotation('chest', sway, seated ? [0.16 + lean, 0] : [0.07 + lean, 0.026], [0, 0.05], [lean, 0.022])
     }
     const depth = depthAt(phase)
+    pelvisVelocity = walking && rates ? 0.028 * Math.sin(phase * 2) * phaseRate : 0
     for (const { side, arm, elbow, thigh, knee, foot } of actor.sides) {
       const p = (((phase / tau + (side < 0 ? 0.5 : 0)) % 1) + 1) % 1
       const swing = Math.cos(p * tau)
@@ -100,14 +116,32 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
       const forward = walking ? (swingFoot ? half * swing : half * (1 - 4 * p)) : seated ? 0 : side * lean
       const down = depth - (walking && swingFoot ? 0.105 * Math.sin((p - 0.5) * tau) : 0)
       // A decorative walk without a support binding does not promise physical contact.
-      const planted = seated ? undefined : hingePose(-knee.position.y, -foot.position.y, forward, down)
+      const swingRate = rates && walking ? -Math.sin(p * tau) * phaseRate : 0
+      const legRates =
+        rates && walking
+          ? {
+              forward: swingFoot ? half * swingRate : (-4 * half * phaseRate) / tau,
+              down: pelvisVelocity - (swingFoot ? 0.105 * Math.cos((p - 0.5) * tau) * phaseRate : 0)
+            }
+          : undefined
+      const planted = seated ? undefined : hingePose(-knee.position.y, -foot.position.y, forward, down, legRates)
+      if (legRates) {
+        const tolerance = Number.EPSILON * Math.max(1, Math.abs(phase / tau))
+        if (Math.min(p, 1 - p, Math.abs(p - 0.5)) <= tolerance || !planted?.rates) unavailable?.add(foot.name)
+        else {
+          const { first, second } = planted.rates
+          rates?.set(thigh.name, new T.Vector3(first, 0, 0))
+          rates?.set(knee.name, new T.Vector3(second, 0, 0))
+          rates?.set(foot.name, new T.Vector3(-first - second, 0, 0))
+        }
+      }
       const first = planted?.first ?? -Math.PI / 2
       const second = planted?.second ?? Math.PI / 2
       joints[thigh.name] = rotation(first, 0, 0)
       joints[knee.name] = rotation(second, 0, 0)
       joints[foot.name] = rotation(-first - second, 0, 0)
       joints[arm.name] = walking
-        ? rotation(0.43 * swing, 0, shoulderRoll(side))
+        ? trackRotation(arm.name, 0.43 * swing, 0, shoulderRoll(side), 0.43 * swingRate, 0, 0)
         : swayRotation(arm.name, sway, seated ? [-0.48, 0] : [0.12, 0.04], [0, 0], [shoulderRoll(side), 0])
       joints[elbow.name] = walking
         ? rotation(-0.48, 0, 0)
@@ -136,7 +170,9 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
     sample: sampleBase
   }
   return (seconds: number, recordRates = false) => {
-    const angular = recordRates && !walking ? new Map<string, InstanceType<(typeof T)['Vector3']>>() : undefined
+    const angular = recordRates ? new Map<string, InstanceType<(typeof T)['Vector3']>>() : undefined
+    const unknown = recordRates ? new Set<string>() : undefined
+    unavailable = unknown
     rates = angular
     if (rates) swayVelocity = 1.45 * Math.cos(swayPhase(seconds))
     try {
@@ -144,9 +180,10 @@ function prepareGroundProfile(T: typeof import('three'), actor: Actor, mode: Gro
       const pose = gestureClip
         ? blendPose(T, actor.rig.id, sampled.joints, [{ clip: gestureClip, seconds }]).pose
         : sampled.joints
-      return { pose, pelvisY: depthAt(phaseAt(seconds)) + 0.07, angular }
+      return { pose, pelvisY: depthAt(phaseAt(seconds)) + 0.07, angular, unknown, pelvisVelocity }
     } finally {
       rates = undefined
+      unavailable = undefined
     }
   }
 }
@@ -160,8 +197,8 @@ export function prepareGroundAction(
   seed: number
 ) {
   const sample = prepareGroundProfile(T, actor, mode, speed, seed)
-  return (seconds: number) => {
-    const adopted = sample(seconds)
+  return (seconds: number, captureRates = false) => {
+    const adopted = sample(seconds, captureRates)
     actor.rig.adopt(adopted.pose)
     actor.pelvis.position.y = adopted.pelvisY
     return adopted
@@ -172,7 +209,13 @@ function mixGroundProfiles(a: ReturnType<ReturnType<typeof prepareGroundProfile>
   const pose = Object.fromEntries(
     Object.entries(a.pose).map(([name, rotation]) => [name, rotation.clone().slerp(b.pose[name]!, t)])
   )
-  return { pose, pelvisY: a.pelvisY + (b.pelvisY - a.pelvisY) * t, angular: undefined }
+  return {
+    pose,
+    pelvisY: a.pelvisY + (b.pelvisY - a.pelvisY) * t,
+    angular: undefined,
+    unknown: undefined,
+    pelvisVelocity: 0
+  }
 }
 
 function easeWindow(seconds: number, [from, to]: readonly [number, number]) {

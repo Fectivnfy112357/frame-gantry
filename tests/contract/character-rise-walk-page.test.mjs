@@ -43,6 +43,14 @@ export default {
       if(camera.isPerspectiveCamera) window.curveSample={source:el.source,heading:curveActor.quaternion.toArray(),
         root:curveActor.position.toArray(),foot:curveFoot.getWorldPosition(new T.Vector3()).toArray()};
     };
+    const straight=o.scene3d.character.crowd([{...intent,label:'walker-native',seed:7,pose:'walk',riseAndWalk:undefined,
+      speed:1.25,path:[[0,0,0],[1,.15,3]]}]);
+    const walker=straight.root.getObjectByName('walker-native');
+    walker.getObjectByName('hip').children.find((item)=>item.isMesh).onAfterRender=(_renderer,_scene,camera)=>{
+      if(camera.isPerspectiveCamera) window.walkSample=straight.adoptedCharacter('walker-native',el.source);
+    };
+    o.scene.add(straight.root);
+    el.straight=straight;
     el.curved=curved;
     o.scene.add(curved.root);
     el.group=group;
@@ -74,6 +82,7 @@ export default {
     el.source=clock.localFrame/clock.fps;
     el.group.setTime(el.source);
     el.curved.setTime(el.source);
+    el.straight.setTime(el.source);
   }
 }`
   )
@@ -118,10 +127,11 @@ export default {
         ({ source, curved }) => {
           window.riseSample = null
           window.curveSample = null
+          window.walkSample = null
           const tl = window.__timelines.rising
           tl.time(source + 0.25, true)
           tl.eventCallback('onUpdate')()
-          const actual = curved ? window.curveSample : window.riseSample
+          const actual = curved === 'walk' ? window.walkSample : curved ? window.curveSample : window.riseSample
           if (!actual) throw new Error('no actual hip draw')
           return actual
         },
@@ -184,6 +194,18 @@ export default {
     assert.ok(Math.hypot(...curvedA.foot.map((v, i) => v - curvedB.foot[i])) < 0.075)
     assert.deepEqual(await slow(3.25, true), curvedA)
     assert.deepEqual(await fast(3.25, true), curvedA)
+    const middleWalk = await fast(0.625, 'walk')
+    const previousWalk = await fast(0.625 - 1 / 120, 'walk')
+    const nextWalk = await fast(0.625 + 1 / 120, 'walk')
+    for (const [i, endpoint] of middleWalk.endpoints.entries()) {
+      assert.ok(endpoint.worldVelocity, endpoint.pointId)
+      const measured = nextWalk.endpoints[i].worldPoint.map(
+        (v, axis) => (v - previousWalk.endpoints[i].worldPoint[axis]) * 60
+      )
+      assert.ok(Math.hypot(...measured.map((v, axis) => v - endpoint.worldVelocity[axis])) < 0.075, endpoint.pointId)
+    }
+    assert.deepEqual(await slow(0.625, 'walk'), middleWalk)
+    assert.deepEqual(await fast(0.625, 'walk'), middleWalk)
     const cold = await mount(24)
     assert.deepEqual(await cold(1.75), snapshots.get(1.75))
     assert.deepEqual(await cold.ownership(), [true, true, true])

@@ -167,7 +167,9 @@ export function bindGroundCrowd(
     body = bindHumanAppearance(T)
   const members = new Set<string>()
   const reads = new Map<string, (seconds: number) => GroundObservation>()
-  const prepareBasis = actors.some((actor) => actor.riseAndWalk !== undefined)
+  const prepareBasis = actors.some(
+    (actor) => actor.riseAndWalk !== undefined || (readScene && actor.pose === 'walk' && actor.path?.length === 2)
+  )
     ? bindFixedActorBasis(T, root)
     : undefined
   let adoptedBasis: ReturnType<NonNullable<typeof prepareBasis>>
@@ -230,7 +232,9 @@ export function bindGroundCrowd(
     })
     let sample: ReturnType<typeof prepareGroundAction>
     let adoptedPose: ReturnType<typeof sample>
-    let readMotion: ((seconds: number, parameter: number) => { finished: boolean; velocity: Vec3 | null }) | undefined
+    let readMotion:
+      | ((seconds: number, parameter: number) => { finished: boolean; velocity: Vec3 | null; headingFixed?: boolean })
+      | undefined
     let adoptedParameter = 0
     let ownedPosition: Vec3 | undefined
     let ownedRotation: Quat | undefined
@@ -262,7 +266,7 @@ export function bindGroundCrowd(
           const { placement, poseSeconds, parameter } = motion.placementAt(seconds)
           adoptedParameter = parameter
           place(placement)
-          return poseAt(poseSeconds)
+          return poseAt(poseSeconds, Boolean(readScene && path.length === 2))
         }
       }
     }
@@ -320,8 +324,9 @@ export function bindGroundCrowd(
       }
       const captured = actor.rig.capturePositions(seconds, targets)
       const angular = adoptedPose.angular
-      const hold = motion?.velocity?.every((value) => value === 0) === true
-      const basis = angular && hold ? adoptedBasis?.() : null
+      const heldRoot = windows && motion?.velocity?.every((value) => value === 0) === true
+      const knownRootVelocity = motion?.headingFixed || heldRoot ? motion?.velocity : null
+      const basis = angular && knownRootVelocity ? adoptedBasis?.() : null
       const rates =
         basis && angular
           ? new Map([...angular].map(([joint, velocity]) => [actor.rig.joint(joint), velocity]))
@@ -341,8 +346,16 @@ export function bindGroundCrowd(
         endpoints: targets.map(({ name, joint, offset }, i) => {
           const worldPoint = captured.points[i]!
           let worldVelocity: Vec3 | null = null
-          if (basis && rates) {
-            const local = adoptedEffectorMotion(T, actor.root, joint, offset, [0, 0, 0], (node) => rates.get(node))
+          if (basis && rates && knownRootVelocity && !adoptedPose.unknown?.has(joint.name)) {
+            const local = adoptedEffectorMotion(
+              T,
+              actor.root,
+              joint,
+              offset,
+              knownRootVelocity,
+              (node) => rates.get(node),
+              (node) => (node === actor.pelvis ? new T.Vector3(0, adoptedPose.pelvisVelocity, 0) : undefined)
+            )
             if (local) {
               const predicted = basis.point(local.expectedPoint)
               const velocity = basis.velocity(local.velocity)

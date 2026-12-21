@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { rngStream } from '@framegantry/det'
 import type { GroundActor } from '../../../packages/engine/scene3d/src/character/crowd.ts'
 import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 
@@ -388,4 +389,72 @@ test('seated and standing holds publish the adopted hand velocities from the sam
     assert.ok(sample(1.25).endpoints.every((e: { worldVelocity: unknown }) => e.worldVelocity === null))
     scene.remove(parent)
   }
+})
+
+test('a straight native walker publishes true transported toe and palm rates away from contact boundaries', () => {
+  const scene = new T.Scene()
+  const kit = vendor.bind({ 'color.accent': '#ff0000' }, { readScene: () => scene })
+  const color = new T.MeshBasicMaterial()
+  const seed = 7
+  const actor = {
+    seed,
+    height: 1.8,
+    speed: 1.25,
+    label: 'walker-rate',
+    pose: 'walk',
+    position: [0, 0, 0],
+    path: [
+      [0, 0, 0],
+      [1, 0.15, 3]
+    ],
+    skin: color,
+    hair: color,
+    outfit: color,
+    trim: color
+  }
+  const ground = kit.character.crowd([actor])
+  const holder = new T.Group()
+  holder.position.set(4, 2, 1)
+  holder.rotation.y = 0.6
+  holder.scale.setScalar(1.4)
+  holder.add(ground.root)
+  scene.add(holder)
+  const observe = (time: number) => {
+    ground.setTime(time)
+    return ground.adoptedCharacter('walker-rate', time)
+  }
+  for (const time of [0.325, 0.625, 0.951, 1.4]) {
+    const h = 1e-6
+    const a = observe(time - h),
+      b = observe(time + h),
+      mid = observe(time)
+    for (const [i, endpoint] of mid.endpoints.entries()) {
+      assert.ok(endpoint.worldVelocity)
+      const left = new T.Vector3(...a.endpoints[i].worldPoint)
+      const right = new T.Vector3(...b.endpoints[i].worldPoint)
+      const measured = right.sub(left).multiplyScalar(0.5 / h)
+      assert.ok(
+        measured.distanceTo(new T.Vector3(...endpoint.worldVelocity)) < 2e-7,
+        JSON.stringify({ time, id: endpoint.pointId, measured: measured.toArray(), actual: endpoint.worldVelocity })
+      )
+    }
+    assert.deepEqual(observe(time), mid)
+  }
+  const worldActor = ground.root.getObjectByName('walker-rate')!
+  const phaseCycles = rngStream(seed, 'walker-rate.gait.phase').next()
+  const stride = Math.min(1.12, 0.52 + 0.44 * actor.speed)
+  const boundary = ((Math.ceil(phaseCycles * 2) / 2 - phaseCycles) * stride * worldActor.scale.y) / actor.speed
+  const cusp = observe(boundary)
+  assert.ok(
+    cusp.endpoints
+      .filter((e: { pointId: string }) => e.pointId.startsWith('toe'))
+      .every((e: { worldVelocity: unknown }) => e.worldVelocity === null)
+  )
+  assert.ok(
+    cusp.endpoints
+      .filter((e: { pointId: string }) => e.pointId.startsWith('palm'))
+      .every((e: { worldVelocity: unknown }) => e.worldVelocity !== null)
+  )
+  holder.position.x += 1
+  assert.ok(observe(0.625).endpoints.every((e: { worldVelocity: unknown }) => e.worldVelocity === null))
 })
