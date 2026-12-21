@@ -404,6 +404,26 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     await item.release(item.value)
   }
   let disposed = false
+  let disposal: Promise<void> | undefined
+  const activeRetirements = new Set<Promise<void>>()
+  function trackRetirement(work: () => Promise<void>) {
+    // Register before invoking user release hooks. The tracking observer
+    // removes settled work; the returned promise still belongs to its caller.
+    let resolve!: () => void
+    let reject!: (error: unknown) => void
+    const job = new Promise<void>((accepted, refused) => {
+      resolve = accepted
+      reject = refused
+    })
+    activeRetirements.add(job)
+    const forget = () => {
+      activeRetirements.delete(job)
+    }
+    void job.then(forget, forget)
+    // Keep the resource marked released before yielding to another producer.
+    void work().then(resolve, reject)
+    return job
+  }
   // Version denotes reusable input content. A stamp denotes the lifetime of this selection:
   // selecting A again after B must not revive handles or writes from the first A.
   const currentStamps = new Map<string, VersionStamp>()
@@ -469,7 +489,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
             const item = { value, release }
             if (resource(value) && (borrows.has(value) || [...cache.values()].some((entry) => entry.value === value)))
               approvedRetirements.unshift(item)
-            else await releaseOnce(item)
+            else await trackRetirement(() => releaseOnce(item))
           }
           throw new Error('E_DOMAIN_STALE: ' + key)
         }
@@ -514,6 +534,9 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     if (!approvedRetirements.length && !delayedReleaseErrors.length) return
     const pending = approvedRetirements.splice(0)
     const errors = delayedReleaseErrors.splice(0)
+    await trackRetirement(() => releaseBatch(pending, errors))
+  }
+  async function releaseBatch(pending: Retirement[], errors: unknown[]) {
     // Entries enter this queue only after a host commit, or if they were never published.
     // Completion of a borrow may reclaim those entries, not a newer pending host binding.
     for (const item of pending) {
@@ -541,12 +564,28 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
   }
   return {
     releaseRetired,
-    async dispose() {
-      if (disposed) return
+    dispose() {
+      if (disposal) return disposal
       disposed = true
       currentStamps.clear()
       desiredStamps.clear()
-      await releaseRetired()
+      // Wait for owners that already started or claimed a release, as well as
+      // this disposal's own drain. Timed-out work with a live borrow retains
+      // its lease and reclaims separately when it eventually settles.
+      const pending = [...activeRetirements]
+      // Publish the disposal promise before invoking more release hooks.
+      disposal = Promise.resolve().then(async () => {
+        const results = await Promise.allSettled([...pending, releaseRetired()])
+        const errors = results.flatMap((result) => {
+          if (result.status === 'fulfilled') return []
+          const error = result.reason
+          return error instanceof AggregateError && error.message.startsWith('E_DOMAIN_RELEASE:')
+            ? error.errors
+            : [error]
+        })
+        if (errors.length) throw new AggregateError(errors, 'E_DOMAIN_RELEASE: scheduler disposal failed')
+      })
+      return disposal
     },
     async prepare(request: readonly ResolvedDomainNode[]) {
       if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')

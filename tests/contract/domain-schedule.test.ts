@@ -1438,3 +1438,77 @@ test('异步准备不读取用户在途中改写的依赖或污染原关系的�
   assert.equal(back.readPrepared(identity('out')), 11)
   assert.equal(back.versionOf(identity('out')), first.versionOf(identity('out')))
 })
+
+test('disposal observes an already started asynchronous retirement and its own release exactly once', async () => {
+  for (const failing of [false, true]) {
+    const scheduler = createDomainScheduler()
+    const started = signalGate()
+    const finish = signalGate()
+    const oldFailure = new Error('already retiring')
+    const newFailure = new Error('closed live result')
+    const releases = { old: 0, current: 0 }
+    await scheduler.prepare([
+      reviewNode(
+        'res',
+        'old',
+        () => ({}),
+        async () => {
+          releases.old++
+          started.resolve()
+          await finish.promise
+          if (failing) throw oldFailure
+        }
+      )
+    ])
+    await scheduler.prepare([
+      reviewNode(
+        'res',
+        'current',
+        () => ({}),
+        () => {
+          releases.current++
+          if (failing) throw newFailure
+        }
+      )
+    ])
+    const retiring = scheduler.releaseRetired()
+    const prior = Promise.allSettled([retiring])
+    await started.promise
+    let disposed = false
+    const close = scheduler.dispose()
+    const outcome = Promise.allSettled([close])
+    void close.then(
+      () => {
+        disposed = true
+      },
+      () => {
+        disposed = true
+      }
+    )
+    try {
+      assert.equal(close, scheduler.dispose())
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      assert.equal(disposed, false, 'cannot close while an earlier retirement is running')
+    } finally {
+      finish.resolve()
+      await Promise.all([prior, outcome])
+    }
+    assert.equal(scheduler.dispose(), close)
+    assert.deepEqual(releases, { old: 1, current: 1 })
+    const [old] = await prior
+    const [closed] = await outcome
+    if (failing) {
+      assert.equal(old!.status, 'rejected')
+      assert.equal(closed!.status, 'rejected')
+      assert.deepEqual(
+        (old as PromiseRejectedResult).reason.errors,
+        [oldFailure],
+        'original caller owns its own report'
+      )
+      assert.deepEqual((closed as PromiseRejectedResult).reason.errors, [oldFailure, newFailure])
+    } else {
+      assert.equal(old!.status, 'fulfilled')
+      assert.equal(closed!.status, 'fulfilled')
+    }
+  }
+})
