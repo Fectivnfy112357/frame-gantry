@@ -4,7 +4,7 @@
 
 ## 从帧序列得到影片
 
-`encodeFrames` 读取最终帧。编码前核对尺寸、帧率与帧数，分段输入还要检查拼接顺序。封装后由 [媒体探测](../../packages/engine/postprocess/src/probe.ts) 复查视频流、色彩标记、时间基和音轨。文件存在不能替代这些检查。
+[`@framegantry/postprocess` 的 `encodeFrames`](../../packages/engine/postprocess/src/encode.ts) 读取最终帧。编码前核对尺寸、帧率与帧数，分段输入还要检查拼接顺序。封装后由 [媒体探测](../../packages/engine/postprocess/src/probe.ts) 复查视频流、色彩标记、时间基和音轨。文件存在不能替代这些检查。
 
 多音轨先 [混音](../../packages/engine/postprocess/src/mix.ts)，再做 [响度处理](../../packages/engine/postprocess/src/loudnorm.ts)。短音轨需覆盖至视频结束。目标响度和真峰值取自 [项目配置](../reference/thresholds.md)。以最终成片的解码复测为准，输入素材的测量值不能代替输出值。
 

@@ -1,33 +1,41 @@
 # 图层、色彩与曝光
 
-## 显示层与场景层
+## 颜色与顺序
 
-DOM、Pixi 和显示参考素材按 sRGB 处理。三维场景在线性空间整合光照，再映射与编码一次。场景层调色只作用于相应三维输入，全片调色对已合成的帧执行。没有匹配场景时须拒绝场景级 LUT。
+Three 场景在线性光中整合后按 [v1 场景映射](../../packages/engine/compiler/src/color/v1.ts) 映射并编码一次。场景 LUT 只修改它所绑定的三维输出；矢量、栅格、Pixi 和显示参考为 sRGB。光照域不是画布读回色域：8 位显示数据不能用作线性 HDR 源。
 
-[场景映射](../../packages/engine/compiler/src/color/v1.ts) 用亮度 `Y = dot(C, [0.2126, 0.7152, 0.0722])` 求 `L = Y / (1 + Y)` 和 `C1 = C / (1 + Y)`。若最大通道超过 1，按 `L + (C1 - L) × (1 - L) / (max(C1) - L)` 收回色域。保留高亮中间值，防止映射前被八位缓冲裁掉。透明像素输出透明黑，在输出端重新预乘。
+[层捕获](../../packages/engine/runtime/src/layers.ts) 保留图层身份，[后处理合成](../../packages/engine/postprocess/src/layers.ts) 按绑定的层序消费它们。不把跨画布层序当成跨视口深度。透明空窗必须有实际像素证据；没有空窗是未证实，不是通过。LUT 由[调色解析](../../packages/engine/compiler/src/color/grade.ts)核查指定作用域；文件摘要证明原文件，而非色格的解释结果。
 
-## 分层合成
+## 局部原生图层效果
 
-[层捕获](../../packages/engine/runtime/src/layers.ts) 保留实例与图层绑定。[后处理合成](../../packages/engine/postprocess/src/layers.ts) 应用图层顺序和调色。检查透明捕获时需要窗口内确有空帧才能证明背景透明。没有空窗口时结论仍为未证实。
+[效果计划](../../packages/engine/compiler/src/adapters/layer-effects.ts) 的图层说明包括实际尺寸、像素密度、局部到输出变换、色域、透明度、有效边界和所有者。操作作用于同一挂载的原生输出，不对普通 DOM 截图，也不让邻层的像素充当输入。
 
-LUT 只接受 `fglut/1.1.0`。`scope` 明示作用于 `scene`、`film` 或 `layers`，仅 `layers` 允许且必须指定非空图层列表。全片或选中显示参考层时必须声明 `includesDisplayReference: true`。
+```ts
+const effects = [
+  { kind: 'crop', rect: [20, 12, 80, 48] },
+  { kind: 'blur', footprintPx: 4 }
+] as const
+```
 
-LUT 文件摘要核对原始文件内容，解析器对条目字节的摘要用途不同。更改文件名或内部名称时核对清单中的路径、字节数与文件摘要。参见 [全片与场景调色测试](../../tests/contract/layer-grading.test.ts)。
+| 原生输出 | 引擎适配器 |
+| --- | --- |
+| 矢量原子 | [局部矢量画面](../../packages/engine/compiler/src/adapters/vector-surface.ts) 直接绘制图元；发光用同坐标的 `emissive` 原子 |
+| 栅格 | [`bindRasterPage(owner).applyEffects(image, chain, emissive?)`](../../packages/engine/compiler/src/adapters/raster-page.ts) 只处理本次签发、同尺寸的发光图；返回图像与裁剪后位置 |
+| Pixi 纹理 | [`texture({ width, height, effects })`](../../packages/engine/compiler/src/adapters/pixi-page.ts) 用本挂载上传的纹理，泛光需和底图一起提交 `emissive`；实际滤波在本精灵所有的原生渲染目标上做 |
+| Three 合成目标 | [Three 适配器的 `layerEffects(chain, { emissive: [mesh] })`](../../packages/engine/compiler/src/adapters/three-page.ts) 读取本场景实际合成目标；泛光只读点名且采用的自发光网格 |
 
-## 曝光采样
+裁剪用半开整数矩形，持续约束整条链。先裁再模糊不读取被裁像素，先模糊再裁能在可见区保留来自邻近像素的柔边。模糊足迹是每轴原生像素的最大读距，颜色在线性光中按预乘透明度处理。泛光为 `{kind:'glow', footprintPx, gain}`，只消费显式发光源；缺源、跨挂载或超原生容量会拒绝。关闭效果不分配中间目标。GPU 路径按需复用暂存目标并随挂载释放；Pixi 缓存只在原纹理、裁界和挂载仍有效时复用。不包含通用拖影、深度／速度滤镜或任意屏幕输出读取。
 
-[曝光计划](../../packages/engine/compiler/src/exposure.ts) 根据帧、镜头边界和快门定义采样窗口。[捕获执行](../../packages/engine/runtime/src/exposure-capture.ts) 在独立目录保存子帧。不能把多个子帧时间舍入为同一个整帧。检查快速运动时同时查看镜头内的位移和镜头边界，区分拖影与跨镜污染。
+## 快门曝光与显示参考
 
-整景曝光目前接受像素对齐的纯色 DOM 矩形、不透明画布底色，以及已验证的 SVG 填充覆盖。SVG 仅接受像素对齐、不缩放的独立视口内，直接的无描边纯色圆与路径；浏览器提供逐行 8 位抗锯齿遮罩，作用于线性预乘颜色。由 `authoring.solve.typography` 生成、通过 `dom.vectorLayer` 挂载的字体轮廓也可按这些规则合成；普通 DOM/SVG 文本不在支持范围内。每个时刻按宿主的堆叠顺序先计算覆盖：全不透明矩形保留原捕获路径；有半透明矩形或覆盖遮罩时，先用线性预乘的源覆盖计算合成，再编码为捕获用的 sRGB 8 位 PNG。捕获执行对各张已合成 PNG 解码、线性预乘后再累加。这个入口会在接受采样结果前用 `E_EXPOSURE_LINEAR_COMPOSITION` 拒绝无法证明合成顺序或覆盖的绘制，例如文本、SVG 描边与未知效果、未验证的 GPU 画布、混合模式、缩放变换或半透明组。已验证的 Three 画布可参与整景曝光：要求当前子帧、独立原生像素映射、整张读回均不透明。多个独立视口按宿主实际画布、裁剪和堆叠顺序合成；它们只共享图层顺序，不合并跨实例深度。已验证画布逐个读回，只保留每像素最上方的不透明 GPU 颜色和层序，不保留全部画布的副本。单个不透明 Three 画布内，可接受一片通过检查的平面半透明表面；它在同一相机及视口中与不透明几何共用深度缓冲，在线性光中混合，读回整张画布仍须不透明。不接受多片半透明表面、未经验证的透明或透射材质、透明输出画布、Pixi、无法确认层序的画布，以及需要跨画布共享深度的场景。首个 GPU 输入也是显示用 sRGB 8 位数据，不代表场景光照量已线性读回。该限制不影响普通渲染。首次量化仍在样本 PNG 边界，不代表 HDR 或透明输出已实现。
+[`exposureCapturePlan`](../../packages/engine/compiler/src/exposure.ts) 由帧、镜头边界和快门生成取样时间。[运行时曝光采集](../../packages/engine/runtime/src/exposure-capture.ts) 在独立目录逐样本取帧，进行 sRGB 解码和线性预乘累加；不同子帧不会舍入到同一整数帧。技术段只决定该段交付的帧，不改变绝对取样或冒充硬切；复用要求产物、参数、环境和所有帧证据一致。
 
-整景曝光可按技术分段出片。分段只决定哪些输出帧由这一段交付，不改变绝对取样时刻或把技术段界当作硬切。快门段与原始捕获分开保存；只有同产物、同曝光设置、同捕获环境且逐帧摘要与完成凭据一致才复用。中断后重新生成不完整或无凭据的快门段；部分帧不会组装成成功结果。
+引擎按 [`CompileOptions.displayReferenceInstances`](../../packages/engine/compiler/src/index.ts) 将显式选中的显示参考实例独立成页。通过 [`renderArtifact`](../../packages/engine/runtime/src/render-segments.ts) 执行时，显示参考不进快门积分，在输出整帧时刻独立捕获，再在线性光中后叠。场景 LUT 不应用到这些参考层；显式包含显示参考的全片 LUT 仍可最后处理。
 
-通过 SDK 显式列为显示参考的 DOM 实例不参与快门采样。场景子帧先按快门权重累加，再在输出整帧时刻单独捕获一次透明字幕／界面，在线性光中盖到场景上。它不读取场景深度，不经过仅作用于 Three 的场景 LUT；显式包含显示参考的全片 LUT 仍在最后执行。未显式列出的实例保留原有时间行为。选项及用法见[装配 SDK](../../packages/sdk/api/docs/assembly-sdk.md#曝光后叠字幕和界面)。
-
-现有分层调色需要分别捕获图层，不能在每个采样时刻把正确调色的层合成后再积分，因此与快门曝光同时使用会在捕获前返回 `E_EXPOSURE_LAYER_ORDER`。可以分层调色而不启用曝光，或用整片合成页执行曝光而不做分层调色；全片调色仍可在曝光帧之后执行。
+整景快门只接受有证据的覆盖和层序，如合格的不透明 Three 画布、纯色 DOM 及受支持的 SVG 填充。Pixi、任意文字、未知滤镜和跨画布共享深度未获支持；分层 LUT 与该快门路径同时启用返回 `E_EXPOSURE_LAYER_ORDER`。真正改变像素的 Three 局部滤镜不能冒充不透明曝光源，也不能与同帧依赖最终可见主体的自动对焦同时使用；将其作为独立图层处理。覆盖全画幅的无效裁剪保留直接画面和对焦证据。
 
 ## 视图遮挡查证
 
-遮挡查证只读取当前主视图的真实深度附件。每块取最大深度；只要有一个像素没有被更近的物体覆盖，就不判为完全遮挡。临时目标由渲染器单独持有，按需创建、逐次清零、卸载时销毁；回读失败不沿用上一帧结果。
+[深度规约](../../packages/engine/compiler/src/adapters/camera-depth-reduction.ts) 只读取当前主视图的已采用深度附件。每块取最大深度；只要一个像素仍可见，就不能证明完全遮挡。采样须绑定同一已提交视图和实际对象；对滤镜改写、附件不可靠或不能证实的输出报告未知。临时目标按需分配、逐次清零、卸载释放，不拿上一帧读回冒充。
 
 [返回文档目录](../README.md)
