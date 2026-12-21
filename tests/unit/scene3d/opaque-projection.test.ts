@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createOpaqueGeometryIndex } from '../../../packages/engine/scene3d/src/camera/opaque-index.ts'
 import { projectOpaqueAnchor } from '../../../packages/engine/scene3d/src/camera/opaque-projection.ts'
+import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
 
 function fixture(camera = new THREE.PerspectiveCamera(48, 1, 0.5, 20)) {
   const scene = new THREE.Scene()
@@ -466,4 +467,91 @@ test('tracked mesh bounds find the cropped, still-painted child without reusing 
   drawn = [detail, root]
   assert.equal(read(1).visibility.kind, 'visible')
   assert.equal(marks[0]!.bounds.seconds, 1)
+})
+
+test('the scene binding certifies only the published draw membership of an enrolled named group', () => {
+  const { scene, camera, panel } = fixture()
+  const group = new THREE.Group()
+  group.name = 'tracked-parts'
+  scene.add(group)
+  group.add(panel)
+  const detail = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial())
+  detail.name = 'detail'
+  detail.position.set(0.4, 0, 1.5)
+  detail.frustumCulled = false
+  group.add(detail)
+
+  let draws = [panel, detail]
+  type Visibility = ReturnType<typeof projectOpaqueAnchor>['visibility']
+  type Bounds = { min: readonly number[]; max: readonly number[] }
+  let observed: Visibility | undefined
+  let bounds: Bounds | undefined
+  const bound = install({ THREE }).bind(
+    {},
+    {
+      readView: () => camera,
+      readScene: () => scene,
+      ownsOpaqueUpload: () => true,
+      readPaint: (mesh: object) => draws.some((item) => item === mesh),
+      paintSize: () => draws.length,
+      readTrackingDraws: () => draws,
+      paintDepthBits: () => 24,
+      certifyProjection(
+        _result: ReturnType<typeof projectOpaqueAnchor>,
+        visibility: Visibility,
+        _target?: object,
+        _distance?: number,
+        tracked?: { bounds: Bounds }
+      ) {
+        observed = visibility
+        bounds = tracked?.bounds
+      }
+    }
+  )
+  const upload = (mesh: typeof panel) => {
+    mesh.geometry.attributes.position!.onUploadCallback()
+    mesh.geometry.index!.onUploadCallback()
+  }
+  const read = (): { observed?: Visibility; bounds?: Bounds } => {
+    observed = undefined
+    bounds = undefined
+    scene.updateMatrixWorld(true)
+    bound.projectOpaqueAnchor(
+      [0, 0, 0],
+      { width: 480, height: 480 },
+      {
+        objectId: group.name,
+        resultName: 'screen',
+        viewId: 'shot',
+        seconds: 1
+      }
+    )
+    return { observed, bounds }
+  }
+
+  assert.deepEqual(read().observed, { kind: 'unknown', reason: 'no-occluder-set' })
+  bound.observeOpaqueMesh(group)
+  upload(panel)
+  upload(detail)
+  assert.equal(read().observed?.kind, 'visible')
+  assert.deepEqual(read().bounds?.min, [-1, -1, 1])
+  assert.deepEqual(read().bounds?.max, [1.4, 1, 1.5])
+
+  const newPart = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial())
+  newPart.name = 'added-part'
+  newPart.position.set(-0.3, 0, 2)
+  newPart.frustumCulled = false
+  group.add(newPart)
+  draws = [panel, detail, newPart]
+  assert.equal(read().observed?.kind, 'unknown', 'a drawn but unenrolled child makes the group incomplete')
+  assert.equal(read().bounds, undefined)
+  bound.observeOpaqueMesh(group)
+  upload(newPart)
+  assert.equal(read().observed?.kind, 'visible')
+  assert.equal(read().bounds?.max[2], 2)
+
+  newPart.name = 'detail'
+  bound.observeOpaqueMesh(group)
+  assert.equal(read().observed?.kind, 'unknown', 'a duplicate published member name is ambiguous')
+  assert.equal(read().bounds, undefined)
 })

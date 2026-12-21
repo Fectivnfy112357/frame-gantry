@@ -139,7 +139,7 @@ export function install(
     const opaqueIndex = createOpaqueGeometryIndex(THREE, ownsOpaqueUpload)
     // An ID can only claim its enrolled mesh during this mount. Reused
     // names cannot revive proof for another object generation.
-    const opaqueObjects = new Map<string, WeakRef<{ name: string }> | null>()
+    const opaqueObjects = new Map<string, WeakRef<{ name: string; isGroup?: boolean }> | null>()
     const { motion: componentMotion, geom } = bindComponentDomains(THREE)
     const { motion: scheduledMotion, ...otherDomains } = domains
     const kit = {
@@ -285,14 +285,23 @@ export function install(
       bindings,
       ...createStaging(THREE, geom.batch),
       geom,
-      observeOpaqueMesh(mesh: any) {
-        let scene = mesh
+      observeOpaqueMesh(subject: any) {
+        let scene = subject
         while (scene?.parent) scene = scene.parent
-        if (!mesh?.isMesh || !scene || scene !== readScene?.()) return
-        opaqueIndex.observe(mesh)
-        if (!readPaint || typeof mesh.name !== 'string' || !mesh.name) return
-        if (!opaqueObjects.has(mesh.name)) opaqueObjects.set(mesh.name, new WeakRef(mesh))
-        else if (opaqueObjects.get(mesh.name)?.deref() !== mesh) opaqueObjects.set(mesh.name, null)
+        if (!scene || scene !== readScene?.() || (!subject?.isMesh && !subject?.isGroup)) return
+        function enroll(node: any) {
+          if (node.isMesh) opaqueIndex.observe(node)
+          if (!readPaint || typeof node.name !== 'string' || !node.name) return
+          if (!opaqueObjects.has(node.name)) opaqueObjects.set(node.name, new WeakRef(node))
+          else if (opaqueObjects.get(node.name)?.deref() !== node) opaqueObjects.set(node.name, null)
+        }
+        enroll(subject)
+        // The caller selects the group; membership must still be checked against
+        // the actual main-view draw inventory, not inferred from a scene search.
+        if (subject.isGroup)
+          subject.traverse((child: any) => {
+            if (child.isMesh) enroll(child)
+          })
       },
       // Call from a published result reader: the host has locked the producer's current view.
       projectOpaqueAnchor: (
@@ -303,21 +312,34 @@ export function install(
         const view = readView?.()
         const scene = readScene?.()
         const trackingDraws = readTrackingDraws?.()
+        const enrolled = opaqueObjects.get(identity.objectId)?.deref()
+        const mesh = enrolled?.name === identity.objectId ? enrolled : undefined
         const result =
-          trackingDraws !== undefined
+          trackingDraws !== undefined || mesh?.isGroup
             ? projectScreenPoint(THREE, view, point, viewport, identity)
             : projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex)
         if (certifyProjection && readPaint && paintSize && trackingDraws !== null) {
-          const enrolled = opaqueObjects.get(identity.objectId)?.deref()
-          const mesh = enrolled?.name === identity.objectId ? enrolled : undefined
           let axisDistance: number | undefined
           let tracked: { bounds: WorldBounds; pixel: [number, number] } | undefined
-          const isTrackedDraw = (candidate: object) => {
+          const belongsToSubject = (candidate: object) => {
             if (!mesh) return false
-            let node = candidate as { name?: string; parent?: object }
-            if (!node.name || opaqueObjects.get(node.name)?.deref() !== node) return false
+            let node = candidate as { parent?: object }
             while (node !== mesh && node.parent) node = node.parent
             return node === mesh
+          }
+          const isTrackedDraw = (candidate: object) => {
+            const node = candidate as { name?: string }
+            return !!node.name && opaqueObjects.get(node.name)?.deref() === node && belongsToSubject(candidate)
+          }
+          if (
+            mesh?.isGroup &&
+            (!trackingDraws || trackingDraws.some((draw) => belongsToSubject(draw) && !isTrackedDraw(draw)))
+          ) {
+            // A new or renamed descendant is not silently treated as another
+            // object. Reporting bounds for only the remaining proven children
+            // would assign a false focus and visibility to the whole group.
+            certifyProjection(result, result.visibility)
+            return result
           }
           const verified = projectOpaqueAnchor(THREE, view, scene, point, viewport, identity, opaqueIndex, {
             target: mesh,
