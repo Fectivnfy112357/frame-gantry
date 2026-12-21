@@ -36,12 +36,18 @@ export default {
     window.riseErrors=cases.map((input)=>{try{o.scene3d.character.crowd([input]);return false;}catch(e){return /E_CHARACTER_RISE_WALK/.test(e.message);}});
     const group=o.scene3d.character.crowd([intent]);
     const curved=o.scene3d.character.crowd([{...intent,label:'curved',seed:8,height:1.72,position:[0,0,0],
-      path:[[0,0,0],[1,0,-2],[0,0,-4]],riseAndWalk:{rise:[.4,.8],walkIn:[1,5]}}]);
+      path:[[0,0,0],[1,0,-2],[0,0,-4]],riseAndWalk:{rise:[.4,.8],walkIn:[1,3.5]}}]);
     const curveActor=curved.root.getObjectByName('curved'), curveHip=curveActor.getObjectByName('hip');
+    window.exactCurveKnot=()=>{
+      const path=new T.CatmullRomCurve3([[0,0,0],[1,0,-2],[0,0,-4]].map(p=>new T.Vector3(...p)));
+      const time=1+path.getLengths()[150];
+      curved.setTime(time);
+      return curved.adoptedCharacter('curved',time);
+    };
     const curveFoot=curveActor.getObjectByName('footL');
     curveHip.children.find((item)=>item.isMesh).onAfterRender=(_renderer,_scene,camera)=>{
       if(camera.isPerspectiveCamera) window.curveSample={source:el.source,heading:curveActor.quaternion.toArray(),
-        root:curveActor.position.toArray(),foot:curveFoot.getWorldPosition(new T.Vector3()).toArray()};
+        observed:curved.adoptedCharacter('curved',el.source),root:curveActor.position.toArray(),foot:curveFoot.getWorldPosition(new T.Vector3()).toArray()};
     };
     const straight=o.scene3d.character.crowd([{...intent,label:'walker-native',seed:7,pose:'walk',riseAndWalk:undefined,
       speed:1.25,path:[[0,0,0],[1,.15,3]]}]);
@@ -90,7 +96,7 @@ export default {
     return compileAssembly(
       {
         assemblyVersion: 'qpa/1.1.0',
-        composition: { id: 'rising', width: 320, height: 180, fps, durationFrames: 4 * fps, seed: 7 },
+        composition: { id: 'rising', width: 320, height: 180, fps, durationFrames: 6 * fps, seed: 7 },
         theme: { base: 'engine-fixture' },
         components: [
           {
@@ -105,6 +111,7 @@ export default {
         root: project,
         outDir: join(project, 'capture-' + fps),
         toolchainRoot,
+        subframe: true,
         packagedComponentRoot: engineComponentRoot,
         theme: fixtureTheme(),
         themeId: 'engine-fixture'
@@ -119,7 +126,7 @@ export default {
     const { artifact } = await build(fps)
     const page = await browser.newPage()
     await page.setViewport({ width: 320, height: 180 })
-    await page.goto(pathToFileURL(artifact.entry).href)
+    await page.goto(pathToFileURL(artifact.exposurePage).href)
     await page.evaluate(() => window.__ready)
     assert.deepEqual(await page.evaluate(() => window.riseErrors), [true, true, true, true])
     const read = (source, curved = false) =>
@@ -138,6 +145,7 @@ export default {
         { source, curved }
       )
     read.ownership = () => page.evaluate(() => window.riseOwnership())
+    read.knot = () => page.evaluate(() => window.exactCurveKnot())
     return read
   }
   try {
@@ -164,6 +172,8 @@ export default {
         assert.ok(Math.hypot(...rates.palmR) > 1e-4)
         assert.deepEqual(rates.toeL, [0, 0, 0])
         assert.deepEqual(rates.toeR, [0, 0, 0])
+      } else if (t === 2.5) {
+        assert.ok(point.observed.endpoints.every(({ worldVelocity }) => worldVelocity?.every(Number.isFinite)))
       } else assert.ok(point.observed.endpoints.every(({ worldVelocity }) => worldVelocity === null))
 
       assert.deepEqual(point, await fast(t))
@@ -194,6 +204,27 @@ export default {
     assert.ok(Math.hypot(...curvedA.foot.map((v, i) => v - curvedB.foot[i])) < 0.075)
     assert.deepEqual(await slow(3.25, true), curvedA)
     assert.deepEqual(await fast(3.25, true), curvedA)
+    assert.ok(curvedA.observed.endpoints.every(({ worldVelocity }) => worldVelocity === null))
+    for (const t of [3.8125, 4.390625]) {
+      const middle = await fast(t, true)
+      const previous = await fast(t - 1e-5, true)
+      const next = await fast(t + 1e-5, true)
+      assert.equal(middle.observed.phase, 'walking')
+      assert.ok(Math.hypot(...next.heading.map((v, axis) => v - previous.heading[axis])) > 1e-8)
+      for (const [i, endpoint] of middle.observed.endpoints.entries()) {
+        assert.ok(endpoint.worldVelocity, endpoint.pointId)
+        const measured = next.observed.endpoints[i].worldPoint.map(
+          (value, axis) => (value - previous.observed.endpoints[i].worldPoint[axis]) / (next.source - previous.source)
+        )
+        assert.ok(Math.hypot(...measured.map((v, axis) => v - endpoint.worldVelocity[axis])) < 3e-5, endpoint.pointId)
+      }
+      assert.deepEqual(await slow(t, true), middle)
+      assert.deepEqual(await fast(t, true), middle)
+    }
+    const knot = await fast.knot()
+    assert.equal(knot.phase, 'walking')
+    assert.equal(knot.root.sourceVelocity, null)
+    assert.ok(knot.endpoints.every(({ worldVelocity }) => worldVelocity === null))
     const middleWalk = await fast(0.625, 'walk')
     const previousWalk = await fast(0.625 - 1 / 120, 'walk')
     const nextWalk = await fast(0.625 + 1 / 120, 'walk')

@@ -382,7 +382,7 @@ test('seated and standing holds publish the adopted hand velocities from the sam
       assert.equal(positive, 2)
       assert.deepEqual(sample(time), mid)
     }
-    for (const time of [0.5, 0.75, 1, 1.5, 1.75, 2, 2.3])
+    for (const time of [0.5, 0.75, 1, 1.5, 1.75, 2])
       assert.ok(sample(time).endpoints.every((e: { worldVelocity: unknown }) => e.worldVelocity === null))
     sample(1.25)
     parent.position.x += 1

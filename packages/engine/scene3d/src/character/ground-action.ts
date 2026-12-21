@@ -234,7 +234,7 @@ export function prepareRiseAndWalk(
   const sit = prepareGroundProfile(T, actor, 'sit', speed, seed)
   const stand = prepareGroundProfile(T, actor, 'stand', speed, seed)
   const walk = prepareGroundProfile(T, actor, 'walk', speed, seed)
-  return (seconds: number, walkingSeconds: number) => {
+  return (seconds: number, walkingSeconds: number, recordWalkingRates = false) => {
     const { rise, walkIn } = intent
     const sample =
       seconds <= rise[0]
@@ -245,7 +245,7 @@ export function prepareRiseAndWalk(
             ? stand(seconds, seconds > rise[1] && seconds < walkIn[0])
             : seconds < walkIn[1]
               ? mixGroundProfiles(stand(seconds), walk(walkingSeconds), easeWindow(seconds, walkIn))
-              : walk(walkingSeconds)
+              : walk(walkingSeconds, recordWalkingRates && seconds > walkIn[1])
     actor.rig.adopt(sample.pose)
     actor.pelvis.position.y = sample.pelvisY
     return sample

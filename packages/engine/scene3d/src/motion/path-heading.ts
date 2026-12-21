@@ -27,6 +27,21 @@ export function cubicTangent([a, b, c]: Cubic, fraction: number) {
     .addScaledVector(c, (3 * u * u - 6 * u + 2) / 2)
 }
 
+/** Local cubic-fraction derivative of atan2(tangent.x, tangent.z). */
+export function cubicYawRate(cubic: Cubic, fraction: number) {
+  const { x, z } = cubicTangent(cubic, fraction)
+  const [, b, c] = cubic
+  const curvature = b
+    .clone()
+    .multiplyScalar(9)
+    .addScaledVector(c, 27 * fraction - 9)
+  const scale = Math.max(Math.abs(x), Math.abs(z))
+  if (!(scale > 0 && Number.isFinite(scale))) return NaN
+  const nx = x / scale
+  const nz = z / scale
+  return (nz * (curvature.x / scale) - nx * (curvature.z / scale)) / (nx * nx + nz * nz)
+}
+
 function mix(a: Direction, b: Direction, t = 0.5): Direction {
   return [(1 - t) * a[0] + t * b[0], (1 - t) * a[1] + t * b[1]]
 }
@@ -44,11 +59,10 @@ const turn = (a: Direction, b: Direction) => Math.atan2(a[1] * b[0] - a[0] * b[1
  * lies in the convex hull of its three Bézier controls; one open half-plane
  * proves the segment cannot reach zero or turn through a phase branch.
  */
-export function continuousPathHeading(curve: InstanceType<(typeof Three)['CatmullRomCurve3']>, id: string) {
+export function continuousPathHeading(cubics: ReturnType<typeof cubicDifferences>, id: string) {
   function refuse(): never {
     throw new Error('E_CHARACTER_RISE_WALK_HEADING: ' + id + ' / path needs a continuous horizontal tangent')
   }
-  const cubics = cubicDifferences(curve)
   const leaves: Leaf[] = []
   let lastDirection: Direction | undefined
   let previousYaw = 0
