@@ -14,6 +14,8 @@ Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头�
 
 组件可选声明 [SceneDoc 水域固定中心旋转](../../packages/sdk/api/docs/assembly-sdk.md#查询场景运算)。运动接触与水域查询共享实例源秒；静止点交付既有 DomainContact 形状，装配和跨实例引用不变。
 
+SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太阳提供。仅约束该日光的影子生产，不新增装配字段；见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。
+
 箱体支撑范围可在三维组件挂载时通过[步态镜头参数](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)声明，只在本镜头读取选中的已挂载表面；不改变装配、RenderPlan 或跨实例结果契约。
 
 `ModelDoc` 接收已确定的几何节点与变体；`tool`、`params` 不属于模型文档契约，写入会以 `E_MODEL_UNKNOWN_FIELD` 指向该字段。

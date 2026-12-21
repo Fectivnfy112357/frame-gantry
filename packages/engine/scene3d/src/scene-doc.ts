@@ -1,3 +1,5 @@
+import { daylightProof, daylightShadowLayer, planDaylightOpening, type DaylightOpening } from './lighting/daylight.ts'
+import type { LightBounds } from './lighting/exposure.ts'
 import { hash2 } from './noise-hash.ts'
 import {
   bindTerrainMaterialBoundary,
@@ -94,6 +96,8 @@ export interface LightSpec {
   position?: Vec3
   /** 只有定向日光可投影；实际范围由渲染侧按投影物与受光面求解。 */
   shadow?: boolean
+  /** The primary atmospheric sun can be limited by a declared opening. */
+  daylight?: DaylightOpening
   /** point 光的最大距离（米），缺省不限 */
   distance?: number
 }
@@ -180,7 +184,7 @@ export interface NormalizedScene extends SceneWorld {
 
 const TERRAIN_KEYS = ['size', 'segments', 'heightScale', 'seed', 'colorBand', 'material']
 const SKY_KEYS = ['kind', 'zenith', 'horizon', 'sun', 'fog']
-const LIGHT_KEYS = ['id', 'type', 'direction', 'position', 'shadow', 'distance']
+const LIGHT_KEYS = ['id', 'type', 'direction', 'position', 'shadow', 'distance', 'daylight']
 const ENTITY_KEYS = ['id', 'model', 'transform', 'physics', 'group', 'tags']
 
 function normalizeTerrainMaterial(raw: unknown, path: string): TerrainMaterial {
@@ -287,6 +291,33 @@ function normalizeSky(raw: unknown, where: string): SkySpec {
   return out
 }
 
+function normalizeDaylight(raw: unknown, where: string): DaylightOpening {
+  if (!isObject(raw)) fail('E_DOMAIN_DAYLIGHT_APERTURE', where, 'expected opening and receiver rectangles')
+  onlyKeys(raw, ['opening', 'receiver'], where)
+  function readBounds(input: unknown, at: string, receiver: boolean): LightBounds & { normal?: Vec3 } {
+    const code = receiver ? 'E_DOMAIN_DAYLIGHT_RECEIVER' : 'E_DOMAIN_DAYLIGHT_APERTURE'
+    if (!isObject(input)) fail(code, at, 'expected a finite planar rectangle')
+    onlyKeys(input, receiver ? ['min', 'max', 'normal'] : ['min', 'max'], at)
+    const tuple = (value: unknown, name: string) => {
+      if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite))
+        fail(code, at + '/' + name, 'expected three finite coordinates')
+      return [...value] as Vec3
+    }
+    const min = tuple(input.min, 'min')
+    const max = tuple(input.max, 'max')
+    if (max.some((n, axis) => n < min[axis]!) || max.filter((n, axis) => n === min[axis]).length !== 1)
+      fail(code, at, 'expected exactly two positive rectangle spans')
+    if (!receiver) return { min, max }
+    const normal = tuple(input.normal, 'normal')
+    if (normal.some((n, axis) => (min[axis] === max[axis] ? n === 0 : n !== 0)))
+      fail(code, at + '/normal', 'expected a normal perpendicular to the receiver')
+    return { min, max, normal }
+  }
+  const opening = readBounds(raw.opening, where + '/opening', false)
+  const receiver = readBounds(raw.receiver, where + '/receiver', true)
+  return { opening, receiver: { min: receiver.min, max: receiver.max, normal: receiver.normal! } }
+}
+
 function normalizeLight(raw: unknown, where: string): LightSpec {
   if (!isObject(raw)) fail('E_SCENE_SHAPE', where, 'light must be an object')
   onlyKeys(raw, LIGHT_KEYS, where)
@@ -303,6 +334,11 @@ function normalizeLight(raw: unknown, where: string): LightSpec {
     out.position = vec(raw.position, 3, where + '/position') as Vec3
     if (raw.direction !== undefined)
       fail('E_SCENE_LIGHT_FIELD', where + '/direction', 'point lights take position, not direction')
+  }
+  if (raw.daylight !== undefined) {
+    if (raw.type !== 'sun' || raw.direction !== undefined || raw.shadow === false)
+      fail('E_DOMAIN_DAYLIGHT_SOURCE', where + '/daylight', 'only the atmospheric sun can request aperture shadows')
+    out.daylight = normalizeDaylight(raw.daylight, where + '/daylight')
   }
   if (raw.shadow !== undefined) {
     if (typeof raw.shadow !== 'boolean') fail('E_SCENE_LIGHT_FIELD', where + '/shadow', 'shadow must be a boolean')
@@ -555,7 +591,14 @@ export function normalizeSceneWorld(raw: Record<string, unknown>): SceneWorld {
   if (!Array.isArray(raw.lights)) fail('E_SCENE_SHAPE', '/lights', 'lights must be an array')
   const lights = raw.lights.map((l, i) => normalizeLight(l, '/lights/' + i))
   const lightIds = new Set<string>()
+  const primarySun = lights.find(({ type }) => type === 'sun')
   for (const l of lights) {
+    if (l.daylight && l !== primarySun)
+      fail(
+        'E_DOMAIN_DAYLIGHT_SOURCE',
+        '/lights/' + l.id + '/daylight',
+        'only the primary atmospheric sun can declare an opening'
+      )
     if (lightIds.has(l.id)) fail('E_SCENE_LIGHT_ID', '/lights', 'duplicate light id ' + l.id)
     lightIds.add(l.id)
   }
@@ -1023,7 +1066,12 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     return { mesh }
   }
 
-  function buildLights(specs: LightSpec[], sun: Vec3, sceneRoot: any): BuiltScene['lights'] {
+  function buildLights(
+    specs: LightSpec[],
+    sun: Vec3,
+    sceneRoot: any,
+    daylight: ReturnType<typeof planDaylightOpening> | undefined
+  ): BuiltScene['lights'] {
     const out: BuiltScene['lights'] = []
     // 环境光始终存在，强度与颜色取 token
     const ambient = new THREE.AmbientLight(
@@ -1047,7 +1095,31 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         l.position.set(dir.x * dist, dir.y * dist, dir.z * dist)
         l.target.position.set(0, 0, 0)
         sceneRoot.add(l.target)
-        if (spec.shadow === true) {
+        if (spec.daylight && daylight) {
+          let blocker
+          if (daylight.vertices.length) {
+            const geometry = new THREE.BufferGeometry()
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(daylight.vertices, 3))
+            const material = new THREE.MeshBasicMaterial({
+              side: THREE.DoubleSide,
+              colorWrite: false,
+              depthWrite: false
+            })
+            blocker = new THREE.Mesh(geometry, material)
+            blocker.name = 'daylight-aperture:' + spec.id
+            blocker.castShadow = true
+            blocker.layers.set(daylightShadowLayer)
+            sceneRoot.add(blocker)
+          }
+          l[daylightProof] = {
+            blocker,
+            receiver: spec.daylight.receiver,
+            direction: sun,
+            lit: daylight.lit,
+            id: spec.id
+          }
+        }
+        if (spec.daylight || spec.shadow === true) {
           l.castShadow = true
           l.shadow.mapSize.set(1024, 1024)
           l.shadow.radius = tokenNumber(opts, 'light.shadow.softness', '/lights/' + spec.id + '/softness') * 4
@@ -1243,14 +1315,15 @@ export function createSceneDoc(opts: SceneBuildOptions): {
     const root = new THREE.Group()
     root.name = '__scene'
 
-    const terrain = doc.terrain ? buildTerrain(doc.terrain, root) : null
-
     const atmosphere = createAtmosphere({
       sun: doc.sky.sun,
       direction: doc.lights.find((spec) => spec.type === 'sun')?.direction,
       fog: doc.sky.fog
     })
     const sunVector = [...atmosphere.sunDirection] as Vec3
+    const inputDaylight = doc.lights.find((spec) => spec.type === 'sun')?.daylight
+    const daylight = inputDaylight ? planDaylightOpening(THREE, sunVector, inputDaylight) : undefined
+    const terrain = doc.terrain ? buildTerrain(doc.terrain, root) : null
     const sky = buildSky(doc.sky, 55, sunVector)
     root.add(sky.mesh)
 
@@ -1262,7 +1335,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
           : new THREE.FogExp2(fogColor, doc.sky.fog.density)
     }
 
-    const lights = buildLights(doc.lights, sunVector, root)
+    const lights = buildLights(doc.lights, sunVector, root, daylight)
     const sun = lights.find((l) => l.light.isDirectionalLight)
 
     if (!doc.water && (input.waveSources || input.interactionGroup !== undefined))

@@ -77,6 +77,8 @@ console.log(result.exitCode, result.frames, result.outFile)
 
 使用 `opts.scene3d.buildScene` 的路径相机可在同一 SceneDoc 声明具名曲线，以 `rail.curveId` 引用并选取一段弧长。闭合、张力与局部／世界距离规则见[场景模型指南](../../../../doc/authoring/models.md)，不属于装配相机的 `camera.plan`。
 
+同一 SceneDoc 的首个 `type: "sun"` 灯可指定日照开口，例如 `{ id: "sun", type: "sun", daylight: { opening: { min: [-0.35, 2, -0.5], max: [0.35, 2, 0.5] }, receiver: { min: [-2.6, 0, -1.65], max: [2.6, 0, 1.65], normal: [0, 1, 0] } } }`。两个矩形都以场景坐标（米）声明：恰好一轴的 `min/max` 相等，其余两轴严格递增，`normal` 垂直于受光矩形并朝向受光的一面。接收面须有实际已挂载、能接收阴影的不透明三角网格：面朝光，且与声明平面共面，并在开口投影内有正面积交叠。开口须完整位于受光范围的光路上游。只碰到包围盒不算；不接受蒙皮、实例化网格或自定义变形材质作为受光证明。声明不会替作者创建地板或墙。光向只取 `sky.sun`，与 `direction`、`shadow: false` 或第二盏太阳光上的开口互斥。同一 Three 画布只支持一处日照开口。只遮挡穿不过开口的直接日光，不修改环境光和其他灯。空矩形、入射完全错开、缺挂载接收面或阴影通道不可用分别具名拒绝，不回落到固定光位。未声明 `daylight` 按原 SceneDoc 行为出片；不改装配格式。
+
 Three 组件在 `mount(el, opts)` 读取 `opts.scene3d`。几何和灯光只创建一次，在 `drawAt(ctx)` 按局部帧更新变换，最终摄影机和绘制由宿主控制。
 
 | 任务 | 接口与约束 |
