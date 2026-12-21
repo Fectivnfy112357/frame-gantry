@@ -42,3 +42,43 @@ test('阵列保留实例 ID 与矩阵，单独释放实例缓冲；共享源不�
     pointer: '/source/material'
   })
 })
+
+test('array refuses native-buffer collapse and singular transforms but preserves explicitly shared placements', () => {
+  const geometry = new T.BoxGeometry()
+  const material = new T.MeshBasicMaterial()
+  const source = { geometry, material }
+  const base = 2 ** 24
+  const left = { id: 'left', matrix: new T.Matrix4().makeTranslation(base, 0, 0) }
+  const adjacent = { id: 'adjacent', matrix: new T.Matrix4().makeTranslation(base + 1, 0, 0) }
+  const representable = { id: 'distinct', matrix: new T.Matrix4().makeTranslation(base + 2, 0, 0) }
+  assert.throws(() => arrayOf(T, source, [left, adjacent]), {
+    code: 'E_ARRAY_PRECISION',
+    pointer: '/placements/1/matrix'
+  })
+  assert.throws(
+    () =>
+      arrayOf(T, source, [left, { ...adjacent, matrix: new T.Matrix4().makeRotationY(1).setPosition(base + 1, 0, 0) }]),
+    { code: 'E_ARRAY_PRECISION', pointer: '/placements/1/matrix' }
+  )
+  for (const scale of [1e-50, 1e40])
+    assert.throws(() => arrayOf(T, source, [{ id: 'scale', matrix: new T.Matrix4().makeScale(scale, 1, 1) }]), {
+      code: 'E_ARRAY_PRECISION',
+      pointer: '/placements/0/matrix'
+    })
+  const { object, ids } = arrayOf(T, source, [left, representable, { id: 'intended-overlap', matrix: left.matrix }])
+  try {
+    const read = new T.Matrix4()
+    assert.deepEqual(ids, ['left', 'distinct', 'intended-overlap'])
+    assert.deepEqual(
+      ids.map((_, i) => {
+        object.getMatrixAt(i, read)
+        return read.elements[12]
+      }),
+      [base, base + 2, base]
+    )
+  } finally {
+    object.dispose()
+    geometry.dispose()
+    material.dispose()
+  }
+})
