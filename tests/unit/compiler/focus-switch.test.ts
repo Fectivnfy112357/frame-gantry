@@ -75,3 +75,17 @@ test('another delivery mount cannot borrow a matching shot sample; failure and t
   assert.throws(() => pending(sample(5, foreground)), { code: 'E_DOMAIN_TEMPORAL_HISTORY' })
   assert.equal(left.begin()(sample(5, foreground)), null)
 })
+
+test('adopted focus cannot use an adjacent sample scoped to another cut epoch with the same shot binding', () => {
+  const focus = createSubmittedFocusHistory()
+  // Both draws are on adjacent source frames and share caller scope, but
+  // the first was produced under a different cut origin.
+  assert.equal(focus.begin()(sample(3, second, 'same-shot', 2)), null)
+  assert.equal(focus.begin()(sample(4, foreground, 'same-shot', 1)), null)
+  assert.deepEqual(focus.begin()(sample(5, second, 'same-shot', 1)), {
+    fromFrame: 4,
+    frame: 5,
+    from: foreground,
+    to: second
+  })
+})

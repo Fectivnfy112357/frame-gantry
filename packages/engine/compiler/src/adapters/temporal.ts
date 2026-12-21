@@ -17,13 +17,26 @@ type TemporalWindow = Readonly<{
   requiresHistory: boolean
 }>
 type HistorySamples = Readonly<{ streamKey: string; samples: readonly Sample[] }>
-type TemporalQuery = TemporalWindow & Readonly<{ stream: StreamIdentity; history: HistorySamples | null }>
+type TemporalQuery = TemporalWindow &
+  Readonly<{
+    stream: StreamIdentity
+    /** Exclusive source-time end of this shot epoch; supplied by its timeline, not inferred from playback FPS. */
+    endAtSourceSeconds: number
+    history: HistorySamples | null
+  }>
 
 function refuse(why: string): never {
   throw Object.assign(new Error(why), { code: 'E_DOMAIN_TEMPORAL_HISTORY' })
 }
 
-export function temporalStreamKey(i: StreamIdentity): string {
+function epochKey(streamKey: string, cutAtSourceSeconds: number): string {
+  if (!Number.isFinite(cutAtSourceSeconds)) refuse('history needs a finite source cut epoch')
+  return JSON.stringify([streamKey, cutAtSourceSeconds])
+}
+
+export function temporalStreamKey(i: StreamIdentity, cutAtSourceSeconds: number, endAtSourceSeconds: number): string {
+  if (!Number.isFinite(endAtSourceSeconds) || endAtSourceSeconds <= cutAtSourceSeconds)
+    refuse('history needs a finite exclusive end after its source cut')
   const parts = [
     i.recordVersion,
     i.segmentId,
@@ -35,7 +48,7 @@ export function temporalStreamKey(i: StreamIdentity): string {
   ]
   if (parts.some((part) => typeof part !== 'string' || !part.trim()))
     refuse('history requires versioned identity including shot, segment, assets and sampling')
-  return JSON.stringify(parts)
+  return epochKey(JSON.stringify([...parts, endAtSourceSeconds]), cutAtSourceSeconds)
 }
 
 function sampleKey(v: Sample) {
@@ -44,15 +57,25 @@ function sampleKey(v: Sample) {
   return JSON.stringify([v.seconds, v.subsample])
 }
 
-function decideHistory(q: TemporalWindow, streamKey: string, history: HistorySamples | null) {
+function decideHistory(
+  q: TemporalWindow,
+  streamKey: string,
+  history: HistorySamples | null,
+  endAtSourceSeconds: number
+) {
   const sourceKey = sampleKey(q.source)
-  if (!Number.isFinite(q.cutAtSourceSeconds) || q.source.seconds < q.cutAtSourceSeconds)
+  if (q.source.seconds < q.cutAtSourceSeconds || q.source.seconds >= endAtSourceSeconds)
     refuse('history needs an explicit cut epoch containing the source sample')
   if (!q.requiresHistory) return { usable: false, warmup: [], reason: 'not-required', streamKey } as const
   const required = new Map<string, Sample>()
   for (const sample of q.required) {
     const key = sampleKey(sample)
-    if (sample.seconds < q.cutAtSourceSeconds || sourceKey === key || required.has(key))
+    if (
+      sample.seconds < q.cutAtSourceSeconds ||
+      sample.seconds >= endAtSourceSeconds ||
+      sourceKey === key ||
+      required.has(key)
+    )
       refuse('required sample lies outside the current epoch or would read the output being produced')
     required.set(key, sample)
   }
@@ -64,7 +87,9 @@ function decideHistory(q: TemporalWindow, streamKey: string, history: HistorySam
   // for this segment is explicit and may include source samples before the delivery window.
   const available = new Set(
     history?.streamKey === streamKey
-      ? history.samples.filter((sample) => sample.seconds >= q.cutAtSourceSeconds).map(sampleKey)
+      ? history.samples
+          .filter((sample) => sample.seconds >= q.cutAtSourceSeconds && sample.seconds < endAtSourceSeconds)
+          .map(sampleKey)
       : []
   )
   const missing = [...required].filter(([key]) => !available.has(key)).map(([, sample]) => ({ ...sample }))
@@ -77,7 +102,12 @@ function decideHistory(q: TemporalWindow, streamKey: string, history: HistorySam
 }
 
 export function temporalVerdict(q: TemporalQuery) {
-  return decideHistory(q, temporalStreamKey(q.stream), q.history)
+  return decideHistory(
+    q,
+    temporalStreamKey(q.stream, q.cutAtSourceSeconds, q.endAtSourceSeconds),
+    q.history,
+    q.endAtSourceSeconds
+  )
 }
 
 /**
@@ -106,8 +136,19 @@ export function ownPreviousTemporalSample<T>() {
         if (current !== attempt) refuse('history publication needs the active output submission')
         current = undefined
         if (!epoch.trim()) refuse('history needs an explicit mount-local shot/cut epoch')
-        const verdict = decideHistory(query, epoch, previous?.identity ?? null)
-        committed = { identity: { streamKey: epoch, samples: [{ ...query.source }] }, value }
+        const streamKey = epochKey(epoch, query.cutAtSourceSeconds)
+        // Live observations have only a committed predecessor, never a prewarm
+        // request for an unsubmitted sample beyond the current draw.
+        if (
+          query.required.some(
+            (sample) =>
+              sample.seconds > query.source.seconds ||
+              (sample.seconds === query.source.seconds && sample.subsample >= query.source.subsample)
+          )
+        )
+          refuse('live history can only read a previously submitted sample')
+        const verdict = decideHistory(query, streamKey, previous?.identity ?? null, Infinity)
+        committed = { identity: { streamKey, samples: [{ ...query.source }] }, value }
         return { verdict, previous: verdict.usable ? previous?.value : undefined }
       }
     }
