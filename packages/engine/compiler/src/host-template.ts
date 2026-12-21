@@ -838,16 +838,18 @@ function bootstrap(
     '  }',
     ...(wantsFocus
       ? [
-          '  window.__framegantrySubmitFocusedFrame=function(frame,prefix){',
+          '  window.__framegantrySubmitFocusedFrame=function(frame){',
           '    function refuse(reason){throw Object.assign(new Error("E_DOMAIN_TEMPORAL_HISTORY: "+reason),{code:"E_DOMAIN_TEMPORAL_HISTORY"});}',
           '    if(submittingFocusFrame||focusPass!=="normal")throw Object.assign(new Error("E_DOMAIN_TEMPORAL_REENTRANT: composition already submitting a frame"),{code:"E_DOMAIN_TEMPORAL_REENTRANT"});',
           '    if(GRAPHICS_FAILURE)throw GRAPHICS_FAILURE; if(draining||!window.__renderSdk.ready?.ok||!Number.isSafeInteger(frame))refuse("a ready native integral frame is required");',
           '    var intent=SUBJECT_FOCUS.find(function(row){return frame>=row.from&&frame<row.to;}); if(!intent)refuse("no adopted subject-focus view at frame "+frame);',
-          '    var epoch=Math.max(intent.from,focusCut(intent,frame)); if(prefix!==undefined&&(!Array.isArray(prefix)||prefix.length!==2||prefix[0]!==frame-1||prefix[1]!==frame||frame<=epoch))refuse("prefix must be ["+(frame-1)+","+frame+") strictly within the same active focus epoch starting at "+epoch);',
+          '    var epoch=Math.max(intent.from,focusCut(intent,frame));',
+          '    if(arguments.length!==1)refuse("strict focus submission accepts only a frame; "+(frame===epoch?"the focus epoch starts at "+epoch+" and needs no predecessor":"submit and accept predecessor ["+(frame-1)+","+frame+") in the same active focus epoch first"));',
+          '    if(frame>epoch&&!components[intent.owner]?.threeApi?.hasAcceptedFocus(frame-1,JSON.stringify([intent.from,intent.to,epoch])))refuse("missing accepted same-source focus history; required output prefix ["+(frame-1)+","+frame+")");',
           '    function snapshotCounters(){var host=window.__renderSdk; return {draw:{...host.drawCounts},paint:{...host.renderCounts},owners:Object.values(components).map(function(o){return [o,o.draws,o.renders];})};}',
           '    function restoreCounters(prior){var host=window.__renderSdk; function restore(target,source){Object.keys(target).forEach(function(k){delete target[k];});Object.assign(target,source);} restore(host.drawCounts,prior.draw);restore(host.renderCounts,prior.paint);prior.owners.forEach(function(row){row[0].draws=row[1];row[0].renders=row[2];});}',
-          '    var prior=snapshotCounters(); try { if(prefix!==undefined){ focusPass="prewarm"; drawAt(prefix[0]); restoreCounters(prior); } focusPass="strict"; drawAt(frame); return {frame:frame,history:frame===epoch?"epoch-start":prefix===undefined?"committed":"prewarmed"};',
-          '    } catch(err) { restoreCounters(prior); if(err?.code==="E_DOMAIN_TEMPORAL_HISTORY"&&frame>epoch)err.message+="; required output prefix ["+(frame-1)+","+frame+")"; throw err; } finally { Object.values(components).forEach(function(o){if(o.threeApi)o.threeApi.clearFocusPrefix();}); focusPass="normal"; }',
+          '    var prior=snapshotCounters(); try { focusPass="strict"; drawAt(frame); return {frame:frame,history:frame===epoch?"epoch-start":"committed"};',
+          '    } catch(err) { restoreCounters(prior); if(err?.code==="E_DOMAIN_TEMPORAL_HISTORY"&&frame>epoch)err.message+="; required output prefix ["+(frame-1)+","+frame+")"; throw err; } finally { focusPass="normal"; }',
           '  };'
         ]
       : []),

@@ -364,7 +364,7 @@ export interface ThreeAdapterApi {
    * 用调用计数会让「独立 seek 同一帧」与顺序渲染分叉（实测 seek frame120 与顺序帧不一致）。
    */
   render(frameIndex?: number, absolute?: number, fps?: number, focusMode?: FocusHistoryMode): (() => void) | undefined
-  clearFocusPrefix(): void
+  hasAcceptedFocus(frame: number, scope: string): boolean
   cancelFocusAttempt(invalidate: boolean): void
   sceneExposureWrite(): Readonly<ShotExposureIntent & { frame: number }> | undefined
   colorWrite(): Readonly<ColorWritePoint & { applied: boolean }> | undefined
@@ -1794,12 +1794,12 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       colorWrite: () => gradeReceipt,
       colorOutputWritePoint: () => colorWrites.writer('scene'),
       sceneExposureWrite: () => sceneExposureReceipt,
+      hasAcceptedFocus(frame, scope) {
+        return focusHistory?.hasAccepted(frame, scope) ?? false
+      },
       cancelFocusAttempt(invalidate: boolean) {
         if (invalidate) focusHistory?.clear()
         else focusHistory?.abort()
-      },
-      clearFocusPrefix() {
-        focusHistory?.clearPrefix()
       },
       render(f = 0, absolute = f, fps = Number.NaN, requestedHistory: FocusHistoryMode = 'normal') {
         const ownsHistory = requestedHistory === 'normal' || focusReader?.active(absolute)
@@ -1947,7 +1947,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         // final composition accepted the output. A witness never has a token.
         return () => {
           const transition = publish()
-          if (!mark || requestedHistory === 'prewarm') return
+          if (!mark) return
           win.console.info(
             '__renderSdk:camera-focus ' + JSON.stringify({ instance: cfg.instancePath, frame: absolute, ...mark })
           )

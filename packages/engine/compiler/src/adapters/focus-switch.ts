@@ -33,7 +33,10 @@ export function createSubmittedFocusHistory() {
   return {
     clear: samples.clear,
     abort: samples.abort,
-    clearPrefix: samples.clearPrefix,
+    hasAccepted(frame: number, scope: string) {
+      const last = samples.peek()
+      return last?.frame === frame && last.scope === scope
+    },
     begin(mode: FocusHistoryMode = 'normal') {
       const active = samples.begin(mode)
       return (next: SubmittedFocus | null) => {

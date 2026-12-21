@@ -209,7 +209,10 @@ test(
           window.refuseFocusFrame = failFrame
           let result, error
           try {
-            result = window.__framegantrySubmitFocusedFrame(frame, prefix)
+            result =
+              prefix === undefined
+                ? window.__framegantrySubmitFocusedFrame(frame)
+                : window.__framegantrySubmitFocusedFrame(frame, prefix)
           } catch (e) {
             error = { message: e.message, code: e.code }
           } finally {
@@ -275,26 +278,31 @@ test(
       assert.match(missing.error.message, /required output prefix \[3,4\)/)
       assert.deepEqual(missing.after, missing.before)
       assert.deepEqual(missing.records, [])
-      const prewarmed = await strict(strictPage, 4, [3, 4])
-      assert.deepEqual(prewarmed.result, { frame: 4, history: 'prewarmed' })
-      assert.deepEqual(prewarmed.native, [
-        [3, 'prewarm'],
-        [4, 'strict']
-      ])
-      assert.equal(prewarmed.after.frame, 4)
-      assert.equal(prewarmed.after.paint, prewarmed.before.paint + 1)
-      assert.equal(prewarmed.after.draw, prewarmed.before.draw + 1)
+      assert.deepEqual(missing.native, [], 'a missing predecessor is rejected before any native draw')
+      const forbiddenPrefix = await strict(strictPage, 4, [3, 4], 4)
+      assert.equal(forbiddenPrefix.error?.code, 'E_DOMAIN_TEMPORAL_HISTORY')
+      assert.match(forbiddenPrefix.error.message, /strict focus submission accepts only a frame/)
+      assert.deepEqual(forbiddenPrefix.native, [], 'refusal precedes every mounted native draw')
+      assert.deepEqual(forbiddenPrefix.after, forbiddenPrefix.before)
+      assert.deepEqual(forbiddenPrefix.records, [])
+      await seek(strictPage, 3)
+      const prepared = await strict(strictPage, 4)
+      assert.deepEqual(prepared.result, { frame: 4, history: 'committed' })
+      assert.deepEqual(prepared.native, [[4, 'strict']])
+      assert.equal(prepared.after.frame, 4)
+      assert.equal(prepared.after.paint, prepared.before.paint + 1)
+      assert.equal(prepared.after.draw, prepared.before.draw + 1)
       assert.deepEqual(
-        prewarmed.records.map((row) => row.frame),
+        prepared.records.map((row) => row.frame),
         [4, 4]
       )
-      assert.equal(prewarmed.records[1].fromFrame, 3)
+      assert.equal(prepared.records[1].fromFrame, 3)
       const nextStrict = await strict(strictPage, 5)
       assert.deepEqual(nextStrict.result, { frame: 5, history: 'committed' })
       assert.equal(nextStrict.records[1].fromFrame, 4)
       const crossing = await strict(strictPage, 6, [5, 6])
       assert.equal(crossing.error?.code, 'E_DOMAIN_TEMPORAL_HISTORY')
-      assert.match(crossing.error.message, /within the same active focus epoch starting at 6/)
+      assert.match(crossing.error.message, /focus epoch starts at 6 and needs no predecessor/)
       assert.deepEqual(crossing.native, [])
       const cut = await strict(strictPage, 6)
       assert.deepEqual(cut.result, { frame: 6, history: 'epoch-start' })
@@ -305,14 +313,14 @@ test(
       assert.equal(cut.records[0].cut, true)
       const failurePage = await open()
       await seek(failurePage, 1)
-      for (const failFrame of [3, 4]) {
-        const late = await strict(failurePage, 4, [3, 4], failFrame)
-        assert.match(late.error?.message ?? '', /late canvas draw refused/)
-        assert.deepEqual(late.after, late.before)
-        assert.deepEqual(late.records, [])
-        const stillCold = await strict(failurePage, 4)
-        assert.equal(stillCold.error?.code, 'E_DOMAIN_TEMPORAL_HISTORY')
-      }
+      const refused = await strict(failurePage, 3, [2, 3], 3)
+      assert.equal(refused.error?.code, 'E_DOMAIN_TEMPORAL_HISTORY')
+      assert.deepEqual(refused.native, [])
+      assert.deepEqual(refused.after, refused.before)
+      const late = await strict(failurePage, 2, undefined, 2)
+      assert.match(late.error?.message ?? '', /late canvas draw refused/)
+      assert.deepEqual(late.after, late.before)
+      assert.deepEqual(late.records, [])
       const kept = await strict(failurePage, 2)
       assert.deepEqual(kept.result, { frame: 2, history: 'committed' })
       assert.equal(kept.records[1].fromFrame, 1)
