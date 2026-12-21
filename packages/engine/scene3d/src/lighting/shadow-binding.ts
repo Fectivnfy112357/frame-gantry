@@ -1,4 +1,5 @@
-import { fitDirectionalShadow, type LightBounds } from './exposure.ts'
+import { boundsCorners, fitDirectionalShadow, type LightBounds } from './exposure.ts'
+import { bindDaylightReceiverProof, daylightProof, daylightShadowMask } from './daylight.ts'
 
 type LightSource = {
   requested: boolean
@@ -7,6 +8,7 @@ type LightSource = {
   originalUpdate: (light: any) => void
   ownUpdate: PropertyDescriptor | undefined
   fitted: boolean
+  originalLayers: number
 }
 
 const draws = (node: any) => node.isMesh || node.isLine || node.isPoints
@@ -85,6 +87,7 @@ export function bindDirectionalShadows(THREE: any, root: any) {
   const lights = new Map<any, LightSource>()
   const watched = new Set<any>()
   const staticRanges: RangeCache = new WeakMap()
+  const provesReceiver = bindDaylightReceiverProof(THREE)
   let disposed = false
 
   function releaseMap(light: any) {
@@ -108,6 +111,7 @@ export function bindDirectionalShadows(THREE: any, root: any) {
       releaseMap(node)
       node.castShadow = source.requested
       restoreUpdate(node, source)
+      if (node[daylightProof]) node.shadow.camera.layers.mask = source.originalLayers
     }
   }
   function added(node: any) {
@@ -123,7 +127,8 @@ export function bindDirectionalShadows(THREE: any, root: any) {
         fit: { matrixWorld: new THREE.Matrix4(), target: { matrixWorld: new THREE.Matrix4() } },
         originalUpdate: node.shadow.updateMatrices,
         ownUpdate: Object.getOwnPropertyDescriptor(node.shadow, 'updateMatrices'),
-        fitted: false
+        fitted: false,
+        originalLayers: node.shadow.camera.layers.mask
       })
     for (const child of node.children) added(child)
   }
@@ -146,8 +151,24 @@ export function bindDirectionalShadows(THREE: any, root: any) {
     const active = []
     for (const [light, source] of lights) {
       if (light.castShadow !== source.lastEnabled) source.requested = light.castShadow
-      if (!enabled || !source.requested || !visibleWithin(light, root) || !light.layers.test(camera.layers)) continue
+      if (!visibleWithin(light, root) || !light.layers.test(camera.layers)) continue
+      if (light[daylightProof] && (!enabled || !source.requested || (camera.layers.mask & daylightShadowMask) !== 0))
+        throw new Error('E_DOMAIN_DAYLIGHT_SHADOW: aperture requires shadows and an available private capture layer')
+      if (!enabled || !source.requested) continue
       active.push([light, source] as const)
+    }
+    const apertureLights = active.filter(([light]) => !!light[daylightProof])
+    if (apertureLights.length > 1)
+      throw new Error('E_DOMAIN_DAYLIGHT_SOURCE: only one aperture sun is supported per Three scene')
+    if (apertureLights.length) {
+      const [sun] = apertureLights[0]!
+      if (
+        [...watched].some(
+          (node) =>
+            node !== sun && !node[daylightProof] && (node.shadow?.camera?.layers.mask & daylightShadowMask) !== 0
+        )
+      )
+        throw new Error('E_DOMAIN_DAYLIGHT_SHADOW: the private aperture layer conflicts with another shadow camera')
     }
     const casters = []
     const receivers = []
@@ -166,35 +187,88 @@ export function bindDirectionalShadows(THREE: any, root: any) {
         if (receiver) receivers.push({ object, materials })
       }
 
-    if (!casters.length || !receivers.length) {
-      for (const [light, source] of lights) {
-        light.castShadow = source.lastEnabled = false
-        restoreUpdate(light, source)
-        releaseMap(light)
-      }
-      return
-    }
-
     const bounds = new Map<any, LightBounds | undefined>()
     const adopt = ({ object, materials }: { object: any; materials: any[] }) => {
       if (!bounds.has(object)) bounds.set(object, readBounds(THREE, object, materials, staticRanges))
       return bounds.get(object)
     }
-    const casterBounds = casters.map(adopt).filter((bound): bound is LightBounds => !!bound)
-    const receiverBounds = receivers.map(adopt).filter((bound): bound is LightBounds => !!bound)
+    const containsBounds = (a: LightBounds, b: LightBounds) =>
+      a.min.every((min, axis) => min <= b.min[axis]! && a.max[axis]! >= b.max[axis]!)
+    const overlap = (a: LightBounds, b: LightBounds) =>
+      a.min.every((min, axis) => min <= b.max[axis]! && a.max[axis]! >= b.min[axis]!)
+    const wantsAperture = apertureLights.length > 0
+    const casterBounds =
+      receivers.length && (casters.length || wantsAperture)
+        ? casters.map(adopt).filter((bound): bound is LightBounds => !!bound)
+        : []
+    const receiverBounds =
+      casters.length || wantsAperture ? receivers.map(adopt).filter((bound): bound is LightBounds => !!bound) : []
     const plans = new Map<any, ReturnType<typeof fitDirectionalShadow>>()
     // Resolve all range queries first, so failure cannot half-apply a new set.
     for (const [light] of active) {
-      if (!casterBounds.length || !receiverBounds.length) break
+      const aperture = light[daylightProof]
+      if (!aperture && (!casterBounds.length || !receiverBounds.length)) continue
       const direction = light
         .getWorldPosition(new THREE.Vector3())
         .sub(light.target.getWorldPosition(new THREE.Vector3()))
+      let shadows = casterBounds
+      let readers = receiverBounds
+      if (aperture) {
+        // Range belongs to the same adopted scene as the light and occluder.
+        light.parent.updateWorldMatrix(true, false)
+        const expected = new THREE.Vector3(...aperture.direction).transformDirection(light.parent.matrixWorld)
+        if (!(direction.clone().normalize().distanceTo(expected) <= 64 * Number.EPSILON))
+          throw new Error('E_DOMAIN_DAYLIGHT_SOURCE: ' + aperture.id + ' moved apart from its atmospheric direction')
+        const range = new THREE.Box3().setFromPoints(
+          boundsCorners(aperture.receiver).map((point) =>
+            new THREE.Vector3(...point).applyMatrix4(light.parent.matrixWorld)
+          )
+        )
+        const receiver = { min: range.min.toArray(), max: range.max.toArray() } as LightBounds
+        const basis = light.parent.matrixWorld
+        const determinant = basis.determinant()
+        if (!(Number.isFinite(determinant) && determinant !== 0))
+          throw new Error('E_DOMAIN_DAYLIGHT_RECEIVER: ' + aperture.id + ' has a degenerate scene transform')
+        const inverse = basis.clone().invert()
+        const reading = receivers.some((row) => {
+          const bound = adopt(row)
+          return (
+            bound && overlap(bound, receiver) && provesReceiver(row.object, inverse, aperture.receiver, aperture.lit)
+          )
+        })
+        if (!reading)
+          throw new Error(
+            'E_DOMAIN_DAYLIGHT_RECEIVER: ' +
+              aperture.id +
+              ' has no mounted coplanar receiving triangles in the projected footprint'
+          )
+        if (aperture.blocker) {
+          const materials = materialsDrawn(aperture.blocker)
+          if (
+            !visibleWithin(aperture.blocker, root) ||
+            !aperture.blocker.castShadow ||
+            aperture.blocker.layers.mask !== daylightShadowMask ||
+            !materials.length
+          )
+            throw new Error('E_DOMAIN_DAYLIGHT_SHADOW: ' + aperture.id + ' has no mounted aperture blocker')
+          const block = adopt({ object: aperture.blocker, materials })
+          if (!block) throw new Error('E_DOMAIN_DAYLIGHT_SHADOW: ' + aperture.id + ' has no aperture geometry')
+          shadows = [...casterBounds, block]
+        }
+        // Use the explicit range, and don't leave an ordinary draw that
+        // overlaps it outside the fitted envelope.
+        readers = [
+          receiver,
+          ...receiverBounds.filter((bound) => overlap(bound, receiver) && !containsBounds(receiver, bound))
+        ]
+      }
+      if (!shadows.length || !readers.length) continue
       plans.set(
         light,
         fitDirectionalShadow(THREE, {
           direction: direction.toArray(),
-          casters: casterBounds,
-          receivers: receiverBounds,
+          casters: shadows,
+          receivers: readers,
           mapSize: [light.shadow.mapSize.x, light.shadow.mapSize.y],
           filterRadiusPx: light.shadow.radius
         })
@@ -202,6 +276,8 @@ export function bindDirectionalShadows(THREE: any, root: any) {
     }
     for (const [light, source] of lights) {
       const plan = plans.get(light)
+      if (light[daylightProof])
+        light.shadow.camera.layers.mask = plan ? camera.layers.mask | daylightShadowMask : source.originalLayers
       light.castShadow = source.lastEnabled = !!plan
       if (!plan) {
         restoreUpdate(light, source)

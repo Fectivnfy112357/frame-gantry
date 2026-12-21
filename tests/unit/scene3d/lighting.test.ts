@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
-import { daylightIncidence } from '../../../packages/engine/scene3d/src/lighting/daylight.ts'
+import { daylightIncidence, planDaylightOpening } from '../../../packages/engine/scene3d/src/lighting/daylight.ts'
 import { fitDirectionalShadow, type LightBounds } from '../../../packages/engine/scene3d/src/lighting/exposure.ts'
 import type { Vec3 } from '@framegantry/schema'
 
@@ -97,4 +97,26 @@ test('the supplied solar direction actually projects the opening, and reversing 
   )
   assert.deepEqual(throughWindow([-1, -1, 0]).footprint, [])
   assert.throws(() => throughWindow([0, 0, 0]), /E_DOMAIN_LIGHT_DIRECTION/)
+})
+
+test('bounded daylight refuses grazing, a missed receiver and a window downstream of the receiver', () => {
+  const spec = {
+    opening: { min: [-0.35, 2, -0.5], max: [0.35, 2, 0.5] },
+    receiver: { min: [-2.6, 0, -1.65], max: [2.6, 0, 1.65], normal: [0, 1, 0] }
+  } satisfies Parameters<typeof planDaylightOpening>[2]
+  const east = planDaylightOpening(THREE, [-1, 2, 0], spec)
+  const west = planDaylightOpening(THREE, [1, 2, 0], spec)
+  assert.equal(east.vertices.length, 72)
+  assert.equal(west.vertices.length, 72)
+  assert.ok(east.vertices.every((value, axis) => axis % 3 !== 1 || value === 2))
+  assert.equal(east.direction[0], -west.direction[0])
+  const receiver = { ...spec.receiver, min: [1.6, 0, -1.65] as Vec3 }
+  assert.throws(() => planDaylightOpening(THREE, [-1, 2, 0], { ...spec, receiver }), /E_DOMAIN_DAYLIGHT_COVERAGE/)
+  assert.throws(() => planDaylightOpening(THREE, [1, 0, 0], spec), /E_DOMAIN_DAYLIGHT_APERTURE/)
+  assert.throws(() => planDaylightOpening(THREE, [1, -2, 0], spec), /E_DOMAIN_DAYLIGHT_COVERAGE/)
+  assert.throws(
+    () =>
+      planDaylightOpening(THREE, [-1, 2, 0], { ...spec, opening: { min: [-0.35, -1, -0.5], max: [0.35, -1, 0.5] } }),
+    /E_DOMAIN_DAYLIGHT_COVERAGE/
+  )
 })

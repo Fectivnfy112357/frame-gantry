@@ -496,6 +496,14 @@ describe('Installed package acceptance', () => {
     }
   )
 
+  test(
+    'Installed daylight: the real receiving plane is lit only through its authored opening',
+    { timeout: 120_000 },
+    async () => {
+      await verifyInstalledScene(projectRoot, 'daylight-aperture-sdk.mjs', 105_000)
+    }
+  )
+
   test('Installed domains: declared shot focus changes actual near and far pixels', { timeout: 120_000 }, async () => {
     await verifyInstalledScene(projectRoot, 'camera-focus-sdk.mjs', 105_000)
   })
@@ -718,7 +726,10 @@ async function verifyInstalledScene(
     encoding: 'utf8',
     timeout
   })
-  if (fixture === 'shot-exposure-sdk.mjs' && process.env.FRAMEGANTRY_REQUIRE_HARDWARE_GPU === '1')
+  if (
+    fixture === 'daylight-aperture-sdk.mjs' ||
+    (fixture === 'shot-exposure-sdk.mjs' && process.env.FRAMEGANTRY_REQUIRE_HARDWARE_GPU === '1')
+  )
     console.log(result.stdout.trim())
   assert.equal(
     result.status,

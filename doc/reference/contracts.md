@@ -12,6 +12,8 @@
 
 Three 的 [镜头配置](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。装配尺度镜的独立位置、方向锁和裁剪许可由[装配 SDK](../../packages/sdk/api/docs/assembly-sdk.md#装配相机路径)解释；它们不改变 ScreenProjection 的结果形状。 镜头的可选主体焦点列表使用既有 ResultRef，全部在同一活动 Three 画布内读该次主绘制已确认的 ScreenProjection 及其绑定网格的同秒世界范围；有限范围采样无法证明时返回未知，不增加结果字段。 SceneDoc 轨道只允许在当前文档用 `curveId` 寻址 `curves`，不向装配或结果协议新增引用类型；内联轨道与引用互斥，曲线自己的形状不会被镜头覆写。
 
+SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太阳提供。仅约束该日光的影子生产，不新增装配字段；见[随包手册](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)。
+
 箱体支撑范围可在三维组件挂载时通过[步态镜头参数](../../packages/sdk/api/docs/assembly-sdk.md#按镜头声明三维场景)声明，只在本镜头读取选中的已挂载表面；不改变装配、RenderPlan 或跨实例结果契约。
 
 `ModelDoc` 接收已确定的几何节点与变体；`tool`、`params` 不属于模型文档契约，写入会以 `E_MODEL_UNKNOWN_FIELD` 指向该字段。
