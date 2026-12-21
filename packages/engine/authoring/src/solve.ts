@@ -12,7 +12,7 @@ import {
   type CameraKind,
   type Vec3
 } from './motion/camera.ts'
-import { animKey, INTERPS, type AnimInterp, type KeyFrame } from './motion/anim.ts'
+import { animKey, INTERPS, resolveMotionInterpolation, type AnimInterp, type KeyFrame } from './motion/anim.ts'
 import { celRamp } from './shading/ramp.ts'
 
 /** 求解器接受的部件：schema 的 ShapePart + 作者面可选字段（unit / frontIn）。 */
@@ -380,7 +380,7 @@ export function motionSolve(doc: MotionDocLike, input: DomainClock): Record<stri
     const ordered = [...unique.values()].sort((a, b) => a.at - b.at)
     // The stored document's interpolation enum is a contract, not the low-level animKey enum.
     // Resolve it once here; authored smooth uses the existing non-overshooting scalar curve.
-    const interp = track.interp === 'step' ? 'hold' : track.interp === 'smooth' ? 'monotone' : track.interp
+    const interp = resolveMotionInterpolation(track.interp)
     if (interp !== undefined && !INTERPS.includes(interp))
       fail('E_AUTHORING_ANIM_INTERP', path + '/interp', 'unknown motion interpolation')
     const solved = animKey({ keys: ordered, at: frame, ...(interp ? { interp } : {}) })

@@ -1,3 +1,4 @@
+import type { DomainClock } from '@framegantry/det'
 import type { WorldBounds } from '@framegantry/schema'
 import { projectScreenPoint } from './camera/projection.ts'
 import { createPrecipitationEmitter } from './environment/precipitation.ts'
@@ -99,7 +100,8 @@ export function install(
       rectangle: readonly [number, number, number, number],
       viewport: { width: number; height: number }
     ) => number | null,
-    retainResource?: (resource: { dispose(): void }) => void
+    retainResource?: (resource: { dispose(): void }) => void,
+    instanceClock?: DomainClock
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -448,7 +450,7 @@ export function install(
       motion: {
         ...bindDomain(scheduledMotion, THREE),
         ...componentMotion,
-        mechanism: bindMechanism(THREE, readScene, instancePath),
+        mechanism: bindMechanism(THREE, readScene, instancePath, instanceClock),
         ...(options.vehicleCapture
           ? { vehicle: bindVehicleMotion(THREE, options.vehicleCapture, performanceSeed) }
           : {})
@@ -517,6 +519,7 @@ export function install(
       ) => number | null
       prepared?: ScenePreparedSource
       retainResource?: (resource: { dispose(): void }) => void
+      instanceClock?: DomainClock
     } & Partial<ReflectionHooks>
   ) => {
     const api = makeApi(
@@ -537,7 +540,8 @@ export function install(
       hooks?.paintDepthBits,
       hooks?.readTrackingDraws,
       hooks?.paintDepthMaximum,
-      hooks?.retainResource
+      hooks?.retainResource,
+      hooks?.instanceClock
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

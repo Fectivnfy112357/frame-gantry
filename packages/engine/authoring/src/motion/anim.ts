@@ -53,11 +53,22 @@ function monotoneAt(p0: number, p1: number, p2: number, p3: number, t: number): 
   return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * mm1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * mm2
 }
 
-export function animKey(input: { keys: KeyFrame[]; at: number; interp?: AnimInterp }): {
+type KeySample = {
   value: number
   interp: AnimInterp
   segment: number
-} {
+}
+
+export function resolveMotionInterpolation(interp: AnimInterp | 'step' | 'smooth' | undefined): AnimInterp | undefined {
+  return interp === 'step' ? 'hold' : interp === 'smooth' ? 'monotone' : interp
+}
+
+export function animKey(input: { keys: KeyFrame[]; at: number; interp?: AnimInterp }): KeySample {
+  if (typeof input !== 'object' || input === null) fail('E_AUTHORING_ANIM_INPUT', '/', 'expected an object')
+  return prepareAnimKey(input)(input.at)
+}
+
+export function prepareAnimKey(input: { keys: readonly KeyFrame[]; interp?: AnimInterp }) {
   if (typeof input !== 'object' || input === null) fail('E_AUTHORING_ANIM_INPUT', '/', 'expected an object')
   const keys = input.keys
   if (!Array.isArray(keys) || keys.length === 0)
@@ -66,7 +77,7 @@ export function animKey(input: { keys: KeyFrame[]; at: number; interp?: AnimInte
     if (!Number.isFinite(k.at) || !Number.isFinite(k.value))
       fail('E_AUTHORING_ANIM_KEYS', '/keys/' + i, 'key needs finite at/value')
     if (k.interp !== undefined) checkInterp(k.interp, '/keys/' + i + '/interp')
-    return k
+    return { ...k }
   })
   sorted.forEach((k, i) => {
     if (i > 0 && k.at <= (at(sorted, i - 1).at as number)) {
@@ -75,33 +86,35 @@ export function animKey(input: { keys: KeyFrame[]; at: number; interp?: AnimInte
   })
   const defaultInterp = input.interp ?? 'linear'
   checkInterp(defaultInterp, '/interp')
-  if (!Number.isFinite(input.at)) fail('E_AUTHORING_ANIM_AT', '/at', 'at must be finite')
+  return (frame: number): KeySample => {
+    if (!Number.isFinite(frame)) fail('E_AUTHORING_ANIM_AT', '/at', 'at must be finite')
 
-  if (input.at <= (at(sorted, 0).at as number)) return { value: at(sorted, 0).value, interp: defaultInterp, segment: 0 }
-  const lastIndex = sorted.length - 1
-  if (input.at >= (at(sorted, lastIndex).at as number))
-    return { value: at(sorted, lastIndex).value, interp: defaultInterp, segment: lastIndex }
-  let index = 0
-  while (index < lastIndex - 1 && (at(sorted, index + 1).at as number) <= input.at) index += 1
-  const k0 = at(sorted, index)
-  const k1 = at(sorted, index + 1)
-  const interp = k0.interp ?? defaultInterp
-  const span = (k1.at as number) - (k0.at as number)
-  const t = clamp((input.at - (k0.at as number)) / span, 0, 1)
-  const p0 = index > 0 ? (at(sorted, index - 1).value as number) : (k0.value as number)
-  const p3 = index + 2 <= lastIndex ? (at(sorted, index + 2).value as number) : (k1.value as number)
-  let value: number
-  if (interp === 'hold') value = k0.value
-  else if (interp === 'monotone') value = monotoneAt(p0, k0.value, k1.value, p3, t)
-  else if (interp === 'catmull') {
-    const t2 = t * t
-    const t3 = t2 * t
-    const m1 = (k1.value - p0) / 2
-    const m2 = (p3 - k0.value) / 2
-    value = (2 * t3 - 3 * t2 + 1) * k0.value + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * k1.value + (t3 - t2) * m2
-  } else if (interp === 'spring') value = k0.value + (k1.value - k0.value) * springEase(t)
-  else value = k0.value + (k1.value - k0.value) * t
-  return { value, interp, segment: index }
+    if (frame <= (at(sorted, 0).at as number)) return { value: at(sorted, 0).value, interp: defaultInterp, segment: 0 }
+    const lastIndex = sorted.length - 1
+    if (frame >= (at(sorted, lastIndex).at as number))
+      return { value: at(sorted, lastIndex).value, interp: defaultInterp, segment: lastIndex }
+    let index = 0
+    while (index < lastIndex - 1 && (at(sorted, index + 1).at as number) <= frame) index += 1
+    const k0 = at(sorted, index)
+    const k1 = at(sorted, index + 1)
+    const interp = k0.interp ?? defaultInterp
+    const span = (k1.at as number) - (k0.at as number)
+    const t = clamp((frame - (k0.at as number)) / span, 0, 1)
+    const p0 = index > 0 ? (at(sorted, index - 1).value as number) : (k0.value as number)
+    const p3 = index + 2 <= lastIndex ? (at(sorted, index + 2).value as number) : (k1.value as number)
+    let value: number
+    if (interp === 'hold') value = k0.value
+    else if (interp === 'monotone') value = monotoneAt(p0, k0.value, k1.value, p3, t)
+    else if (interp === 'catmull') {
+      const t2 = t * t
+      const t3 = t2 * t
+      const m1 = (k1.value - p0) / 2
+      const m2 = (p3 - k0.value) / 2
+      value = (2 * t3 - 3 * t2 + 1) * k0.value + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * k1.value + (t3 - t2) * m2
+    } else if (interp === 'spring') value = k0.value + (k1.value - k0.value) * springEase(t)
+    else value = k0.value + (k1.value - k0.value) * t
+    return { value, interp, segment: index }
+  }
 }
 
 export function animCurve(input: {
