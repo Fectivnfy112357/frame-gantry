@@ -10,7 +10,8 @@ const componentDomains = {
   motion: {
     rotatingContacts: {
       resources: ['requiresThree'],
-      bind: () => prepareRotatingFootprintContacts,
+      bind: () => (input: Parameters<typeof prepareRotatingFootprintContacts>[0]) =>
+        prepareRotatingFootprintContacts(input),
       developer: {
         audience: 'component-developer' as const,
         entry: 'ctx.scene3d.motion.rotatingContacts',

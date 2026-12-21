@@ -1,5 +1,5 @@
 import type { WakeSample } from './wake.ts'
-import type { DomainContact } from '@framegantry/schema'
+import type { DomainContact, Vec3 } from '@framegantry/schema'
 import { compareWaterEmissions, waterEventLedger, type WaterContactSource } from '../motion/contact-replay.ts'
 import { fail } from '../validate.ts'
 
@@ -31,8 +31,7 @@ type WaveSources = readonly {
 // Admission is based on the final producer's event identity, not on any visible wave count.
 export function prepareWaterWaves(
   waveSources: WaveSources | undefined,
-  level: number,
-  contains: (x: number, z: number) => boolean
+  locate: (emission: { worldPoint: Vec3; seconds: number }) => readonly [number, number] | null
 ) {
   if (
     waveSources &&
@@ -91,12 +90,16 @@ export function prepareWaterWaves(
       e.relativeVelocity.length !== 3 ||
       !Number.isFinite(e.seconds) ||
       ![...e.worldPoint, ...e.relativeVelocity].every(Number.isFinite) ||
-      e.worldPoint[1] !== level ||
       e.contact.surfaceId !== candidates[0]!.contact.surfaceId
     )
       fail('E_SCENE_SHAPE', '/waveSources', 'invalid wave source')
   }
-  const entries = candidates.filter(({ worldPoint }) => contains(worldPoint[0], worldPoint[2]))
+  const entries = candidates.flatMap((event) => {
+    const point = locate(event)
+    if (!point) return []
+    if (!point.every(Number.isFinite)) fail('E_SCENE_SHAPE', '/waveSources', 'unrepresentable local wave source')
+    return [{ ...event, point }]
+  })
   // Only live, in-water emissions occupy bounded shader slots.
   let first = 0,
     peak = 0
@@ -106,8 +109,8 @@ export function prepareWaterWaves(
   }
   const emissions = entries.map((entry) => ({
     seconds: entry.seconds,
-    x: entry.worldPoint[0],
-    z: entry.worldPoint[2],
+    x: entry.point[0],
+    z: entry.point[1],
     // Existing visual strength rule; not an environment or safety threshold.
     strength:
       (Math.abs(entry.relativeVelocity[1]) + 0.2 * Math.hypot(entry.relativeVelocity[0], entry.relativeVelocity[2])) *

@@ -415,6 +415,28 @@ console.log(compiled.localPreviewEntry)
 
 组件作者可用 `describe('motion.rotatingContacts').componentDomains` 查找挂载期的 `ctx.scene3d.motion.rotatingContacts`。它只求固定世界 Y 轴、匀角速度的有限矩形扫过静止点；输出半开源秒范围内的进入与退出，并报告接触相对速度。缺运动界或交点预算不足时拒绝，不替代一般碰撞或自动改变水域。
 
+SceneDoc 水面需要真实旋转时，在组件内的 `water` 声明中添加可选的 `rotation`，并在 `drawAt` 把宿主提供的 `clock` 交给 `built.water.setFrame(clock)`。以下水域宽 6 米、深 2 米，从 90° 开始，绕自身中心的世界 Y 轴每秒转 −1 弧度。静止点是米制世界坐标，不是水面局部坐标或实体模型的中心推断：
+
+```json
+{
+  "level": 0,
+  "size": [6, 2],
+  "color": "color.accent",
+  "angularSpeed": 1.44,
+  "rotation": {
+    "initialYaw": 1.5707963267948966,
+    "radiansPerSecond": -1,
+    "stationaryPoints": [
+      { "id": "stationary", "point": [2, -0.5, 0], "maxRoots": 16 }
+    ]
+  }
+}
+```
+
+`initialYaw` 用 [−π, π] 弧度表示，`radiansPerSecond` 可正、可负或为零；它们控制水体，`angularSpeed` 仍只控制波相。点 ID 在本水域内唯一；`maxRoots` 是运动域逐点的显式根枚举预算，不是波纹槽位数。预算不足时拒绝，不截断，`stationaryPoints: []` 表示旋转但不求静止点交互。
+
+`built.water.rotationContacts` 提供该实例半开源秒窗内排序的只读接触收据，包含进入、退出和 `isInitialOverlap`。只有真实进入产生波，起始已经浸没或退出不另生波；波心按进入时水体坐标固定，冷定位由源事件重建，不按播放次数触发。水面及其父级不能另加位移、旋转或缩放；游泳、跳水或 GPU 实体交互的静面轨迹不适用于此入口，合用会以 `E_DOMAIN_WATER_MOTION` 拒绝。不声明 `rotation` 时沿用静水结构。本入口不改变装配格式。
+
 组件作者可用 `describe('geom.sweep').componentDomains` 查找挂载期的 `ctx.scene3d.geom.sweep`。它接收实例局部米制的路径、截面和步数，返回几何、弧长和采样框架；退化截面明确拒绝。需要启用 Three 的组件，不属于可直接放入装配 JSON 的 `domains` 运算。
 
 对已登记的 SceneDoc，在同一编译输出目录重新编译时，世界布局、地形样本和网格、ModelDoc 的纯基元缓冲、路径机位的连续曲线按各自实际输入复用。改镜头不会重算这些不相关的世界结果；改模型不重算独立镜头路径。新的浏览器仍会建立自己的 GPU 资源，并按实际机位重新计算依赖视图的反射、裁切与画面。这里不是同一页面内热换资源，也不承诺不同输出目录共享计算缓存。

@@ -1896,3 +1896,104 @@ test('unequal terrain grids compare every shared-edge breakpoint, including fine
   }
   assert.doesNotThrow(verify)
 })
+
+test('rotating water adopts the motion receipts and anchors waves at the same source-time crossing', () => {
+  const spec = {
+    angularSpeed: 1.44,
+    level: 0,
+    size: [6, 2],
+    color: 'color.accent',
+    rotation: {
+      initialYaw: Math.PI / 2,
+      radiansPerSecond: -1,
+      stationaryPoints: [
+        { id: 'initial-overlap', point: [0.5, -0.5, 0], maxRoots: 0 },
+        { id: 'stationary', point: [2, -0.5, 0], maxRoots: 16 },
+        { id: 'above-plane', point: [2, 0.5, 0], maxRoots: 0 }
+      ]
+    }
+  }
+  const input = sceneDoc({ entities: [], water: spec })
+  const waterClock = (seconds: number, fps: number) => ({ ...clockAt(seconds * fps, fps), validFrames: fps * 9 })
+  const mount = (fps: number, source = 0) => sceneApi.build(input, { clock: waterClock(source, fps) })
+  const built = mount(24)
+  const { water } = built
+  assert.ok(water?.rotationContacts)
+  const subject = water.rotationContacts.filter((row) => row.event.subjectId === 'stationary')
+  assert.deepEqual(
+    subject.slice(0, 4).map((row) => row.event.kind),
+    ['enter', 'exit', 'enter', 'exit']
+  )
+  const expectedSeconds = [Math.PI / 3, (2 * Math.PI) / 3, (4 * Math.PI) / 3, (5 * Math.PI) / 3]
+  subject.slice(0, 4).forEach(({ event, isInitialOverlap }, i) => {
+    assert.ok(Math.abs(event.seconds - expectedSeconds[i]!) < 1e-14)
+    assert.deepEqual(event.worldPoint, [2, -0.5, 0])
+    assert.deepEqual(event.relativeVelocity, [0, 0, -2])
+    assert.equal(isInitialOverlap, false)
+  })
+  assert.deepEqual(
+    water.rotationContacts
+      .filter((row) => row.event.subjectId !== 'stationary')
+      .map((row) => [row.event.subjectId, row.isInitialOverlap]),
+    [['initial-overlap', true]]
+  )
+  const probe = [2, 0] as const
+  // This query takes the requested pose even when the visible water is still at source zero.
+  assert.equal(water.mesh.rotation.y, Math.PI / 2)
+  assert.equal(water.surface.heightAt(probe, 0.5), null)
+  assert.equal(water.surface.heightAt(probe, 1.5), 0)
+  assert.equal(water.surface.heightAt(probe, 2.5), null)
+  const sample = (sc: typeof built, fps: number, seconds: number) => {
+    sc.water!.setFrame(waterClock(seconds, fps))
+    return sc
+      .water!.mesh.material.uniforms.uImpacts.value.filter((wave: { z: number }) => wave.z >= 0)
+      .map((wave: { toArray(): number[] }) => wave.toArray())
+  }
+  assert.deepEqual(sample(built, 24, 0.5), [])
+  const first = sample(built, 24, 1.5)
+  assert.equal(first.length, 1)
+  assert.ok(Math.abs(first[0][0] - Math.sqrt(3)) < 1e-14)
+  assert.ok(Math.abs(first[0][1] - 1) < 1e-14)
+  assert.ok(Math.abs(first[0][2] - (1.5 - Math.PI / 3)) < 1e-14)
+  assert.ok(first[0][3] > 0)
+  assert.equal(water.mesh.rotation.y, Math.PI / 2 - 1.5)
+  assert.equal(sample(built, 24, 2.5).length, 1, 'exit does not erase an already propagating wave')
+  const later = sample(built, 24, 4.5)
+  assert.equal(later.length, 2, 'a new crossing has a different identity')
+  assert.deepEqual(sample(built, 24, 4.5), later)
+  assert.deepEqual(sample(mount(60, 4.5), 60, 4.5), later)
+  assert.deepEqual(sample(built, 24, 1.5), first)
+  built.root.position.x = 1
+  assert.throws(() => water.surface.heightAt(probe, 1.5), /E_DOMAIN_WATER_MOTION/)
+  assert.throws(() => water.setFrame(waterClock(1.5, 24)), /E_DOMAIN_WATER_MOTION/)
+
+  const still = sceneApi.build(
+    sceneDoc({
+      entities: [],
+      water: { ...spec, rotation: { ...spec.rotation, radiansPerSecond: 0 } }
+    }),
+    { clock: clockAt(0, 24) }
+  ).water!
+  assert.equal(still.mesh.rotation.y, Math.PI / 2)
+  assert.equal(still.rotationContacts?.length, 1)
+  assert.equal(still.rotationContacts?.[0]?.isInitialOverlap, true)
+  assert.equal(still.mesh.material.uniforms.uImpacts, undefined)
+  assert.throws(
+    () => sceneApi.build(input, { clock: clockAt(0, 24), interactionGroup: 'unsupported' }),
+    /E_DOMAIN_WATER_MOTION/
+  )
+  assert.throws(
+    () =>
+      sceneApi.build(
+        sceneDoc({
+          entities: [],
+          water: {
+            ...spec,
+            rotation: { ...spec.rotation, stationaryPoints: [{ id: 'stationary', point: [2, -0.5, 0], maxRoots: 0 }] }
+          }
+        }),
+        { clock: clockAt(0, 24) }
+      ),
+    /E_CONTACT_MOTION_BUDGET/
+  )
+})
