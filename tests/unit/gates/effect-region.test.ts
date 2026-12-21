@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { regionColorsGate } from '@framegantry/gates/post/region-colors'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 
+const colorThemeRoot = fileURLToPath(new URL('../../fixtures/gates/region-colors/theme-root/', import.meta.url))
+
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 const manifestOf = (sampleRegions: unknown[]) => ({
@@ -38,14 +40,15 @@ function runG20(opts: {
   const ctx = {
     stage: 'P',
     plan,
-    project: { id: 'x', theme: { base: 'dark-grid' }, thresholds: DEFAULT_THRESHOLDS },
+    project: { id: 'x', theme: { base: 'g20-fixture' }, thresholds: DEFAULT_THRESHOLDS },
     manifestSet: new Map([['shot.x@1.0.0', manifestOf(opts.regions)]]),
     root,
+    packagedComponentRoot: colorThemeRoot,
     workDir: root,
     overrides: { forced: [], waivers: [], envDrift: false },
     regionStats: opts.regionStats,
     frameStats: opts.frameStats ?? [],
-    artifact: { themeResolved: { id: 'dark-grid', tokens: {} } },
+    artifact: { themeResolved: { id: 'g20-fixture', tokens: {} } },
     componentDirs: {}
   } as never
   return regionColorsGate.run(ctx) as Array<{ ruleId: string; status: string; current?: string; limit?: string }>

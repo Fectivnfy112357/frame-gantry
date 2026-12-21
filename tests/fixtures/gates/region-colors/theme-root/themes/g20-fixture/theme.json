@@ -1,0 +1,5 @@
+{
+  "id": "g20-fixture",
+  "primitives": { "fixtureSurface": "#0f172a" },
+  "semantic": { "color.surface": "{fixtureSurface}" }
+}

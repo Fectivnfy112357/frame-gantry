@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -6,6 +7,8 @@ import { parseQuality, checkBudget, type SampleRegion } from '@framegantry/schem
 import { snapScreenAngle } from '@framegantry/raster'
 import { projectColorSample, scanSequence, openFrameSource, regionSampleKey } from '@framegantry/validator'
 import { regionColorsGate } from '@framegantry/gates/post/region-colors'
+
+const colorThemeRoot = fileURLToPath(new URL('../../fixtures/gates/region-colors/theme-root/', import.meta.url))
 
 test('UT-PROJECT-QUALITY 预算边界和网点策略', () => {
   const instances = [
@@ -62,9 +65,10 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
     return regionColorsGate.run({
       projectSamples: new Map([[regionSampleKey('main', region.id), sample]]),
       root: process.cwd(),
+      packagedComponentRoot: colorThemeRoot,
       workDir: 'out/gates/project-colors',
       quality: { colors: { 'shot.x@1#sample': config } },
-      project: { id: 'p', theme: { base: 'dark-grid' } },
+      project: { id: 'p', theme: { base: 'g20-fixture' } },
       manifestSet: new Map([['shot.x@1', { acceptance: { colorDeviation: { sampleRegions: [region] } } }]]),
       plan: { components: [{ id: 'shot.x', instancePath: 'main', version: '1', startFrame: 0, endFrame: 1 }] }
     } as never)
@@ -78,8 +82,9 @@ test('GT-G20-PROJECT 渐变及限色取最差帧，不把空像素当证据', as
   region.expect = { kind: 'solid', token: 'color.surface' }
   const partial = await regionColorsGate.run({
     root: process.cwd(),
+    packagedComponentRoot: colorThemeRoot,
     workDir: 'out/gates/project-colors',
-    project: { id: 'p', theme: { base: 'dark-grid' } },
+    project: { id: 'p', theme: { base: 'g20-fixture' } },
     manifestSet: new Map([['shot.x@1', { acceptance: { colorDeviation: { sampleRegions: [region] } } }]]),
     plan: {
       components: [{ id: 'shot.x', version: '1', startFrame: 0, endFrame: 3 }],

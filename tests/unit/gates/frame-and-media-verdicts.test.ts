@@ -7,6 +7,8 @@ import { projectSchemaGate } from '../../../packages/engine/gates/src/pre/projec
 import { audioQualityGate } from '@framegantry/gates/post/audio-quality'
 import { DEFAULT_THRESHOLDS, manifestKey } from '@framegantry/schema'
 
+const colorThemeRoot = fileURLToPath(new URL('../../fixtures/gates/region-colors/theme-root/', import.meta.url))
+
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
 
 const plan = (over: any = {}) =>
@@ -36,7 +38,12 @@ const plan = (over: any = {}) =>
     roundingLog: [],
     ...over
   }) as any
-const project = (over: any = {}) => ({ id: 'x', thresholds: DEFAULT_THRESHOLDS, theme: { base: 'dark-grid' }, ...over })
+const project = (over: any = {}) => ({
+  id: 'x',
+  thresholds: DEFAULT_THRESHOLDS,
+  theme: { base: 'g20-fixture' },
+  ...over
+})
 const ctx = (over: any = {}) =>
   ({
     stage: 'P',
@@ -44,6 +51,7 @@ const ctx = (over: any = {}) =>
     project: project(),
     manifestSet: new Map(),
     root: repoRoot,
+    packagedComponentRoot: colorThemeRoot,
     workDir: '/tmp',
     overrides: { forced: [], waivers: [], envDrift: false },
     ...over

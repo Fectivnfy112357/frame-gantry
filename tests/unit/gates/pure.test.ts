@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -13,6 +14,8 @@ import { colorDecision } from '@framegantry/gates'
 import { DEFAULT_THRESHOLDS } from '@framegantry/schema'
 import type { RenderPlan } from '@framegantry/schema'
 import type { GateContext } from '@framegantry/gates'
+
+const colorThemeRoot = fileURLToPath(new URL('../../fixtures/gates/region-colors/theme-root/', import.meta.url))
 
 const plan = (over: Partial<RenderPlan> = {}): RenderPlan => ({
   planVersion: '0.2.0',
@@ -53,12 +56,13 @@ const ctx = (over: Record<string, unknown> = {}): GateContext =>
       durationFrames: 24,
       seed: 7,
       renderMode: 'standard',
-      theme: { base: 'dark-grid' },
+      theme: { base: 'g20-fixture' },
       timeline: [],
       thresholds: DEFAULT_THRESHOLDS
     },
     manifestSet: new Map(),
     root: process.cwd(),
+    packagedComponentRoot: colorThemeRoot,
     workDir: tmpdir(),
     overrides: { forced: [], waivers: [], envDrift: false },
     ...over
