@@ -402,7 +402,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       released.add(item.value)
     }
     const completion = item.release(item.value)
-    if (disposal !== undefined && completion === disposal)
+    if (!disposalSettled && disposal !== undefined && completion === disposal)
       throw new Error('E_DOMAIN_RELEASE_CYCLE: a release cannot await its own scheduler disposal')
     // Only the exact closing promise is detectable here; a release must not
     // indirectly await its owner through another promise either.
