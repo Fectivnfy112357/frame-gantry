@@ -85,3 +85,13 @@ test('the studio intent snapshots authored arrays before any draw', () => {
   assert.deepEqual(bound.keyDirection, [3, 4, 5])
   assert.deepEqual(bound.sourceRange, [8, 12])
 })
+
+test('the realized world distance cannot spend precision from a coarse world origin', () => {
+  const fixed = prepareStudioIntent({ keyDirection: [1, 0, 1], sourceRange: [0.61, 0.61] })
+  const origin = 2 ** 50
+  const original = { min: [-0.5, 0, 0] as Vec3, max: [0.5, 1, 0] as Vec3 }
+  const far = { min: [origin - 0.5, 0, 0] as Vec3, max: [origin + 0.5, 1, 0] as Vec3 }
+  const [nearKey] = solve(fixed, original)
+  assert.ok(nearKey, 'the same author range is representable at modest coordinates')
+  assert.throws(() => solve(fixed, far), /E_DOMAIN_STUDIO_RANGE: key realized source distance/)
+})

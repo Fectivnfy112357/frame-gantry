@@ -11,7 +11,19 @@ const examples = join(sdk, 'examples/scenery')
 const component = join(root, 'components/shots/studio-lighting-proof')
 const out = join(root, 'out/studio-lighting')
 const id = 'shot.studio-lighting-proof'
-const modes = ['all', 'no-fill', 'no-rim', 'reverse', 'bad-range', 'foreign', 'manual', 'empty']
+const modes = [
+  'all',
+  'no-fill',
+  'no-rim',
+  'key-east',
+  'key-west',
+  'no-shadow',
+  'layer-two',
+  'bad-range',
+  'foreign',
+  'manual',
+  'empty'
+]
 const width = 360
 const height = 240
 const themeId = 'dark-grid'
@@ -31,7 +43,7 @@ export default {
     const mode = opts.slots.mode
     const subject = new T.Mesh(new T.SphereGeometry(0.77, 48, 32), opts.material('color.text'))
     subject.name = 'studio-target'
-    subject.castShadow = true
+    subject.castShadow = mode !== 'no-shadow'
     if (mode !== 'foreign') opts.scene.add(subject)
     if (mode === 'empty') subject.geometry.setDrawRange(0, 0)
     const floor = new T.Mesh(new T.PlaneGeometry(8, 8), opts.material('color.muted'))
@@ -50,14 +62,17 @@ export default {
     })
     opts.camera.position.set(0, 1.8, 6)
     opts.camera.lookAt(0, 0, 0)
-    opts.light('ambient')
+    const ambient = opts.light('ambient')
+    if (mode === 'layer-two')
+      for (const object of [subject, floor, mirror, ambient, opts.camera]) object.layers.set(2)
     if (mode === 'manual') opts.light('fill')
+    const keyOnly = mode.startsWith('key-')
     opts.studioLighting({
       subject,
-      keyDirection: [mode === 'reverse' ? -3 : 3, 2, 1],
+      keyDirection: [mode === 'key-west' ? -3 : 3, 2, 1],
       sourceRange: mode === 'bad-range' ? [0, 0.2] : [2, 5],
-      fillRatio: mode === 'no-fill' ? 0 : 0.48,
-      rimRatio: mode === 'no-rim' ? 0 : 0.55
+      fillRatio: mode === 'no-fill' || keyOnly ? 0 : 0.48,
+      rimRatio: mode === 'no-rim' || keyOnly ? 0 : 0.55
     })
     el.subject = subject
   },
@@ -149,21 +164,22 @@ async function open(mode) {
                       p.multiplyScalar(0.77).add(target).project(camera)
                       return p.toArray().slice(0, 2)
                     })
-                    let shadow
-                    if (key.shadow.map) {
-                      const ray = key.position.clone().sub(target).normalize()
-                      const receiver = target.clone().addScaledVector(ray, -(target.y + 1.05) / ray.y)
-                      shadow = [
-                        target.clone().project(key.shadow.camera).toArray(),
-                        receiver.project(key.shadow.camera).toArray()
-                      ]
-                    }
+                    const ray = key.position.clone().sub(target).normalize()
+                    const receiver = target.clone().addScaledVector(ray, -(target.y + 1.05) / ray.y)
+                    probes.push(receiver.clone().project(camera).toArray().slice(0, 2))
+                    const shadow = key.shadow.map
+                      ? [
+                          target.clone().project(key.shadow.camera).toArray(),
+                          receiver.project(key.shadow.camera).toArray()
+                        ]
+                      : undefined
                     window.studioViews[kind] = {
                       probes,
                       shadow,
                       lights: lights.map((o) => ({
                         role: o.name.slice('studio:'.length),
                         intensity: o.intensity,
+                        layerMask: o.layers.mask,
                         position: o.position.toArray(),
                         target: o.target.position.toArray()
                       }))
@@ -244,7 +260,7 @@ try {
       await page.close()
     }
   }
-  for (const mode of ['all', 'no-fill', 'no-rim', 'reverse', 'official']) {
+  for (const mode of ['all', 'no-fill', 'no-rim', 'key-east', 'key-west', 'no-shadow', 'layer-two', 'official']) {
     const page = await open(mode)
     try {
       assert.equal(page.ready, 'ok')
@@ -267,16 +283,29 @@ try {
           'mirror must use the committed main-view lights'
         )
         for (const sample of [early, late]) {
-          assert.ok(
-            sample.views.main.shadow?.flat().every((n) => Math.abs(n) < 1),
-            'moving caster and receiver must stay inside shadow camera'
-          )
+          if (mode === 'no-shadow') assert.equal(sample.views.main.shadow, undefined)
+          else
+            assert.ok(
+              sample.views.main.shadow?.flat().every((n) => Math.abs(n) < 1),
+              'moving caster and receiver must stay inside shadow camera'
+            )
         }
         assert.ok(Math.abs(late.views.main.lights[0].target[0] - early.views.main.lights[0].target[0] - 1) < 1e-12)
       }
       const roles = early.views.main.lights.map(({ role }) => role)
-      assert.deepEqual(roles, ['key', ...(mode === 'no-fill' ? [] : ['fill']), ...(mode === 'no-rim' ? [] : ['rim'])])
-      samples[mode] = { shown: early.views.main.lights, pixels: early.pixels, graphics: page.graphics }
+      if (mode === 'layer-two') assert.ok(early.views.main.lights.every(({ layerMask }) => layerMask === 1 << 2))
+      assert.deepEqual(
+        roles,
+        mode.startsWith('key-')
+          ? ['key']
+          : ['key', ...(mode === 'no-fill' ? [] : ['fill']), ...(mode === 'no-rim' ? [] : ['rim'])]
+      )
+      samples[mode] = {
+        shown: early.views.main.lights,
+        pixels: early.pixels,
+        latePixels: late.pixels,
+        graphics: page.graphics
+      }
       writeFileSync(join(out, mode + '.png'), early.png)
     } finally {
       await page.close()
@@ -292,10 +321,24 @@ try {
   )
   assert.ok(all[1] - noRim[1] > 10, 'removing rim must darken the left edge: ' + JSON.stringify({ all, noRim }))
   assert.ok(Math.abs(all[2] - noRim[2]) < 3, 'rim must not affect the opposite edge')
+  const east = samples['key-east'].pixels,
+    west = samples['key-west'].pixels
   assert.ok(
-    all[2] > all[1] && samples.reverse.pixels[1] > samples.reverse.pixels[2],
-    'reversing key direction must reverse the stronger visible edge'
+    east[2] > east[1] + 25 && west[1] > west[2] + 25,
+    'reversing the isolated key must reverse the stronger visible edge: ' + JSON.stringify({ east, west })
   )
+  assert.ok(
+    samples['no-shadow'].pixels[3] - all[3] > 8 && samples['no-shadow'].latePixels[3] - samples.all.latePixels[3] > 8,
+    'a real shadow must follow the moving subject in the final capture: ' +
+      JSON.stringify([
+        all[3],
+        samples['no-shadow'].pixels[3],
+        samples.all.latePixels[3],
+        samples['no-shadow'].latePixels[3]
+      ])
+  )
+  assert.deepEqual(samples['layer-two'].pixels, all, 'reassigning the adopted public camera layer must preserve output')
+  assert.deepEqual(samples['layer-two'].latePixels, samples.all.latePixels)
   console.log('studio', JSON.stringify(samples))
 } finally {
   await browser.close()

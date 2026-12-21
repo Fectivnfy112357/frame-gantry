@@ -1,6 +1,8 @@
 import { snapshotDrawnBounds } from '@framegantry/scene3d/internal/drawn-bounds'
 import {
   prepareStudioIntent,
+  privateShadowLayer,
+  requireStudioSourceDistance,
   solveStudioLights,
   type StudioIntent,
   type StudioRole
@@ -11,8 +13,14 @@ import type { ThreeInstanceConfig } from './three.ts'
 export type StudioLightingSpec = StudioIntent & Readonly<{ subject: object }>
 
 type Node = { parent: Node | null; visible: boolean }
-type Scene = Node & { add(...nodes: Node[]): void; remove(...nodes: Node[]): void }
+type Scene = Node & {
+  matrixWorld: Matrix & { determinant(): number }
+  updateWorldMatrix(updateParents: boolean, updateChildren: boolean): void
+  add(...nodes: Node[]): void
+  remove(...nodes: Node[]): void
+}
 type Matrix = { elements: readonly number[] }
+type Layers = { mask: number }
 type Position = Parameters<typeof snapshotDrawnBounds>[2][number]['geometry']['attributes']['position'] & {
   itemSize: number
 } & ({ version: number } | { data: { version: number } })
@@ -45,14 +53,15 @@ type Mesh = Node & {
   onBeforeRender?: object
   matrixWorld: Matrix
   updateWorldMatrix(updateParents: boolean, updateChildren: boolean): void
-  layers: object
+  layers: Layers
 }
-type Camera = { matrixWorld: Matrix; layers: { test(layers: object): boolean } }
+type Camera = { matrixWorld: Matrix; layers: Layers }
 type Vector = { fromArray(input: Vec3): void; toArray(): Vec3 }
 type Bounds = { min: Vector; max: Vector; copy(box: Bounds): Bounds; applyMatrix4(matrix: Matrix): Bounds }
 type Light = Node & {
   target: Node & { position: Vector }
   name: string
+  layers: Layers
   castShadow: boolean
   shadow: { mapSize: { set(x: number, y: number): void }; radius: number }
   intensity: number
@@ -65,7 +74,7 @@ type Light = Node & {
 export function bindStudioLighting(
   THREE: typeof import('three'),
   inputScene: unknown,
-  config: ThreeInstanceConfig,
+  config: Pick<ThreeInstanceConfig, 'instancePath' | 'light' | 'shadows'>,
   own: (light: Light) => void
 ) {
   if (!(inputScene instanceof THREE.Scene))
@@ -88,6 +97,7 @@ export function bindStudioLighting(
       }
     | undefined
   const identity = new THREE.Matrix4()
+  const inverse = new THREE.Matrix4()
   const world: Bounds = new THREE.Box3()
 
   function refuse(code: string, detail: string): never {
@@ -103,7 +113,7 @@ export function bindStudioLighting(
     binding = { subject: subject as Mesh, intent: prepareStudioIntent(intent) }
   }
 
-  function adoptedBounds(mesh: Mesh, camera: Camera) {
+  function adoptedBounds(mesh: Mesh, visibleLayers: number) {
     const { material: lit, geometry } = mesh
     const seen = new Set<Node>()
     let ancestor: Node | null = mesh
@@ -111,7 +121,7 @@ export function bindStudioLighting(
       seen.add(ancestor)
       ancestor = ancestor.parent
     }
-    if (ancestor !== scene || !scene.visible || !camera.layers.test(mesh.layers))
+    if (ancestor !== scene || !scene.visible || (visibleLayers & mesh.layers.mask) === 0)
       refuse('E_DOMAIN_STUDIO_SUBJECT', 'subject is not a visible draw owned by the adopted scene')
     if (
       !(geometry instanceof THREE.BufferGeometry) ||
@@ -173,17 +183,56 @@ export function bindStudioLighting(
   function update(camera: Camera) {
     if (!binding) return
     const { subject, intent } = binding
+    // Mirrors inherit the committed main camera mask. Adopt the same public
+    // visibility without modifying the shadow camera or its private layers.
+    const visibleLayers = camera.layers.mask & ~privateShadowLayer
     const [right, up, back] = [0, 1, 2].map((axis) => new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, axis))
+    // Light and target are scene children. The plan is in world space, not
+    // in that parent's coordinate system, including when the scene is moved.
+    scene.updateWorldMatrix(true, false)
+    const sceneWorld = scene.matrixWorld
+    const determinant = sceneWorld.determinant()
+    const m = sceneWorld.elements
+    if (
+      !m.every(Number.isFinite) ||
+      m[3] !== 0 ||
+      m[7] !== 0 ||
+      m[11] !== 0 ||
+      m[15] !== 1 ||
+      !Number.isFinite(determinant) ||
+      determinant === 0
+    )
+      refuse('E_DOMAIN_STUDIO_TRANSFORM', 'studio scene needs a finite invertible world transform')
+    inverse.copy(sceneWorld).invert()
     const plan = solveStudioLights(
       THREE,
       intent,
-      adoptedBounds(subject, camera),
+      adoptedBounds(subject, visibleLayers),
       { right: right!.toArray(), up: up!.toArray(), back: back!.toArray() },
       config.light.key.intensity,
       { key: config.light.key.color, fill: config.light.fill.color, rim: config.light.key.color },
       config.shadows.enabled
     )
-    for (const next of plan) {
+    const local = plan.map((next) => {
+      const position = new THREE.Vector3(...next.position).applyMatrix4(inverse)
+      const target = new THREE.Vector3(...next.target).applyMatrix4(inverse)
+      const actualPosition = position.clone().applyMatrix4(sceneWorld)
+      const actualTarget = target.clone().applyMatrix4(sceneWorld)
+      const delta = actualPosition.sub(actualTarget)
+      const length = Math.hypot(delta.x, delta.y, delta.z)
+      requireStudioSourceDistance(next.role, intent.sourceRange, length)
+      // Reject ill-conditioned scene transforms instead of publishing an
+      // appreciably shifted target or a different direction. The error
+      // budget scales with the local light spacing, not with world position.
+      const localPrecision = 64 * Number.EPSILON * length
+      if (
+        actualTarget.distanceTo(new THREE.Vector3(...next.target)) > localPrecision ||
+        delta.distanceTo(new THREE.Vector3(...next.position).sub(new THREE.Vector3(...next.target))) > localPrecision
+      )
+        refuse('E_DOMAIN_STUDIO_TRANSFORM', next.role + ' cannot preserve its solved pose in this scene')
+      return { next, position: position.toArray() as Vec3, target: target.toArray() as Vec3 }
+    })
+    for (const { next, position, target } of local) {
       let light = lights.get(next.role)
       if (!light) {
         const created: Light = new THREE.DirectionalLight(next.color, next.intensity)
@@ -200,10 +249,11 @@ export function bindStudioLighting(
       }
       if (light.parent !== scene || light.target.parent !== scene)
         refuse('E_DOMAIN_STUDIO_INTENT', 'a renderer-owned light was detached')
+      light.layers.mask = visibleLayers
       light.intensity = next.intensity
       light.color.set(next.color)
-      light.position.fromArray(next.position)
-      light.target.position.fromArray(next.target)
+      light.position.fromArray(position)
+      light.target.position.fromArray(target)
     }
   }
 
