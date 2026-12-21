@@ -90,15 +90,29 @@ export function prepareCrowdRoot(
 
   return {
     placementAt(seconds: number) {
-      const { poseSeconds, placement } = at(seconds)
-      return { poseSeconds, placement }
+      return at(seconds)
+    },
+    /** A drawing path remains valid at derivative cusps, but its receipt must not invent a rate. */
+    localMotionAt(seconds: number, parameter: number) {
+      if (!curve || duration === undefined) return { finished: false, velocity: null }
+      if (seconds < 0 || seconds > duration) return { finished: seconds > duration, velocity: [0, 0, 0] as Vec3 }
+      if (seconds === 0 || seconds === duration) return { finished: seconds === duration, velocity: null }
+      const divisions = curve.getLengths().length - 1
+      const bin = parameter * divisions
+      const span = parameter * (curve.points.length - 1)
+      const atKnot = (n: number) => Math.abs(n - Math.round(n)) <= Number.EPSILON * Math.max(1, Math.abs(n))
+      const distances = curve.getLengths()
+      if (atKnot(bin) || atKnot(span) || !(distances[Math.floor(bin) + 1]! > distances[Math.floor(bin)]!))
+        return { finished: false, velocity: null }
+      const velocity = (velocityAt ??= curveVelocity(curve, speed))(parameter)
+      return { finished: false, velocity: velocity.every(Number.isFinite) ? velocity : null }
     },
     prepareContinuousHeading() {
       if (!curve) throw Error('E_CHARACTER_RISE_WALK_HEADING: ' + id + ' / path required')
       const heading = continuousPathHeading(curve, id)
       return (seconds: number) => {
         const { poseSeconds, position, parameter } = pathAt(seconds)
-        return { poseSeconds, position, yaw: heading(parameter) }
+        return { poseSeconds, position, parameter, yaw: heading(parameter) }
       }
     },
     rootAt(seconds: number) {
@@ -131,21 +145,27 @@ export function prepareRisingCrowdRoot(
   path: readonly Vec3[],
   [from, to]: readonly [number, number]
 ) {
-  const motion = prepareCrowdRoot(T, id, position, facing, speed, path).prepareContinuousHeading()
+  const pathMotion = prepareCrowdRoot(T, id, position, facing, speed, path)
+  const motion = pathMotion.prepareContinuousHeading()
   const initial = motion(0).yaw
   const q = yawRotation(T, facing)
   const restYaw = Math.atan2(2 * q[1] * q[3], 1 - 2 * q[1] * q[1])
   // Choose the starting arc once. In particular, later path samples must
   // never switch which way an actor is turning through a half-revolution.
   const initialDelta = Math.atan2(Math.sin(initial - restYaw), Math.cos(initial - restYaw))
-  return (seconds: number) => {
+  function sampleAt(seconds: number) {
     const sample = motion(Math.max(0, seconds - from))
     const t = Math.min(1, Math.max(0, (seconds - from) / (to - from)))
     const blend = t * t * (3 - 2 * t)
     const yaw = restYaw + (initialDelta + (sample.yaw - initial)) * blend
     return {
       poseSeconds: sample.poseSeconds,
+      parameter: sample.parameter,
       placement: { position: sample.position, quaternion: yawRotation(T, yaw) }
     }
+  }
+  return {
+    sampleAt,
+    localMotionAt: (seconds: number, parameter: number) => pathMotion.localMotionAt(seconds - from, parameter)
   }
 }

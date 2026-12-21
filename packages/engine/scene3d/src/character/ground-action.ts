@@ -136,9 +136,10 @@ export function prepareGroundAction(
 ) {
   const sample = prepareGroundProfile(T, actor, mode, speed, seed)
   return (seconds: number) => {
-    const { pose, pelvisY } = sample(seconds)
-    actor.rig.adopt(pose)
-    actor.pelvis.position.y = pelvisY
+    const adopted = sample(seconds)
+    actor.rig.adopt(adopted.pose)
+    actor.pelvis.position.y = adopted.pelvisY
+    return adopted
   }
 }
 
@@ -179,5 +180,6 @@ export function prepareRiseAndWalk(
               : walk(walkingSeconds)
     actor.rig.adopt(sample.pose)
     actor.pelvis.position.y = sample.pelvisY
+    return sample
   }
 }

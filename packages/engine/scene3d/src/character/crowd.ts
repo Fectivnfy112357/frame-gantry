@@ -1,5 +1,5 @@
 import { rngStream } from '@framegantry/det'
-import type { Vec3 } from '@framegantry/schema'
+import type { PoseSample, Quat, Vec3 } from '@framegantry/schema'
 import { adoptActorRoot, prepareCrowdRoot, prepareRisingCrowdRoot } from '../motion/actor-root.ts'
 import { prepareGroundAction, prepareRiseAndWalk, type RiseAndWalk } from './ground-action.ts'
 import { bindHumanAppearance, type Appearance } from './human-appearance.ts'
@@ -139,6 +139,21 @@ export interface GroundActor extends Omit<Appearance, 'label'> {
   speed?: number
   bottoms?: any
 }
+type GroundPhase = 'seated' | 'rising' | 'standing' | 'walk-in' | 'walking' | 'settled'
+type GroundObservation = Readonly<{
+  objectId: string
+  seconds: number
+  phase: GroundPhase
+  root: {
+    position: Vec3
+    localRotation: Quat
+    matrixWorld: readonly number[]
+    sourceVelocity: Vec3 | null
+  }
+  joints: PoseSample['joints']
+  endpoints: readonly { pointId: string; worldPoint: Vec3; worldVelocity: null }[]
+}>
+
 /** 根据指定步速与支撑脚解膝关节。停步后姿态固定，足底不继续滑行。 */
 export function bindGroundCrowd(
   T: typeof import('three'),
@@ -148,6 +163,8 @@ export function bindGroundCrowd(
   const root = new T.Group(),
     body = bindHumanAppearance(T)
   const members = new Set<string>()
+  const reads = new Map<string, (seconds: number) => GroundObservation>()
+  let time: number | undefined
   for (const [index, actor] of actors.entries()) {
     const authored = actor.label
     if (authored !== undefined && (typeof authored !== 'string' || !authored.trim()))
@@ -193,35 +210,140 @@ export function bindGroundCrowd(
     const identity = identities?.[index] ?? label
     actor.root.name = identity
     root.add(actor.root)
+    const targets = actor.sides.flatMap(({ side, palm, shoe }) => {
+      const suffix = side < 0 ? 'L' : 'R'
+      return [
+        { name: 'palm' + suffix, offset: [0, palm.position.y, 0] as Vec3 },
+        {
+          name: 'toe' + suffix,
+          offset: [0, shoe.position.y - shoe.scale.y, shoe.position.z + shoe.scale.z * 0.5] as Vec3
+        }
+      ]
+    })
+    let sample: ReturnType<typeof prepareGroundAction>
+    let adoptedPose: ReturnType<typeof sample>
+    let readMotion: ((seconds: number, parameter: number) => { finished: boolean; velocity: Vec3 | null }) | undefined
+    let adoptedParameter = 0
+    let ownedPosition: Vec3 | undefined
+    let ownedRotation: Quat | undefined
+    const place = (placement: { position: Vec3; quaternion: Quat }) => {
+      adoptActorRoot(actor.root, placement)
+      ownedPosition = placement.position
+      ownedRotation = placement.quaternion
+    }
     if (windows) {
-      const sampleMotion = prepareRisingCrowdRoot(T, identity, position, facing, speed, path!, windows.walkIn)
-      const samplePose = prepareRiseAndWalk(T, actor, windows, speed, a.seed)
-      return (seconds: number) => {
-        const { placement, poseSeconds } = sampleMotion(seconds)
-        adoptActorRoot(actor.root, placement)
-        samplePose(seconds, poseSeconds)
+      const motion = prepareRisingCrowdRoot(T, identity, position, facing, speed, path!, windows.walkIn)
+      const poseAt = prepareRiseAndWalk(T, actor, windows, speed, a.seed)
+      readMotion = motion.localMotionAt
+      sample = (seconds) => {
+        const { placement, poseSeconds, parameter } = motion.sampleAt(seconds)
+        adoptedParameter = parameter
+        place(placement)
+        return poseAt(seconds, poseSeconds)
+      }
+    } else {
+      const motion = prepareCrowdRoot(T, identity, position, facing, speed, path)
+      const poseAt = prepareGroundAction(T, actor, pose, speed, a.seed)
+      if (!path) {
+        // A pathless actor lets its owner change placement, so never infer its rate from the local pose.
+        adoptActorRoot(actor.root, motion.placementAt(0).placement)
+        sample = poseAt
+      } else {
+        readMotion = motion.localMotionAt
+        sample = (seconds) => {
+          const { placement, poseSeconds, parameter } = motion.placementAt(seconds)
+          adoptedParameter = parameter
+          place(placement)
+          return poseAt(poseSeconds)
+        }
       }
     }
-    const sampleMotion = prepareCrowdRoot(T, identity, position, facing, speed, path)
-    const samplePose = prepareGroundAction(T, actor, pose, speed, a.seed)
-    if (!path) {
-      // A pathless actor has placement, not a running trajectory. Do not
-      // overwrite placement changed by the mounted scene between samples.
-      adoptActorRoot(actor.root, sampleMotion.placementAt(0).placement)
-      return samplePose
-    }
+    reads.set(identity, (seconds): GroundObservation => {
+      if (actor.root.parent !== root) throw Error('E_CHARACTER_SAMPLE_STALE: ' + identity)
+      root.updateWorldMatrix(true, false)
+      const moved =
+        ownedPosition &&
+        ownedRotation &&
+        (!actor.root.position.equals(new T.Vector3(...ownedPosition)) ||
+          !actor.root.quaternion.equals(new T.Quaternion(...ownedRotation)))
+      if (moved) throw Error('E_CHARACTER_SAMPLE_STALE: ' + identity)
+      const motion = readMotion?.(seconds, adoptedParameter)
+      const phase: GroundPhase = windows
+        ? seconds < windows.rise[0]
+          ? 'seated'
+          : seconds < windows.rise[1]
+            ? 'rising'
+            : seconds < windows.walkIn[0]
+              ? 'standing'
+              : seconds < windows.walkIn[1]
+                ? 'walk-in'
+                : motion?.finished
+                  ? 'settled'
+                  : 'walking'
+        : pose === 'sit'
+          ? 'seated'
+          : pose === 'stand'
+            ? 'standing'
+            : motion?.finished
+              ? 'settled'
+              : 'walking'
+      const captured = actor.rig.capturePositions(seconds, targets)
+      for (const [i, { jointId, localPosition, localRotation }] of captured.joints.entries()) {
+        const bind = actor.rig.joints[i]!
+        const expected = adoptedPose.pose[jointId]?.clone().normalize() ?? new T.Quaternion(...bind.rotation)
+        const node = actor.rig.joint(jointId)
+        if (
+          !expected.equals(new T.Quaternion(...localRotation)) ||
+          localPosition[0] !== bind.bind[0] ||
+          localPosition[1] !== (node === actor.pelvis ? adoptedPose.pelvisY : bind.bind[1]) ||
+          localPosition[2] !== bind.bind[2] ||
+          !node.matrixAutoUpdate ||
+          node.scale.x !== 1 ||
+          node.scale.y !== 1 ||
+          node.scale.z !== 1
+        )
+          throw Error('E_CHARACTER_SAMPLE_STALE: ' + identity + ' / ' + jointId)
+      }
+      return {
+        objectId: identity,
+        seconds,
+        phase,
+        root: {
+          position: actor.root.getWorldPosition(new T.Vector3()).toArray(),
+          localRotation: actor.root.quaternion.toArray(),
+          matrixWorld: [...actor.root.matrixWorld.elements],
+          // The path owns velocity in crowd-local coordinates, never a host motion derivative.
+          sourceVelocity: motion?.velocity ?? null
+        },
+        joints: captured.joints,
+        endpoints: targets.map(({ name }, i) => ({
+          pointId: name,
+          worldPoint: captured.points[i]!,
+          worldVelocity: null
+        }))
+      }
+    })
     return (seconds: number) => {
-      const { placement, poseSeconds } = sampleMotion.placementAt(seconds)
-      adoptActorRoot(actor.root, placement)
-      samplePose(poseSeconds)
+      adoptedPose = sample(seconds)
     }
   })
   function setTime(seconds: number) {
     if (!Number.isFinite(seconds)) throw new Error('E_ACTOR_TIME')
+    time = undefined
     samples.forEach((sample) => sample(seconds))
+    time = seconds
   }
   setTime(0)
-  return { root, setTime }
+  return {
+    root,
+    setTime,
+    adoptedCharacter(id: string, seconds: number) {
+      if (!Number.isFinite(seconds) || seconds !== time) throw Error('E_CHARACTER_SAMPLE_TIME: ' + id + ' / ' + seconds)
+      const read = reads.get(id)
+      if (!read) throw Error('E_CHARACTER_SAMPLE_MISSING: ' + id)
+      return read(seconds)
+    }
+  }
 }
 
 // 关节在独立局部树上求解，显示树只提交共享材质与几何的实例矩阵。

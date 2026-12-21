@@ -264,3 +264,63 @@ test('the rising actor follows a continuous tangent through the reverse heading 
     /E_CHARACTER_RISE_WALK_HEADING/
   )
 })
+
+test('mounted ground observation reads the adopted rig without guessing parent or effector rates', () => {
+  const color = new T.MeshBasicMaterial()
+  const look = { seed: 8, height: 1.72, facing: 0, speed: 1, skin: color, hair: color, outfit: color, trim: color }
+  const mount = kit.character.crowd([
+    {
+      ...look,
+      label: 'walker',
+      position: [0, 0, 0],
+      pose: 'walk',
+      path: [
+        [0, 0, 0],
+        [2, 0, 0]
+      ]
+    },
+    { ...look, label: 'seated', position: [0, 0, 0], pose: 'sit' }
+  ])
+  const scene = new T.Scene()
+  const parent = new T.Group()
+  parent.add(mount.root)
+  scene.add(parent)
+  parent.position.set(5, 0, 1)
+  parent.rotation.y = 0.4
+  const time = 0.613
+  mount.setTime(time)
+  const actor = mount.root.getObjectByName('walker')!
+  actor.updateMatrix()
+  const rootBefore = actor.matrix.clone()
+  const read = mount.adoptedCharacter('walker', time)
+  assert.equal(read.phase, 'walking')
+  assert.ok(Math.abs(read.root.sourceVelocity![0] - 1) < 0.05)
+  assert.deepEqual(read.root.position, actor.getWorldPosition(new T.Vector3()).toArray())
+  assert.deepEqual(read.root.matrixWorld, actor.matrixWorld.elements)
+  assert.ok(actor.matrix.equals(rootBefore) || actor.matrix.elements[12] === time, 'reading never advances the actor')
+  const foot = actor.getObjectByName('footL')!
+  const shoe = foot.children[0]!
+  const toe = new T.Vector3(0, shoe.position.y - shoe.scale.y, shoe.position.z + shoe.scale.z * 0.5)
+  assert.deepEqual(
+    read.endpoints.find(({ pointId }: { pointId: string }) => pointId === 'toeL')!.worldPoint,
+    foot.localToWorld(toe).toArray()
+  )
+  assert.ok(read.endpoints.every(({ worldVelocity }: { worldVelocity: unknown }) => worldVelocity === null))
+  const seated = mount.root.getObjectByName('seated')!
+  seated.position.x = 8
+  const still = mount.adoptedCharacter('seated', time)
+  assert.equal(still.phase, 'seated')
+  assert.equal(still.root.sourceVelocity, null)
+  assert.deepEqual(still.root.position, seated.getWorldPosition(new T.Vector3()).toArray())
+  assert.throws(() => mount.adoptedCharacter('walker', time + 0.001), /E_CHARACTER_SAMPLE_TIME/)
+  actor.position.x += 2
+  assert.throws(() => mount.adoptedCharacter('walker', time), /E_CHARACTER_SAMPLE_STALE/)
+  mount.setTime(time)
+  assert.deepEqual(mount.adoptedCharacter('walker', time), read)
+  foot.rotation.z += 0.2
+  assert.throws(() => mount.adoptedCharacter('walker', time), /E_CHARACTER_SAMPLE_STALE: walker \/ footL/)
+  mount.setTime(time)
+  assert.deepEqual(mount.adoptedCharacter('walker', time), read)
+  mount.setTime(0)
+  assert.equal(mount.adoptedCharacter('walker', 0).root.sourceVelocity, null)
+})

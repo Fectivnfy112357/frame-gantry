@@ -52,7 +52,7 @@ export default {
     const painter=hip.children.find((item)=>item.isMesh);
     painter.onAfterRender=(_renderer,_scene,camera)=>{
       if(!camera.isPerspectiveCamera) return;
-      window.riseSample={source:el.source,root:actor.position.toArray(),heading:actor.quaternion.toArray(),
+      window.riseSample={source:el.source,observed:group.adoptedCharacter('performer',el.source),root:actor.position.toArray(),heading:actor.quaternion.toArray(),
         pelvis:hip.getWorldPosition(new T.Vector3()).toArray(),
         joint:left.quaternion.toArray(),foot:left.getWorldPosition(new T.Vector3()).toArray()};
     };
@@ -124,9 +124,24 @@ export default {
       const point = await slow(t)
       snapshots.set(t, point)
       assert.equal(point.source, t)
+      assert.equal(point.observed.seconds, t)
+      assert.deepEqual(point.observed.root.position, point.root)
+      assert.deepEqual(point.observed.joints.find((joint) => joint.jointId === 'footL').localRotation, point.joint)
+      assert.deepEqual(
+        point.observed.endpoints.map(({ pointId }) => pointId),
+        ['palmL', 'toeL', 'palmR', 'toeR']
+      )
+      assert.ok(point.observed.endpoints.every(({ worldVelocity }) => worldVelocity === null))
+
       assert.deepEqual(point, await fast(t))
       assert.ok(Math.abs(point.root[0] - Math.min(2, Math.max(0, t - 1.5))) < 1e-9)
     }
+    assert.deepEqual(
+      read.map((t) => snapshots.get(t).observed.phase),
+      ['seated', 'rising', 'rising', 'standing', 'standing', 'walk-in', 'walk-in', 'walking', 'walking', 'settled']
+    )
+    assert.equal(snapshots.get(1.5).observed.root.sourceVelocity, null)
+    assert.deepEqual(snapshots.get(3.625).observed.root.sourceVelocity, [0, 0, 0])
     const y = (t) => snapshots.get(t).pelvis[1]
     assert.equal(y(0.25), y(0.5))
     assert.ok(y(0.75) > y(0.5) && y(0.75) < y(1))
