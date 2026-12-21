@@ -17,6 +17,7 @@
 import { RefuseError } from '@framegantry/schema/internal/errors'
 import { fail } from './errors.ts'
 import { bakedFrameWindow } from './baked-frame-window.ts'
+import { createDomainRetirement, isDomainResource } from './domain-retirement.ts'
 
 /** 求解器版本（T 集合）：进 fingerprint，换一版求解器就不再是同一份输入。 */
 export const AUTHORING_SOLVER_VERSION = '0.2.0'
@@ -390,53 +391,19 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     string,
     { stamp: VersionStamp; value: unknown; release?: (value: unknown) => void | Promise<void> }
   >()
-  type Retirement = { value: unknown; release: (value: unknown) => void | Promise<void> }
-  const retired: Retirement[] = []
-  const approvedRetirements: Retirement[] = []
-  const released = new WeakSet<object>()
-  const resource = (value: unknown): value is object =>
-    (typeof value === 'object' && value !== null) || typeof value === 'function'
-  async function releaseOnce(item: Retirement) {
-    if (resource(item.value)) {
-      if (released.has(item.value)) return
-      released.add(item.value)
+  const retirement = createDomainRetirement({
+    collectObsolete,
+    hasCurrentValue: (value) => [...cache.values()].some((entry) => entry.value === value),
+    onClose: () => {
+      currentStamps.clear()
+      desiredStamps.clear()
     }
-    const completion = item.release(item.value)
-    if (!disposalSettled && disposal !== undefined && completion === disposal)
-      throw new Error('E_DOMAIN_RELEASE_CYCLE: a release cannot await its own scheduler disposal')
-    // Only the exact closing promise is detectable here; a release must not
-    // indirectly await its owner through another promise either.
-    await completion
-  }
-  let disposed = false
-  let disposal: Promise<void> | undefined
-  let disposalSettled = false
-  const activeRetirements = new Set<Promise<void>>()
-  function trackRetirement(work: () => Promise<void>) {
-    // Register before invoking user release hooks. The tracking observer
-    // removes settled work; the returned promise still belongs to its caller.
-    let resolve!: () => void
-    let reject!: (error: unknown) => void
-    const job = new Promise<void>((accepted, refused) => {
-      resolve = accepted
-      reject = refused
-    })
-    activeRetirements.add(job)
-    const forget = () => {
-      activeRetirements.delete(job)
-    }
-    void job.then(forget, forget)
-    // Keep the resource marked released before yielding to another producer.
-    void work().then(resolve, reject)
-    return job
-  }
+  })
   // Version denotes reusable input content. A stamp denotes the lifetime of this selection:
   // selecting A again after B must not revive handles or writes from the first A.
   const currentStamps = new Map<string, VersionStamp>()
   const desiredStamps = new Map<string, VersionStamp>()
   const inFlight = new Map<string, { stamp: VersionStamp; promise: Promise<unknown> }>()
-  const borrows = new Map<object, number>()
-  const delayedReleaseErrors: unknown[] = []
   function dependencyClosure(stamp: VersionStamp) {
     const pending = [...stamp.dependencies]
     const found = new Set<VersionStamp>()
@@ -449,12 +416,12 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     return found
   }
   function isCurrent(stamp: VersionStamp, dependencies = dependencyClosure(stamp)): boolean {
-    if (disposed || currentStamps.get(stamp.key) !== stamp) return false
+    if (retirement.closed || currentStamps.get(stamp.key) !== stamp) return false
     for (const dependency of dependencies) if (currentStamps.get(dependency.key) !== dependency) return false
     return true
   }
   function stillDesired(stamp: VersionStamp, dependencies = dependencyClosure(stamp)) {
-    if (disposed || desiredStamps.get(stamp.key) !== stamp) return false
+    if (retirement.closed || desiredStamps.get(stamp.key) !== stamp) return false
     for (const dep of dependencies) if (desiredStamps.get(dep.key) !== dep) return false
     return true
   }
@@ -474,46 +441,29 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
     const borrowed = new Set<object>()
     for (const dep of dependencies) {
       const entry = cache.get(dep.key)
-      if (entry?.stamp === dep && resource(entry.value)) borrowed.add(entry.value)
+      if (entry?.stamp === dep && isDomainResource(entry.value)) borrowed.add(entry.value)
     }
-    for (const value of borrowed) borrows.set(value, (borrows.get(value) ?? 0) + 1)
+    const endBorrow = retirement.borrow(borrowed)
     let cleanup: Promise<unknown> | undefined
-    const endBorrow = async () => {
-      for (const value of borrowed) {
-        const count = borrows.get(value)!
-        if (count === 1) borrows.delete(value)
-        else borrows.set(value, count - 1)
-      }
-      await reclaimApproved()
-    }
     const promise = Promise.resolve()
       .then(() => run((work) => (cleanup = work)))
       .then(async (value) => {
         if (!valid()) {
-          // A retired alias already carries the original host's disposal responsibility.
-          if (release && !(resource(value) && retired.some((entry) => entry.value === value))) {
-            const item = { value, release }
-            if (resource(value) && (borrows.has(value) || [...cache.values()].some((entry) => entry.value === value)))
-              approvedRetirements.unshift(item)
-            else await trackRetirement(() => releaseOnce(item))
-          }
+          const releasing = release && retirement.releaseUnpublished(value, release)
+          if (releasing) await releasing
           throw new Error('E_DOMAIN_STALE: ' + key)
         }
-        if (resource(value) && released.has(value))
-          throw new Error('E_DOMAIN_STALE: cannot publish a released result ' + key)
+        if (retirement.hasReleased(value)) throw new Error('E_DOMAIN_STALE: cannot publish a released result ' + key)
         const previous = cache.get(key)
-        const sameResource = previous && resource(value) && Object.is(previous.value, value)
-        if (previous?.release && !sameResource) retired.push({ value: previous.value, release: previous.release })
+        const sameResource = previous && isDomainResource(value) && Object.is(previous.value, value)
+        if (previous && !sameResource) retirement.retire(previous.value, previous.release)
         const disposer = sameResource ? (previous.release ?? release) : release
         cache.set(key, { stamp, value, ...(disposer ? { release: disposer } : {}) })
         return value
       })
       .finally(async () => {
-        if (cleanup) {
-          // A deadline bounds reporting, not how long cooperative cancellation
-          // may continue to use inputs. Keep the original lease through settlement.
-          void cleanup.then(endBorrow, endBorrow).catch((error) => delayedReleaseErrors.push(error))
-        } else await endBorrow()
+        if (cleanup) endBorrow(cleanup)
+        else await endBorrow(undefined)
       })
     inFlight.set(key, { stamp, promise })
     try {
@@ -522,100 +472,21 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
       if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
     }
   }
-  function claimRetired() {
+  function collectObsolete() {
     // This is called after the host commits new bindings. Retire cached downstream
     // results that still name older inputs, before releasing their upstream resources.
     const obsolete = [...cache].filter(([, entry]) => !isCurrent(entry.stamp))
     const depth = new Map<VersionStamp, number>()
     for (const [, item] of obsolete) depth.set(item.stamp, dependencyClosure(item.stamp).size)
     obsolete.sort(([, a], [, b]) => depth.get(a.stamp)! - depth.get(b.stamp)!)
-    for (const [key, item] of obsolete) {
-      cache.delete(key)
-      if (item.release) retired.push({ value: item.value, release: item.release })
-    }
-    approvedRetirements.unshift(...retired.splice(0).reverse())
-    return claimApproved()
-  }
-  function claimApproved() {
-    return { pending: approvedRetirements.splice(0), errors: delayedReleaseErrors.splice(0) }
-  }
-  function runClaim({ pending, errors }: ReturnType<typeof claimApproved>) {
-    if (!pending.length && !errors.length) return Promise.resolve()
-    return trackRetirement(() => releaseBatch(pending, errors))
-  }
-  function reclaimApproved() {
-    return runClaim(claimApproved())
-  }
-  function releaseRetired() {
-    if (disposal) {
-      // A timed-out producer can return its still-valid borrow after close.
-      // A follow-up drain can report a late release failure, never claim
-      // ownership of the closing batch or change its already settled result.
-      if (disposalSettled && delayedReleaseErrors.length)
-        return runClaim({ pending: [], errors: delayedReleaseErrors.splice(0) })
-      return disposal
-    }
-    return runClaim(claimRetired())
-  }
-  async function releaseBatch(pending: Retirement[], errors: unknown[]) {
-    // Entries enter this queue only after a host commit, or if they were never published.
-    // Completion of a borrow may reclaim those entries, not a newer pending host binding.
-    for (const item of pending) {
-      if (resource(item.value)) {
-        if (
-          retired.some((entry) => entry.value === item.value) ||
-          [...cache.values()].some((entry) => entry.value === item.value)
-        ) {
-          // A re-adopted object needs fresh approval after its latest host binding is replaced.
-          retired.push(item)
-          continue
-        }
-        if (borrows.has(item.value)) {
-          approvedRetirements.push(item)
-          continue
-        }
-      }
-      try {
-        await releaseOnce(item)
-      } catch (error) {
-        errors.push(error)
-      }
-    }
-    if (errors.length) throw new AggregateError(errors, 'E_DOMAIN_RELEASE: result retirement failed')
+    for (const [key] of obsolete) cache.delete(key)
+    return obsolete.map(([, item]) => item)
   }
   return {
-    releaseRetired,
-    dispose() {
-      if (disposal) return disposal
-      disposed = true
-      currentStamps.clear()
-      desiredStamps.clear()
-      // Wait for owners that already started or claimed a release, as well as
-      // this disposal's own drain. Timed-out work with a live borrow retains
-      // its lease and reclaims separately when it eventually settles.
-      const pending = [...activeRetirements]
-      const closeClaim = claimRetired()
-      // The close owns the queue synchronously. Publish its promise before
-      // invoking release hooks; later public drains observe the same result.
-      disposal = Promise.resolve().then(async () => {
-        const results = await Promise.allSettled([...pending, runClaim(closeClaim)])
-        const errors = results.flatMap((result) => {
-          if (result.status === 'fulfilled') return []
-          const error = result.reason
-          return error instanceof AggregateError && error.message.startsWith('E_DOMAIN_RELEASE:')
-            ? error.errors
-            : [error]
-        })
-        if (errors.length) throw new AggregateError(errors, 'E_DOMAIN_RELEASE: scheduler disposal failed')
-      })
-      const settled = () => {
-        disposalSettled = true
-      }
-      void disposal.then(settled, settled)
-      return disposal
-    },
+    releaseRetired: retirement.releaseRetired,
+    dispose: retirement.dispose,
     async prepare(request: readonly ResolvedDomainNode[]) {
-      if (disposed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
+      if (retirement.closed) throw new Error('E_DOMAIN_STALE: scheduler disposed')
       // One request owns one read set. None of the caller's mutable
       // declarations may change the dependencies across an awaited producer.
       const nodes = request.map((node): ResolvedDomainNode => ({
@@ -939,7 +810,7 @@ export function createDomainScheduler(options: { now?: () => number } = {}) {
         await Promise.all(ordered.map(async ({ stamp }) => [stamp.key, await stamp.content!] as const))
       )
       function assertCurrent() {
-        if (disposed || ordered.some(({ stamp }) => !isCurrent(stamp)))
+        if (retirement.closed || ordered.some(({ stamp }) => !isCurrent(stamp)))
           throw new Error('E_DOMAIN_STALE: prepared result no longer matches current input')
       }
       assertCurrent()
