@@ -1,16 +1,10 @@
 # 引擎调用与排错
 
-先在仓库根按根 [package.json](../../package.json) 指定的 Node.js 与 npm 安装工作区依赖（`npm ci`）。仓内最小可复查入口是[装配编译契约](../../tests/contract/assembly-compilation.test.ts)：
-
-```bash
-node --test --experimental-strip-types tests/contract/assembly-compilation.test.ts
-```
-
-该测试用显式测试根和主题调用真实编译器，核对装配、编译产物和捕获接纳，并验证篡改后的拒绝。它不是应用示例，也不表示已经完成浏览器捕获。实际 Chrome 页面可参照[布光渲染契约](../../tests/contract/studio-lighting-page.test.mjs)，工具选择见[工具链](../architecture/toolchain.md)。
+完整参数见[客户端 API 调用手册](../reference/client-api.md)。先从仓库根按 [package.json](../../package.json) 安装依赖（`npm ci`），准备可运行的 HyperFrames 浏览器、WebGL、FFmpeg 与 ffprobe。只想检查编译和凭据可运行[装配测试](testing.md#如何写回归)。
 
 ## 从空工程画一个运动物体
 
-读取[共享世界的创作约定](world.md)，把[单机位示例](world-example.mjs)复制到工作区下的空目录。下面的命令从引擎仓库根开始。脚本从新工程根运行，首个参数指定工具链根。它写入外部组件、清单、装配和主题，调用包根导出的编译、捕获和封装入口。准备本机图形、捕获与编码环境。每次启动使用新目录，以免覆盖已有输入。
+把[单机位示例](world-example.mjs)复制到工作区下的空目录。下面的命令从引擎仓库根开始。脚本从新工程根运行，首个参数指定工具链根。它写入外部组件、清单、装配和主题，调用包根导出的编译、捕获和封装入口。准备本机图形、捕获与编码环境。每次启动使用新目录，以免覆盖已有输入。
 
 ```bash
 engine="$(pwd)"
@@ -19,14 +13,18 @@ project="$(mktemp -d "$engine/out/scene/slider-XXXXXX")"
 cp doc/guides/world-example.mjs "$project/"
 cd "$project"
 node --experimental-strip-types world-example.mjs "$engine"
+ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames,avg_frame_rate output/slide.mp4
+cd "$engine"
 ```
 
-一秒的片段有 24 张原帧。滑块从左向右运动，白色方点跟随滑块中心。第 13 张 PNG 对应输出帧 12、源秒 0.5、世界位置 `[0,1,0]`，投影在 `[160,90]`。相机用 `ctx.scene3d.direct` 指定固定位置。三维组件用 `ctx.domain.publish` 发布中心点投影，标注组件挂载时用 `ctx.results.bind` 绑定，在 `drawAt` 中用 `ctx.results.read` 读取已锁定视图的结果。投影点本身不证明无遮挡。
+成功时脚本打印 `runId`、`count: 24` 与视频路径。`output/slide.mp4` 应为 320×180、24 fps、24 帧。用 `"$project/output"` 和该次运行编号[回查世界样本](world.md#检查读取和声音)。
+
+滑块从左向右运动，白色方点跟随滑块中心。第 13 张 PNG 对应输出帧 12、源秒 0.5、世界位置 `[0,1,0]`，投影在 `[160,90]`。相机用 `ctx.scene3d.direct` 指定固定位置。三维组件用 `ctx.domain.publish` 发布中心点投影，标注组件挂载时用 `ctx.results.bind` 绑定，在 `drawAt` 中用 `ctx.results.read` 读取已锁定视图的结果。投影点本身不证明无遮挡。
 
 需要在运行后查某次静态射线时，在网格加入本实例场景后挂载
 `ctx.scene3d.geom.query([{surfaceId:'panel',mesh}],{record:'item',units:'m'})`。在同一帧 `world.read('item')` 返回唯一一次播放后调用返回对象的 `ray({origin,direction,maxDistance},'panel')`。参数按世界米制填写，方向可不归一。双面求交按距离、表面名和原始三角形序号排序。只有完整检查后的空数组表示未命中。事后回查需要该次调用的记录，改射线不复用旧结果。换代、实例外的网格、变形着色器和未登记单位会使记录失败。仅做现场查询时沿用原有单参数入口。
 
-扩展到多机位时，`domain.publish` 的窗口用工程秒，`sample(seconds)` 接收实例局部秒。视口以 `ctx.rect` 的宽高为准。若组件声明了本地提示音资产，世界选项用 `sounds` 指定轨道、对象、表面、资产逻辑路径与增益。封装时将 `result.audioTracks` 原样传给 `postprocess`，`audio` 传 `null`，在编码规格副本上选 `streamLayout: 'video+audio'`。默认的 `video` 只封装画面。有预定落点仍需解码成片核对实响。
+扩展到多机位时，`domain.publish` 的窗口用工程秒，`sample(seconds)` 接收实例局部秒。视口优先使用设计布局的宽高，其次使用 `ctx.rect`，无矩形时取 `ctx.composition`。若组件声明了本地提示音资产，世界选项用 `sounds` 指定轨道、对象、表面、资产逻辑路径与增益。封装时将 `result.audioTracks` 原样传给 `postprocess`，`audio` 传 `null`，在编码规格副本上选 `streamLayout: 'video+audio'`。默认的 `video` 只封装画面。有预定落点仍需解码成片核对实响。
 
 ## 贴坡运动与形变查询
 

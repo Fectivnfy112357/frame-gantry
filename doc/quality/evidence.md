@@ -1,17 +1,27 @@
 # 检查结果与证据来源
 
-从 [`@framegantry/gates`](../../packages/engine/gates/src/index.ts) 返回的判定中，先按 `stage` 找到阶段，再用 `ruleId` 和 `objectId` 查找问题。调用方先用 [`registerAllGates`](../../packages/engine/gates/src/all.ts) 注册规则，再以该阶段的上下文调用 `runGates(stage, ctx)`。它返回判定数组；落盘路径和跨阶段编排由调用方决定，不要求存在固定的总报告文件。
+从 [`@framegantry/gates`](../../packages/engine/gates/src/index.ts) 返回的判定中，先按 `stage` 找到阶段，再用 `ruleId` 和 `objectId` 查找问题。调用方先用 [`registerAllGates`](../../packages/engine/gates/src/all.ts) 注册规则，再以该阶段的上下文调用 `await runGates(stage, ctx)`。它返回判定数组；落盘路径和跨阶段编排由调用方决定，不要求存在固定的总报告文件。
+
+```js
+import { registerAllGates } from '@framegantry/gates/all'
+import { runGates } from '@framegantry/gates'
+
+registerAllGates()
+const verdicts = await runGates(stage, { ...context, stage })
+```
+
+`context` 至少提供 `plan`、归一化的 `project` 与 `manifestSet`。按阶段补入 `artifact,probe,frameStage,report,media` 等证据。`project` 的类型为 `NormalizedProject`，直接传 `AssemblyDoc` 会混淆字段来源。检查前核对 [GateContext](../../packages/engine/gates/src/index.ts)。
 
 | 运行阶段 | 查阅内容 |
 |---|---|
-| 编译与结构（A）、工具版本（B） | [输入、组件与资源](input.md)与[环境探测](capture.md) |
+| 编译与结构（A）、工具版本和捕获参数（B） | [输入、组件与资源](input.md)与[环境探测](capture.md) |
 | 就绪探测（C）、捕获运行（M） | [页面就绪与帧捕获](capture.md) |
 | 帧序列和成片（P） | [画面与音频](output.md) |
 | 调用方显式提供交付证据时（PUB） | [交付证据契约](publication.md) |
 
 ## 世界运行的可选核验
 
-对[世界装配](../guides/world.md)，调用方在 `registerAllGates()` 后执行 `runGates(stage, ctx)`，用可选的 [`ctx.worldChecks`](../../packages/engine/gates/src/world-evidence.ts) 传入 `{outDir,runId,reference?,layers?,composite?,delivery?}`。未传此上下文的调用沿用原检查。下列分项沿用原有阶段和编号，报告对象、期望值、实测值和证据位置，时序冲突定位到首个异常帧。单独诊断可用 `worldFrameVerdicts(worldChecks, undefined, frameStage)` 或 `worldMediaVerdicts(worldChecks, media.path)`。
+对[世界装配](../guides/world.md)，调用方在 `registerAllGates()` 后执行 `await runGates(stage, ctx)`，用可选的 [`ctx.worldChecks`](../../packages/engine/gates/src/world-evidence.ts) 传入 `{outDir,runId,reference?,layers?,composite?,delivery?}`。未传此上下文的调用沿用原检查。下列分项沿用原有阶段和编号，报告对象、期望值、实测值和证据位置，时序冲突定位到首个异常帧。单独诊断可用 `worldFrameVerdicts(worldChecks, undefined, frameStage)` 或 `worldMediaVerdicts(worldChecks, media.path)`。
 
 | 阶段 | 独立参照 | 核验内容与边界 |
 |---|---|---|

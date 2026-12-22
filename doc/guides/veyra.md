@@ -2,13 +2,13 @@
 
 [返回文档目录](../README.md)
 
-从 [客户端入口](../../examples/veyra/direct.mjs) 查看装配、镜头和渲染配置。
+先读[客户端 API](../reference/client-api.md)，再从 [direct.mjs](../../examples/veyra/direct.mjs) 查看装配、镜头和渲染配置。脚本以自身目录上两级为工具链根，复制时保持下例的目录深度。
 
 本例从外部客户端调用 FrameGantry，生成 30 秒、10 个镜头、24 fps 的音箱宣传片和 48 kHz 双声道原声。黑色、银色样机共享一套几何模板。品牌与音箱均为创意概念，未验证量产可行性、声学性能或商标可用性。画面由本地代码生成，无外部成品模型、生成视频或素材图。
 
 ## 复现
 
-从已安装工作区依赖的仓库根目录运行。渲染使用 Node 26、HyperFrames 的浏览器及硬件 WebGL、FFmpeg 8 与 ffprobe。系统字体为 Liberation Sans 和 Noto Sans CJK SC。配乐和检查使用 Python 3 和 NumPy。批处理脚本需要 Bash、awk、GNU time。请在同一文件系统内运行，准备足够空间保存源帧、子样本、运行档案与编码结果。
+从已安装工作区依赖的仓库根目录运行。渲染使用 Node 26、HyperFrames 的浏览器及硬件 WebGL、FFmpeg 8 与 ffprobe。系统字体为 Liberation Sans 和 Noto Sans CJK SC。配乐和检查使用 Python 3 和 NumPy。批处理脚本需要 Bash、awk、sed、GNU time。请在不含空格的工作路径下、同一文件系统内运行，准备足够空间保存源帧、子样本、运行档案与编码结果。
 
 ```bash
 # 在独立输出目录内生成配乐和画面
@@ -23,11 +23,22 @@ node --experimental-strip-types direct.mjs boards 960
 
 # 生成主序列，自动补拍旋钮特写并输出两个版本
 node --experimental-strip-types direct.mjs film 3200 film > master.log 2>&1
-main=$(awk '/^ROOT /{print $2}' master.log)
-bash publish-local.sh "$main"
+main=$(sed -n 's/^ROOT //p' master.log)
+test -f "$main/receipt.json" && bash publish-local.sh "$main"
 ```
 
-主序列按镜头边界切成七段，旋钮采样分三段。主序列进程中断后，在原输入未改动的前提下可用 `node --experimental-strip-types direct.mjs film 3200 film "$(basename "$main")"` 重编并请求续渲。引擎会验证各段的完成记录，未通过的段重新生成。重拍旋钮特写时同样可用 `node shutter.mjs 3200 samples-xxxxxx`，将示例目录名替换成该次中断的 samples 目录名。两个捕获任务已经完成时，可用 `bash publish-local.sh "$main" "$motion"` 跳过捕获，第二个参数传入已写入 plans.json 和 receipt.json 的 samples 目录。每个渲染目录的 `input.json`、`receipt.json` 与 `picture/` 分别保存输入、运行编号和引擎档案。保留原目录供 `queryWorld` 回查。只改配乐时，用 `python3 sound.py` 重建 pulse.wav，然后以 edit.log 中的 ROOT 路径运行 deliver.mjs 和 check.py。旋钮特写中侧面铭牌不在构图内，客户端会剔除其透明绘制，以满足不透明曝光的要求。可用下面的命令在低分辨率验证运行时逐样本曝光路径，覆盖绝对帧 72、73、74。
+成功后在当前目录查看 `VEYRA-PULSE-01-Engine.mp4`、`VEYRA-PULSE-01-Engine-3200.mp4` 和 `capture-report.json`。分别检查 `hd-check.log` 与 `native-check.log`。捕获目录中的 `input.json`、`receipt.json` 与 `picture/` 保存输入、运行编号和档案。查询时用 `picture` 作 `outDir`。
+
+## 中断后从哪里继续
+
+| 已有结果 | 执行方式 |
+|---|---|
+| 主序列的部分分段 | 从 `master.log` 读取原 `ROOT` 为 `main`。保持输入不变，用 `node --experimental-strip-types direct.mjs film 3200 film "$(basename "$main")"` 重编并验证七段完成记录 |
+| 旋钮采样的部分分段 | `node shutter.mjs 3200 samples-xxxxxx`，最后一个参数换为原采样目录名。采样序列共三段 |
+| 两次捕获均完成 | `motion` 指向已有 `plans.json`、`receipt.json` 的采样目录。运行 `bash publish-local.sh "$main" "$motion"` 跳过捕获 |
+| 只改配乐 | 用 `python3 sound.py` 重建 `pulse.wav`，从 `edit.log` 取 `ROOT`，按 [publish-local.sh](../../examples/veyra/publish-local.sh) 的后半段重新执行两种尺寸的封装、解码和审计 |
+
+旋钮特写中侧面铭牌在构图外，客户端会剔除它的透明绘制。以下命令单独验证原生曝光路径，仅覆盖绝对帧 72、73、74。
 
 ```bash
 node --experimental-strip-types direct.mjs focus 640 testExposure

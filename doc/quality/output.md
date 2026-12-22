@@ -2,6 +2,18 @@
 
 从 [`scanSequence`](../../packages/engine/validator/src/scan.ts) 和[媒体测量](../../packages/engine/postprocess/src/pixel-metrics.ts)读取解码证据，再按相同的渲染计划核对。[`validateOutput`](../../packages/engine/validator/src/index.ts)接收实际扫描结果和可选媒体测量，返回结构化报告。
 
+以下代码在普通捕获后运行。`openFrameSource` 按文件名排序，非空目录的 `consume()` 只调用一次。`scanSequence` 将文件序号减一作为扫描帧号，局部导出还要加回捕获起点才能与工程切点对照。
+
+```js
+import { openFrameSource, scanSequence } from '@framegantry/validator'
+
+const source = openFrameSource(result.first.frames.dir)
+const stats = scanSequence(source.consume())
+console.log(stats.frames.length, stats.frames[0]?.frame)
+```
+
+`validateOutput` 必需 `frames,plan,manifests,toolVersions`。帧统计传 `stats.frames`，清单集合取 `compiled.resolved.manifests`。区域、媒体和重复渲染分别用 `regions,media,rep` 补充。曝光或分层项目先核对[最终选帧](../rendering/media.md#选帧与交付核验)，避免把主序列扫描当成交付序列扫描。
+
 ## 媒体流与封装
 
 核对流布局、时长、帧率、尺寸、帧数、颜色标记和编码要求。只导出帧序列时不能宣称通过媒体检查。

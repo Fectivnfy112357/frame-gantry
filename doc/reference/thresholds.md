@@ -15,12 +15,14 @@
 | 参数 | 作用 |
 |---|---|
 | `maxInstances` | 实例总数上限，取正整数。 |
-| `maxPerComponent` | 为各组件单独设定正整数上限。 |
-| `maxPixelFrames` | 限制整次渲染的像素帧预算，取正整数。 |
+| `maxPerComponent` | 以组件 ID 为键分别设正整数上限，按所有匹配实例计数。 |
+| `maxPixelFrames` | 按 `composition.width × height × durationFrames` 检查完整装配，取正整数。局部捕获仍按全片编译，不在此处累加曝光和分层趟数。 |
 | `isolatePath` | 指定需隔离的实例路径；必须唯一匹配一个实例。 |
 | `screenStep` | `free` 保留角度，数值步长必须为正且能整除 180°。 |
-| `colors` | 校验器按 `组件标识@版本#区域标识` 查找配置。每项给出 `maxDelta`（0 到 255）、`maxOutlierRatio`（0 到 1），需要方向时用 `axis` 指定 `x` 或 `y`。 |
+| `colors` | 校验器按 `组件标识@版本#区域标识` 查找配置。每项给出 `maxDelta`（0 到 255）、`maxOutlierRatio`（0 到 1），区域必须命中 `solid`、`ramp` 或 `palette`。`ramp` 必须用 `axis` 指定 `x` 或 `y`。 |
 | `audio` | 填写非空音源 `src`、目标 `lufs`（−70 到 −5）、真峰值上限 `truePeakDbtp`（−9 到 0）和非负响度容差 `toleranceLu`。 |
+
+[编译器](../../packages/engine/compiler/src/assembly.ts)按已解析实例核对预算及区域，失败报 `E_QUALITY`。`quality.audio` 不会替调用方执行混音。封装时单独传入音源或轨道，并把所需的 `lufs` 和 `truePeakDbtp` 放到 [postprocess 的 target](../rendering/media.md)。镜头的 `shotEffects.limits` 与捕获的 `recordBudgetBytes` 另行指定。
 
 ## 如何解释缺省值
 

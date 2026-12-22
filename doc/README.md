@@ -1,28 +1,56 @@
-# FrameGantry 引擎文档
+# FrameGantry
 
-当前仓库只有引擎。它接收调用方提供的装配、组件、主题和资产；不提供内置组件库、可安装 SDK 或 FrameGantry CLI。引擎工作区的开发入口见 [仓库规范](../AGENTS.md)，本地构建和测试见 [开发自测](guides/testing.md)。
+**FrameGantry 是一套用代码制作二维动画和三维视频的渲染引擎。** 开发者用 TypeScript 或 JavaScript 描述场景、物体运动和镜头，调用引擎生成逐帧图像，或将画面与声音合成为 MP4。它适合制作产品宣传片、动态图形和仿真演示。
+
+## FrameGantry 的核心优势
+
+**FrameGantry 的核心优势是跨领域的统一计算与协调。** 开发者定义物体的形状、运动和镜头意图，引擎让不同机位、屏幕标注、视觉效果和声音共用同一套场景数据与时间基准。
+
+### 高层建模
+
+客户端提供剖面、尺寸、倒角半径和阵列规则，引擎生成几何体并按材质槽应用表面效果。在 [VEYRA 音箱宣传片](guides/veyra.md#建模和绘制)中，外壳、旋钮和散热筋复用同一套造型与材质接口。调整旋钮直径或滚花数量时，修改参数即可重新生成模型。
+
+### 共享世界
+
+多个机位读取同一时刻的物体状态，各自计算取景和屏幕投影。在[双机位示例](guides/world.md#设置分屏晚入场与接触声)中，右侧机位晚 6 帧入场。工程第 12 帧时，两个机位的局部帧号分别为 12 和 6，拍到的滑块仍处于同一个世界位置。
+
+### 自动联动
+
+引擎根据运动轨迹计算接触时刻和位置。启用[喷溅和接触声](guides/world.md#在组件中登记和读取)后，同一次入水事件可以同时驱动水滴和音效。改变运动速度，水滴和声音的触发时间随之更新。两个机位拍到同一次入水，音轨也只安排一次接触声。
+
+### 可复现生产
+
+长片可以[分段渲染和断点恢复](rendering/capture.md#分段与续渲)。中断后，引擎核对输入、运行环境和已生成的帧，复用通过检查的完整分段。启用共享世界后，还能用 [`queryWorld`](rendering/capture.md#离线查询一次捕获) 逐帧追溯物体位置、机位投影和声音预定时间，再与成片对照，排查音画错位。
+
+## 和 Three.js、HyperFrames、Remotion 有什么区别
+
+FrameGantry 的三维场景由 [Three.js 绘制](../packages/engine/scene3d/src/vendor-entry.ts)，运行时调用 [HyperFrames 捕获页面帧](../packages/engine/runtime/src/index.ts)。Remotion 是另一种用代码制作视频的方案，当前项目没有依赖它。
+
+| 工具 | 开发者主要编写什么 | 什么时候优先选它 |
+|---|---|---|
+| [Three.js](https://github.com/mrdoob/three.js) | 用 JavaScript 创建几何体、材质、灯光和相机，控制三维场景的绘制 | 做交互式产品展示，或需要直接控制渲染细节 |
+| [HyperFrames](https://github.com/heygen-com/hyperframes) | 用 HTML、CSS 和 JavaScript 编排画面与时间线，渲染为视频 | 已有网页动画或 HTML 模板，想直接生成视频 |
+| [Remotion](https://www.remotion.dev/docs/basics) | 用 React 组件按帧描述画面，也能用 [ThreeCanvas](https://www.remotion.dev/docs/three-canvas) 接入三维场景 | 团队熟悉 React，想复用组件批量生成不同文案、数据或素材的视频 |
+| FrameGantry | 声明物体、运动和镜头之间的关系，由引擎计算轨迹、接触、投影和采样时刻 | 同一动作要被多个机位、标注和音效共同使用，或需要分段重渲和逐帧追查 |
+
+使用 FrameGantry 需要先声明组件、主题和对象关系。只做一条简单的文字动效时，直接用 HyperFrames 或 Remotion 通常更省事。
+
+## 如何开始
+
+当前仓库提供引擎源码和可运行的客户端示例。使用时从本地工作区调用 API，自行提供组件、主题和素材。仓库目前不提供独立安装的 SDK、项目命令行工具或内置组件库。
+
+第一次接入，按[客户端 API 调用手册](reference/client-api.md)生成一秒钟的动画。想了解各模块如何协作，阅读[引擎架构设计](architecture/packages.md)。参与开发前请查看[仓库规范](../AGENTS.md)。
 
 ## 我想做什么
 
 | 问题 | 从这里开始 |
 |---|---|
 | 这个仓库提供什么，不提供什么 | [引擎使用范围](guides/scope.md) |
-| 用现有源码组装、捕获并检查输出 | [使用引擎渲染](guides/render.md) |
-| 运行完整的三维产品片示例 | [渲染 VEYRA 音箱宣传片](guides/veyra.md) |
+| 在空工程渲染滑块、查询位置并封装 MP4 | [使用引擎渲染](guides/render.md) |
+| 从分镜到多镜头产品片 | [渲染 VEYRA 音箱宣传片](guides/veyra.md) |
 | 查找能力、共享轨迹与读取接触事件 | [让多个机位读取同一个世界](guides/world.md) |
 | 引擎怎样找到工程里的组件与主题 | [外部组件与主题](guides/components.md) |
 | 改完代码怎么构建和自测 | [开发自测](guides/testing.md) |
-
-## 架构与代码
-
-| 问题 | 文档 |
-|---|---|
-| 装配、世界、视图、输出由谁负责 | [引擎总体架构](architecture/engine-architecture.md) |
-| 时间、计算、状态和恢复怎样约定 | [通用计算](architecture/computation-foundation.md) |
-| 七个领域如何求解，哪些路径有限制 | [领域求解](architecture/domain-solvers.md) |
-| 编译、捕获、合成和检查怎样连接 | [从装配文档到成片](architecture/rendering.md) |
-| 应该先看哪个包 | [按职责查找代码](architecture/packages.md) |
-| 哪些是工具依赖，升级要查什么 | [工具链与选型边界](architecture/toolchain.md) |
 
 ## 输入、求解与输出
 

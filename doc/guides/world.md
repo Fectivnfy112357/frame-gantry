@@ -2,7 +2,7 @@
 
 [返回文档目录](../README.md)
 
-从[运行示例](render.md)开始。把[单机位脚本](world-example.mjs)复制到工作区内的空工程，先确认能编译、捕获和查出第 12 帧的世界位置与投影。下文说明如何改动轨迹、增加机位、接触和声音。调用脚本从工作区包根导入，组件使用宿主传入的上下文。组件只提供数据和外观，不需要自行推进时间或解接触方程。
+先按[客户端 API](../reference/client-api.md)准备环境，再从[运行示例](render.md)开始。把[单机位脚本](world-example.mjs)复制到工作区内的空工程，先确认能编译、捕获和查出第 12 帧的世界位置与投影。下文说明如何改动轨迹、增加机位、接触和声音。调用脚本从工作区包根导入，组件使用宿主传入的上下文。组件只提供数据和外观，不需要自行推进时间或解接触方程。
 
 ## 从想得到的结果检索
 
@@ -20,7 +20,7 @@ console.log(findCapabilities({ goal: 'shotEffects', phase: 'script', devices: ['
 
 目录包含脚本中的 authoring 成员、组件原语、已描述的三维操作及共享世界入口。每项用 `entry` 给出调用位置，`phase` 为 `script`、`mount` 或 `draw`，`guide` 指向下一份说明。对原语的输入摘要有疑问时，以其类型和使用说明为准。目录未提供每项的完整参数校验，缺项见 `gaps`。
 
-检索按名字、说明或结果匹配 `goal` 子串。可给 `result`、`space` 和 `phase` 精确筛选，再用 `inputs` 列出已有输入。设备与资源按 `devices` 列举，省略按没有相关能力处理。结果中的 `available` 表示给定条件满足，`missing[].needs` 列出缺失资源或输入，`conflicts` 列出不符的阶段、空间或结果。例如，屏幕标注需要 `screenProjection`，可以继续按这个结果找投影，再按 `position` 找运动源。组件挂载期保存 `ctx.scene3d` 上的操作，绘制期从状态袋使用已保存的操作。
+检索按名字、说明或结果匹配 `goal` 子串。可给 `result`、`space` 和 `phase` 精确筛选，再用 `inputs` 列出已有输入。`inputs` 省略时跳过输入名检查，传空数组则列出所缺输入。设备与资源按 `devices` 列举，省略按没有相关能力处理。结果中的 `available` 表示给定条件满足，`missing[].needs` 列出缺失资源或输入，`conflicts` 列出不符的阶段、空间或结果。例如，屏幕标注需要 `screenProjection`，可以继续按这个结果找投影，再按 `position` 找运动源。`mount(state,ctx)` 把控制器存入 `state`，`drawAt(ctx)` 从 `ctx.el` 取回。
 
 编译后可传 `findCapabilities({artifact, instancePath:'view', goal:'world.read'})`。此时资源改用已签发的实际宿主页与该实例的注入清单，用户填写的 `devices` 不再生效。产物被替换或文件缺失会拒绝。要回答某帧是否读过，还需查运行结果。
 
@@ -35,24 +35,26 @@ console.log(findCapabilities({ goal: 'shotEffects', phase: 'script', devices: ['
 | 字段 | 含义和约束 |
 |---|---|
 | `id` | 工程内世界标识。运动对象和表面分别按类别命名，实例名不决定对象身份 |
-| `surfaces` | 数组，每项 `{id,min,max,velocity}`。表面为世界坐标中的透过盒体，三轴的最小值须严格小于最大值。边界为源秒 0 的米制坐标，速度为米每秒。无接触时传空数组 |
+| `surfaces` | 数组，每项 `{id,min,max,velocity}`。基础边界是世界坐标中的盒体，默认可穿过。可另选[支撑或水域](#支撑水体和场)，三轴的最小值须严格小于最大值。边界为源秒 0 的米制坐标，速度为米每秒。无接触时传空数组 |
 | `sources` | 非空数组，每项 `{object,producer,readers,stepsPerSecond,sourceSeconds,surfaceIds,requireReplay}`。可选 `entity` 只关联既有且唯一的实体主实例 |
 | `plays` | 每个对象至少有一次播放，每项 `{object,clip,playbackId,segments}`。同一对象的播放 ID 唯一，跨对象允许同名 |
 | `sounds` | 可选数组，每项 `{track,object,surfaceId,asset,gain}`。同一轨道、对象和表面只声明一次。表面须在该源的 `surfaceIds` 内，增益非负。音源为生产组件清单已声明的 `kind: 'audio'` 逻辑路径 |
 
 每个对象只有一名生产者 `{instance,key}`。读者用数组逐个授权，每项 `{instance,key,playbackId?}`。两者的 `instance` 均取装配组件的 `path`。同一实例内生产键要唯一，读取键也要唯一。可生产多个对象，或只生产而不绘制。一个物体供两个机位读取时，给 `readers` 加一项并在装配中提供对应新实例。保留原生产者和原播放即可。旧实体的 `additionalInstances` 仍只描述出场，不能替代读者授权。
 
-`stepsPerSecond` 取正数，`sourceSeconds:[u,v]` 表示源窗 `[u,v)` 且 `u >= 0`。每个 `surfaceIds` 只列采用的表面且不重复。用 `requireReplay` 数组声明希望验证的 `time`、`state`、`events`。声明本身不能证明已复现，数值与像素另看比较证据。
+`stepsPerSecond` 取正数，`sourceSeconds:[u,v]` 表示源窗 `[u,v)` 且 `u >= 0`。`surfaceIds` 只列采用的表面且不重复。用 `requireReplay` 数组声明希望验证的 `time`、`state`、`events`。声明本身不能证明已复现，数值与像素另看比较证据。
 
 每个区间写成 `{outputFrames:[a,b],sourceStartSeconds:s,rate:r}`。输出帧窗 `[a,b)` 必须在工程内，端点为整数。输出帧 `f` 对应的源秒为 `s+(f-a)*r/fps`，支持分数帧。连续区间的两端和方向必须吻合。正速左闭右开，倒放包含源起点、排除终点。倒放起点不能是 `v`，每个负速段须指定一致的 `reverseEvents`，取 `mute` 不派发，取 `source` 按反向时间派发原始进入。零速为停顿，首次到达才派发，全程停顿不发声。跳剪、折返和重播分别新建播放。不同播放可重叠，读者须至少和授权的播放有一段交集。
 
 ## 设置分屏、晚入场与接触声
 
-以下脚本片段以 640×180、24 fps、24 帧为例。两个机位使用同一组件清单，左侧从第 0 帧开始，右侧从第 6 帧开始，最后一帧都是第 23 帧。组件的 `mount` 只在 `ctx.instancePath === 'wide'` 时登记轨迹，两个实例都绑定读者。外观由各自的相机决定。
+沿用[滑块示例](world-example.mjs)中的 `shot.slider` 和 `distance` 槽。把画幅改为 640×180，保留 24 fps 和 24 帧。以本节的 `components` 替换原装配的组件数组，移除标注实例并替换原 `world`。先省略 `sounds` 即可无声运行。
+
+两个机位的 `mount` 只在 `ctx.instancePath === 'wide'` 时调用 `ctx.world.motion`，两者均调用 `ctx.world.bind('item')`。相机的 `fov` 可分别设为 45 和 35。把 `projectOpaqueAnchor` 第二参改为 `{width:ctx.rect.w,height:ctx.rect.h}`。回查时去掉原来的 `view:'view'` 过滤条件，或改成 `wide` 或 `close`。
 
 ```js
 const components = ['wide', 'close'].map((path,i)=>({
-  path,component:{id:'shot.view',version:'1.0.0'},stage:'three',slots:{},
+  path,component:{id:'shot.slider',version:'1.0.0'},stage:'three',slots:{distance:1},
   startFrame:6*i,durationFrames:24-6*i,rect:{x:320*i,y:0,w:320,h:180}
 }))
 const world = {
@@ -69,19 +71,21 @@ const world = {
 }
 ```
 
-预先把 `hit.wav` 放在生产组件根目录，按实际文件填写组件清单的 `assets`。本例的第 12 帧首次进入，两个视图可同时画出水滴，轨道只预定一次声音。无需声音时可省略 `sounds` 和这份资产。
+输出帧 12 对应源秒 0.5，滑块首次进入 `pool`。此时 `wide` 与 `close` 的 `localFrame` 分别为 12 和 6，两条读取记录的 `indices` 都是 `[0]`。源秒 0.75 时离开。可从 `q.samples[0].reads` 和 `q.events` 核对。
+
+需要接触声时，在组件目录放置 `hit.wav`，保留 `sounds`，并在写入 `manifest.json` **之前**声明资产。下例沿用示例的绝对目录变量 `component` 和 `join`，把 `readFileSync` 并入已有的 `node:fs` 导入。两个视图共用一次声音预定。全片从 0 开始时，`q.cues` 中的 `outputSeconds` 为 0.5，48 kHz 下 `absoluteSample` 和 `localSample` 都为 24000。
 
 ```js
 import { readFileSync } from 'node:fs'
 import { sha256Hex } from '@framegantry/schema'
 
-const data = readFileSync('components/shots/view/hit.wav')
+const data = readFileSync(join(component, 'hit.wav'))
 manifest.assets = [{kind:'audio',path:'hit.wav',bytes:data.length,sha256:sha256Hex(data),required:true}]
 ```
 
 ## 在组件中登记和读取
 
-例如源步率为 120，源窗为 `[0,1)`，生产者本地键为 `path`，读者本地键为 `item`。保留示例的视图和材质，按需要在挂载中更换输入。
+以下片段中 `ctx` 是组件的挂载上下文。源步率为 120，源窗为 `[0,1)`，生产者本地键为 `path`，读者本地键为 `item`。保留示例的视图和材质，按需要在挂载中更换输入。
 
 ```js
 ctx.world.motion('path', {

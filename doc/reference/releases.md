@@ -1,12 +1,14 @@
 # 引擎版本与历史变更
 
-## 当前：仅引擎工作区
+## 当前引擎工作区
+
+当前调用方式以[客户端 API 手册](client-api.md)为准。新增[产品片客户端示例](../guides/veyra.md)，展示实体造型、物理材质、镜头轨道、灯光、分段恢复与批量曝光。`shotEffects` 与 `world` 均通过编译第二参传入，不写入装配 JSON。
 
 编译选项增加可选的[共享世界、播放与能力检索](../guides/world.md)。外部组件可以独立登记运动源，并由多个视图读取同一源样本。三维场、受管点集和造型在挂载期登记。单个数值槽支持来源追溯和可撤回修订。可按阶段追加[独立核验](../quality/evidence.md#世界运行的可选核验)。装配、计划和凭据格式沿用原有版本。
 
 新增[轮廓拟合、距离场与索引色](../authoring/shape-fields.md)、[时间重映射和响应采样](../authoring/motion-sampling.md)、[正交主视图与屏幕空间效果](../rendering/camera-sampling.md)、[栅格处理链和独立实例曝光](../rendering/compositing.md)。依赖旧机位解释、稀疏帧序号或闭合路径的调用方应重新核对定位、末帧和接缝。工程契约版本保持不变。
 
-二维布尔运算修正了全部顶点在内部但边横跨凹口时的包含误判。重算可能改变轮廓数量、起点及顺序，依赖旧索引的调用方应核对[轮廓方向与孔](../authoring/geometry.md#运行约束)。字形、日照裁剪和画面统计的计算依赖见[工具链](../architecture/toolchain.md)。
+二维布尔运算修正了全部顶点在内部但边横跨凹口时的包含误判。重算可能改变轮廓数量、起点及顺序，依赖旧索引的调用方应核对[轮廓方向与孔](../authoring/geometry.md#运行约束)。字形、日照裁剪和画面统计的计算依赖见[工具链](../architecture/packages.md#执行成本与工具链)。
 
 当前代码库供本地开发，根包和各引擎包均为私有工作区。开发机使用 Node.js
 22.18 或更新版本；`npm run build` 构建 TypeScript 工作区，`npm run verify`
@@ -16,7 +18,7 @@
 - 编译：调用方使用私有包 `@framegantry/compiler` 导出的
   [`compileAssembly`](../../packages/engine/compiler/src/assembly.ts) 等函数，并提供组件、主题与资产来源。
 - 捕获：使用私有包 `@framegantry/runtime` 的
-  [`renderFrames`](../../packages/engine/runtime/src/index.ts)，读取当前编译产物；
+  [`renderArtifact`](../../packages/engine/runtime/src/render-segments.ts)，传入同次编译的产物和计划；
   FFmpeg 封装与结果探测由 [后处理包](../../packages/engine/postprocess/src/index.ts) 提供。
 - 数据版本独立于包版本。按 [字段参考](contracts.md) 和
   [冻结快照](../../packages/engine/schema/contracts) 确认识别的版本，

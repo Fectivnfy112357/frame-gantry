@@ -1,6 +1,6 @@
 # 造型求解与运动
 
-[求解入口](../../packages/engine/authoring/src/index.ts) 提供几何、明暗、骨架、排版和运动能力。装配期可以构造数据或生成采样表，绘制期按帧执行只读查询。输出按调用方指定的设计空间解释，不能把归一化坐标直接当作屏幕像素。
+[求解入口](../../packages/engine/authoring/src/index.ts) 提供几何、明暗、骨架、排版和运动能力。Node 脚本可直接导入下表的四个组合函数。组件则在 `mount(state,ctx)` 通过 `ctx.authoring.solve` 构造数据或生成采样表，绘制期按帧执行只读查询。输出按调用方指定的设计空间解释，不能把归一化坐标直接当作屏幕像素。
 
 ## 如何选求解器
 
@@ -29,13 +29,13 @@
 
 ## 版式、文字与数据图形
 
-把空间约束交给[版式计算 `solveLayout`](../../packages/engine/authoring/src/geometry/layout.ts)，输入容器、边距、间隔和各区域的尺寸、优先级与对齐方式。输出区分已定位区域和 `overflow`；后者包含区域 ID、轴、需要及实际可用尺寸。横竖画幅各按自己的空间重新求解，不在原方案上整体取整缩放。
+挂载时把空间约束交给[`ctx.authoring.solve.layout`](../../packages/engine/authoring/src/geometry/layout.ts)，输入容器、边距、间隔和各区域的尺寸、优先级与对齐方式。输出区分已定位区域和 `overflow`；后者包含区域 ID、轴、需要及实际可用尺寸。横竖画幅各按自己的空间重新求解，不在原方案上整体取整缩放。
 
-文字先以加载的字体资产送入引擎的 [`prepareTypography`](../../packages/engine/authoring/src/typography/prepare.ts)，再用返回的行框作为区域尺寸，用同一次整形的轮廓绘制。字体资产需给出身份、内容摘要和字节，不传自制轮廓冒充字形。缺字或无法可靠关联文字簇时报错，不退回固定字宽。绘制同一字形的多环时，原生矢量 `path.fillRule` 应传入整形结果的规则（如 `nonzero`）；省略仍用原有 `evenodd`。SVG 路径和带图层效果的 Canvas 使用同一规则，孔洞或同向重叠环不会因后端不同而换义。数值图用 [数值图计算 `scaleSeries`](../../packages/engine/authoring/src/geometry/scale.ts) 得到一致的基线和点位；`null` 留空，负值与零不同，检测到的标签冲突单独报告。
+文字先以加载的字体资产送入[`ctx.authoring.solve.typography`](../../packages/engine/authoring/src/typography/prepare.ts)，再用返回的行框作为区域尺寸，用同一次整形的轮廓绘制。字体资产需给出身份、内容摘要和字节，不传自制轮廓冒充字形。缺字或无法可靠关联文字簇时报错，不退回固定字宽。绘制同一字形的多环时，原生矢量 `path.fillRule` 应传入整形结果的规则（如 `nonzero`）；省略仍用原有 `evenodd`。SVG 路径和带图层效果的 Canvas 使用同一规则，孔洞或同向重叠环不会因后端不同而换义。数值图用 [数值图计算 `scaleSeries`](../../packages/engine/authoring/src/geometry/scale.ts) 得到一致的基线和点位；`null` 留空，负值与零不同，检测到的标签冲突单独报告。
 
 ## 成员与参数速查
 
-下表中的错误名省略 `E_AUTHORING_` 前缀。更改参数范围时同时核对 [能力目录实现](../../packages/engine/authoring/src/catalog.ts)。
+[生成目录](../../packages/engine/authoring/catalog.json)记录下表的成员、参数、默认值和错误。脚本导入 `{ authoring }` 后按完整键访问，如 `authoring['form.boolean']`。表中无前缀的错误名省略 `E_AUTHORING_`，已带 `E_` 的保留原名。
 
 | 成员 | 子目录 | 默认值 | 主要具名错误 |
 |---|---|---|---|
@@ -72,11 +72,11 @@
 | `anim.curve` | motion | tension 0.5 | CURVE_INPUT / CURVE_POINTS / ANIM_KIND / CURVE_T / CURVE_TENSION |
 | `anim.stagger` | motion | curve linear | STAGGER_INPUT / STAGGER_COUNT / STAGGER_INDEX / STAGGER_STEP / STAGGER_CURVE |
 
+[脚本运动入口](../../packages/engine/authoring/src/motion/index.ts)还在 `authoring` 上提供 `doc.character`、`doc.timeline`、`doc.camera` 和 `doc.subject` 四个键。前三项处理角色、时间线和机位文档。最后一项检查调用方提供的粗采与细采记录，返回 `pass`、`fail` 或 `needs-evidence`，不会自行渲染。组件的[运动准备和查询](motion-sampling.md)通过宿主注入。
+
 ## 运行约束
 
 [`form.boolean`](../../packages/engine/authoring/src/geometry/boolean.ts) 接收两个简单闭合轮廓，坐标须有限。输出省略重复终点，外环为正有向面积，孔为负。交集可能分成多块，并集也可能围出孔，因此面积要按方向相加。不要依赖输入环的起点或冗余共线点被保留。字形的 [`type.mask`](../../packages/engine/authoring/src/typography/type.ts) 则逐环裁剪，按每个字形的非零绕数计算覆盖面积。
-
-文字在挂载期通过引擎的 [`prepareTypography`](../../packages/engine/authoring/src/typography/prepare.ts) 使用实际字体资产，得到字形行盒和轮廓。输入指定字体字节与其资产摘要、文字、字号、方向和轮廓误差容限；缺字体或字形时拒绝。测量和文字揭示复用这一份整形结果，不通过比例表估宽，也不另画字形。
 
 调用方直接用 [`@framegantry/authoring`](../../packages/engine/authoring/src/index.ts) 的 `authoring` 和组合求解器准备数据。只读采样不能推进世界；近似求解要保留误差与内存预算，见[求解等级](../../packages/engine/authoring/src/levels.ts)。路径验证至少覆盖端点、退化段和等速移动。跨镜头响应不应把上个镜头末帧当作本镜头的速度来源。
 

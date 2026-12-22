@@ -2,6 +2,16 @@
 
 从[引擎调用顺序](../guides/render.md)提供 Three 场景和主题。以下 token 是可选的字符串数值，由 [threeConfigFor](../../packages/engine/compiler/src/adapters/three.ts) 在编译期读取。已有主题保持透视和单次绘制。投影由[主视图](../../packages/engine/compiler/src/adapters/three-page.ts)提交，场景、屏幕点查询和深度读取共用该视图。
 
+## 采样参数放在哪里
+
+| 需要调整 | 参数归属 | 影响 |
+|---|---|---|
+| 投影及单个时刻内的空间采样 | 主题 `semantic` 中的 `camera.*`、`sampling.*`、`post.*` | 每个时间样本的画面 |
+| 机位、视角、滚转与移焦 | [`shotEffects.views`](capture.md#用实际物体控制摄影机) | 指定实例的工程帧窗 |
+| 同一输出帧的时间积分 | [子帧编译和曝光捕获](compositing.md#快门曝光与显示参考) | 不同时间的姿态与像素 |
+
+`sampling.count` 不能代替 `exposure.samples`。有多次时间取样时，应分别估计每个时间点的绘制工作和捕获次数。
+
 ## 正交投影
 
 例如保留原主题的 `camera.fov`、`camera.near`、`camera.far`，增加 `"camera.orthographic.height": "4"`。高度用世界单位，宽度随画幅宽高比确定。缩放取相机的 zoom。近裁面非负且小于远裁面，主相机正交时前后两个同尺寸且平行于成像面的平面保持相同像素宽度。正交深度按近远平面线性换算。正交近裁面为零时，位于机位平面的点仍可投影，按已提交矩阵裁剪。旧接触遮蔽只处理正深度。

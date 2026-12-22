@@ -1,70 +1,63 @@
 # 组件清单与编译契约
 
-共享世界作为 `compileAssembly` 的可选参数传入。[世界与播放](../guides/world.md)列出字段、调用阶段、单位、错误行为和读取方法。同一指南还说明三维场、点集、造型与局部修订的组件入口。[核验参照](../quality/evidence.md#世界运行的可选核验)由调用方按执行阶段传入。
-
 调用方将 [装配文档](../../packages/engine/schema/src/assembly.ts) 交给私有工作区包 `@framegantry/compiler` 的 `compileAssembly`，并提供资产及组件来源。这里描述引擎如何把装配解析成可检查的项目与渲染计划。下列接口列出字段形状，类型定义与运行时约束见 [schema 源码](../../packages/engine/schema/src/index.ts)。
 
-静帧设计由 [二维静帧接口](../../packages/engine/authoring/src/geometry/illustration.ts) 接收，不新增装配字段或组件类型。组件挂载时可把已声明的槽位值传给二维部件求解器，逐帧查询不暴露该求解器。
+客户端先读[调用手册](client-api.md)。本文区分持久化输入、一次编译的选项、挂载时的绑定以及后续检查器读取的结构。字段表由 `npm run spec:sync` 对照源码。
 
-静帧的采样策略、构图、姿态和种子属于 `IllustrationDesign`。它们不写入冻结的 Project、RenderPlan 或 manifest。捕获期间宿主报告的挂载、就绪与绘制失败通过调用异常传播，错误传播见 [捕获执行](../../packages/engine/runtime/src/index.ts)。
+## 装配输入
 
-Three 的 [镜头配置](../../packages/engine/scene3d/src/direction.ts) 在组件挂载期读取。挂载和逐帧上下文中的 `frames` 均为 `endFrame - startFrame`，不含结束帧。镜头参数留在组件内部，复用装配的主题、时钟和种子。装配尺度镜的独立位置、方向锁和裁剪许可由[装配编译器](../../packages/engine/compiler/src/assembly.ts)解释；它们不改变 ScreenProjection 的结果形状。 镜头的可选主体焦点列表使用既有 ResultRef，全部在同一活动 Three 画布内读该次主绘制已确认的 ScreenProjection 及其绑定网格的同秒世界范围；有限范围采样无法证明时返回未知，不增加结果字段。 SceneDoc 轨道只允许在当前文档用 `curveId` 寻址 `curves`，不向装配或结果协议新增引用类型；内联轨道与引用互斥，曲线自己的形状不会被镜头覆写。
+`compileAssembly(assembly, options)` 的第一参按 [AssemblyDoc](../../packages/engine/schema/src/assembly.ts) 严格解析。当前 `assemblyVersion` 为 `qpa/1.1.0`。未知字段和版本拒绝，不能把 `ProjectInput` 或旧计划直接传给编译器。
 
-同一输出同时声明尺度机位和独立计划机位时，只有能证明同一实际视角的声明才合并成一次提交；相冲突时同时指出两个来源，不按声明顺序择一。Three 焦点切换记录在所有画布及最终合成成功后才提交。同镜头失败帧不成为下一帧的历史，重试仍可读取符合条件的上一成功帧；取证不写记录，同步重入拒绝。原生宿主的 `__framegantrySubmitFocusedFrame(frame)` 可显式要求同镜、同一挂载中已成功呈现的相邻前驱；缺样在绘制前报告所需的半开帧区间，硬切首帧从新记录开始。此接口不会在活动画布内重放前缀，也不提供跨段像素历史。[独立跟焦取帧](../../packages/engine/runtime/src/probe.ts) 可在首个源时钟从作品第 0 帧开始且没有跨过硬切时，对同一已接纳产物在新浏览器环境显式回放 `[0,目标帧)`，只返回目标 PNG 和同源跟焦记录。调用方指定帧数上限和超时；这一入口不改变普通捕获，也不向活动页导入历史。
+| 装配字段 | 责任与引用 |
+|---|---|
+| `composition` | `id,width,height,fps,durationFrames,seed` 定义画幅、工程时钟与种子。宽高为 1–16384 的整数，帧率为 1–240 的整数，时长为 1–1000000 的整数帧，种子为整数。可选 `renderMode,encode` |
+| `theme` | `base` 和可选 `overrides`。实际主题数据在编译第二参传入 |
+| `components` | 由 `path,component,stage` 等构成的实例树。槽位、矩形、时间、求解与跨实例结果引用由各节点声明 |
+| `roots.extras` | 项目内的额外根，按[外部组件规则](../guides/components.md)解析 |
+| `operations` | 指向实际实例的操作关系和可见性要求 |
+| `entities` | `name,instance` 标识实体及主实例。`additionalInstances` 声明同一实体的其他表象，不能代替世界读取授权 |
+| `camera` | `shots` 与可选 `plan`。尺度、机位锁、响应、曝光增益和焦点在各自镜头下表达 |
 
-原生场景可选声明 [SceneDoc 水域固定中心旋转或有限平移](../../packages/engine/scene3d/src/scene-doc.ts)。运动接触与水域查询共享实例源秒；静止点交付既有 DomainContact 形状，装配和跨实例引用不变。
+嵌套节点的声明路径与实际路径可能不同。[`canonicalPaths`](../../packages/engine/schema/src/assembly.ts)保留顶层 `path`，子节点采用 `父路径/children[序号]`，序号从 0 开始。`world` 端点的 `instance` 用声明路径，`resultRefs` 的 `instancePath` 和运行查询用实际路径。可从 `compiled.interpretation.components` 对照两者。
 
-[三维天气挂载](../../packages/engine/scene3d/src/environment/mounted-weather.ts)不需要水域。既有 `precipitation(input, ground, roofs)` 仍使用竖直雨和显式挂载的静止遮蔽物；可选第四参数 `{ wind, nozzle }` 把有界风场及真实喷口接到同一落点查询。降水在发射时采样水平风速，寿命内沿所得速度求交；不是随着雨滴移动积分阵风，也不生成水体接触。声明喷口时，发射中心改用其世界位置，初速方向取其向下的局部向量经实际世界变换后的单位方向。锚点离开当前场景或固定喷口变换改变时拒绝采样。 `environment.flow(input, nozzle)` 复用相同的喷口定位，但按流发射器独立演化。 `environment.canopy({ root, crown, wind })` 在实际树冠锚点读取弯曲参数，返回根与冠的位置，不代替几何域变形或挪动树根。均使用源秒，不改装配字段。
+`solve` 可省略。若声明 `L1`，必须提供 `0 < errorBound ≤ 1`。若声明 `L2`，`budgetMs` 必须是正整数且不能超过 `ASSEMBLY_L2_BUDGET_MS_MAX`（当前为 16）。缺失或超限分别检查 `E_ASM_SOLVE_UNBOUNDED`、`E_ASM_SOLVE_BUDGET`。通过[编译检查](../../packages/engine/compiler/src/assembly.ts)后，挂载阶段仍会核对实际求解输出。
 
-SceneDoc 的地表 `material.bands` 按当前可见三角面的内插高度和美术坡度，在原生材质中求各色带的三角形权重，再在线性色彩空间归一混色。颜色不会反写地表高度、碰撞或接触法线。完整网格与显示瓦片共用该材质；如果粗化无法证明不出现无权重的区域，就保留原始细分。挂载时按色带高度边界裁定三角面的实际坡度；恰在带端点时，该带权重为零。无法证明覆盖的三角面和不能用原生精度表达的范围会被拒绝；显式拼缝还要比较实际色带配置和边缘插值坐标。不增加材质图片、UV 或装配字段。
+## 一次编译和挂载的输入
 
-SceneDoc 首个日光可显式声明开口及受光矩形，方向由环境太阳提供。仅约束该日光的影子生产，不新增装配字段；见[引擎源码](../../packages/engine/scene3d/src/direction.ts)。
+| 入口 | 数据边界 |
+|---|---|
+| [`options.world`](../guides/world.md#编译共享数据) | 表面、源、播放及声音。`readWorldManifest` 只读编译绑定，实际观察另按[运行核验](../quality/evidence.md#世界运行的可选核验)提交 |
+| [`options.shotEffects`](../rendering/capture.md#用实际物体控制摄影机) | 视图、灯轨、转场、快门和预算。`cuts` 中的效果不能代替装配的硬切声明 |
+| [`options.quality`](thresholds.md) | 工程约束，超限或无效由 `E_QUALITY` 报告。还需分别核对成片读数 |
+| `options.localPreviewInstance` | 受支持的预览实例额外生成 `localPreviewEntry`，保留成片的 `artifact.entry` |
+| [`options.mediaLayer`](#本地媒体编译选项) | 单个离线视频平面，按本次编译绑定 DOM 实例 |
+| [二维部件](../authoring/illustration.md) | 将槽值传给挂载期求解器。`IllustrationDesign` 描述采样、构图、姿态和种子。部件、关节和采样回调不进入跨实例协议 |
+| [三维模型和场景](../authoring/models.md) | 几何、人物、水域、地表、天气与灯光各按领域输入绑定。`ModelDoc` 不接收 `tool` 或 `params` |
+| [局部原生效果](../rendering/compositing.md#局部原生图层效果) | 绑定本实例的可归属输出，泛光需实际发光源 |
 
-可选棚拍布光由组件绑定本挂载的刚性主体。实际主视图和绘制范围决定主／补／轮廓光，主视图和反射共用本帧描述。灯位范围无解不会退回固定位置。引擎内置的分带着色只改颜色，仍能照亮原材质、原分带属性绑定的刚性地形；自定义位置着色器不准入。它不改变装配或日光声明；见[引擎源码](../../packages/engine/scene3d/src/direction.ts)。
+### 镜头与焦点的冲突处理
 
-箱体支撑范围可在三维组件挂载时通过[步态镜头参数](../../packages/engine/scene3d/src/direction.ts)声明，只在本镜头读取选中的已挂载表面；不改变装配、RenderPlan 或跨实例结果契约。
+挂载期与绘制期的 `frames` 同为实例的 `endFrame - startFrame`。装配的尺度机位和独立 `camera.plan` 必须能证明同一实际视角，冲突时报告两处来源。独立计划单位为 `declared-scene-unit`。镜头 `exposureGain` 和 `layerExposure` 互斥。后者指定 Three 实例、增益和可选矩形。主体焦点通过 `ResultRef` 绑定本次主绘制采用的投影和同秒范围。机位锁仍须满足必看对象的可见性要求。见[装配编译器](../../packages/engine/compiler/src/assembly.ts)。
 
-[局部图层效果](../../packages/engine/compiler/src/index.ts)由组件向原生矢量、栅格、Pixi 纹理或 Three 场景合成声明。有序裁剪和模糊只读取当前图层；泛光另需当前挂载显式的发光源。缺来源显式拒绝，装配和跨实例结果不新增字段。
-
-`ModelDoc` 接收已确定的几何节点与变体；`tool`、`params` 不属于模型文档契约，写入会以 `E_MODEL_UNKNOWN_FIELD` 指向该字段。
-
-独立装配机位沿用既有 `camera.plan` 字段；出片适用条件、采样方式与冲突行为见[装配相机路径](../../packages/engine/compiler/src/assembly.ts)。[按已测事实挑选相机](../../packages/engine/compiler/src/assembly.ts)只输出既有相机计划，不改装配契约。 镜头的全幅曝光和具名 Three 图层／可选矩形曝光互斥，输入属于镜头，唯一颜色写入属于宿主合成；见[装配相机路径](../../packages/engine/compiler/src/assembly.ts)。
-
-机位选择使用现有操作的必看声明、已绑定投影和实际绘制证据补选未锁定方向。作者锁定机位也要证明必看对象；缺席、遮挡或不能证明时拒绝捕获。详见[按已测事实挑选相机](../../packages/engine/compiler/src/assembly.ts)。仍不修改装配格式、硬切范围或运行时片段契约。
-
-二维部件图案通过已有清单槽装配。其轮廓、表面带、可选浮雕采样框架与接触来源只在组件挂载时计算；共享承托面模式在同一个组件内统一正交投影，并按栅格样本的深度合成，不跨组件，不新增 Project、RenderPlan 或组件清单字段。见[引擎源码](../../packages/engine/authoring/src/geometry/illustration.ts)。
-
-二维部件以 `series` 接收标量或双侧半宽剖面、排布变化和纹带。共享组的 `attach` 只可引用前面的组，引用按实际实例数展开，隐藏组也计入预算。该关系仅在同一组件内部有效，不产生跨实例的结果引用。
-
-同一类槽还可接收中轴偏移、角区变化与材质层。中轴与单一弯曲量互斥。角区只引用共享曲面的独立组。材质层依赖浮雕截面，颜色经主题解析，输入不接收回调、最终轮廓或像素数组。
-
-附着根位置按父件实际截面插值，方向在相邻节点切向之间插值。该计算在曲面投影之前完成，组的引用关系和实例预算不变。
-
-共享起伏沿用 `series` 槽，色层内的周期项只接受有界数值。几何与材质通过内部逆投影导数传递局部尺度，不向装配开放采样回调。无效频率、投影翻折和超额细分在挂载时拒绝。
-
-Three 组件挂载期的群体入口为 `ctx.scene3d.character.crowd(actors)`。显式 `label` 在群体内唯一；重复时报 `E_CHARACTER_CROWD_ID`。角色根和关节由已绑定计算写入，镜头只读实际采用的末端；Assembly 无新字段。
-
-二维部件求解器的可选 `linkages` 沿用 `series` 槽。共享目标先在承托坐标内解出两段和可选的定向末段，再由组的 `link` 选段。求解仅在同一组件挂载期间有效，不能向外传递关节结果。具体限制见[接触点绑定](../../packages/engine/authoring/src/geometry/part-surface.ts)。
-
-`localPreviewInstance` 是引擎编译选项，不写入装配、项目或渲染计划。它只额外返回 `localPreviewEntry`，不会替换成片的 `artifact.entry`。见[引擎源码](../../packages/engine/compiler/src/index.ts)。
+焦点切换在画布与合成均成功后提交。失败帧和取证不写历史，同步重入拒绝。宿主严格提交要求同镜头、同挂载的相邻前驱，缺样报告所需半开区间，硬切首帧重新开始。[`captureIsolatedFocusFrame(artifact,plan,{frame,prefix,maxPrefixFrames,timeoutMs})`](../../packages/engine/runtime/src/probe.ts) 在独立环境回放 `[0,frame)`，适用于从工程帧 0 开始且未跨硬切的前缀。只返回目标帧和跟焦记录，不向活动页面导入历史。
 
 ## 组件清单字段
 
-每个组件目录中的 `manifest.json` 都按 [清单定义](../../packages/engine/schema/src/manifest.ts) 校验。除标注可选的字段外，其余字段都必须提供。可空字段的 `null` 与缺失有不同含义。
+每个组件目录中的 `manifest.json` 应符合 [清单定义](../../packages/engine/schema/src/manifest.ts)。除标注可选的字段外，其余字段都必须提供。可空字段的 `null` 与缺失有不同含义。
 
 | 字段 | 用途 |
 |---|---|
 | `manifestVersion` | 只接受当前清单版本 `1.2.0`。 |
-| `id` | 组件标识。名称部分与组件目录名一致。 |
-| `version` | 组件内容版本。同一标识的不同版本分别解析。 |
+| `id` | 组件标识。解析按清单 ID 查找，目录命名建议与名称部分一致。 |
+| `version` | 组件内容版本。先按 ID 选定定义，再核对精确版本。同根放两份同 ID 清单会冲突。 |
 | `granularity` | 组件在装配树中的粒度，限制可以嵌套的节点。 |
 | `modality` | 渲染模态，用于选择适配器。 |
 | `capabilities` | 所需图形能力和逐帧渲染要求。 |
-| `inputs` | 槽位名、类型、约束及可用的默认值。 |
-| `children` | 允许的直接子节点类型和数量。 |
+| `inputs` | 每项需 `name,type,required`。可选 `maxLength,maxItems,range,enum`。未声明默认值字段。 |
+| `children` | 允许的直接子节点类型和数量。没有子节点时可传 `null`。 |
 | `themeTokens` | 需要从主题解析的外观令牌。 |
 | `assets` | 每项声明相对路径、摘要、字节数和资产类型等信息。 |
-| `license` | 资产来源和许可信息，供调用方核对使用条件。 |
+| `license` | 字段必填，可用 `null` 表示未登记。记录来源和许可，使用权由调用方核对。 |
 | `timing` | 建议时长与允许的缓动。实例时长由装配确定。 |
 | `randomness` | 随机性声明，须与执行时的种子读取记录相符。 |
 | `acceptance` | 静帧、颜色采样区域等可检查约束。 |
@@ -161,11 +154,11 @@ export interface PlanComponent {
 
 ## 共享结果
 
-`results@0.4.0` 的数据形状由 [results.ts](../../packages/engine/schema/src/results.ts) 定义。跨实例引用只含 `instancePath`、`objectId` 与 `resultName`；组件实例的可选 `resultRefs` 用消费方名称映射这些引用。同实例对象仍在镜头内绑定。绑定和采样的可用性不由声明本身保证。
+`results@0.4.0` 的数据形状由 [results.ts](../../packages/engine/schema/src/results.ts) 定义。跨实例引用只含 `instancePath`、`objectId` 与 `resultName`；组件实例的可选 `resultRefs` 用消费方名称映射这些引用。同实例对象仍在镜头内绑定。宿主的 `ctx.results.bind` 只接受 `attachPoint/local` 或 `screenProjection/screen`。其他结果类型在各自领域内使用。具体声明、发布与读取见[绑定示例](client-api.md#共享运动与跨实例结果)。
 
 ## 本地媒体编译选项
 
-`compileAssembly` 的一次性 `mediaLayer` 只绑定已声明实例与现有清单资产，沿用装配起止和捕获凭据，不进入 Project、Assembly 或 RenderPlan 的冻结字段。支持范围、参数及错误行为见[离线本地视频平面](../../packages/engine/compiler/src/assembly.ts)。成片编码用同一绝对时钟算帧、样本及区间，静态图层不代替实际解码验证。
+[LocalMediaLayer](../../packages/engine/compiler/src/local-media.ts) 接收 `{instancePath,video,mask,sourceStartFrame?,rect?}`。目标必须是没有设计空间变换的 DOM 实例。视频为同一清单声明的 `other` 类型 MP4，遮罩为 `texture` 类型 PNG，必须有显式 alpha 且尺寸与视频一致。视频与工程使用相同的整数帧率。`sourceStartFrame` 默认 0，源窗需覆盖实例时长。`rect` 相对实例物理输出矩形且不得越界。与子帧、本地预览和非空显示参考列表互斥，失败报 `E_MEDIA_LAYER`。
 
 ## 版本变更
 

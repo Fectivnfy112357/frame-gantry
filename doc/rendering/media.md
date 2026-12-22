@@ -1,31 +1,32 @@
 # 音频、封装与成片诊断
 
-最终 MP4 先写到同一文件系统的独占暂存目录，完成现有音轨与解码帧数核验后才替换目标。失败不留下本次无效的最终 MP4；已有完整成片仍保留。已完成的段编码是独立中间产物，不代表整片已经成功。
+引擎封装的最终 MP4 先写到同一文件系统的独占暂存目录，完成现有音轨与解码帧数核验后才替换目标。失败不留下本次无效的最终 MP4；已有完整成片仍保留。已完成的段编码是独立中间产物，不代表整片已经成功。
 
 ## 从帧序列得到影片
 
-[`@framegantry/postprocess` 的 `encodeFrames`](../../packages/engine/postprocess/src/encode.ts) 读取最终帧。编码前核对尺寸、帧率与帧数，分段输入还要检查拼接顺序。封装后由 [媒体探测](../../packages/engine/postprocess/src/probe.ts) 复查视频流、色彩标记、时间基和音轨。文件存在不能替代这些检查。
+普通工程使用 [`postprocess`](../reference/client-api.md#选帧与交付) 传入帧目录与编码参数。需要独立管理分段编码时，[`@framegantry/postprocess` 的 `encodeFrames`](../../packages/engine/postprocess/src/encode.ts) 读取最终帧。编码前核对尺寸、帧率与帧数，分段输入还要检查拼接顺序。封装后由 [媒体探测](../../packages/engine/postprocess/src/probe.ts) 复查视频流、色彩标记、时间基和音轨。文件存在不能替代这些检查。
 
-多音轨先 [混音](../../packages/engine/postprocess/src/mix.ts)，再做 [响度处理](../../packages/engine/postprocess/src/loudnorm.ts)。短音轨需覆盖至视频结束。目标响度和真峰值取自 [项目配置](../reference/thresholds.md)。以最终成片的解码复测为准，输入素材的测量值不能代替输出值。
+多音轨先 [混音](../../packages/engine/postprocess/src/mix.ts)，再做 [响度处理](../../packages/engine/postprocess/src/loudnorm.ts)。调用方把[项目要求](../reference/thresholds.md)中的响度和真峰值显式传给 `target`。`audioTracks` 非空时优先使用轨道混音，否则使用 `audio`。有混音轨时，省略 `mixDurationSeconds` 会按实际帧数和帧率计算时长。以最终成片的解码复测为准，输入素材的测量值不能代替输出值。
 
 需要复核分层来源时，调用 `@framegantry/runtime` 的 `queryLayerEvidence(outDir, {runId, composite})`。传入同一进程实际合成回执，核对所选层、合成帧目录及摘要，返回的 `firstFrame` 为第一张合成图对应的绝对帧。
 
 ## 导出局部片段
 
-`renderArtifact` 收到的段尾包含末帧。技术分段一同导出时，用返回的 `audioTracks` 在全段归齐后混一次。独立交付部分帧时，仍将返回值直接传给 `postprocess`，使用 `audio: null` 和 `encodeSpec.streamLayout: 'video+audio'`。多个机位共用一次播放的事件，显式重播有独立提示。切段不触发新的声音。
+`renderArtifact` 收到的段尾包含末帧。技术分段一同导出时，用返回的 `audioTracks` 在全段归齐后混一次。独立交付部分帧时，仍将返回值直接传给 `postprocess`，使用 `audio:null`。有音轨时选 `encodeSpec.streamLayout: 'video+audio'`，无轨时选 `video`。多个机位共用一次播放的事件，显式重播有独立提示。切段不触发新的声音。
 
 调用方自备混音轨可用 `selectAudioWindow(tracks, fps, start, end)` 一次选取半开绝对帧窗。按 [媒体时钟](../../packages/engine/postprocess/src/media-clock.ts) 分别计算两个绝对边界。音源早于起点时，重采样到 48 kHz，先套原增益和包络，再从 `sourceOffsetSamples` 处裁剪并重置局部起点。交付第 378 至 425 帧时，24 fps 下的绝对样本 756240 对应局部样本 240。独立封装按实际帧数换算时长。与绝对窗相差一个样本时，只在末尾补静音或裁剪，差值见 `endAdjustment`。
 
 ## 选帧与交付核验
 
-要保留可回查的交付记录，在[捕获](capture.md#单独导出非零起点的片段)返回后按下例封装。每次重封装都重新申请，原样转交请求、回执及独立核验结论。
+要保留可回查的交付记录，在[捕获](capture.md#单独导出非零起点的片段)返回后按下例封装。把代码放在捕获调用之后，替换直接封装的部分，合并已有 import 和同名变量。每次重封装都重新申请，原样转交请求、回执及独立核验结论。
 
 ```js
 import { requestDelivery, acceptDelivery, queryDelivery } from '@framegantry/runtime'
 import { gradeLayersAndComposite, postprocess } from '@framegantry/postprocess'
 import { verifyDelivery } from '@framegantry/gates'
 
-const { runId, selection, audioTracks } = result
+const { runId, selection, audioTracks = [] } = result
+if (!runId || !selection) throw Error('capture has no published selection')
 const composite = selection.kind === 'layers' ? await gradeLayersAndComposite(selection.input) : undefined
 const request = requestDelivery(outDir, {
   runId, composite,
@@ -33,6 +34,7 @@ const request = requestDelivery(outDir, {
   target: { lufs: null, truePeakDbtp: null }
 })
 const { receipt } = await postprocess(request)
+if (!receipt) throw Error('missing media receipt')
 const checks = await verifyDelivery(request, receipt)
 const { deliveryId } = acceptDelivery(outDir, { runId, receipt, checks })
 console.log(receipt.media.path, queryDelivery(outDir, { runId, deliveryId }))

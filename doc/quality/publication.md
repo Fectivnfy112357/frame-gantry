@@ -1,6 +1,8 @@
 # 交付证据契约
 
-`PUB` 是[引擎检查注册表](../../packages/engine/gates/src/registry.ts)保留的阶段，不是产品发布入口。调用方注册规则后，把实际收集的 [`GateContext`](../../packages/engine/gates/src/index.ts) 交给 `runGates('PUB', ctx)`。引擎不代运行捕获、不补造证据、不发布内容，也不判定素材授权。
+`PUB` 是[引擎检查注册表](../../packages/engine/gates/src/registry.ts)保留的阶段，不是产品发布入口。调用方注册规则后，把实际收集的 [`GateContext`](../../packages/engine/gates/src/index.ts) 交给 `await runGates('PUB', ctx)`。引擎不代运行捕获、不补造证据、不发布内容，也不判定素材授权。
+
+如果只需核对一次捕获产出的 MP4，使用[媒体接纳流程](../rendering/media.md#选帧与交付核验)。`queryDelivery` 的 `accepted` 表示对应请求的回执与核验已被接纳。此处的 `PUB` 另行检查组件、依赖、浏览器、契约和运行清单，不能用该状态填补缺项。
 
 ## 组件定义证据
 

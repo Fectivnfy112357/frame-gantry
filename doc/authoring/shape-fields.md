@@ -1,17 +1,21 @@
 # 几何轮廓、覆盖率与距离场
 
-[引擎入口](../guides/render.md)在挂载时提供 `extras.authoring.solve` 的[形状准备方法](../../packages/engine/authoring/src/geometry/shape-tools.ts)。绘制时只读已准备的查询函数。[页面栅格适配器](../../packages/engine/compiler/src/adapters/raster-page.ts)通过 `ctx.raster.shapeFields` 提供像素操作。Node 侧的同名对象从 `@framegantry/raster/browser` 导入。需要把结果提交给页面上的受控纹理时，在所属挂载调用 `paint` 或 `palette`。
+[组件宿主](../reference/client-api.md#组件生命周期与上下文)在 `mount(state,ctx)` 中提供 `ctx.authoring.solve` 的[形状准备方法](../../packages/engine/authoring/src/geometry/shape-tools.ts)。绘制时只读已准备的查询函数。[页面栅格适配器](../../packages/engine/compiler/src/adapters/raster-page.ts)通过 `ctx.raster.shapeFields` 提供像素操作。Node 侧的同名对象从 `@framegantry/raster/browser` 导入。需要把结果提交给页面上的受控纹理时，在所属挂载调用 `paint` 或 `palette`。
 
 ## 从覆盖率提取轮廓
 
 `mask` 包含正整数 `width`、`height` 和每像素一个覆盖率字节的行主序 `samples: Uint8Array`。左上角原点 `origin` 默认 `[0,0]`，方形像素的设计宽度 `step` 默认 1。位置 (i,j) 的中心为 `origin + step × (i+0.5,j+0.5)`。从每设计单位有 `scale` 个样本的字形覆盖率转换时，设置 `step = 1 / scale`，有原始字形轮廓时优先沿用原轮廓。当原点或另一端的坐标绝对值大于 2⁵² 倍步长，或横纵轴上任一像素中心在舍入后未严格落在自身两条边界之间时，拒绝网格并报 `E_RASTER_GRID`。
 
 ```ts
-const shapes = extras.raster.shapeFields
+const shapes = ctx.raster.shapeFields
 const expanded = shapes.morphology(mask, 'dilate', 2, { border: 'empty' })
 const maskRings = shapes.contours(expanded)
-const result = extras.authoring.solve.fitContours(maskRings.rings, { cell: 1, maxError: 2 })
+const result = maskRings.rings.length
+  ? ctx.authoring.solve.fitContours(maskRings.rings, { cell: 1, maxError: 2 })
+  : null
 ```
+
+本例在空遮罩时返回 `null`，由调用方决定是否跳过绘制。提取轮廓的外环有向面积为正。转给[三维挤出](../guides/world.md#造型参数与面来源)前要按目标坐标系重新核对方向、孔归属和长度单位。
 
 - [形态学](../../packages/engine/raster/src/coverage.ts)支持方形邻域的 `dilate`、`erode`、`open`、`close`。半径使用设计单位，换算后取最近整数像素。默认 `empty` 将图外视为空，`clamp` 复制边缘。默认操作灰度覆盖率，显式提供 `threshold` 时先二值化。阈值单位为字节，范围 (0,255]，相等算内。
 - `clean(mask,{threshold,minPixels,fillHoles})` 输出二值覆盖率。默认阈值 127.5，保留至少一个像素的四连通前景，不填洞。显式填洞仅填与边界不八连通的背景。
