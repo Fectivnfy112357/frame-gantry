@@ -5,6 +5,7 @@ import type { ResolvedTheme } from '@framegantry/schema'
  * 全部参数来自主题 token；缺 token 时**显式失败**——静默退回默认值等于把配色写死在代码里。
  */
 export interface ThreeInstanceConfig {
+  effects?: import('../shot-effects.ts').InstanceEffects
   instancePath: string
   width: number
   height: number

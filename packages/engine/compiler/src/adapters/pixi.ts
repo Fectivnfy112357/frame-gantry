@@ -39,12 +39,33 @@ export const PIXI_CORE_DIST = 'node_modules/pixi.js/dist/pixi.min.js'
  * 只引这 4 个，其余 pixi-filters 子包不进 vendor；'@pixi/core' 由 pixi-core-shim 别名到全局那一份 PIXI，
  * 因此 vendor 里不会出现第二份 pixi。
  */
-export const PIXI_FILTERS_ENTRY = [
-  "export { DotFilter } from '@pixi/filter-dot'",
-  "export { PixelateFilter } from '@pixi/filter-pixelate'",
-  "export { RGBSplitFilter } from '@pixi/filter-rgb-split'",
-  "export { CRTFilter } from '@pixi/filter-crt'"
-].join('\n')
+export const PIXI_FILTERS = {
+  DotFilter: '@pixi/filter-dot',
+  PixelateFilter: '@pixi/filter-pixelate',
+  RGBSplitFilter: '@pixi/filter-rgb-split',
+  CRTFilter: '@pixi/filter-crt'
+} as const
+export const PIXI_CORE_VERSION = '7.4.3'
+export const PIXI_FILTERS_ENTRY = Object.entries(PIXI_FILTERS)
+  .map(([name, source]) => 'export { ' + name + " } from '" + source + "'")
+  .join('\n')
+
+export function assertPixiPackages(
+  read: (id: string) => { name: string; version: string } | null,
+  identicalCopy: boolean
+) {
+  const expected = new Map([
+    ['pixi.js', PIXI_CORE_VERSION],
+    ['pixi-filters', '5.3.0'],
+    ...Object.values(PIXI_FILTERS).map((id) => [id, '5.1.1'] as const)
+  ])
+  for (const [id, version] of expected) {
+    const installed = read(id)
+    if (installed?.name !== id || installed.version !== version)
+      throw Error('E_PIXI_VERSION: expected ' + id + '@' + version + ', got ' + (installed?.version ?? 'missing'))
+  }
+  if (!identicalCopy) throw Error('E_PIXI_VENDOR_COPY: copied core differs from ' + PIXI_CORE_DIST)
+}
 
 export const PIXI_CORE_SHIM = 'packages/engine/compiler/src/adapters/pixi-core-shim.ts'
 export const PIXI_ADAPTER_ENTRY = 'packages/engine/compiler/src/adapters/pixi-page.ts'

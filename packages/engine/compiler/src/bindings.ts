@@ -169,8 +169,8 @@ export function resolveDomainBindings(producers: readonly Producer[], consumers:
     beginSample() {
       samples.clear()
     },
-    order(paths: readonly string[]): string[] {
-      const edges: Pick<Consumer, 'instancePath' | 'name' | 'ref'>[] = []
+    order(paths: readonly string[], extra: Parameters<typeof orderReferences>[1] = []): string[] {
+      const edges: Pick<Consumer, 'instancePath' | 'name' | 'ref'>[] = [...extra]
       for (const { consumer } of selected.values()) edges.push(consumer)
       for (const { ref, dependencies } of sources.values())
         for (const dependency of dependencies)

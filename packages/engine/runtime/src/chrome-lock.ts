@@ -5,7 +5,8 @@ export const LOCKED_VERSIONS = {
   ffmpeg: '8.0.1',
   ffprobe: '8.0.1',
   three: '0.187.0',
-  pixi: '8.23.0',
+  pixi: '7.4.3',
+  pixiFilters: '5.3.0',
   gsap: '3.15.1',
   node: '26.8.1'
 } as const

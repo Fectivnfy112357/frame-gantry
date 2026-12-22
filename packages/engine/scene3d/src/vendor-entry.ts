@@ -1,14 +1,24 @@
 import type { DomainClock } from '@framegantry/det'
+import { mountedFields } from './environment/world-field.ts'
+import { mountedPoints } from './environment/point-cloud.ts'
+import { createPointBudget } from './environment/point-budget.ts'
+import { mountedSolid } from './geometry/mounted-solid.ts'
 import type { WorldBounds } from '@framegantry/schema'
 import { projectScreenPoint } from './camera/projection.ts'
 import { createPrecipitationEmitter } from './environment/precipitation.ts'
 import { bindSurfaceQueries } from './geometry/surface-selection.ts'
+import { mountedQueries } from './geometry/recorded-ray.ts'
+import { mountedSurfaces } from './geometry/mounted-surface.ts'
+import { mountedSupport } from './geometry/support-slide.ts'
+import { mountedDeformation } from './geometry/deformed-surface.ts'
+import type { WorldRayRecord } from './motion/world-motion.ts'
 import { requireStaticRaySurface } from './geometry/intersections.ts'
 import { environmentOperations } from './environment/index.ts'
 import { bindMountedWeather, type WeatherNozzle, type WeatherWind } from './environment/mounted-weather.ts'
 import { hasTerrainBandRender } from './materials/terrain-band-render.ts'
 import { buildCoverageSurface } from './materials/coverage-surface.ts'
 import { createSurface } from './materials/surface.ts'
+import { mountedFinish } from './materials/finish.ts'
 import { createPlanarSurface } from './materials/planar-surface.ts'
 import { bindCharacter, bindShotCharacters, type PerformanceSeedScope } from './character/index.ts'
 import { createDirection } from './direction.ts'
@@ -19,7 +29,7 @@ import { waterTrack } from './motion/water-contact-track.ts'
 import { bindMechanism } from './motion/mechanism.ts'
 import type { ReflectionHooks } from './scene-doc.ts'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import { createModelDoc } from './model-doc.ts'
+import { createModelDoc, type CsgAdapter } from './model-doc.ts'
 import { createSceneDoc } from './scene-doc.ts'
 import { sceneInputSignature, type ScenePreparedSource } from './scene-preparation.ts'
 import * as bindings from './bindings.ts'
@@ -44,12 +54,6 @@ import { createOpaqueGeometryIndex } from './camera/opaque-index.ts'
  * 场景与模型描述里写的 token 名因此走与 ctx.theme 相同的越权读登记，不再是一条无声通道。
  */
 export const SCENE3D_GLOBAL = '__renderSdkScene3d'
-
-interface CsgAdapter {
-  Brush: unknown
-  Evaluator: unknown
-  ops: { union: unknown; subtract: unknown; intersect: unknown }
-}
 
 export function install(
   win: any,
@@ -76,6 +80,7 @@ export function install(
     ops: { union: ADDITION, subtract: SUBTRACTION, intersect: INTERSECTION }
   }
 
+  const pointBudget = createPointBudget()
   function makeApi(
     resolveToken?: (token: string) => string | number | null,
     graphics?: ReflectionHooks,
@@ -101,12 +106,16 @@ export function install(
       viewport: { width: number; height: number }
     ) => number | null,
     retainResource?: (resource: { dispose(): void }) => void,
-    instanceClock?: DomainClock
+    instanceClock?: DomainClock,
+    recordRay?: (record: WorldRayRecord, sample?: object, verify?: () => void) => void,
+    readSupport?: Parameters<typeof mountedSupport>[1]['readSupport'],
+    readDraft?: () => unknown,
+    finishes?: Pick<Parameters<typeof mountedFinish>[1], 'finishTexture' | 'registerFinish'>
   ) {
     const modelApi = createModelDoc({
       THREE,
       resolveToken,
-      csg: csg as any,
+      csg,
       preparedModel:
         prepared &&
         ((raw) => {
@@ -294,8 +303,26 @@ export function install(
         )
       },
       bindings,
+      finish: mountedFinish(THREE, { ...finishes, resolveToken, readScene, retainResource }),
       ...createStaging(THREE, geom.batch),
-      geom,
+      field: mountedFields(THREE, retainResource),
+      points: mountedPoints(THREE, pointBudget, { instancePath, readScene, instanceClock, retainResource }),
+      geom: {
+        ...geom,
+        surface: mountedSurfaces(THREE, readScene, retainResource),
+        query: mountedQueries(THREE, { readScene, recordRay, retainResource }),
+        solid: mountedSolid(THREE, csg, { readScene, retainResource }),
+        deformation: mountedDeformation(THREE, { readScene, recordRay, retainResource }),
+        supportSlide: mountedSupport(THREE, {
+          readScene,
+          instancePath,
+          recordRay,
+          retainResource,
+          readView,
+          readSupport,
+          readDraft
+        })
+      },
       observeOpaqueMesh(subject: any) {
         let scene = subject
         while (scene?.parent) scene = scene.parent
@@ -520,7 +547,11 @@ export function install(
       prepared?: ScenePreparedSource
       retainResource?: (resource: { dispose(): void }) => void
       instanceClock?: DomainClock
-    } & Partial<ReflectionHooks>
+      recordRay?: (record: WorldRayRecord, sample?: object, verify?: () => void) => void
+      readSupport?: Parameters<typeof mountedSupport>[1]['readSupport']
+      readDraft?: () => unknown
+    } & Partial<ReflectionHooks> &
+      Pick<Parameters<typeof mountedFinish>[1], 'finishTexture' | 'registerFinish'>
   ) => {
     const api = makeApi(
       (t: string) =>
@@ -541,7 +572,11 @@ export function install(
       hooks?.readTrackingDraws,
       hooks?.paintDepthMaximum,
       hooks?.retainResource,
-      hooks?.instanceClock
+      hooks?.instanceClock,
+      hooks?.recordRay,
+      hooks?.readSupport,
+      hooks?.readDraft,
+      { finishTexture: hooks?.finishTexture, registerFinish: hooks?.registerFinish }
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded
@@ -562,6 +597,7 @@ export function install(
 
   const global = {
     install,
+    checkPoints: pointBudget.checkAt,
     /** The compiler and vendor are separate bundles; the binding registry lives here. */
     certifiesTerrainDiffuse: (subject: unknown) => hasTerrainBandRender(subject) !== undefined,
     /** 组件实例级入口：token 解析绑到该实例的 guard（未声明 token 会被记为越权读） */

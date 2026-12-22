@@ -1,5 +1,5 @@
 import { assertGraphicsContext, reportGraphics, cleanup } from './graphics.ts'
-import type { PixiInstanceConfig } from './pixi.ts'
+import { PIXI_CORE_VERSION, PIXI_FILTERS, type PixiInstanceConfig } from './pixi.ts'
 import type { bindRasterPage } from './raster-page.ts'
 import type { SpatialLayerEffect } from './layer-effects.ts'
 import { pixiLayerEffects } from './pixi-layer-effects.ts'
@@ -18,6 +18,7 @@ type RasterScope = ReturnType<typeof bindRasterPage>
  */
 
 interface PixiLike {
+  VERSION?: string
   Application: new (o: Record<string, unknown>) => {
     stage: any
     renderer: {
@@ -183,10 +184,26 @@ const DEG_TO_RAD = Math.PI / 180
  */
 export const PIXI_SUPERSAMPLE_N = 1
 
-export function installPixiRuntime(win: PixiHostWindow): {
+export function installPixiRuntime(
+  win: PixiHostWindow,
+  verifyVendor = false
+): {
   create(el: any, cfg: PixiInstanceConfig, rasterScope?: RasterScope): PixiAdapterApi
 } {
   const PIXI = win.PIXI
+  if (verifyVendor) {
+    if (PIXI?.VERSION !== PIXI_CORE_VERSION)
+      throw Error('E_PIXI_VERSION: expected ' + PIXI_CORE_VERSION + ', loaded ' + PIXI?.VERSION)
+    for (const name of Object.keys(PIXI_FILTERS)) {
+      const Filter = win.PIXI_FILTERS?.[name]
+      if (
+        typeof PIXI.Filter !== 'function' ||
+        typeof Filter !== 'function' ||
+        !(Filter.prototype instanceof PIXI.Filter)
+      )
+        throw Error('E_PIXI_FILTER_VERSION: ' + name + ' must use the loaded Pixi core')
+    }
+  }
   const sdk = (win.__renderSdk = win.__renderSdk ?? {})
   sdk.renderCounts = sdk.renderCounts ?? {}
 

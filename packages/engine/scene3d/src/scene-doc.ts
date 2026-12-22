@@ -40,6 +40,7 @@ import { ID, SceneDocError, fail, int, isObject, onlyKeys, num, token, vec } fro
 import type { GameSpec } from './game-doc.ts'
 import { validateGameSpec } from './game-doc.ts'
 import { preparePathCoefficients } from './camera/path-coefficients.ts'
+import { followPoint } from './camera/follow-point.ts'
 import { bindSceneCameraPath, bindTerrainCameraRail, type CameraRail } from './camera/path.ts'
 import { createAuthoredCurveQuery, type SpatialCurve } from './geometry/route.ts'
 import { sceneInputSignature, type ScenePreparedSource } from './scene-preparation.ts'
@@ -1390,13 +1391,7 @@ export function createSceneDoc(opts: SceneBuildOptions): {
         poseAt() {
           // 只读本次已经应用的目标位姿，不从上一帧积分或绑定到同名的新对象。
           const p = readTarget().getWorldPosition(world)
-          const az = ((spec.azimuth ?? 0) * Math.PI) / 180
-          const damping = spec.damping ?? 0
-          const d = spec.distance * (1 - damping * 0.25)
-          return {
-            position: [p.x + Math.sin(az) * d, p.y + spec.height, p.z + Math.cos(az) * d] as Vec3,
-            lookAt: [p.x, p.y, p.z] as Vec3
-          }
+          return followPoint(p, spec)
         }
       }
     }

@@ -167,10 +167,18 @@ export interface ExposureCapturePlan {
 export function exposureCapturePlan(
   request: ExposureRequest,
   samples: number,
-  authorized: boolean
+  authorized: boolean,
+  scale = 1
 ): ExposureCapturePlan {
   assertMotionBlurAllowed(authorized)
-  const window = resolveExposureWindow(request)
+  const base = resolveExposureWindow(request)
+  if (!Number.isFinite(scale) || scale < 0 || scale > 1) throw new ExposureError('E_EXPOSURE_SHUTTER', 'invalid scale')
+  const window =
+    scale === 1
+      ? base
+      : scale === 0
+        ? { ...base, start: request.frame, end: request.frame, degenerate: true }
+        : resolveExposureWindow({ ...request, shutter: request.shutter * scale })
   const points = exposureSamples(window, samples)
   const times = points.map((p) => p.time)
   // Render each representable instant once; formatting for diagnostics does not define time identity.

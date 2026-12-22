@@ -26,4 +26,5 @@ export {
   type SourceEventPrefix
 } from './source-steps.ts'
 export { prepareSourceTime, sampleIndexAt } from './source-time.ts'
+export { preparePlayback, type PlaybackSegment } from './playback.ts'
 export { prepareSpringResponse } from './spring-response.ts'

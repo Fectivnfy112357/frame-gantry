@@ -146,7 +146,11 @@ export function bindDirectionalShadows(THREE: any, root: any) {
     source.fitted = false
   }
 
-  function update(camera: any, enabled: boolean) {
+  function update(
+    camera: any,
+    enabled: boolean,
+    requirements?: ReadonlyMap<object, { target: object; volume?: LightBounds }>
+  ) {
     if (disposed) throw new Error('E_DOMAIN_LIGHT_BOUNDS: coverage binding is disposed')
     const active = []
     for (const [light, source] of lights) {
@@ -208,6 +212,12 @@ export function bindDirectionalShadows(THREE: any, root: any) {
     const receiverBounds =
       casters.length || wantsAperture ? receivers.map(adopt).filter((bound): bound is LightBounds => !!bound) : []
     const plans = new Map<any, ReturnType<typeof fitDirectionalShadow>>()
+    for (const [light, { target }] of requirements ?? []) {
+      const works = (row: { object: any; materials: any[] }) =>
+        row.object === target && row.object.layers.test((light as any).shadow.camera.layers) && !!adopt(row)
+      if (!active.some(([source]) => source === light) || !casters.some(works) || !receivers.some(works))
+        throw Error('E_SHOT_LAMP: missing effective caster, receiver or shadow layer')
+    }
     // Resolve all range queries first, so failure cannot half-apply a new set.
     for (const [light] of active) {
       const aperture = light[daylightProof]
@@ -217,6 +227,9 @@ export function bindDirectionalShadows(THREE: any, root: any) {
         .sub(light.target.getWorldPosition(new THREE.Vector3()))
       let shadows = casterBounds
       let readers = receiverBounds
+      // 体积内任一点都可能成为受光点，必须与可见接收面一起拟合投影和深度范围。
+      const volume = requirements?.get(light)?.volume
+      if (volume) readers = [...receiverBounds, volume]
       if (aperture) {
         // Range belongs to the same adopted scene as the light and occluder.
         light.parent.updateWorldMatrix(true, false)

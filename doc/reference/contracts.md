@@ -1,5 +1,7 @@
 # 组件清单与编译契约
 
+共享世界作为 `compileAssembly` 的可选参数传入。[世界与播放](../guides/world.md)列出字段、调用阶段、单位、错误行为和读取方法。同一指南还说明三维场、点集、造型与局部修订的组件入口。[核验参照](../quality/evidence.md#世界运行的可选核验)由调用方按执行阶段传入。
+
 调用方将 [装配文档](../../packages/engine/schema/src/assembly.ts) 交给私有工作区包 `@framegantry/compiler` 的 `compileAssembly`，并提供资产及组件来源。这里描述引擎如何把装配解析成可检查的项目与渲染计划。下列接口列出字段形状，类型定义与运行时约束见 [schema 源码](../../packages/engine/schema/src/index.ts)。
 
 静帧设计由 [二维静帧接口](../../packages/engine/authoring/src/geometry/illustration.ts) 接收，不新增装配字段或组件类型。组件挂载时可把已声明的槽位值传给二维部件求解器，逐帧查询不暴露该求解器。

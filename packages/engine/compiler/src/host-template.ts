@@ -1,4 +1,6 @@
 import type { SubjectFocusIntent } from './subject-focus.ts'
+import type { CompiledWorld } from './world-definition.ts'
+import { captureSessionSource } from './capture-session.ts'
 import { encodeCheckpointJson } from '@framegantry/authoring/internal'
 import type { CompiledScenePreparations } from './scene-preparations.ts'
 import { SCENE_PRODUCER_EXPORT } from './scene-input-binding.ts'
@@ -27,7 +29,7 @@ export type CompileFault =
   | 'no-media-id' // SIL-04：媒体元素缺 id（G6-e 与 lint 各自独立发现）
 
 export interface HostInstance {
-  shutterScale?: number
+  shutterScale?: number | { span: [number, number]; scale: number }[]
   instancePath: string
   /**
    * 实例在**合成画幅**内的矩形（plan 0.3.0 的 `rect`，缺省 = 整帧）。
@@ -108,6 +110,7 @@ export interface HostTemplateInput {
   sealResponse?: boolean
   solveRequirements?: SolverInterpretation['solveRequirements']
   /** Compiler-private ownership map, never serialized into RenderPlan or ResultRef. */
+  world?: CompiledWorld
   worldOwners?: readonly { instancePath: string; ownerKey: string }[]
   /**
    * 分层捕获页：只显示该层，其它层与铺底容器隐藏。
@@ -444,7 +447,8 @@ export function renderHostHtml(input: HostTemplateInput): string {
       input.scenePreparations,
       subframe && !preview && input.sealResponse === true,
       input.shotExposure,
-      input.subjectFocus
+      input.subjectFocus,
+      input.world
     ),
     '</script>',
     '</body></html>',
@@ -475,7 +479,8 @@ function bootstrap(
   scenePreparations?: CompiledScenePreparations,
   sealResponse = false,
   shotExposure?: readonly ShotExposureIntent[],
-  subjectFocus?: readonly SubjectFocusIntent[]
+  subjectFocus?: readonly SubjectFocusIntent[],
+  world?: CompiledWorld
 ): string {
   const scopedFocus = subjectFocus?.filter(({ owner }) => instances.some(({ instancePath }) => instancePath === owner))
   const wantsFocus = !!scopedFocus?.length
@@ -496,6 +501,7 @@ function bootstrap(
     ...(i.resultInputs ? { refInputs: i.resultInputs } : {}),
     a: i.allowedTokens,
     ...(i.rect ? { r: i.rect } : {}),
+    ...(world && i.layout ? { layout: i.layout } : {}),
     // 响应值按绝对帧注入（窗口外的帧没有键 → ctx.response 为 null，不是 0）
     ...(responseTrack && responseTrack[i.instancePath] ? { rsp: responseTrack[i.instancePath] } : {}),
     ...(i.three ? { t: i.three } : {}),
@@ -637,7 +643,7 @@ function bootstrap(
     '    if (!c || !el) continue;',
     '    components[inst.p] = { c: c, el: el, state: __fgState(), inst: inst, threeApi: null, pixiApi: null, ss: supersampleFor(inst.m), draws: 0, renders: 0, domNodes: {}, vectors: [], optionalRefs: Object.create(null), boundRefs: Object.create(null), theme: guardTheme(THEME, inst.a, inst.p) };',
     '  }',
-    '  var draining=null; function disposeInstances(){ if(draining)return draining; if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); draining=DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}).then(function(){Object.values(components).forEach(function(o){ o.vectors.forEach(function(draw){if(typeof draw.dispose==="function")try{draw.dispose()}catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))}}); o.vectors.length=0; ["rasterScope","threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); });}); return draining; }',
+    '  var draining=null; function disposeInstances(){ if(draining)return draining; if(WORLD)WORLD.dispose(); if(document.removeEventListener) document.removeEventListener("webglcontextlost",contextLost,true); draining=DOMAIN_MOUNT.dispose().catch(function(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({message:String(e)}))}).then(function(){Object.values(components).forEach(function(o){ o.vectors.forEach(function(draw){if(typeof draw.dispose==="function")try{draw.dispose()}catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))}}); o.vectors.length=0; ["rasterScope","threeApi","pixiApi"].forEach(function(k){var api=o[k]; o[k]=null; if(api && typeof api.dispose === "function") try {api.dispose()} catch(e){console.error("__renderSdk:dispose-failed " + JSON.stringify({instance:o.inst.p,message:String(e)}))} }); });}); return draining; }',
     '  if(window.addEventListener) window.addEventListener("pagehide",function(e){ if(!e.persisted) disposeInstances(); });',
     '  var SCENE_PREPARED = JSON.parse(' +
       JSON.stringify(encodeCheckpointJson(scenePreparations ?? {})).replace(/</g, '\\u003c') +
@@ -662,7 +668,7 @@ function bootstrap(
     '      environment: function (url) { return o.threeApi.setEnvironment(url) },',
     // 模型描述构造器（宿主以 ctx 注入，组件不 import 能力包）
     // 实例级绑定：token 解析走该实例的 guard（未声明 token 会被记成越权读，而不是静默取到值）
-    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { instancePath:o.inst.p, instanceClock:{fps:FPS, projectSeconds:o.inst.s/FPS, instanceStartFrame:o.inst.s, localFrame:0, validFrames:o.inst.e-o.inst.s}, readView:function(){return o.threeApi.camera}, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, retainResource:o.threeApi.retainResource, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, prepared: SCENE_PREPARED[o.inst.cid] && function(kind,input){var entries=SCENE_PREPARED[o.inst.cid].values;var found=entries.find(function(row){return row.result.kind===kind&&row.input===input});if(!found)return undefined;console.info("__renderSdk:scene-prepared "+JSON.stringify({instance:o.inst.p,kind:kind}));return structuredClone(found.result);}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
+    '      scene3d: SCENE3D && typeof SCENE3D.bind === "function" ? SCENE3D.bind(o.theme, { instancePath:o.inst.p, instanceClock:{fps:FPS, projectSeconds:o.inst.s/FPS, instanceStartFrame:o.inst.s, localFrame:0, validFrames:o.inst.e-o.inst.s}, readView:function(){return o.threeApi.camera}, readDraft:function(){return o.threeApi.componentCamera}, finishTexture:function(id,channel){return o.threeApi.loadTexture(resolveAsset(o.inst.cid,id,o.inst.p),channel)}, registerFinish:o.threeApi.registerFinish, readScene:function(){return o.threeApi.scene}, ownsOpaqueUpload:o.threeApi.ownsOpaqueUpload, retainResource:o.threeApi.retainResource, recordRay:WORLD?function(record,state,verify){WORLD.recordRay(o.inst.p,record,state,verify)}:undefined, readSupport:WORLD?function(key,state,verify){return WORLD.readSupport(o.inst.p,key,state,verify)}:undefined, stageContactSound:function(asset,gain,events){stageContactSound(o.inst,asset,gain,events)}, prepared: SCENE_PREPARED[o.inst.cid] && function(kind,input){var entries=SCENE_PREPARED[o.inst.cid].values;var found=entries.find(function(row){return row.result.kind===kind&&row.input===input});if(!found)return undefined;console.info("__renderSdk:scene-prepared "+JSON.stringify({instance:o.inst.p,kind:kind}));return structuredClone(found.result);}, onDegraded: authoringNote, planarReflection:o.threeApi.planarReflection, shader:function(spec){ return o.threeApi.shader(spec,o.theme) }' +
       (needsViewProof
         ? ', readPaint:function(mesh){return CAMERA_WITNESS_FRAME!==null && o.threeApi.provesCameraPaint(mesh,CAMERA_WITNESS_FRAME,CAMERA_TRACKING_OWNER===o.inst.p);}, paintSize:function(){return CAMERA_WITNESS_FRAME===null?-1:o.threeApi.cameraPaintSize(CAMERA_WITNESS_FRAME);}, paintDepthBits:function(){return CAMERA_WITNESS_FRAME===null?null:o.threeApi.cameraPaintDepthBits(CAMERA_WITNESS_FRAME);}, paintDepthMaximum:function(pixel,viewport){return CAMERA_WITNESS_FRAME===null?null:o.threeApi.cameraPaintDepthMaximum(CAMERA_WITNESS_FRAME,pixel,viewport);}, readTrackingDraws:function(){return CAMERA_TRACKING_OWNER===o.inst.p&&CAMERA_WITNESS_FRAME!==null?o.threeApi.cameraPaintMeshes(CAMERA_WITNESS_FRAME):undefined;}, certifyProjection:function(result,visibility,mesh,axisDistance,tracked){if(CAMERA_WITNESS_FRAME!==null)CAMERA_PROJECTIONS.set(result,{owner:o.inst.p,shape:JSON.stringify(result),visibility:visibility,axisDistance:axisDistance,tracked:tracked,depthBits:o.threeApi.cameraPaintDepthBits(CAMERA_WITNESS_FRAME),view:o.threeApi.cameraPaintView(CAMERA_WITNESS_FRAME),subjectBounds:tracked?tracked.bounds:o.threeApi.cameraSubjectBounds(mesh)});}'
         : '') +
@@ -711,6 +717,7 @@ function bootstrap(
     '    if(GRAPHICS_FAILURE) throw GRAPHICS_FAILURE; if(draining) return;',
     // 时间线注册后可能先收到 seek。挂载与资源聚合完成后才允许触碰实例。
     '    if (!window.__renderSdk.ready || !window.__renderSdk.ready.ok) return;',
+    ...(world ? ['    var worldStarted=false,worldSuccess=false; try {'] : []),
     ...(wantsFocus
       ? [
           '    if(submittingFocusFrame) throw Object.assign(new Error("E_DOMAIN_TEMPORAL_REENTRANT: composition already submitting a frame"),{code:"E_DOMAIN_TEMPORAL_REENTRANT"});',
@@ -729,6 +736,9 @@ function bootstrap(
     '    ' + (wantsFocus ? 'if(focusPass==="normal") ' : '') + 'window.__renderSdk.frame = f;',
     // 动态求值回调与本次绘制共用一个采样代次，即使重复读取同一帧也要先换代。
     '    if (RASTER_API) for (var ri = 0; ri < DRAW_ORDER.length; ri++) components[DRAW_ORDER[ri]].rasterScope.beginSample();',
+    ...(world
+      ? ['    var emitted=WORLD.sample(f); worldStarted=true; if(SCENE3D) SCENE3D.checkPoints(f,emitted);']
+      : []),
     '    DOMAIN_MOUNT.sample(f / FPS);',
     '    var fk = Math.floor(f), paints = [];',
     ...(shotExposure?.length ? ['    var sceneExposure = SHOT_EXPOSURE_AT(SHOT_EXPOSURE,f);'] : []),
@@ -745,7 +755,7 @@ function bootstrap(
     ...(selective
       ? [
           '      var objectFrame = f;',
-          '      if (verifyExposure && o.inst.shutter !== undefined) objectFrame = exposureCenter + (f - exposureCenter) * o.inst.shutter;'
+          '      if (verifyExposure && o.inst.shutter !== undefined) {var control=o.inst.shutter, scale=Array.isArray(control)?control.find(function(c){return c.span[0]<=exposureCenter&&exposureCenter<c.span[1]})?.scale??1:control;objectFrame = exposureCenter + (f - exposureCenter) * scale;}'
         ]
       : []),
     '      var active = ' + sampleFrame + ' >= o.inst.s && ' + sampleFrame + ' < o.inst.e;',
@@ -774,12 +784,12 @@ function bootstrap(
       : []),
     cameraPath
       ? '        if (o.threeApi) o.threeApi.lockView(sharedView, fractionalView' +
-        (shotExposure?.length ? ', instanceExposure' : '') +
+        (shotExposure?.length ? ', instanceExposure,f' : ',undefined,f') +
         '); paints.push(o);'
       : '        if (o.threeApi) o.threeApi.lockView(CAMERA_TRACK ? CAMERA_TRACK[fk] : undefined' +
-        (shotExposure?.length ? ', false, instanceExposure' : '') +
+        (shotExposure?.length ? ', false, instanceExposure,f' : ',false,undefined,f') +
         '); paints.push(o);',
-    '      } catch (err) { drawFailure(o,f,err); } }',
+    '      } catch (err) { drawFailure(o,f,err); } finally { if(WORLD)WORLD.closeRead(); } }',
     ...(subframe
       ? [
           '    var receipts=[];',
@@ -811,6 +821,11 @@ function bootstrap(
             '; if (o.pixiApi) o.pixiApi.render(f - o.inst.s); } catch (err) { drawFailure(o,f,err); }'
         ]),
     '      if (o.threeApi || o.pixiApi) {',
+    ...(world
+      ? [
+          '        if(o.threeApi&&WORLD.hasReader(o.inst.p)) WORLD.recordView(o.inst.p,o.threeApi.worldView(f),o.inst.layout);'
+        ]
+      : []),
     '        o.renders = window.__renderSdk.renderCounts[o.inst.p] || 0;',
     ...(shotExposure?.length
       ? [
@@ -848,6 +863,11 @@ function bootstrap(
             'Object.values(components).forEach(function(o){if(o.threeApi)o.threeApi.cancelFocusAttempt(Boolean(GRAPHICS_FAILURE));}); throw err; } finally { submittingFocusFrame=false; }'
         ]
       : []),
+    ...(world
+      ? [
+          '    worldSuccess=true; } finally { if(worldStarted)WORLD.finish(worldSuccess,function(path,error){drawFailure(components[path],f,error)}); }'
+        ]
+      : []),
     '  }',
     ...(wantsFocus
       ? [
@@ -868,7 +888,20 @@ function bootstrap(
         ]
       : []),
     // mount 可以是异步：返回的 Promise 必须被收集，失败归因到组件，不吞掉
-    '  var mounts = [];',
+    captureSessionSource(),
+    world
+      ? '  var WORLD = window.__renderSdkWorld.mountWorld(' +
+        JSON.stringify(world).replace(/</g, '\\u003c') +
+        ', FPS, ' +
+        JSON.stringify(plan.seed) +
+        ');'
+      : '  var WORLD = null;',
+    '  var session = createCaptureSession({fps:FPS,prepare:function(){return preparedReady;},draw:function(frame){',
+    '    if(draining || !window.__renderSdk.ready?.ok) throw new Error("E_CAPTURE_PAGE_EXPIRED");',
+    '    drawAt(frame); if(FATAL || GRAPHICS_FAILURE) throw FATAL || GRAPHICS_FAILURE;',
+    ...(fontFacts.length ? ['    if(!fontWatchStarted){__fgWatchFonts(); fontWatchStarted=true;}'] : []),
+    '  },collect:function(){return WORLD ? WORLD.collect() : null;}});',
+    '  var mounts = [], fontWatchStarted=false;',
     '  for (var pf = 0; pf < PRIM_FAILURES.length; pf++) mounts.push(Promise.reject(new Error("primitive registration failed: " + PRIM_FAILURES[pf])));',
     '  console.info("__renderSdk:seed-channel");',
     '  function readSeed(inst){if(!inst.seedRead){inst.seedRead=true; console.info("__renderSdk:seed-read "+JSON.stringify({path:inst.p,seed:inst.seed}));} return inst.seed;}',
@@ -877,9 +910,9 @@ function bootstrap(
     '    var inst = o2.inst; o2.rasterScope = RASTER_API ? window.__renderSdkRaster.bindRasterPage(inst.p) : null; o2.raster = o2.rasterScope ? Object.freeze(Object.assign({},o2.rasterScope.api,{screenStep:RASTER_API.screenStep,effects:o2.rasterScope.applyEffects})) : null;',
     '    if (inst.t) { if(SCENE3D_FAILURE) throw SCENE3D_FAILURE; if(!THREE_RT) THREE_RT = window.__renderSdkThreeAdapter.installThreeRuntime(window); o2.threeApi = THREE_RT.create(o2.el, inst.t, CAMERA_POSES ? CAMERA_POSES(inst.s, inst.e) : null' +
       (wantsFocus ? ', focusFor(o2)' : ', undefined') +
-      (cameraWitness ? ', true' : '') +
+      (world ? ', ' + String(cameraWitness) + ', WORLD.hasReader(inst.p)' : cameraWitness ? ', true' : '') +
       '); }',
-    '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window); o2.pixiApi = PIXI_RT.create(o2.el, inst.x, o2.rasterScope); }',
+    '    if (inst.x) { if(!PIXI_RT) PIXI_RT = window.__renderSdkPixiAdapter.installPixiRuntime(window,true); o2.pixiApi = PIXI_RT.create(o2.el, inst.x, o2.rasterScope); }',
     '    var producer=Object.hasOwn(SCENE_PREPARED,inst.cid)?SCENE_PREPARED[inst.cid]:undefined; var mod=window[inst.g]; var producerExport=' +
       JSON.stringify(SCENE_PRODUCER_EXPORT) +
       '; if((producer || Object.hasOwn(mod,producerExport)) && (!producer || !o2.threeApi || typeof o2.c.mount !== "function")) throw new Error("E_SCENE_PREPARATION: invalid mounted producer " + inst.p);',
@@ -893,13 +926,14 @@ function bootstrap(
       (preview
         ? 'if(inst.p===' + JSON.stringify(preview) + ' && inst.cid==="shot.game-race")extras.localVehiclePreview=true;'
         : ''),
-    '    if (o2.threeApi) extras.multisample = o2.threeApi.multisample;',
+    '    if (o2.threeApi) {extras.multisample = o2.threeApi.multisample; if(o2.threeApi.optics)tx.scene3d.bindings=Object.assign({},tx.scene3d.bindings,o2.threeApi.optics.bindings);}',
     '    extras.layerEffects=function(chain,sources){ if(o2.threeApi)return o2.threeApi.layerEffects(chain,sources); throw Object.assign(new Error(inst.p+": no native Three output; declare effects on an owned vector, raster, or Pixi source"),{code:"E_DOMAIN_LAYER_EFFECT"}); };',
     '    for (var key in tx) extras[key] = tx[key];',
     '    var px = pixiExtras(o2);',
     '    for (var kp in px) extras[kp] = px[kp];',
+    ...(world ? ['    extras.world=WORLD.mount(inst.p);'] : []),
     '    extras.asset = function (logicalPath) { return resolveAsset(o2.inst.cid, logicalPath, o2.inst.p); };',
-    '    var mounting=producer ? window.__renderSdkDomainMount.prepareSceneProducer(producer,mod[producerExport],extras.asset,function(doc,models){var built=extras.scene3d.buildScene(doc,{models:models,clock:extras.clock});o2.threeApi.scene.add(built.root);if(built.root.userData.fog)o2.threeApi.scene.fog=built.root.userData.fog;return o2.c.mount(o2.state,extras,built);}) : o2.c.mount(o2.state, extras); return Promise.resolve(mounting).then(function(){ Object.keys(inst.refs).forEach(function(name){if(!o2.boundRefs[name]) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + name);}); }); }).catch(function (err2) {',
+    '    var mounting=producer ? window.__renderSdkDomainMount.prepareSceneProducer(producer,mod[producerExport],extras.asset,function(doc,models){var built=extras.scene3d.buildScene(doc,{models:models,clock:extras.clock});o2.threeApi.scene.add(built.root);if(built.root.userData.fog)o2.threeApi.scene.fog=built.root.userData.fog;return o2.c.mount(o2.state,extras,built);}) : o2.c.mount(o2.state, extras); if(WORLD&&!mounting?.then) WORLD.closeMount(inst.p); return Promise.resolve(mounting).then(function(){ if(WORLD)WORLD.closeMount(inst.p); Object.keys(inst.refs).forEach(function(name){if(!o2.boundRefs[name]) throw new Error("E_DOMAIN_REFERENCE_UNUSED: " + inst.p + "/" + name);}); }); }).catch(function (err2) {',
     '      var dependents = INSTANCES.flatMap(function(other){return Object.keys(other.refs).filter(function(name){return other.refs[name].instancePath === o2.inst.p}).map(function(name){return other.p + "/" + name})}).sort();',
     '      console.error("__renderSdk:mount-failed " + JSON.stringify({instance:o2.inst.p,component:o2.inst.cid,code:err2 && typeof err2.code === "string" ? err2.code : null,message:String((err2 && err2.message) || err2),dependents:dependents.length ? dependents : undefined}));',
     '      var refusal = DOMAIN_MOUNT.mountRefusal(err2, o2.inst.p, dependents); if (refusal) throw refusal;',
@@ -938,6 +972,7 @@ function bootstrap(
       ? '    var rsp = (exactResponse === null ? o.inst.rsp : exactResponse[o.inst.p])?.[f] ?? null'
       : '    var rsp = o.inst.rsp && o.inst.rsp[f] ? o.inst.rsp[f] : null',
     '    var ctx = {',
+    ...(world ? ['      world:WORLD.reader(o.inst.p),'] : []),
     '      frameIndex: f - o.inst.s, filmTime: f / FPS, fps: FPS, frames: o.inst.e - o.inst.s, clock: { fps: FPS, projectSeconds: f/FPS, instanceStartFrame: o.inst.s, localFrame: f-o.inst.s, validFrames: o.inst.e-o.inst.s }, get instanceSeed(){return readSeed(o.inst)}, slots: o.inst.slots, el: o.state, dom: __fgDomApi(el, o.domNodes), theme: o.theme, response: rsp, results: { read: function(name) { return o.optionalRefs[name] ? null : DOMAIN_MOUNT.read(o.inst.p,name,f/FPS) } },',
     '      style: function (role) { noteRole(role); return cssVar(role) },',
     '      fill: function (role) { noteRole(role); ' +
@@ -1022,12 +1057,11 @@ function bootstrap(
     )
   } else {
     lines.push('  var state = { t: 0 };')
-    // 子帧页：不把时间折叠到整数帧；
-    // 整片页保持原样，逐字不变。
+    // 正式捕获只由 hf-seek 提交。隔离探测在就绪后用时间线回放焦点历史前缀。
     lines.push(
       subframe
-        ? '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(tl.time() * FPS); } });'
-        : '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ drawAt(Math.round(tl.time() * FPS)); } });'
+        ? '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ if(session.mode!=="capture") drawAt(tl.time() * FPS); } });'
+        : '  var tl = gsap.timeline({ paused: true, onUpdate: function(){ if(session.mode!=="capture") drawAt(Math.round(tl.time() * FPS)); } });'
     )
     lines.push('  tl.to(state, { t: 1, duration: DURATION / FPS, ease: "none" });')
     lines.push('  window.__timelines = {};')
@@ -1038,7 +1072,7 @@ function bootstrap(
   lines.push('  ' + READY_AGGREGATION_SOURCE)
   lines.push('  window.__renderSdk.ready = null;')
   lines.push(
-    '  window.__ready = readyAggregate(mounts, function () { return window.__renderSdkAssetLoads || []; }).then(async function (r) {'
+    '  var preparedReady = readyAggregate(mounts, function () { return window.__renderSdkAssetLoads || []; }).then(async function (r) {'
   )
   lines.push('    if (!r.ok) {')
   lines.push(
@@ -1057,7 +1091,12 @@ function bootstrap(
         : '') +
       '); prepared.records.forEach(function(r){ console.info("__renderSdk:domain-prepare " + JSON.stringify({identity:r.identity,level:r.level,elapsedMs:r.elapsedMs,budgetMs:r.budgetMs,tableBytes:r.tableBytes})); });'
   )
-  lines.push('    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components)); CONTACT_AUDIO_SEALED = true;')
+  lines.push(
+    '    DRAW_ORDER = DOMAIN_MOUNT.order(Object.keys(components)' +
+      (world ? ',WORLD.dependencies' : '') +
+      '); CONTACT_AUDIO_SEALED = true; DRAW_ORDER.forEach(function(k){components[k].threeApi?.optics?.seal(AUTHORING_API.cameraDof,AUTHORING_API.solve.prepareMorph)});'
+  )
+  if (world) lines.push('    WORLD.prepare(CONTACT_AUDIO);')
   lines.push('    window.__renderSdk.ready = r;')
   // 首帧画完立刻用**实际渲染出的文本**验字形覆盖（浏览器自己的字体引擎判），
   // 缺字不静默交给兜底字体；没有声明字体时这一步不执行。
@@ -1081,15 +1120,16 @@ function bootstrap(
     )
   } else
     lines.push(
-      '    drawAt(VEHICLE_CAPTURE ? VEHICLE_CAPTURE.from : 0); if(VEHICLE_CAPTURE) { window.__renderSdk.vehicleCapture = VEHICLE_CAPTURE.receipts(); VEHICLE_CAPTURE.recordChunks().forEach(function(chunk){console.info("__renderSdk:vehicle-prepared " + chunk);}); }'
+      '    if(session.mode==="preview") drawAt(VEHICLE_CAPTURE ? VEHICLE_CAPTURE.from : 0); if(VEHICLE_CAPTURE) { window.__renderSdk.vehicleCapture = VEHICLE_CAPTURE.receipts(); VEHICLE_CAPTURE.recordChunks().forEach(function(chunk){console.info("__renderSdk:vehicle-prepared " + chunk);}); }'
     )
   // 字形检查只读排版结果。首帧纳入就绪承诺，后续变化由 DOM 观察者检查，不向时间线反馈测量值。
-  if (fontFacts.length) lines.push('    __fgWatchFonts();')
+  if (fontFacts.length) lines.push('    if(session.mode==="preview") __fgWatchFonts();')
   lines.push(
     '    CONTACT_AUDIO.forEach(function(track,instance){console.info("__renderSdk:contact-audio-track " + JSON.stringify({instance:instance,asset:track.asset,gain:track.gain,count:track.rows.length,worldOwner:track.worldOwner})); track.rows.forEach(function(event,index){console.info("__renderSdk:contact-audio-event " + JSON.stringify({instance:instance,index:index,event:event}));});}); console.info("__renderSdk:contact-audio-complete " + JSON.stringify({tracks:CONTACT_AUDIO.size})); return true;'
   )
   lines.push(
-    '  }).catch(async function(e){ window.__renderSdk.ready = null; await disposeInstances(); console.error("__renderSdk:ready-failed " + JSON.stringify([String((e && e.message) || e)])); throw e; });'
+    '  });',
+    '  window.__ready = preparedReady.then(async function(ok){ if(session.mode==="probe") await session.seek(0); return ok; }).catch(async function(e){ window.__renderSdk.ready = null; await disposeInstances(); console.error("__renderSdk:ready-failed " + JSON.stringify([String((e && e.message) || e)])); throw e; });'
   )
   lines.push('})();')
   return lines.join('\n')

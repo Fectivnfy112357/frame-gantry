@@ -55,6 +55,7 @@ import type { ExposureSequenceResult } from './exposure-capture.ts'
 import { assertCaptureOptions, buildHyperframesArgv } from './argv.ts'
 import {
   exposureCapturePlan,
+  exposureScale,
   hasDisplayReferencePage,
   readExposurePage,
   readVehicleCaptureClock,
@@ -69,8 +70,14 @@ import {
 } from './vehicle-checkpoint.ts'
 import type { CaptureLayerId } from '@framegantry/schema/internal/layers'
 import { vehicleContinuation } from './vehicle-continuation.ts'
+import { beginCapture, validArchive, type CaptureArchive } from './capture-archive.ts'
+import { publishRun, validateWorldPass, worldCursor } from './world-run.ts'
+import { readWorldManifest } from '@framegantry/compiler'
 
 export interface SegmentRenderOptions {
+  revision?: string
+  /** 每次启动允许的原始提交日志字节数。 */
+  recordBudgetBytes?: number
   root: string
   outDir: string
   workers: number
@@ -118,6 +125,7 @@ export interface SegmentRenderOptions {
 
 /** 一层的落盘结果：目录、帧数、日志（与整段日志分开记，便于定位「哪一层少帧」）。 */
 export interface LayerPassOutcome {
+  archive?: CaptureArchive
   dir: string
   frames: number
   logPath: string
@@ -128,6 +136,7 @@ export interface LayerPassOutcome {
 export type SegmentLayerOutcomes = Partial<Record<CaptureLayerId, LayerPassOutcome>>
 
 export interface SegmentRunOutcome {
+  archive?: CaptureArchive
   reused?: boolean
   exitCode: number | null
   signal: NodeJS.Signals | null
@@ -149,6 +158,9 @@ export interface SegmentRunOutcome {
 }
 
 export interface SegmentRenderOutput {
+  selection?: import('./sequence.ts').SequenceSelection
+  runId?: string
+  audioTracks?: import('@framegantry/postprocess').MixTrackInput[]
   first: FrameStageResult
   second?: FrameStageResult
   secondHashes?: string[]
@@ -207,6 +219,31 @@ function withOutput(argv: string[], outDir: string): string[] {
   return argv.map((a) => (a.startsWith('--output=') ? '--output=' + outDir : a))
 }
 
+// 模板、段窗和层分别核实后，只有进程分配的输入页和暂存位置可以替换。
+function commandIdentity(argv: string[]) {
+  return argv.map((a) =>
+    a.startsWith(COMPOSITION_FLAG) ? '--composition=<template>' : a.startsWith('--output=') ? '--output=<frames>' : a
+  )
+}
+
+function layerCommands(
+  artifact: BuildArtifact,
+  opts: CaptureTask,
+  plan: LayerCapturePlan,
+  segmentDir: string,
+  range: { startFrame: number; endFrame: number }
+) {
+  const commands = new Map<CaptureLayerId, string[]>()
+  if (!opts.buildLayerArgv) throw new Error('E_LAYER_CAPTURE_NO_ARGV: layer capture needs buildLayerArgv')
+  for (const id of plan.layers) {
+    const argv = withOutput(opts.buildLayerArgv(id, range), layerDirOf(segmentDir, id))
+    assertCaptureArgv(artifact, argv, allowedLayerCompositions(plan))
+    if (!argv.includes(COMPOSITION_FLAG + plan.binding.entries[id]!.file)) throw Error('E_LAYER_PAGE_MISMATCH: ' + id)
+    commands.set(id, argv)
+  }
+  return commands
+}
+
 function readSegmentMeta(path: string) {
   const raw = readFileSync(path, 'utf8')
   try {
@@ -245,6 +282,9 @@ async function capturePass(
     endFrame?: number
     layer?: CaptureLayerId
     segment?: number
+    sample?: number
+    displayReference?: boolean
+    outputFrame?: number
   }
 ) {
   const remaining = opts.deadline - Date.now()
@@ -259,31 +299,49 @@ async function capturePass(
   const { segment, ...input } = pass
   const { workers, envDrift, requestsLogPath, stallGapMs, derivedStallGapMs, captureBackend, faultInjection, faults } =
     opts
+  const binPath = join(opts.root, 'node_modules/.bin/hyperframes')
+  const attempt =
+    workers === 1 && !envDrift ? beginCapture(artifact, plan, pass, opts.recordBudgetBytes, opts.outDir) : undefined
+  const argv = attempt?.argv ?? input.argv
   opts.launches.push(
-    pass.argv.map((a) =>
+    argv.map((a) =>
       a.startsWith('--composition=') || a.startsWith('--output=')
         ? a.split('=')[0] + '=' + basename(a.slice(a.indexOf('=') + 1))
         : a
     )
   )
-  const stage = await renderFramesStage(artifact, plan, {
-    ...input,
-    workers,
-    envDrift,
-    requestsLogPath,
-    stallGapMs,
-    derivedStallGapMs,
-    captureBackend,
-    faultInjection,
-    faults,
-    binPath: join(opts.root, 'node_modules/.bin/hyperframes'),
-    totalTimeoutMs: remaining
-  })
+  let stage: FrameStageResult
   try {
+    stage = await renderFramesStage(artifact, plan, {
+      ...input,
+      framesDir: attempt?.framesDir ?? input.framesDir,
+      logPath: attempt?.logPath ?? input.logPath,
+      argv,
+      records: attempt?.records,
+      workers,
+      envDrift,
+      requestsLogPath,
+      stallGapMs,
+      derivedStallGapMs,
+      captureBackend,
+      faultInjection,
+      faults,
+      binPath,
+      totalTimeoutMs: remaining
+    })
     assertCaptureComplete(stage)
+    if (attempt) {
+      const archive = attempt.archive(stage, binPath)
+      validateWorldPass(artifact, plan, archive)
+      clearSegmentFrames(pass.framesDir)
+      attempt.publish(stage, archive)
+      stage.archives = [archive]
+    }
   } catch (error) {
     if (error instanceof Error) Object.assign(error, { segment, layer: pass.layer })
     throw error
+  } finally {
+    attempt?.dispose()
   }
   const renderer = stage.graphics?.[0]?.renderer
   if (renderer) {
@@ -326,20 +384,23 @@ async function renderLayerPasses(
   layerPlan: LayerCapturePlan,
   segmentDir: string,
   seg: { index: number; startFrame: number; endFrame: number; frames: number },
-  range?: { startFrame: number; endFrame: number }
+  range?: { startFrame: number; endFrame: number },
+  commands = layerCommands(
+    artifact,
+    opts,
+    layerPlan,
+    segmentDir,
+    range ?? { startFrame: seg.startFrame, endFrame: seg.endFrame }
+  )
 ): Promise<SegmentLayerOutcomes> {
-  const buildLayerArgv = opts.buildLayerArgv
-  if (!buildLayerArgv) throw new Error('E_LAYER_CAPTURE_NO_ARGV: layer capture needs buildLayerArgv')
-  const allowed = allowedLayerCompositions(layerPlan)
   const prefix = 'hyperframes.seg-' + String(seg.index).padStart(4, '0')
   const out: SegmentLayerOutcomes = {}
   for (const id of layerPlan.layers) {
     const dir = layerDirOf(segmentDir, id)
     mkdirSync(dir, { recursive: true })
-    const argv = withOutput(buildLayerArgv(id, range ?? { startFrame: seg.startFrame, endFrame: seg.endFrame }), dir)
-    assertCaptureArgv(artifact, argv, allowed)
+    const argv = commands.get(id)!
     const logPath = join(opts.outDir, prefix + '.layer-' + id + '.log')
-    clearSegmentFrames(dir)
+    if (opts.envDrift) clearSegmentFrames(dir)
     const result = await capturePass(artifact, plan, opts, {
       argv,
       framesDir: dir,
@@ -367,7 +428,7 @@ async function renderLayerPasses(
     // 透明捕获的层：**每一帧**都要带 alpha，且段内的「无实例活动帧」必须真的全透明
     // （有 alpha 通道 ≠ 有透明覆盖；几何铺满画幅的帧全不透明是合法遮挡，不当烘底判）。
     const alphaProof = assertCapturedLayerAlpha(layerPlan, segmentDir, id, seg.startFrame, seg.frames)
-    out[id] = { dir, frames: state.frames, logPath: result.renderLog.path, alphaProof }
+    out[id] = { dir, frames: state.frames, logPath: result.renderLog.path, alphaProof, archive: result.archives?.[0] }
   }
   return out
 }
@@ -461,9 +522,15 @@ async function renderSegmented(
     // kill 后续渲：**已落盘的完整段零重渲**。判据是「段元数据与本次计划一致 + 帧数正好」，
     // 不是「目录存在」——目录存在但被中途杀掉时帧数不足，必须重渲，否则会把半段当整段。
     const metaPath = join(dir, 'segment.meta.json')
+    const range = { startFrame: seg.start, endFrame: seg.end }
+    const argv = withOutput(opts.buildArgv?.(range) ?? opts.argv, dir)
+    assertCaptureArgv(artifact, argv)
+    const commands = layerPlan ? layerCommands(artifact, opts, layerPlan, dir, range) : undefined
     const planDigest = digestOf({
       plan: capturePlanDigest(plan),
-      argv: opts.argv,
+      argv: commandIdentity(argv),
+      base: commandIdentity(opts.argv),
+      layers: commands && Array.from(commands, ([id, args]) => [id, commandIdentity(args)]),
       hostVersion: HF_EXPECTED_VERSION,
       workers: opts.workers,
       envDrift: opts.envDrift,
@@ -477,6 +544,9 @@ async function renderSegmented(
       try {
         const text = readFileSync(logPath, 'utf8')
         const meta = readSegmentMeta(metaPath) as {
+          archive?: CaptureArchive
+          cursor?: ReturnType<typeof worldCursor>
+          layer?: SegmentLayerOutcomes
           layersDigest?: string
           renderer?: string
           exitCode?: number
@@ -527,6 +597,32 @@ async function renderSegmented(
           meta.renderer === (graphics[0]?.renderer ?? '') &&
           !graphicsIssue(meta.env!, graphics, requiresGraphics(plan)) &&
           meta.logDigest === digestOf(text) &&
+          !!meta.archive &&
+          validArchive(meta.archive, artifact.hostHtmlDigest, parseRenderMetaText(text)[0]?.renderJobId) &&
+          meta.cursor !== undefined &&
+          digestOf(meta.cursor) === digestOf(worldCursor(meta.archive)) &&
+          meta.archive.binding.start === seg.start &&
+          meta.archive.binding.end === seg.end + 1 &&
+          meta.frameDigest === digestOf(meta.archive.frameHashes) &&
+          digestOf(commandIdentity(meta.archive.argv)) === digestOf(commandIdentity(argv)) &&
+          (!layerPlan ||
+            layerPlan.layers.every((id) => {
+              const archive = meta.layer?.[id]?.archive
+              const log = logPath.replace(/\.log$/, '.layer-' + id + '.log')
+              return (
+                archive &&
+                existsSync(log) &&
+                validArchive(archive, artifact.hostHtmlDigest, archive.job) &&
+                archive.binding.layer === id &&
+                archive.binding.start === seg.start &&
+                archive.binding.end === seg.end + 1 &&
+                archive.template.sha256 === layerPlan.binding.entries[id]!.digest &&
+                archive.trace.sha256 === sha256Hex(readFileSync(log)) &&
+                digestOf(commandIdentity(archive.argv)) === digestOf(commandIdentity(commands!.get(id)!)) &&
+                digestOf(archive.frameHashes) === digestOf(scanFrames(layerDirOf(dir, id)).frameFileSha256)
+              )
+            })) &&
+          meta.archive.trace.sha256 === sha256Hex(text) &&
           meta.layersDigest === layerEvidence(layerPlan?.layers ?? [], dir, logPath)
             ? scanFrames(dir)
             : null
@@ -550,6 +646,7 @@ async function renderSegmented(
               // 上一轮写成不透明、这一轮直接续用，合成会把整块画面当覆盖。
               const alphaProof = assertCapturedLayerAlpha(layerPlan, dir, id, seg.start, seg.frames)
               reusedLayers[id] = {
+                archive: meta.layer?.[id]?.archive,
                 dir: layerDirOf(dir, id),
                 frames: seg.frames,
                 logPath: join(opts.outDir, prefix + '.layer-' + id + '.log'),
@@ -559,6 +656,7 @@ async function renderSegmented(
           }
           outcomes.push({
             reused: true,
+            archive: meta.archive,
             exitCode: 0,
             signal: null,
             index: seg.index,
@@ -587,13 +685,7 @@ async function renderSegmented(
     }
     // 旧完成凭据不能跨越本次失败。中止后只复用已验证的完整段。
     rmSync(metaPath, { force: true })
-    clearSegmentFrames(dir)
-    const argv = withOutput(
-      opts.buildArgv !== undefined ? opts.buildArgv({ startFrame: seg.start, endFrame: seg.end }) : opts.argv,
-      dir
-    )
-    // 分片真正 spawn 的是这份重建后的 argv：与接纳处同一判据，不能只查 opts.argv
-    assertCaptureArgv(artifact, argv)
+    if (opts.envDrift) clearSegmentFrames(dir)
     const vehicleJob = owners.length
       ? vehicleCapturePage(
           artifact,
@@ -638,12 +730,21 @@ async function renderSegmented(
     const files = scanFrameFiles(dir)
     // 同一段的每一层都在这里抓齐（与整段同一批绝对帧）。
     const layerOutcomes = layerPlan
-      ? await renderLayerPasses(artifact, plan, opts, layerPlan, dir, {
-          index: seg.index,
-          startFrame: seg.start,
-          endFrame: seg.end,
-          frames: seg.frames
-        })
+      ? await renderLayerPasses(
+          artifact,
+          plan,
+          opts,
+          layerPlan,
+          dir,
+          {
+            index: seg.index,
+            startFrame: seg.start,
+            endFrame: seg.end,
+            frames: seg.frames
+          },
+          range,
+          commands
+        )
       : null
     // 段元数据：下次续渲的判据（计划摘要 + 段边界 + 帧数 + 图层计划）
     const tempMeta = metaPath + '.tmp'
@@ -654,6 +755,9 @@ async function renderSegmented(
           planDigest,
           credentialDigest,
           logDigest: digestOf(result.renderLog.text!),
+          archive: result.archives?.[0],
+          cursor: result.archives?.[0] ? worldCursor(result.archives[0]) : null,
+          layer: layerOutcomes,
           renderer: result.graphics?.[0]?.renderer ?? '',
           exitCode: result.exitCode,
           signal: result.signal,
@@ -691,6 +795,7 @@ async function renderSegmented(
     }
     outcomes.push({
       exitCode: result.exitCode,
+      archive: result.archives?.[0],
       signal: result.signal,
       index: seg.index,
       startFrame: seg.start,
@@ -711,6 +816,7 @@ async function renderSegmented(
   // 组装规范帧目录（硬链优先）：编号从段的全局帧号起算，整片覆盖时与一次跑完完全同序。
   // 同一批里同名 = 分段编号算错（必须失败）；盘上已有的同名 = 上一次运行的产物（续渲时替换）。
   const produced = new Set<string>()
+  clearSegmentFrames(framesDir)
   for (const out of outcomes) {
     const files = scanFrameFiles(out.dir)
     for (const f of files) {
@@ -771,6 +877,7 @@ async function renderSegmented(
     timingObserved: computeTimingObserved(framesDir, new Set(outcomes.map((o) => o.startFrame - base))),
     metaEvents,
     segmentEventCounts: segmentEvents.map((events) => events.length),
+    archives: opts.workers === 1 && !opts.envDrift ? outcomes.map((o) => o.archive!) : undefined,
     themeViolations: parseThemeViolations(logText),
     renderCounts: parseRenderCounts(logText, ''),
     authoringDegraded: parseAuthoringDegraded(logText),
@@ -789,6 +896,11 @@ export async function renderArtifact(
   opts: SegmentRenderOptions
 ): Promise<SegmentRenderOutput> {
   assertCaptureOptions(opts)
+  if (
+    opts.recordBudgetBytes !== undefined &&
+    (!Number.isSafeInteger(opts.recordBudgetBytes) || opts.recordBudgetBytes < 0)
+  )
+    throw new Error('E_CAPTURE_RECORD_BUDGET')
   if (opts.captureBackend !== undefined && opts.captureBackend !== 'alpha' && opts.captureBackend !== 'opaque')
     throw new Error('E_CAPTURE_OPTION: captureBackend must be alpha or opaque')
   const totalTimeoutMs =
@@ -800,6 +912,9 @@ export async function renderArtifact(
     launches: []
   })
   attachRenderFacts(artifact, plan, out)
+  if (out.first.archives) {
+    Object.assign(out, publishRun(opts.outDir, artifact, plan, out, opts.revision))
+  }
   return out
 }
 
@@ -841,6 +956,7 @@ async function renderExposureWindow(
   base: string,
   window: Pick<SegmentPlanEntry, 'start' | 'frames'>
 ): Promise<ExposureSequenceResult> {
+  const archives: CaptureArchive[] = []
   const renderSample = async (time: number, outPath: string, outputFrame: number, displayReference = false) => {
     // 每次采样建自己的临时目录，跑完只删它（不按固定名字删别人的产物）。
     const dir = mkdtempSync(join(opts.outDir, 'exposure-sample-'))
@@ -873,25 +989,30 @@ async function renderExposureWindow(
           argv: sampleArgv,
           framesDir: dir,
           logPath,
+          sample: time,
+          displayReference,
+          outputFrame,
           startFrame: 0,
           endFrame: 0
         }
       )
       if (captured.killed !== null || captured.exitCode !== 0 || captured.frames.count !== 1)
         throw new Error('E_EXPOSURE_CAPTURE: ' + logPath)
+      if (captured.archives) archives.push(...captured.archives)
       copyFileSync(join(dir, 'frame_000001.png'), outPath)
     } finally {
       if (owned) rmSync(sampleFile, { force: true })
       rmSync(dir, { recursive: true, force: true })
     }
   }
-  return captureExposureFrameSequence({
+  const sequence = await captureExposureFrameSequence({
     fps: plan.fps,
     width: plan.compositionWidth,
     height: plan.compositionHeight,
     frames: window.frames,
     firstFrame: window.start,
     shutter: exposure.shutter,
+    scaleAt: (absolute) => exposureScale(artifact, absolute),
     shot: exposure.shot,
     hardCuts: plan.cuts.filter((c) => c.kind === 'hard').map((c) => c.frame),
     samples: exposure.samples,
@@ -905,6 +1026,9 @@ async function renderExposureWindow(
         }
       : {})
   })
+  if (opts.workers === 1 && !opts.envDrift && !matchesExposure(artifact, archives, sequence.plans))
+    throw Error('E_SELECTION_EXPOSURE: missing sample evidence')
+  return { ...sequence, archives }
 }
 
 /** Execution partitions select outputs, never the coverage of an optical shutter. */
@@ -930,9 +1054,47 @@ function assertExposurePartitions(plan: RenderPlan, segments: readonly SegmentPl
   }
 }
 
-type ShutterReceipt = { version: 1; request: string; pngDigest: string }
+type ShutterReceipt = {
+  version: 1
+  request: string
+  pngDigest: string
+  archives: CaptureArchive[]
+  plans: ExposureSequenceResult['plans']
+}
 
-function verifiedShutterFrames(dir: string, request: string, width: number, height: number, count: number) {
+function matchesExposure(artifact: BuildArtifact, archives: CaptureArchive[], plans: ExposureSequenceResult['plans']) {
+  const expected = plans.flatMap((plan) => {
+    const samples = plan.times.map((time) => ({ output: plan.frame, time, display: false }))
+    if (hasDisplayReferencePage(artifact)) samples.push({ output: plan.frame, time: plan.frame, display: true })
+    return samples
+  })
+  return (
+    expected.length === archives.length &&
+    expected.every(({ output, time, display }, i) => {
+      const a = archives[i]
+      const template = readExposurePage(artifact, time, display, output)
+      return (
+        !!a &&
+        !!template &&
+        a.binding.outputFrame === output &&
+        a.binding.sample === time &&
+        a.binding.displayReference === display &&
+        a.template.sha256 === sha256Hex(template) &&
+        validArchive(a, artifact.hostHtmlDigest, a.job)
+      )
+    })
+  )
+}
+
+function verifiedShutterFrames(
+  dir: string,
+  request: string,
+  width: number,
+  height: number,
+  count: number,
+  artifact: BuildArtifact,
+  plans: ExposureSequenceResult['plans']
+) {
   const meta = join(dir, 'shutter.meta.json')
   if (!existsSync(meta)) return undefined
   let body: Partial<ShutterReceipt> | null
@@ -943,6 +1105,13 @@ function verifiedShutterFrames(dir: string, request: string, width: number, heig
     throw error
   }
   if (body?.version !== 1 || body.request !== request) return undefined
+  if (
+    !body.archives ||
+    !body.plans ||
+    digestOf(plans) !== digestOf(body.plans) ||
+    !matchesExposure(artifact, body.archives, plans)
+  )
+    return undefined
   try {
     const frames = scanFrames(dir)
     const hashes = frames.frameFileSha256
@@ -951,7 +1120,7 @@ function verifiedShutterFrames(dir: string, request: string, width: number, heig
       frames.naming.last === count &&
       frames.sizes.every((size) => size.width === width && size.height === height) &&
       digestOf(hashes) === body.pngDigest
-      ? hashes
+      ? { hashes, archives: body.archives }
       : undefined
   } catch (error) {
     if (error instanceof Error && /^E_PNG_(HEADER|TRUNCATED)/.test(error.message)) return undefined
@@ -990,11 +1159,13 @@ async function renderSegmentedExposure(
       return exposureCapturePlan(
         { frame, fps: plan.fps, shutter: exposure.shutter, shot: exposureShot(exposure.shot, frame, cuts) },
         exposure.samples,
-        exposure.authorized
+        exposure.authorized,
+        exposureScale(artifact, frame)
       )
     })
   }))
   const output: SegmentRunOutcome[] = []
+  const archives: CaptureArchive[] = []
   for (const { segment, plans } of covered) {
     const request = digestOf({
       identity,
@@ -1003,8 +1174,12 @@ async function renderSegmentedExposure(
       env: segment.env
     })
     const dir = join(segment.dir, 'shutter-' + request)
-    let hashes =
-      opts.resume && segment.reused ? verifiedShutterFrames(dir, request, width, height, segment.frames) : undefined
+    const previous =
+      opts.resume && segment.reused
+        ? verifiedShutterFrames(dir, request, width, height, segment.frames, artifact, plans)
+        : undefined
+    let hashes = previous?.hashes
+    if (previous) archives.push(...previous.archives)
     const reused = hashes !== undefined
     if (!hashes) {
       // The normal segment retains its own receipt and source frames. Publish a
@@ -1031,7 +1206,14 @@ async function renderSegmentedExposure(
           frames.sizes.some((size) => size.width !== width || size.height !== height)
         )
           throw new Error('E_EXPOSURE_SEGMENT_OUTPUT: ' + segment.index)
-        const receipt: ShutterReceipt = { version: 1, request, pngDigest: digestOf(hashes) }
+        const receipt: ShutterReceipt = {
+          version: 1,
+          request,
+          pngDigest: digestOf(hashes),
+          archives: run.archives ?? [],
+          plans
+        }
+        archives.push(...receipt.archives)
         writeFileSync(join(pending, 'shutter.meta.json'), JSON.stringify(receipt) + '\n', { flag: 'wx' })
         renameSync(pending, dir)
       } catch (error) {
@@ -1065,7 +1247,7 @@ async function renderSegmentedExposure(
     rmSync(dir, { recursive: true, force: true })
     throw error
   }
-  return { ...raw, segments: output, exposure: { dir, frames, plans: covered.flatMap(({ plans }) => plans) } }
+  return { ...raw, segments: output, exposure: { dir, frames, archives, plans: covered.flatMap(({ plans }) => plans) } }
 }
 
 async function renderArtifactInner(
@@ -1075,6 +1257,8 @@ async function renderArtifactInner(
 ): Promise<SegmentRenderOutput> {
   // 接纳：凭据必须存在且与盘上产物一致，否则这次捕获不成立——不起浏览器、不产生帧。
   const credential = admitCapture(artifact, plan)
+  if (readWorldManifest(artifact) && (opts.workers !== 1 || opts.envDrift))
+    throw Error('E_WORLD_CAPTURE: single worker without drift required')
   // 分层页与它的绑定在起浏览器之前验一遍；不看「凭据没报错」推断。
   const layerPlan = opts.layerCapture ? layerCapturePlanOf(artifact) : null
   if (opts.layerCapture && !layerPlan)
@@ -1099,6 +1283,7 @@ async function renderArtifactInner(
   assertCaptureArgv(artifact, opts.argv)
 
   const segments = opts.segments ?? []
+  if (segments.length) assertExposurePartitions(plan, segments)
   const sourceClock = opts.vehicleClock === undefined ? undefined : readVehicleCaptureClock(opts.vehicleClock, plan.fps)
   if (sourceClock) {
     if (opts.workers !== 1 || layerPlan || opts.exposure)
@@ -1114,7 +1299,6 @@ async function renderArtifactInner(
       throw new Error('E_DOMAIN_VEHICLE_CAPTURE: independent clock requires actual segmented capture argv')
   }
   if (segments.length > 1) {
-    if (opts.exposure) assertExposurePartitions(plan, segments)
     const raw = await renderSegmented(
       artifact,
       plan,
@@ -1261,6 +1445,7 @@ async function renderArtifactInner(
     {
       index: only?.index ?? 0,
       exitCode: first.exitCode,
+      archive: first.archives?.[0],
       signal: first.signal,
       startFrame: singleStart,
       endFrame: singleEnd,

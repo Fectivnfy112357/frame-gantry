@@ -12,7 +12,8 @@
  * 等价性口径：这是「按层调色后重新合成」，**不声称与整片直渲逐像素等价**；
  * 等价与否要另做像素比对，未做之前按未验证处理。
  */
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { digestOf, sha256Hex } from '@framegantry/schema'
 import { dirname, join, resolve } from 'node:path'
 import { mustRun } from './ffmpeg.ts'
 
@@ -39,6 +40,22 @@ export interface LayerCompositeResult {
   frames: number
   args: string[]
   filter: string
+}
+const composites = new WeakMap<LayerCompositeResult, string>()
+function proof(input: LayerCompositeInput, result: LayerCompositeResult) {
+  const hashes = (dir: string) =>
+    Array.from({ length: result.frames }, (_, i) =>
+      sha256Hex(readFileSync(join(dir, 'frame_' + String(i + 1).padStart(6, '0') + '.png')))
+    )
+  return digestOf({
+    input,
+    result,
+    inputs: input.layers.map((l) => [hashes(l.dir), l.cubeFile ? sha256Hex(readFileSync(l.cubeFile)) : null]),
+    outputs: hashes(result.outDir)
+  })
+}
+export function verifyLayerComposite(input: LayerCompositeInput, result: LayerCompositeResult) {
+  return composites.has(result) && composites.get(result) === proof(input, result)
 }
 
 export class LayerCompositeError extends Error {
@@ -205,5 +222,7 @@ export async function gradeLayersAndComposite(input: LayerCompositeInput): Promi
   const args = layerCompositeArgs({ ...input, outDir })
   await mustRun('ffmpeg', args, { timeoutMs: 600000 })
   const frames = assertExactSequence(outDir, 'composite', 'output', expected)
-  return { outDir, frames, args, filter: layerCompositeFilter(input) }
+  const result = { outDir, frames, args, filter: layerCompositeFilter(input) }
+  composites.set(result, proof(input, result))
+  return result
 }

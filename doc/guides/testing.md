@@ -11,6 +11,8 @@
 | 检查规则 | `npm run test:gates` | 应通过的输入被误报、故障被漏报、证据不符合检查口径 |
 | 文档 | `npm run docs:check`、`npm run md:lint` | 相对链接、导航、包目录覆盖和表格结构；不验证引擎行为 |
 
+`npm test` 和 `npm run test:contract` 通过[测试调度脚本](../../scripts/testing/engine-tests.mjs)分两批运行。普通测试沿用 Node 默认并发。共享工具链渲染锁的 HyperFrames 捕获用例，以及调用 `doc.character` 和 `doc.camera` 逐帧求解器的测试按文件串行运行。前者会把等待渲染锁的时间计入捕获超时，后者的 [4 毫秒墙钟预算](../../packages/engine/authoring/src/levels.ts)包含进程被抢占的时间。两批各自输出统计，任一失败则命令失败。用 `npm test -- --list` 或 `npm run test:contract -- --list` 仅查看分组。新增间接调用入口时，同步核对其调度归属。
+
 ## 如何写回归
 
 以能复现实际故障的最小调用为起点，保留会被误伤的合法对照。断言错误类型、失败对象和可定位的证据。构造检查上下文时使用真实工作目录，不能把路径错误误认为业务规则生效。

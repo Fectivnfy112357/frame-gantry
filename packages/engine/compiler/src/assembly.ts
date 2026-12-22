@@ -1,4 +1,7 @@
 import { prepareSubjectFocus } from './subject-focus.ts'
+import { registerWorldSources } from './world-sources.ts'
+import { compileWorld, compiledWorld, type WorldDefinition } from './world-definition.ts'
+import { compileEffects, compiledEffects, type ShotEffects } from './shot-effects.ts'
 import { shotExposureIntents } from './shot-exposure.ts'
 import { exposureResponseSource } from './exposure-page.ts'
 import type { LocalMediaLayer } from './local-media.ts'
@@ -684,6 +687,8 @@ export function throwAssemblyFaults(faults: AssemblyFault[]): never {
 }
 
 export interface AssemblyCompileOptions {
+  shotEffects?: ShotEffects
+  world?: WorldDefinition
   /** One offline, explicitly planar local footage layer; not persisted into Assembly JSON. */
   mediaLayer?: LocalMediaLayer
   /** Emit an independent local-only preview for a supported sprite or race instance. */
@@ -845,6 +850,9 @@ export async function compileAssembly(
     index
   )
 
+  const worldOwners = resolveWorldOwners(doc, resolved.instances)
+  const world =
+    opts.world === undefined ? undefined : compileWorld(opts.world, doc, resolved.instances, resolved.plan, worldOwners)
   const references = resolved.instances.flatMap(({ instancePath, resultRefs }) =>
     Object.entries(resultRefs ?? {}).map(([name, ref]) => ({ instancePath, name, ref }))
   )
@@ -1047,7 +1055,16 @@ export async function compileAssembly(
       ...(responseTrack ? { responseTrack: responseTrack.byInstance } : {}),
       solveRequirements: interpreted.interpretation.solveRequirements,
       resultInputs: declarations.byInstance,
-      worldOwners: resolveWorldOwners(doc, resolved.instances),
+      worldOwners,
+      [compiledWorld]: world,
+      [compiledEffects]:
+        opts.shotEffects === undefined
+          ? undefined
+          : compileEffects(opts.shotEffects, doc, resolved.plan, {
+              camera: !!hostCameraTrack || !!subjectFocus.length,
+              subframe: opts.subframe,
+              instanceShutter: opts.instanceShutter
+            }),
       subframe: opts.subframe,
       localPreviewInstance: opts.localPreviewInstance,
       mediaLayer: opts.mediaLayer,
@@ -1062,6 +1079,7 @@ export async function compileAssembly(
     if (entry) c.moduleDigest = entry.moduleDigest
   }
   artifact.planDigest = digestOf(resolved.plan)
+  if (world) registerWorldSources(artifact, doc, resolved.plan, world, resolved.manifests)
 
   const credential = readCaptureCredential(artifact)
   if (!credential) throw new Error('E_CAPTURE_CREDENTIAL_ABSENT: compilePlan did not seal a credential')

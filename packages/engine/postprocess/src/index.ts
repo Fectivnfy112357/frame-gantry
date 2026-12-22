@@ -1,4 +1,21 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  verifyDeliveryRequest,
+  recordMedia,
+  type DeliveryBinding,
+  type DeliveryRequest,
+  type MediaReceipt
+} from './media-receipt.ts'
+export {
+  identifyFile,
+  deliveryIdentity,
+  verifyFile,
+  requestDigest,
+  verifyDeliveryRequest,
+  type DeliveryRequest,
+  type MediaReceipt,
+  type MediaFile
+} from './media-receipt.ts'
 import { dirname, join } from 'node:path'
 import { OUTPUT_SAMPLE_RATE, type EncodeSpec } from '@framegantry/schema'
 import { audioEndSample, countSequenceFrames, mux } from './mux.ts'
@@ -36,6 +53,7 @@ export * from './diagnostics.ts'
 export * from './visibility-witness.ts'
 
 export interface PostprocessInput {
+  delivery?: DeliveryBinding
   framesDir: string
   fps: number
   audio: string | null
@@ -61,7 +79,13 @@ export async function postprocess(i: PostprocessInput): Promise<{
   probe: Awaited<ReturnType<typeof probeMedia>>
   audio: Awaited<ReturnType<typeof measureAudio>> | null
   audioError: string | null
+  receipt?: MediaReceipt
 }> {
+  if (i.delivery) {
+    i = structuredClone(i)
+    verifyDeliveryRequest(i as DeliveryRequest)
+    writeFileSync(join(dirname(i.outFile), 'started'), i.delivery!.requestDigest, { flag: 'wx' })
+  }
   mkdirSync(dirname(i.outFile), { recursive: true })
   const scratch = mkdtempSync(join(dirname(i.outFile), '.mux-'))
   try {
@@ -99,7 +123,10 @@ export async function postprocess(i: PostprocessInput): Promise<{
         audioError = err instanceof Error ? err.message : String(err)
       }
     }
-    return { mediaPath, probe, audio, audioError: audioError ?? prepared.error }
+    const receipt = i.delivery
+      ? await recordMedia(i as DeliveryRequest, audioForMux, prepared.input, prepared.error)
+      : undefined
+    return { mediaPath, probe, audio, audioError: audioError ?? prepared.error, ...(receipt ? { receipt } : {}) }
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }

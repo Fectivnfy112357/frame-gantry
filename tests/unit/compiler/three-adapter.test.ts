@@ -756,6 +756,46 @@ test('同组读取共用浮点纹理，按实体 ID 和世界变换生成，空�
   assert.throws(() => shader('empty'), /CONTEXT_LOST/)
 })
 
+test('异步上传准备失败结束就绪等待，卸载后同源的新实例独立加载', async () => {
+  const { win } = fakeWindow()
+  let loaded!: (tex: unknown) => void
+  Object.assign(win.THREE, {
+    TextureLoader: class {
+      load(_url: string, fn: (t: unknown) => void) {
+        loaded = fn
+      }
+    }
+  })
+  const runtime = installThreeRuntime(win as never)
+  const first = runtime.create({ appendChild() {} }, cfg())
+  const ready = first.loadTexture('mark')
+  const reason = Error('upload failed')
+  let releases = 0
+  loaded({
+    set needsUpdate(_value: boolean) {
+      throw reason
+    },
+    dispose() {
+      releases++
+    }
+  })
+  await assert.rejects(ready, (error) => error instanceof Error && error.cause === reason)
+  first.dispose()
+  first.dispose()
+  assert.equal(releases, 1)
+  const next = runtime.create({ appendChild() {} }, cfg())
+  const retry = next.loadTexture('mark')
+  const texture = {
+    dispose() {
+      releases++
+    }
+  }
+  loaded(texture)
+  assert.equal(await retry, texture)
+  next.dispose()
+  assert.equal(releases, 2)
+})
+
 test('实例释放后晚到的贴图被回收，不能写回材质或进入后续实例', async () => {
   const { win } = fakeWindow()
   let loaded!: (tex: unknown) => void

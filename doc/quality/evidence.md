@@ -9,6 +9,23 @@
 | 帧序列和成片（P） | [画面与音频](output.md) |
 | 调用方显式提供交付证据时（PUB） | [交付证据契约](publication.md) |
 
+## 世界运行的可选核验
+
+对[世界装配](../guides/world.md)，调用方在 `registerAllGates()` 后执行 `runGates(stage, ctx)`，用可选的 [`ctx.worldChecks`](../../packages/engine/gates/src/world-evidence.ts) 传入 `{outDir,runId,reference?,layers?,composite?,delivery?}`。未传此上下文的调用沿用原检查。下列分项沿用原有阶段和编号，报告对象、期望值、实测值和证据位置，时序冲突定位到首个异常帧。单独诊断可用 `worldFrameVerdicts(worldChecks, undefined, frameStage)` 或 `worldMediaVerdicts(worldChecks, media.path)`。
+
+| 阶段 | 独立参照 | 核验内容与边界 |
+|---|---|---|
+| 捕获后 G14 | [运行参照](../../packages/engine/validator/src/world-observation.ts) `reference` 指定 `object,playbackId,fps,clock:{frames,sourceStartSeconds,rate},readers:[{instancePath,key,frames}],tolerance:{seconds,metres,speed}` | 帧窗左闭右开。逐帧检查发布图像和提交、同一源秒、读者。静帧可复用像素，提交必须不同。传入 `frameStage` 时同时比对实际捕获档案 |
+| 捕获后 G14 | `reference.trajectory:{positionAtZero,velocity,surfaceId,axis,min,max,seconds}` 和 `reference.projection:{instancePath,marker,radiusPx}` | 从独立匀速直线与单轴静止区间重算穿越时刻及坐标。可按实际投影与原帧 RGB 色标最近像素核对误差。缺轨迹参照或容差时单列，不能用生成器自身输出代替 |
+| 捕获后 G14 | `layers:[{frame,x,y,front,back,expectedFront,expectedBack,expectedComposite?}]` 和本次调色合成的 `composite` 原件 | 以绝对帧号和前后层 ID 查到同次运行的三张图，核对顺序、摘要与指定点的 RGBA。仅覆盖可区分的全不透明图层，未指定合成色时使用前层色 |
+| 成片 G17 | `delivery:{receipt,checks,expectedSamples,pulses?}` | 复查同一次请求与输出目录、媒体路径及下列签发文件。独立给出本段混音样本数。有声交付缺脉冲窗口时，事件实响项报告缺阈值 |
+
+两种签发入口按项写出 JSON、摘要和判定。接纳时传本进程签发原件，不以自行填写的结果覆盖缺项。
+
+- [`verifyDelivery(request, receipt, {pulses})`](../../packages/engine/gates/src/post/delivery.ts) 对照请求、原帧散列与成片，重新探测全部视频和音频包，按容器时基核对展示区间。当前音轨限 48 kHz AAC-LC，预滚一包，解码填充排除在试听窗外。逐帧和 PCM 对照同一工具链按相同输入重建的输出，可识别错片、换轨和遗漏，无法独立证明混音算法本身正确。
+- 已知孤立脉冲的位置时，给每项传 `{sample, radius, minPeak}`，分别表示本段样本号、容许误差和峰值下限。解码 PCM 在相应区间必须有独立峰值。无参照时音频证据把事件时序记为未知，即使重建一致也不能声明声音按预定时刻实响。非孤立声音需另提供可区分的证据。
+- [`verifyRevision(revision, scope)`](../../packages/engine/gates/src/mid/revision.ts) 核对同一捕获窗的变更前后版本、反向应用、事件和逐帧读取、色标位移与指定保护区原始像素、已接纳成片的混音和解码 PCM。区域查询只能筛选候选来源，实际归因另做撤层对照。窗口外、未指定保护区和有损成片的像素均不在此项保证内。
+
 ## 如何处理结果
 
 - `block` 表示明确冲突。引擎同阶段继续收集结果；调用方决定是否启动后续阶段，并保留已取得的记录。

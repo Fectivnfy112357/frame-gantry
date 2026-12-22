@@ -49,6 +49,7 @@ export interface ExposureSequenceInput {
   authorized: boolean
   /** Existing host worker limit; independent CPU rows can share one captured sample. */
   workers?: number
+  scaleAt?: (absolute: number) => number
   outDir: string
   /** 按绝对帧时（可为小数）渲一帧，产物写到 outPath */
   renderSample(time: number, outPath: string, outputFrame: number): Promise<void>
@@ -56,6 +57,7 @@ export interface ExposureSequenceInput {
 }
 
 export interface ExposureSequenceResult {
+  archives?: import('./capture-archive.ts').CaptureArchive[]
   dir: string
   frames: number
   /** 每帧的解算计划（证据：采了哪些时刻、权重多少、窗口被谁裁过） */
@@ -153,7 +155,8 @@ export async function captureExposureFrameSequence(o: ExposureSequenceInput): Pr
       const plan = exposureCapturePlan(
         { frame: absolute, fps: o.fps, shutter: o.shutter, shot: exposureShot(o.shot, absolute, o.hardCuts ?? []) },
         o.samples,
-        o.authorized
+        o.authorized,
+        o.scaleAt?.(absolute)
       )
       // 计划层已经拒绝「同一时刻采多次」；这里再核一遍，免得上层换了实现后静默退化。
       if (new Set(plan.times).size !== plan.times.length)

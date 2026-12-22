@@ -8,6 +8,8 @@
 |---|---|
 | 这个仓库提供什么，不提供什么 | [引擎使用范围](guides/scope.md) |
 | 用现有源码组装、捕获并检查输出 | [使用引擎渲染](guides/render.md) |
+| 运行完整的三维产品片示例 | [渲染 VEYRA 音箱宣传片](guides/veyra.md) |
+| 查找能力、共享轨迹与读取接触事件 | [让多个机位读取同一个世界](guides/world.md) |
 | 引擎怎样找到工程里的组件与主题 | [外部组件与主题](guides/components.md) |
 | 改完代码怎么构建和自测 | [开发自测](guides/testing.md) |
 
