@@ -1,0 +1,143 @@
+import { compileAssembly } from '@framegantry/compiler'
+import { renderArtifact, buildHyperframesArgv } from '@framegantry/runtime'
+import { writeFileSync, readFileSync, cpSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { fps, seconds, flight } from './src/flight.mjs'
+import { districts } from './src/districts.mjs'
+const base = import.meta.dirname,
+  toolchainRoot = resolve(base, '../..')
+const [res = '2048', samples = 'film'] = process.argv.slice(2)
+const width = Number(res),
+  height = (width * 9) / 16
+const times =
+  samples === 'film' ? Array.from({ length: fps * seconds }, (_, i) => i / fps) : samples.split(',').map(Number)
+const root = mkdtempSync(join(toolchainRoot, 'out/flight-')),
+  outDir = join(root, 'capture'),
+  comp = join(root, 'components/shots/estuary')
+console.log('ROOT', root)
+mkdirSync(comp, { recursive: true })
+cpSync(join(base, 'src'), join(comp, 'src'), { recursive: true })
+const save = (name, obj) => writeFileSync(name, JSON.stringify(obj, null, 2))
+writeFileSync(join(comp, 'src/times.ts'), 'export default ' + JSON.stringify(times))
+const theme = {
+  id: 'estuary',
+  primitives: {},
+  semantic: {
+    'color.surface': '#142033',
+    'color.accent': '#ff5b1f',
+    'color.text': '#f6f6f5',
+    'color.muted': '#379bba',
+    'material.roughness': '0.34',
+    'material.metalness': '0.78',
+    'light.key.intensity': '1.4',
+    'light.key.color': '#ffc19c',
+    'light.fill.intensity': '0.5',
+    'light.fill.color': '#81c0ff',
+    'light.ambient.intensity': '0.35',
+    'light.ambient.color': '#ffffff',
+    'light.shadow.softness': '0.35',
+    'camera.fov': '60',
+    'camera.near': '0.92',
+    'camera.far': '10500',
+    'post.bloom.threshold': '0.32',
+    'post.bloom.strength': '0.43',
+    'post.grain.amount': '0.0008',
+    'post.vignette': '0.36',
+    'post.dof.aperture': '0',
+    'post.dof.focus': '6',
+    'post.dof.range': '3'
+  }
+}
+const assets = ['aggregate.png', 'glass.png', 'district.png'].map((path) => {
+  const data = readFileSync(join(toolchainRoot, 'out', path))
+  writeFileSync(join(comp, path), data)
+  return {
+    path,
+    kind: 'texture',
+    required: true,
+    bytes: data.length,
+    sha256: createHash('sha256').update(data).digest('hex')
+  }
+})
+const manifest = {
+  manifestVersion: '1.2.0',
+  id: 'shot.estuary',
+  version: '1.0.0',
+  modality: 'three',
+  granularity: 'shot',
+  inputs: [],
+  children: null,
+  themeTokens: { consumes: Object.keys(theme.semantic), optional: [] },
+  assets,
+  license: { source: 'Original procedural city', license: 'All rights reserved', redistributable: false },
+  timing: {},
+  randomness: { usesSeed: false },
+  acceptance: {},
+  capabilities: { requiresThree: true, requiresWebGL: true, requiresPixi: false, perFrameRender: true },
+  drawContract: { perFrameRender: true, awaitReady: true, deterministic: true },
+  failureHints: {}
+}
+save(join(comp, 'manifest.json'), manifest)
+const doc = {
+  assemblyVersion: 'qpa/1.1.0',
+  composition: { id: 'estuary', width, height, fps, durationFrames: times.length, seed: 8173 },
+  theme: { base: theme.id },
+  components: [{ path: 'city', component: { id: manifest.id, version: manifest.version }, stage: 'three' }]
+}
+const path = times.map(flight),
+  track = (key) => path.map((p, frame) => ({ frame, value: key ? p[key] : 80, ease: 'linear' }))
+const shotEffects = {
+  limits: { residentBytes: 268435456, scratchBytes: 134217728, points: 3000000, vertices: 4000000, indices: 12000000 },
+  views: [
+    {
+      instance: 'city',
+      span: [0, times.length],
+      aim: { instance: 'city', kind: 'point', id: 'course' },
+      move: { kind: 'orbit', radius: track(), yawDeg: track('yaw'), pitchDeg: track('pitch') },
+      lens: { kind: 'fov', verticalDeg: track('fov') },
+      rollDeg: track('roll')
+    }
+  ]
+}
+save(join(root, 'flight.json'), { doc, shotEffects, theme, times, path })
+const sites = districts(),
+  ordinary = sites.filter((site) => site.kind === 'block').length
+if (sites.length !== 3120 || ordinary * 4 !== sites.length) throw Error('unexpected district mix')
+save(join(root, 'districts.json'), { width: 6250, length: 8000, landmarks: sites.length - ordinary, ordinary, sites })
+const { artifact, plan } = await compileAssembly(doc, {
+  root,
+  toolchainRoot,
+  outDir,
+  theme,
+  themeId: theme.id,
+  shotEffects
+})
+const cfg = { workers: 1, envDrift: false }
+const buildArgv = (range) =>
+  buildHyperframesArgv({
+    ...cfg,
+    compositionFile: artifact.entry,
+    outDir: join(outDir, 'frames'),
+    compositionWidth: width,
+    compositionHeight: height,
+    fps,
+    range
+  })
+const start = Number(process.argv[4] ?? 0)
+const end = Number(process.argv[5] ?? times.length - 1)
+const count = end - start + 1
+const result = await renderArtifact(artifact, plan, {
+  segments: [{ index: 0, start, end, frames: count }],
+  ...cfg,
+  root: toolchainRoot,
+  outDir,
+  argv: buildArgv(),
+  buildArgv,
+  selfCompare: false,
+  totalTimeoutMs: 3000000
+})
+const frames = result.first.frames
+if (!result.runId || frames.count !== count || frames.naming.gaps.length) throw Error('incomplete flight')
+save(join(root, 'receipt.json'), { runId: result.runId, frames, start, end, encodeSpec: plan.encodeSpec })
+console.log(result.runId, frames.count)
