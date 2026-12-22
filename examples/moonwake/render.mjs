@@ -1,10 +1,9 @@
 import { compileAssembly } from '@framegantry/compiler'
 import { renderArtifact, buildHyperframesArgv } from '@framegantry/runtime'
-import { postprocess } from '@framegantry/postprocess'
 import { writeFileSync, readFileSync, copyFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { keys, samples, bell } from './track.mjs'
+import { keys, samples, bell, exposures } from './track.mjs'
 const base = import.meta.dirname,
   toolchainRoot = resolve(base, '../..')
 const fps = 30,
@@ -12,22 +11,21 @@ const fps = 30,
   height = 1920
 const [work, frameArg] = process.argv.slice(2)
 const preview = frameArg !== undefined
-const start = preview ? Number(frameArg) : 0
-const end = preview ? start : samples.length - 1
-if (!work || process.argv.length > 4 || !Number.isInteger(start) || start < 0 || end >= samples.length)
+const frame = Number(frameArg ?? 0)
+const start = exposures.slice(0, frame).reduce((n, p) => n + p.times.length, 0)
+const end = preview ? start + (exposures[frame]?.times.length ?? 0) - 1 : samples.length - 1
+if (!work || process.argv.length > 4 || !Number.isInteger(frame) || frame < 0 || frame >= exposures.length)
   throw Error('用法：node examples/moonwake/render.mjs 工作目录 [绝对帧号 0–449]')
 
 // 单帧预览和整片使用完全相同的世界与机位轨道，仅捕获区间不同。
-const root = resolve(work, preview ? 'frame-' + start : 'film'),
+const root = resolve(work, preview ? 'frame-' + frame : 'film'),
   outDir = join(root, 'capture'),
   comp = join(root, 'components/shots/moonwake')
 mkdirSync(root)
 mkdirSync(join(comp, 'src'), { recursive: true })
 const save = (name, o) => writeFileSync(name, JSON.stringify(o))
-if (!preview) {
-  save(join(root, 'take.json'), { bell })
-  execFileSync('python3', [join(base, 'score.py')], { cwd: root, env: { ...process.env, OPENBLAS_NUM_THREADS: '1' } })
-}
+save(join(root, 'exposures.json'), exposures)
+save(join(root, 'take.json'), { bell })
 const shaders = {}
 for (const file of readdirSync(join(base, 'src'))) {
   const path = join(base, 'src', file)
@@ -46,6 +44,8 @@ const theme = {
     'color.muted': '#379bba',
     'material.roughness': '0.34',
     'material.metalness': '0.78',
+    'material.matte': '0.73',
+    'material.dielectric': '0',
     'light.key.intensity': '1.4',
     'light.key.color': '#ffc19c',
     'light.fill.intensity': '0.5',
@@ -54,15 +54,15 @@ const theme = {
     'light.ambient.color': '#ffffff',
     'light.shadow.softness': '0.35',
     'camera.fov': '60',
-    'camera.near': '0.05',
-    'camera.far': '10500',
-    'post.bloom.threshold': '0.32',
-    'post.bloom.strength': '0',
+    'camera.near': '0.19',
+    'camera.far': '3200',
+    'post.bloom.threshold': '0.27',
+    'post.bloom.strength': '0.26',
     'post.grain.amount': '0.0015',
     'post.vignette': '0.37',
-    'post.dof.aperture': '0',
-    'post.dof.focus': '6',
-    'post.dof.range': '3'
+    'post.dof.aperture': '0.27',
+    'post.dof.focus': '10',
+    'post.dof.range': '5'
   }
 }
 
@@ -115,7 +115,7 @@ const world = {
       producer: { instance: 'tide', key: 'swim' },
       readers: [{ instance: 'tide', key: 'rider' }],
       stepsPerSecond: 120,
-      sourceSeconds: [0, 15],
+      sourceSeconds: [0, samples.length / fps],
       surfaceIds: [],
       requireReplay: ['time', 'state']
     }
@@ -125,7 +125,7 @@ const world = {
       object: 'whale',
       clip: 'drift',
       playbackId: 'once',
-      segments: [{ outputFrames: [0, 450], sourceStartSeconds: 0, rate: 1 }]
+      segments: [{ outputFrames: [0, samples.length], sourceStartSeconds: 0, rate: 1 }]
     }
   ]
 }
@@ -171,16 +171,6 @@ if (!result.runId || frames.count !== count || frames.naming.gaps.length) throw 
 save(join(root, 'receipt.json'), { runId: result.runId, frames, start, end, encodeSpec: plan.encodeSpec })
 console.log(result.runId, frames.count)
 
-if (preview) {
-  copyFileSync(join(frames.dir, 'frame_000001.png'), join(work, 'preview', start + '.png'))
-} else {
-  const movie = await postprocess({
-    framesDir: frames.dir,
-    fps,
-    audio: join(root, 'score.wav'),
-    encodeSpec: { ...plan.encodeSpec, streamLayout: 'video+audio' },
-    outFile: join(root, '成片.mp4'),
-    target: { lufs: null, truePeakDbtp: null }
-  })
-  save(join(root, 'master.json'), movie)
-}
+execFileSync(process.execPath, [join(base, 'deliver.mjs'), root, ...(preview ? [String(frame)] : [])], {
+  stdio: 'inherit'
+})

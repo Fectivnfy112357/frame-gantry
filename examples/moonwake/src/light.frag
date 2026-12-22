@@ -23,10 +23,10 @@ vec3 sky(vec3 rd){
   c=mix(c,vec3(1.,.955,.799)*v,smoothstep(0.,.002,radius-dis));
  }
  vec3 a=vec3(rd.x,rd.y*3.8,rd.z)*5.61;
- a.x-=tm*.015;
+ a.x-=drift.x*.04;
  float clouds=detail(a+.46*fb(a*.72));
  float veilsky=smoothstep(.42,.76,clouds)*.82;
- float silk=detail(vec3(rd.x*8.-tm*.032,rd.y*47.+1.14*clouds,rd.z*6.));
+ float silk=detail(vec3(rd.x*8.-drift.x*.08,rd.y*47.+1.14*clouds,rd.z*6.));
  veilsky+=.56*smoothstep(.48,.76,silk)*exp(-sq((rd.y-.27)*8.));
  c=mix(c,vec3(.028,.071,.142)+vec3(.36,.53,.71)*exp(-dis*7.),veilsky);
  return c;
@@ -49,7 +49,7 @@ void main(){
   c*=ao(uv,dep);
   vec3 fog=vec3(.071,.148,.24)+vec3(.14,.22,.38)*pow(max(0.,dot(rd,moon)),12.);
   float mist=.0021*min(dep,56.)+.000073*dep;
-  if(dep>7.)mist*=.49+.59*fb(rd*6.+tm*.11);
+  if(dep>7.)mist*=.49+.59*fb(rd*6.+drift*.26);
   c=mix(c,fog,1.-exp(-mist));
  }
  vec4 a=texture(air,uv);
@@ -67,21 +67,21 @@ void main(){
  if(tm>7.1){
   float sea=smoothstep(7.1,8.7,tm);
   vec3 p=eye+rd*(190.+54.*rd.x);
-  vec3 q=p*vec3(.015,.056,.018)-vec3(.48*tm,0,0);
+  vec3 q=p*vec3(.015,.056,.018)-drift*1.2;
   float wisp=smoothstep(.38,.72,detail(q+fb(q*.96)*.8))*exp(-sq((p.y+151.+21.*sin(p.x*.012))/25.));
   c=mix(c,vec3(.24,.45,.64),wisp*sea*.35);
  }
  if(tm>6.3&&dep>0.){
   vec3 p=eye+rd*dep-vec3(0,heave,0);
   float layer=exp(-sq((p.y+45.+4.*sin(p.x*.119))/9.)-sq(p.x/89.));
-  float w=detail(p*vec3(.041,.14,.053)+vec3(-tm*.36,0,0));
+  float w=detail(p*vec3(.041,.14,.053)+(-drift*.9));
   c=mix(c,vec3(.115,.221,.337),smoothstep(6.3,8.4,tm)*layer*smoothstep(.28,.69,w)*.62);
  }
  if(blow>0.){
   vec3 source=breath;
   vec3 q=eye+rd*dot(source-eye,rd)-source;
   float h=q.y,sz=2.2+max(0.,h)*.30;
-  float l=length(q.xz-vec2(.0049*h*h,0));
+  float l=length(q.xz-gust.xz*.011*h*h);
   float d=detail(q*.13-vec3(0,tm*4.,0));
   float plume=exp(-sq(l/sz))*smoothstep(-5.,7.,h)*(1.-smoothstep(10.,85.*sat((tm-9.3)*1.18)+11.,h))*smoothstep(.25,.67,d);
   c+=plume*blow*vec3(.36,.525,.67);
@@ -92,7 +92,7 @@ void main(){
   for(int j=0;j<13;j++){
    vec3 p=eye+rd*len*(float(j)+.5)/13.;
    p.y-=heave;
-   float fog=fb(p*vec3(.207,.65,.199)+vec3(tm*.26,0,0));
+   float fog=fb(p*vec3(.207,.65,.199)+drift*.63);
    float y=-6.+3.*sin(p.x*.13);
    shaft+=smoothstep(.34,.75,fog)*exp(-sq((p.y-y)/6.9));
   }

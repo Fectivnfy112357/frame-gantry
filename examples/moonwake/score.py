@@ -1,5 +1,6 @@
 import json
 import wave
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -14,13 +15,31 @@ mix = np.zeros((2, n))
 bus = mix.copy()
 
 
-def s(a, b):
-    u = np.clip((t - a) / (b - a), 0, 1)
-    return u * u * (3 - 2 * u)
+control = subprocess.Popen(
+    ["node", str(Path(__file__).with_name("envelope.mjs"))],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE
+)
+tracks = []
 
 
 def env(a, b, c, d):
-    return s(a, b) * (1 - s(c, d))
+    control.stdin.write((json.dumps([a, b, c, d, sr, n]) + "\n").encode())
+    control.stdin.flush()
+    return np.frombuffer(control.stdout.read(n * 4), dtype="<f4", count=n)
+
+
+def s(a, b):
+    return env(a, b, 15, 15)
+
+
+def stem(name):
+    # 分轨定标只保护 PCM 存储精度，回放增益与淡化由引擎统一处理。
+    scale = max(0.001, float(np.abs(mix).max()) * 1.02)
+    with wave.open(name + ".wav", "wb") as w:
+        w.setparams((2, 2, sr, n, "NONE", ""))
+        w.writeframes(np.rint(mix.T * (32767 / scale)).astype("<i2").tobytes())
+    tracks.append({"src": name + ".wav", "gain": scale})
+    mix.fill(0)
 
 
 def osc(h):
@@ -44,8 +63,10 @@ def noise(lo, hi):
 for pan in [-0.88, 0.88]:
     send(0.018 * noise(95, 630) * (0.69 + 0.22 * osc(t * 0.2 + pan)) + 0.004 * noise(1100, 4200), pan, 0)
 send(0.044 * osc(73.4 * t) + 0.026 * osc(110 * t), 0, 0)
+stem("wind")
 # 铜钟的基模、非整数分音和成对拍频
 u = np.maximum(t - bell, 0)
+attack = s(bell, bell + 0.011)
 for hz, a, dec in [
     (73.42, 0.24, 4.6),
     (147, 0.355, 3.8),
@@ -64,13 +85,14 @@ for hz, a, dec in [
 ]:
     ph = rng.random()
     x = (
-        s(bell, bell + 0.011)
+        attack
         * a
         * exp(-u / dec)
         * (osc(hz * u + ph) + 0.61 * osc((hz + hz**0.48 * 0.054) * u + ph))
     )
     send(x, rng.uniform(-0.18, 0.18), 0.55)
 send((noise(127, 1680) * 0.13 + noise(3000, 8200) * 0.028) * exp(-u * 21) * s(bell, bell + 0.002), 0, 0.48)
+stem("bell")
 # 雪崩落、石木低鸣、从山门往外掠过的风
 for pan in [-0.76, 0.76]:
     send(
@@ -80,7 +102,7 @@ for pan in [-0.76, 0.76]:
     )
     send(noise(33, 86) * env(2.1, 2.73, 3.12, 4.23) * 0.126, pan * 0.4, 0.36)
     send(
-        (noise(51, 162) * 0.076 + noise(550, 1450) * 0.018) * env(3.48, 4.12 - pan * 0.12, 4.2, 5.36),
+        (noise(51, 162) * 0.076 + noise(550, 1450) * 0.018) * env(3.48, 4.12 - pan * 0.12, 4.23, 5.36),
         pan,
         0.43,
     )
@@ -98,6 +120,7 @@ for i in range(307):
     q = np.arange(ln) / sr
     p = exp(-q * 5 / (ln / sr)) * rng.uniform(0.014, 0.072) * rng.standard_normal(ln)
     mix[:, j : j + ln] += p * np.array([[rng.random()], [rng.random()]])
+stem("snow")
 # 呼吸式弓弦和声，D 小调转到开放五度
 for start, peak, hold, end, freqs, amp in [
     (0.1, 1.47, 1.55, 2.16, [146.83, 220, 293.66], 0.024),
@@ -126,6 +149,7 @@ for start, peak, hold, end, freqs, amp in [
                 + 0.041 * osc(phase * 6)
             )
             send(level * y * amp * 0.49 * (110 / f) ** 0.28, (-0.81 + 0.54 * j) * min(1, f / 139), 0.66)
+stem("strings")
 # 古琴泛音
 for at, f, a in [
     (0.34, 587.33, 0.061),
@@ -144,6 +168,7 @@ for at, f, a in [
         for i, stretch in [(1, 1), (2, 1.0004), (3, 1.0009), (4, 1.0016), (6, 1.0036)]
     )
     send(chord * a * s(at, at + 0.006), 0.28, 0.89)
+stem("qin")
 # 揭晓时的低频与鲸歌
 for at, vol in [(2.66, 0.18), (7.76, 0.41)]:
     u = np.maximum(0, t - at)
@@ -154,6 +179,10 @@ send(
     -0.28,
     1.3,
 )
+stem("whale")
+control.stdin.close()
+if control.wait() != 0:
+    raise RuntimeError("引擎包络求值失败")
 # 山谷中的早反射和扩散混响
 for ch in range(2):
     z = np.arange(3 * sr) / sr
@@ -165,9 +194,5 @@ for ch in range(2):
     mix[ch] += np.fft.irfft(
         np.fft.rfft(bus[ch] * 0.67 + bus[1 - ch] * 0.33, n * 2) * np.fft.rfft(h, n * 2)
     )[:n]
-mix *= s(0, 0.028) * (1 - s(14.925, 15))
-mix = np.tanh(mix * 0.864) * 0.79
-
-with wave.open("score.wav", "wb") as w:
-    w.setparams((2, 2, sr, n, "NONE", ""))
-    w.writeframes((mix.T * 32767).astype("<i2").tobytes())
+stem("valley")
+Path("stems.json").write_text(json.dumps(tracks))

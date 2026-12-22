@@ -3,6 +3,7 @@ out vec4 frag;
 float density(vec3 p){
  vec3 a=p*vec3(.0072,.0132,.0072);
  a.x+=travel*.0072;
+ a-=drift*.016;
  float b=fb(a);
  float f=1.-abs(p.y+303.+(b-.5)*351.)*.013;
  a+=1.04*b;

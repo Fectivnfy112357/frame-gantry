@@ -24,4 +24,4 @@ vec3 parallelView(vec3 p){
  return vec3(dot(p,axis),dot(p,cross(axis,moon)),-dot(p,moon)) / vec3(44.,44.,110.);
 }
 uniform float travel;
-uniform vec3 breath;
+uniform vec3 breath,drift,gust;

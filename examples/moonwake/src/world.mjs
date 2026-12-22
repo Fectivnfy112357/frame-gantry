@@ -7,7 +7,6 @@ export function build(ctx) {
   const r = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
     rand = () => r() - 0.5
   const V = (...p) => new T.Vector3(...p),
-    up = V(0, 1, 0),
     smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
   const array = (count, origin, step, fn) =>
     stage({ instances: [{ count, origin, step }] }).instances.forEach(({ translate }, i) => fn(...translate, i))
@@ -77,48 +76,52 @@ export function build(ctx) {
     ]
   })
   const stock = Object.fromEntries(Object.entries(library.nodeIndex).map(([k, m]) => [k, m.geometry]))
-  let nv = 0,
-    ni = 0,
-    verts = new Float32Array(7000000 * 10),
-    idx = new Uint32Array(26000000)
-  const ranges = {}
-  let group = 'hall',
-    start = 0
-  function next(name) {
-    ranges[group] = [start, ni - start]
-    group = name
-    start = ni
+  const { geom } = ctx.scene3d
+  const scene = new T.Scene(),
+    body = new T.Group(),
+    batches = []
+  ctx.scene.add(scene)
+  scene.add(body)
+  scene.visible = false
+  const stockMaterial = new T.MeshStandardMaterial(),
+    identity = new T.Quaternion()
+  const bins = new Map()
+  let parent = scene
+  function flush(bin) {
+    const { meshes, colors, m } = bin
+    if (!meshes.length) return
+    const group = geom.batch(meshes)
+    if (group.children.length !== 1) throw Error('批次属性不一致 ' + m)
+    const mesh = group.children[0]
+    if (meshes.length > 1) colors.forEach((color, i) => mesh.setColorAt(i, color))
+    parent.add(mesh)
+    batches.push({ mesh, m, fallback: colors[0] })
+    meshes.length = colors.length = 0
   }
-  const matrix = new T.Matrix4(),
-    norm = new T.Matrix3(),
-    q = new T.Quaternion(),
-    p = V(),
-    n = V()
+  function next(name) {
+    bins.forEach(flush)
+    bins.clear()
+    if (name === 'leviathan') parent = body
+  }
+  function queue(g, m, matrix, b, u = 0, v = 0) {
+    const geometry = typeof g === 'string' ? stock[g] : g
+    const key = m + ':' + (typeof g === 'string' ? g : [!!g.index, ...Object.keys(g.attributes).sort()].join(','))
+    if (!bins.has(key)) bins.set(key, { meshes: [], colors: [], m })
+    const bin = bins.get(key)
+    const mesh = new T.Mesh(geometry, stockMaterial)
+    mesh.matrixAutoUpdate = false
+    mesh.matrix.copy(matrix)
+    mesh.frustumCulled = false
+    bin.meshes.push(mesh)
+    bin.colors.push(new T.Color(b, u, v))
+    if (bin.meshes.length === 4096) flush(bin)
+  }
+  const matrix = new T.Matrix4()
   function add(g, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, b = 1, rot = null, u = 0, v = 0) {
-    if (typeof g === 'string') g = stock[g]
-    matrix.compose(V(x, y, z), rot ?? q.identity(), V(sx, sy, sz))
-    norm.getNormalMatrix(matrix)
-    const a = g.attributes.position,
-      d = g.attributes.normal,
-      ix = g.index?.array
-    for (let i = 0; i < (ix?.length ?? a.count); i++) idx[ni++] = nv + (ix ? ix[i] : i)
-    for (let i = 0; i < a.count; i++) {
-      p.fromBufferAttribute(a, i).applyMatrix4(matrix)
-      n.fromBufferAttribute(d, i).applyMatrix3(norm).normalize()
-      let j = nv++ * 10
-      p.toArray(verts, j)
-      n.toArray(verts, j + 3)
-      verts[j + 6] = m
-      verts[j + 7] = b
-      verts[j + 8] = u
-      verts[j + 9] = v
-    }
+    queue(g, m, matrix.compose(V(x, y, z), rot ?? identity, V(sx, sy, sz)), b, u, v)
   }
   function rod(a, b, w, m, c = 1, shape = 'reed') {
-    const l = V(...b).sub(V(...a)),
-      h = l.length(),
-      mid = V(...a).lerp(V(...b), 0.5)
-    add(shape, m, ...mid, w, h, w, c, new T.Quaternion().setFromUnitVectors(up, l.normalize()))
+    queue(shape, m, geom.align(a, b, [w, w]), c)
   }
   function box(x, y, z, w, h, d, m, c = 1, rot = 0) {
     add('beam', m, x, y, z, w, h, d, c, new T.Quaternion().setFromAxisAngle(V(0, 0, 1), rot))
@@ -136,7 +139,8 @@ export function build(ctx) {
     g.setAttribute('position', new T.Float32BufferAttribute(arr, 3))
     g.setIndex(ix)
     g.computeVertexNormals()
-    add(g, m, 0, 0, 0, 1, 1, 1, b)
+    if (m !== undefined) add(g, m, 0, 0, 0, 1, 1, 1, b)
+    return g
   }
   const wood = 1,
     red = 2,
@@ -493,14 +497,51 @@ export function build(ctx) {
       0.04 * sin(z * 20.3 + x * 17)
     )
   }
+  const { terrain } = ctx.scene3d.buildScene(
+    {
+      terrain: {
+        size: [240, 240],
+        segments: 192,
+        heightScale: 3,
+        seed: 764,
+        colorBand: { low: 'color.surface', mid: 'color.muted', high: 'color.text' }
+      },
+      sky: { kind: 'gradient', zenith: 'color.surface', horizon: 'color.muted', sun: { elevation: 32, azimuth: 40 } },
+      water: null,
+      lights: [],
+      entities: [],
+      camera: {
+        type: 'path',
+        points: [
+          [0, 4, 5],
+          [0, 4, 5.1]
+        ],
+        lookAt: [0, 0, 0]
+      },
+      timeline: { durationFrames: ctx.frames }
+    },
+    { clock: ctx.clock }
+  )
   function ground(x, z) {
     const edge = smooth((Math.hypot(x, z * 0.72) - 7) / 12) * smooth((abs(x) - 3) / 5)
-    return (
-      0.078 +
-      0.06 * wave(x, z) +
-      edge * (0.9 + 1.1 * wave(x * 0.29, z * 0.23) + 0.35 * wave(x, z)) +
-      smooth((-z - 5) / 10) * 3
-    )
+    return 0.078 + (0.03 + edge) * terrain.heightAt(x, z) + smooth((-z - 5) / 10) * 3
+  }
+  // 散布只需要支承面的形状，避开中心退化三角形和渲染用的高频细分。
+  function scatter(id, count, seed, fn) {
+    const proxy = new T.Mesh(grid(128, 48, fn), stockMaterial)
+    ctx.scene.add(proxy)
+    try {
+      const surface = geom
+        .deformation([{ surfaceId: id, mesh: proxy }], { record: id, units: 'm', archive: false })
+        .at({ sourceSeconds: 0 })
+      return geom
+        .scatterArea({ surface, count, seed, revision: id, seconds: 0 })
+        .at(surface)
+        .map((p) => p.root)
+    } finally {
+      ctx.scene.remove(proxy)
+      proxy.geometry.dispose()
+    }
   }
   function crag(a, h) {
     let u = cos(a),
@@ -511,13 +552,14 @@ export function build(ctx) {
       wave(u * 3 + h * 0.019, v * 3 + 1) +
       0.42 * wave(u * 12 + h * 0.052, v * 12 - h * 0.021) +
       0.18 * wave(u * 34, v * 34 + h * 0.16)
-    let b = wave(u * 28 + h * 0.022, v * 28)
+    let b = wave(u * 28 + h * 0.022, v * 28) + 0.31 * wave(u * 14 + h * 0.32, v * 14 + h * 0.61)
     let rad = 19 + h * 0.36 + (0.75 + f * 7.6) * c + (f * 2.31 + 0.42) * b
     rad += smooth(h / 13) * (6.3 * sin(4 * a + h * 0.071) + 2.2 * wave(6 * u + h * 0.082, 6 * v))
     rad += smooth((h - 20) / 25) * (11 + 4.2 * cos(7 * a))
     let x = rad * u * (1 + q * 0.68) - q * 11,
       z = rad * v * (1.5 - q * 0.86)
-    return [x, ground(x, z) - h, z]
+    const taper = smooth((h - 28) / 32)
+    return [x * (1 - 0.22 * taper), ground(x, z) - h - 6 * taper, z * (1 - 0.73 * taper)]
   }
   grid(
     1050,
@@ -531,17 +573,17 @@ export function build(ctx) {
         z *= v / 0.22
         y = ground(x, z)
       }
-      if (H > 28) z *= 1 - 0.68 * smooth((H - 28) / 32)
       return [x, y, z]
     },
     rock
   )
   // 低矮的碎岩沿鲸体截面收束，打破山脚的平整轮廓。
-  for (let i = 0; i < 330; i++) {
-    const x = rand() * 142 - 9,
-      z = rand() * 41,
-      sy = 1 + r() ** 3 * 8
-    const y = -91 + (42 - 0.0021 * x * x) * sqrt(1 - (z / 34) ** 2)
+  for (const [x, y, z] of scatter('saddle', 330, 799, (u, v) => {
+    const x = u * 142 - 80,
+      z = v * 41 - 20.5
+    return [x, -91 + (42 - 0.0021 * x * x) * sqrt(1 - (z / 34) ** 2), z]
+  })) {
+    const sy = 1 + r() ** 3 * 8
     add(
       'pebble',
       rock,
@@ -555,16 +597,13 @@ export function build(ctx) {
       new T.Quaternion().setFromAxisAngle(V(0, 0, 1), rand() * 0.75)
     )
   }
-  for (let i = 0; i < 946; i++) {
-    const a = r() * tau,
-      h = r() * 45 + 1,
-      s = 0.1 + r() ** 3 * 1.01
-    const [x, y, z] = crag(a, h)
+  for (const [x, y, z] of scatter('cliffs', 946, 541, (u, v) => crag(tau * u, 1 + 45 * v))) {
+    const s = 0.1 + r() ** 3 * 1.01
     add(
       'pebble',
       rock,
       x,
-      y,
+      y - 0.26,
       z,
       s * (0.55 + r()),
       s * (1.3 + r() * 3),
@@ -577,7 +616,7 @@ export function build(ctx) {
     for (let i = -2; i <= 2; i++) {
       let x = i * 0.83,
         z = 8.1 + j * 0.938
-      box(x, 0.061 + rand() * 0.03, z, 0.798, 0.099, 0.909, stone, 0.75 + r() * 0.4)
+      box(x, 0.084 + rand() * 0.018, z, 0.798, 0.099, 0.909, stone, 0.75 + r() * 0.4)
     }
   next('grove')
   function tree(x, y, z, h, dense) {
@@ -626,17 +665,15 @@ export function build(ctx) {
     ]) {
       tree(j * x, ground(x * j, z), z, h * (1 + rand() * 0.39), true)
     }
-  for (let i = 0; i < 161; i++) {
-    let a = r() * tau,
-      h = r() ** 1.7 * 40 + 0.6
-    let [x, y, z] = crag(a, h)
-    if (abs(x) > 6 || h > 7) tree(x, y - 1.25, z, 1.55 + 4.6 * r(), false)
+  for (const [x, y, z] of scatter('pines', 156, 98, (u, v) => crag(tau * u, 0.6 + 40 * v))) {
+    if (abs(x) > 6 || y < -7) tree(x, y - 1.25, z, 1.55 + 4.6 * r(), false)
   }
-  for (let i = 0; i < 132; i++) {
-    let a = r() * tau,
-      x = cos(a) * (14 + 5 * r()),
-      z = sin(a) * (22 + 6 * r())
-    if (abs(x) > 5 || z < 0) tree(x, ground(x, z) - 0.41, z, 3 + r() ** 2 * 9, false)
+  for (const [x, y, z] of scatter('grove', 132, 314, (u, v) => {
+    const x = cos(u * tau) * (14 + 4 * v),
+      z = sin(u * tau) * (22 + 5 * v)
+    return [x, ground(x, z), z]
+  })) {
+    if (abs(x) > 5 || z < 0) tree(x, y - 0.41, z, 3 + r() ** 2 * 9, false)
   }
   next('leviathan')
   // 吻部、胸腔、尾柄截面。角度 0 是背部，沿胸腹延伸喉褶。
@@ -758,14 +795,6 @@ export function build(ctx) {
       27
     )
   }
-  grid(
-    80,
-    48,
-    (u, v) => [65 + u * 28 + cos(tau * v) * 23 * (1 - u), -70 + u * 16 + sin(u * PI) * 6, sin(tau * v) * 5 * (1 - u)],
-    20
-  )
   next('end')
-  if (nv * 10 > verts.length || ni > idx.length || verts.subarray(0, nv * 10).some((v) => !Number.isFinite(v)))
-    throw Error('mesh')
-  return { verts: verts.subarray(0, nv * 10), idx: idx.subarray(0, ni), ranges }
+  return { scene, body, batches }
 }

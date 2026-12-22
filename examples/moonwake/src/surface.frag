@@ -1,11 +1,11 @@
 in vec3 world,N,local;
 in vec4 info;
-out vec4 frag;
+
 float lamp(vec3 p,vec3 n,vec3 q,float size){
  vec3 l=q-p;float r=dot(l,l);
  return (.12+.88*max(0.,dot(n,normalize(l))))*size/(.29+r);
 }
-void main(){
+vec4 paintSurface(out vec3 albedo,out float shade,out vec3 surfaceNormal){
  vec3 p=world,view=eye-p-vec3(0,heave,0);
  float dep=length(view);
  vec3 v=normalize(view),n=normalize(N);
@@ -45,7 +45,7 @@ void main(){
    if(m==5||m==13){n=normalize(mix(n,vec3(.0,.91,.33),m==13?.48:.2));warm*=.46;}
    spec=.037;
    if(m==11){base*=.76;spec=.94;glow+=vec3(.12,.19,.28)*(.21+.55*d+.37*u);}
-   if(m==5){base*=.92+.19*detail(local*14.);glow+=vec3(.045,.089,.142)*(.29+.59*d+.17*u);}
+   if(m==5){base*=.92+.19*detail(local*14.);glow+=vec3(.105,.19,.29)*(.32+.64*d+.16*u);}
    if(m==13){warm+=.22;ao=1.;}
    if(m==14){warm*=.23;ao*=.71;}
    glow+=vec3(.3,.68,1.)*smoothstep(.96,1.,u)*.11;
@@ -68,15 +68,27 @@ void main(){
    float meridian=pow(sat(.5+.5*sin(12.*atan(n.z,n.x))),52.);
    glow*=(.8+.32*fb(local*49.)-.23*meridian)*mix(vec3(1.),vec3(1.,.64,.47),abs(h)*1.6);
   }
-  if(m==8){base=vec3(.18,.198,.226)*(.28+1.14*d+.24*u);spec=.15;}
+  if(m==8){
+    float grit=detail(local*8.1+.42*d);
+    base=vec3(.18,.198,.226)*(.21+.72*d+.29*u+.54*grit);
+    if(p.y<.2&&p.z>7.){
+      float bank=smoothstep(.34,.67,d*.35+grit*.35+abs(p.x)*.165+fb(local*.54)*.31-.13);
+      base=mix(base,vec3(.58,.71,.94)*(.69+.54*grit),bank);
+      glow+=vec3(.052,.082,.136)*bank;
+    }
+    spec=.15;
+  }
   if(m==9){base=vec3(.013,.037,.035)*(.6+d);spec=.042;}
   if(m==10){
-   float strata=detail(p*vec3(.58,.144,.53)+d*.45);
+   float strata=detail(p*vec3(.47,1.35,.43)+d*.59);
+   float fracture=abs(fb(p*vec3(.22,.82,.28)+.57*d)-.42);
+   strata*=.49+.64*smoothstep(.013,.086,fracture);
    float cover=smoothstep(.36,.68,n.y+strata*.82-.227);
    if(p.y>-.32&&length(p.xz*vec2(1.,.67))<19.)cover=1.;
    base=mix(vec3(.048,.057,.062)*(.06+2.1*strata),vec3(.64,.77,.92),cover)*(.6+.7*d);
    if(p.y<-.5){
-    base*=.31+.69*smoothstep(-54.,-12.,p.y);
+    base*=.48+.68*smoothstep(-54.,-12.,p.y);
+    glow+=vec3(.032,.05,.068)*smoothstep(.38,.71,strata)*(.48+u);
     n=normalize(n+.52*vec3(strata-.5,d-.5,fb(p*.5)-.5));
    }
    spec=.058;
@@ -118,11 +130,11 @@ void main(){
  }
  float nl=dot(n,moon);
  float edge=pow(1.-sat(dot(v,n)),3.);
- vec3 sky=vec3(.142,.255,.454)*(.12+.88*sq(.55+.45*n.y));
- vec3 key=vec3(.69,.86,1.)*max(0.,nl)*moonshine;
- float shine=pow(max(0.,dot(n,normalize(moon+v))),32.);
- vec3 c=base*(sky*ao+key+amber*warm*1.74+vec3(.024,.039,.046))+
-  vec3(.57,.82,1.)*spec*(.4*edge*ao+moonshine*(shine*2.6+edge*max(0.,nl)))+
+ albedo=base*k;
+ surfaceNormal=n;
+ shade=ao*(.55+.45*moonshine);
+ vec3 c=base*(amber*warm*1.74+vec3(.024,.039,.046))+
+  vec3(.57,.82,1.)*spec*edge*(.4*ao+moonshine*max(0.,nl))+
   amber*warm*spec*.13+glow;
  if(m<20&&dep>125.){
    float far=smoothstep(125.,470.,dep);
@@ -139,5 +151,5 @@ void main(){
   c*=mix(.29,1.,smoothstep(20.,39.,contact));
   c+=vec3(.22,.46,.62)*pow(1.-sat(dot(n,v)),5.)*smoothstep(.06,.9,n.y);
  }
- frag=vec4(c*k,dep);
+ return vec4(c*k,dep);
 }

@@ -1,11 +1,9 @@
-layout(location=0) in vec3 pos;
-layout(location=1) in vec3 norm;
-layout(location=2) in vec4 mat;
 out vec3 world,N,local;
 out vec4 info;
+uniform float surfaceId;
+uniform vec3 instanceData;
 uniform mat4 bones[11];
-void main(){
- vec3 p=pos,n=norm;
+void deform(inout vec3 p,inout vec3 n,vec3 pos,vec4 mat){
  if(mat.x==5.&&pos.y<6.1&&pos.z>5.38&&abs(pos.x)<5.5){
   float t=age-.17-.082*sin(pos.x*2.)-.13*sin(1.1*pos.x);
   float e=smoothstep(5.38,5.91,pos.z)*smoothstep(0.,.39,t);
@@ -23,10 +21,4 @@ void main(){
  }
  if(mat.x==10.&&pos.y<-1.)p+=n*(fieldNoise(pos*1.2)-.5)*.41;
  if(mat.x==14.)p+=n*(fieldNoise(pos*4.)-.5)*.14;
- local=pos;info=mat;N=n;world=p;
- p.y+=heave;
- vec3 v=p-eye;
- float d=dot(v,fw),near=max(.073,length(eye)*.004);
- gl_Position=vec4(dot(v,rt)/(lens*aspect),dot(v,up)/lens,d-2.*near,d);
- gl_Position.xy+=2.*offsetPx*gl_Position.w/res;
 }

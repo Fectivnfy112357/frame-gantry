@@ -1,3 +1,4 @@
+import { exposureCapturePlan } from '@framegantry/compiler'
 import { motionSolve } from '@framegantry/authoring'
 import { rootSampleAt, solveLocalPose } from '@framegantry/scene3d'
 import * as T from 'three'
@@ -126,6 +127,13 @@ channel('blow', [
   [10.55, 0.8],
   [12.65, 0]
 ])
+// 只在檐雪崩落、穿门和越崖的高速段展开快门。索引和影片时间分开保存。
+export const exposures = Array.from({ length: 450 }, (_, frame) =>
+  frame >= 63 && frame < 183
+    ? exposureCapturePlan({ frame, fps: 30, shutter: 0.52, shot: { start: 0, end: 449 } }, 3, true)
+    : { frame, times: [frame], weights: [1] }
+)
+const instants = exposures.flatMap((p) => p.times)
 export const bell = 1.82,
   samples = [],
   keys = []
@@ -191,8 +199,8 @@ function pose(time, position) {
       .map((v) => +v.toFixed(7))
   })
 }
-for (let i = 0; i <= 450; i++) {
-  const time = i / 30,
+for (let i = 0; i <= instants.length; i++) {
+  const time = (instants[i] ?? 450) / 30,
     t = time >= 14 ? time - 15 : time
   const solve = (s) =>
     motionSolve(
@@ -206,8 +214,9 @@ for (let i = 0; i <= 450; i++) {
   const dy = m.eye + j - m.look - m.heave
   const position = [-24 * time, m.heave, 0]
   keys.push({ frame: i * 4, position })
-  if (i < 450)
+  if (i < instants.length)
     samples.push({
+      time,
       t,
       pan: m.pan,
       look: m.look,
@@ -221,15 +230,4 @@ for (let i = 0; i <= 450; i++) {
       roll: j * 5 + sin(t * 1.14) * 0.38 + 2.5 * exp(-(((t - 7.5) / 1.42) ** 2)),
       bones: pose(time, position)
     })
-}
-// 从同一轨道重投影前一帧，分段和单帧捕获均无需缓存上一次的播放状态。
-for (const [i, m] of samples.entries()) {
-  const prev = i === 0 || i === 420 ? m : samples[i - 1]
-  const lens = new T.PerspectiveCamera(prev.fov, 9 / 16, 0.05, 10500)
-  const target = new T.Vector3(prev.pan, prev.look, 0)
-  lens.position.setFromSphericalCoords(prev.radius, ((90 - prev.pitch) * PI) / 180, (prev.yaw * PI) / 180).add(target)
-  lens.lookAt(target)
-  lens.rotateZ((prev.roll * PI) / 180)
-  lens.updateMatrixWorld()
-  m.previous = lens.projectionMatrix.clone().multiply(lens.matrixWorldInverse).toArray()
 }
