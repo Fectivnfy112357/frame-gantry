@@ -1,10 +1,15 @@
 from pathlib import Path
+import os
+import sys
 from PIL import Image, ImageDraw, ImageFont
 from math import pi, sin, cos
 import numpy as np
 
-out = Path(__file__).resolve().parents[2] / 'out'
-out.mkdir(exist_ok=True)
+out = Path(sys.argv[1]) / 'textures'
+out.mkdir(parents=True, exist_ok=True)
+latin = os.environ.get('ESTUARY_LATIN_FONT', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
+cjk = os.environ.get('ESTUARY_CJK_FONT', '/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc')
+cjk_index = int(os.environ.get('ESTUARY_CJK_INDEX', '2' if cjk.lower().endswith('.ttc') else '0'))
 rng = np.random.default_rng(607)
 atlas = Image.new('RGB', (2048, 6144))
 names = ['瞳孔','潮汐','极昼','义体','電脳城','深夜食堂','霓虹港','空轨','星屿','酸素','黑潮','光速','东区','雨街','空港','南环']
@@ -14,8 +19,7 @@ for i, title in enumerate(names):
     card=Image.new('RGB',(512,768),bg)
     d=ImageDraw.Draw(card)
     def text(x,y,label,size,ink='white',zh=False):
-        path='/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc' if zh else '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-        font=ImageFont.truetype(path,size,index=2 if zh else 0)
+        font=ImageFont.truetype(cjk if zh else latin,size,index=cjk_index if zh else 0)
         d.text((x,y),label,font=font,anchor='mm',fill=ink)
     d.rectangle((18,18,494,750),outline=fg,width=4)
     if i<4:

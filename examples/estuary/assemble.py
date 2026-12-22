@@ -11,7 +11,7 @@ from PIL import Image
 # 合并客户端的分段素材，保留各自的运行凭据。中断的捕获只有原图和日志，不能充当成功的引擎运行。
 sources = [Path(arg).resolve() for arg in sys.argv[1:]]
 out = Path(__file__).resolve().parents[2] / 'out'
-root = Path(tempfile.mkdtemp(prefix='assembly-',dir=out))
+root = Path(tempfile.mkdtemp(prefix='assembly-',dir=sources[0].parent))
 print(root,flush=True)
 frames = root/'frames'
 frames.mkdir()

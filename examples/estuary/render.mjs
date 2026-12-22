@@ -1,21 +1,27 @@
 import { compileAssembly } from '@framegantry/compiler'
 import { renderArtifact, buildHyperframesArgv } from '@framegantry/runtime'
-import { writeFileSync, readFileSync, cpSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { writeFileSync, readFileSync, cpSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { fps, seconds, flight } from './src/flight.mjs'
 import { districts } from './src/districts.mjs'
 const base = import.meta.dirname,
   toolchainRoot = resolve(base, '../..')
-const [res = '2048', samples = 'film'] = process.argv.slice(2)
-const width = Number(res),
+const [work, from, to] = process.argv.slice(2)
+const start = Number(from)
+const end = Number(to)
+if (!work || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end >= seconds * fps)
+  throw Error('用法：node examples/estuary/render.mjs 工作目录 起始帧 结束帧（含）')
+
+// 预览和分段都保留整条轨道，灯牌、水面、车辆和摄影机共用同一工程时刻。
+const width = 2048,
   height = (width * 9) / 16
-const times =
-  samples === 'film' ? Array.from({ length: fps * seconds }, (_, i) => i / fps) : samples.split(',').map(Number)
-const root = mkdtempSync(join(toolchainRoot, 'out/flight-')),
+const times = Array.from({ length: fps * seconds }, (_, i) => i / fps)
+const root = resolve(work, `frames-${start}-${end}`),
   outDir = join(root, 'capture'),
   comp = join(root, 'components/shots/estuary')
-console.log('ROOT', root)
+mkdirSync(root)
+console.log('捕获目录', root)
 mkdirSync(comp, { recursive: true })
 cpSync(join(base, 'src'), join(comp, 'src'), { recursive: true })
 const save = (name, obj) => writeFileSync(name, JSON.stringify(obj, null, 2))
@@ -50,7 +56,7 @@ const theme = {
   }
 }
 const assets = ['aggregate.png', 'glass.png', 'district.png'].map((path) => {
-  const data = readFileSync(join(toolchainRoot, 'out', path))
+  const data = readFileSync(join(work, 'textures', path))
   writeFileSync(join(comp, path), data)
   return {
     path,
@@ -124,8 +130,6 @@ const buildArgv = (range) =>
     fps,
     range
   })
-const start = Number(process.argv[4] ?? 0)
-const end = Number(process.argv[5] ?? times.length - 1)
 const count = end - start + 1
 const result = await renderArtifact(artifact, plan, {
   segments: [{ index: 0, start, end, frames: count }],

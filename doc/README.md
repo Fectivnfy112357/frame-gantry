@@ -48,6 +48,7 @@ FrameGantry 的三维场景由 [Three.js 绘制](../packages/engine/scene3d/src/
 | 这个仓库提供什么，不提供什么 | [引擎使用范围](guides/scope.md) |
 | 在空工程渲染滑块、查询位置并封装 MP4 | [使用引擎渲染](guides/render.md) |
 | 从分镜到多镜头产品片 | [渲染 VEYRA 音箱宣传片](guides/veyra.md) |
+| 用三维实例、平面反射和连续运镜穿越城市 | [渲染《霓虹港》赛博朋克城市飞越](guides/estuary.md) |
 | 查找能力、共享轨迹与读取接触事件 | [让多个机位读取同一个世界](guides/world.md) |
 | 引擎怎样找到工程里的组件与主题 | [外部组件与主题](guides/components.md) |
 | 改完代码怎么构建和自测 | [开发自测](guides/testing.md) |
