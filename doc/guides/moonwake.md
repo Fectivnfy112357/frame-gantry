@@ -28,7 +28,7 @@ bash examples/moonwake/make-film.sh preview
 bash examples/moonwake/make-film.sh film
 ```
 
-每次调用都在 `out/` 下新建独立工作目录。运行成功后，打开本次工作目录里的 `film/成片.mp4`。画幅为 1080 × 1920，30 fps，共 450 帧，声音为 48 kHz 立体声。影片第 63 至 182 帧（含两端）使用 0.52 帧宽的快门，每帧采三个时刻，其余帧采一次。引擎的 `exposureCapturePlan` 给出时刻和权重，`film/exposures.json` 保存影片帧与采样序列的对应关系。690 个采样按每段最多 75 个捕获，世界记录使用采样序号，运动、风场和镜头按对应的影片秒数求值。[曝光与封装](../../examples/moonwake/deliver.mjs)将不透明采样解码到线性光，调用 `accumulatePremultiplied` 合成 450 帧，再编码成片。
+每次调用都在 `out/` 下新建独立工作目录。运行成功后，打开本次工作目录里的 `film/成片.mp4`。画幅为 1080 × 1920，30 fps，共 450 帧，声音为 48 kHz 立体声。影片第 63 至 182 帧（含两端）使用 0.52 帧宽的快门，每帧采三个时刻，其余帧采一次。引擎的 `exposureCapturePlan` 给出时刻和权重，`film/exposures.json` 保存影片帧与采样序列的对应关系。690 个采样按每段最多 75 个捕获，世界记录使用采样序号，运动、风场和镜头按对应的影片秒数求值。[曝光与封装](../../examples/moonwake/deliver.mjs)调用 `resolveExposurePixels` 对不透明采样在线性光中积分，合成 450 帧，再编码成片。
 
 - [世界与关节核验](../../examples/moonwake/audit.mjs)将 `queryWorld` 返回的逐帧位置、源时间步、采样时刻和相机投影与轨道对照，并检查相邻尾骨接点是否重合。结果写入 `film/audit.json`。
 - [成片检查](../../examples/moonwake/check_film.py)解码视频与声音，核对帧时间戳、时长、声道、峰值和逐秒电平。结果写入 `film/media.json`。引擎的编码与响度记录在 `film/master.json`。

@@ -35,4 +35,48 @@ Three 适配器用 `light('key')` 或 `light('fill')` 创建受主题调色的�
 
 同一实例的受控贴图才能用于其材质。标准材质的 map 需要 albedo 通道。模型、贴图、环境、矢量层在实例释放后加载完成时停止挂载并回收资源。通过材质的 `dispose()` 注销其读取关系，最后一个读取者注销时释放实体纹理或对应镜像目标。
 
+## 让体积和涂层共用三维噪声
+
+在 Three 组件的 `mount` 内创建一次场。下例让展示柜里的雾随时间流动，让未展开 UV 的展品表面保留固定的涂层纹理。主题应已声明示例使用的颜色令牌。将展品放入实体场景 `solidScene`，另备一个空场景 `mistScene`。每次绘制前将 `seconds` 更新为当前样本的源时间。
+
+```js
+const api = ctx.scene3d
+const field = api.noise3d({ seed: 18, size: 32, cells: 2, octaves: 3, gain: 0.5 })
+subject.material = api.layeredSurface({
+  field, base: { color: 'color.surface', roughness: 0.6, metalness: 0 },
+  layers: [{
+    color: 'color.accent', roughness: 0.22, metalness: 0.7,
+    period: [1, 2, 1], offset: [0, 0, 0], threshold: [0.2, 0.7], amount: 1, wear: 0.3
+  }]
+})
+const fog = api.volume({
+  field, min: [-4, -1, -6], max: [4, 2, 0],
+  period: [4, 2, 4], velocity: [0.2, 0, 0], threshold: [0.25, 0.65],
+  extinction: 1.2, steps: 32, shadowSteps: 4, sun: [1, 1, 0], color: 'color.text', ambient: 0.2
+})
+mistScene.add(fog.mesh)
+api.renderGraph({
+  width, height, maxBytes: width * height * 36, output: 'image',
+  passes: [
+    { id: 'solid', kind: 'scene', scene: solidScene },
+    {
+      id: 'mist', kind: 'scene', scene: mistScene,
+      reads: { depth: { pass: 'solid', channel: 'depth' } },
+      prepare({ camera, inputs }) {
+        fog.setFrame({ camera, depth: inputs.depth, seconds })
+      }
+    },
+    { id: 'image', kind: 'composite', front: 'mist', back: 'solid', mode: 'over' }
+  ]
+})
+```
+
+[周期场](../../packages/engine/scene3d/src/environment/periodic-noise.ts)用安全整数 `seed` 生成单通道 R8 纹理。每轴 `size` 取 2 至 256 的整数，基本格数 `cells` 与层数 `octaves` 取正整数，每层频率翻倍，要求 `cells * 2 ** octaves <= size`。振幅比 `gain` 大于 0 且不超过 1。`field.sampleAt([u, v, w])` 在量化后的数据上做三线性插值，结果在 0 至 1 之间，每轴周期为 1，允许负坐标。`field.texture` 仅供读取，勿改动字节或采样设置。跨挂载借用、已释放或非法参数报 `E_NOISE_3D`。
+
+[涂层](../../packages/engine/scene3d/src/materials/layered-surface.ts)返回 Three 的 `MeshPhysicalMaterial`。至少一层，按数组顺序覆盖。各层以变形前的局部坐标除以三轴正周期 `period`，再加归一化偏移 `offset`。阈值 `threshold` 是 0 至 1 内严格递增的两个数，控制遮罩平滑过渡。`wear` 以四倍频率的场削弱覆盖，`amount` 控制总覆盖率。底色、金属度和粗糙度共用遮罩。磨损、覆盖率及物理参数均取 0 至 1。无效层或着色器插入点缺失报 `E_LAYERED_SURFACE`。
+
+[体积](../../packages/engine/scene3d/src/environment/medium.ts)在世界坐标 `min` 与 `max` 之间积分。边界和正周期以米计，速度以米每秒计。阈值与涂层相同，控制密度。`extinction` 是每米非负消光系数。`sun` 指向光源，不能为零。`ambient` 为 0 至 1 的环境光占比。视线步数 `steps` 为 1 至 256，自阴影步数 `shadowSteps` 为 0 至 32，取 0 关闭自阴影。每像素最多取样 `steps * (1 + shadowSteps)` 次。仅计算介质自身沿光线的衰减。
+
+每次绘制体积前都要传同一透视或正交视图的普通 WebGL `DepthTexture`，禁用深度比较。深度 1 表示远裁面，镜头在盒内时从近裁面开始。体积输出线性预乘颜色，不写深度。不支持反向深度、对数深度、读写同一深度附件。无效体积、相机或深度输入报 `E_VOLUME`。挂载负责回收资源，也可先对消费者调用 `dispose()`，再释放场。体积不拥有传入的深度纹理。
+
 [返回文档目录](../README.md)

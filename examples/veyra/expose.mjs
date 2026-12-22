@@ -3,12 +3,10 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, readdirS
 import { execFileSync } from 'node:child_process'
 import { availableParallelism } from 'node:os'
 import { Worker, isMainThread, workerData } from 'node:worker_threads'
-import { accumulatePremultiplied, decodeSrgbV1, encodeSrgbV1 } from '@framegantry/compiler'
+import { resolveExposurePixels } from '@framegantry/runtime'
 const json = (d, file) => JSON.parse(readFileSync(join(d, file), 'utf8'))
 const folder = (d) => join(d, 'picture', 'frames')
 const frame = (f) => 'frame_' + String(f + 1).padStart(6, '0') + '.png'
-const lut = Float64Array.from({ length: 256 }, (_, i) => decodeSrgbV1(i / 255))
-// 只接收已完成背景合成的不透明帧。分行处理，峰值内存与镜头长度无关。
 function expose(src, dst, first, output, width, height, weights) {
   const length = width * height * 4
   const raw = execFileSync(
@@ -36,28 +34,8 @@ function expose(src, dst, first, output, width, height, weights) {
     { maxBuffer: length * (weights.length + 1) }
   )
   if (raw.length !== length * weights.length) throw Error('incomplete sample')
-  const block = width * 4
-  const rows = weights.map(() => new Float64Array(block))
-  const rgb = Buffer.alloc(width * height * 3)
-  let cursor = 0
-  for (let pos = 0; pos < length; pos += block) {
-    for (let k = 0; k < weights.length; k++) {
-      const row = rows[k],
-        origin = pos + k * length
-      for (let j = 0; j < block; j += 4) {
-        const p = origin + j
-        if (raw[p + 3] !== 255) throw Error('expected opaque sample')
-        row[j] = lut[raw[p]]
-        row[j + 1] = lut[raw[p + 1]]
-        row[j + 2] = lut[raw[p + 2]]
-        row[j + 3] = 1
-      }
-    }
-    const light = accumulatePremultiplied(rows, weights)
-    for (let j = 0; j < block; j += 4) {
-      for (let c = 0; c < 3; c++) rgb[cursor++] = Math.round(255 * encodeSrgbV1(light[j + c] / light[j + 3]))
-    }
-  }
+  const samples = weights.map((_, i) => raw.subarray(i * length, (i + 1) * length))
+  const rgba = resolveExposurePixels({ width, height, samples, weights, opaque: true })
   execFileSync(
     'ffmpeg',
     [
@@ -67,7 +45,7 @@ function expose(src, dst, first, output, width, height, weights) {
       '-f',
       'rawvideo',
       '-pix_fmt',
-      'rgb24',
+      'rgba',
       '-s',
       width + 'x' + height,
       '-i',
@@ -76,11 +54,13 @@ function expose(src, dst, first, output, width, height, weights) {
       '1',
       '-frames:v',
       '1',
+      '-pix_fmt',
+      'rgb24',
       '-compression_level',
       '2',
       join(dst, frame(output))
     ],
-    { input: rgb }
+    { input: rgba }
   )
 }
 if (!isMainThread) {
@@ -148,7 +128,7 @@ if (!isMainThread) {
           runId: extra.runId,
           linearSamples: 5,
           plans,
-          operation: 'FrameGantry compiler accumulatePremultiplied'
+          operation: 'FrameGantry runtime resolveExposurePixels'
         }
       },
       null,

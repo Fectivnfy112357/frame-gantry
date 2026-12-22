@@ -60,6 +60,13 @@ test('主相机与后期只接受具备几何、采样轴和缓存预算的配�
     pass: () => ({})
   })
   assert.throws(() => sampler.render({ width: 127, height: 95, texture: {} }), /missing sample depth/)
+  const lensSampler = createSceneSampler(config({ 'sampling.sun': '1', 'sampling.count': '2' }), {
+    pass: () => ({}),
+    lens: { near: 2, far: 3, cocScale: 1, limit: 1 }
+  })
+  const target = { width: 127, height: 95, texture: {} }
+  assert.throws(() => lensSampler.render(target), /missing sample depth/)
+  assert.throws(() => lensSampler.render({ ...target, depthTexture: {} }, {}), /projection/)
 })
 
 async function withPage(check) {
@@ -71,7 +78,9 @@ async function withPage(check) {
      import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
      import {installThreeRuntime} from './packages/engine/compiler/src/adapters/three-page.ts'
      import {projectScreenPoint} from './packages/engine/scene3d/src/camera/projection.ts'
-     window.testHost={T,FullScreenQuad,projectScreenPoint,runtime:installThreeRuntime({document,console,THREE:T})}
+     import {mountedParticles} from './packages/engine/scene3d/src/environment/ballistic.ts'
+     import {cameraDof} from './packages/engine/authoring/src/motion/camera.ts'
+     window.testHost={T,FullScreenQuad,projectScreenPoint,mountedParticles,cameraDof,runtime:installThreeRuntime({document,console,THREE:T})}
    `
     },
     bundle: true,
@@ -96,6 +105,240 @@ async function withPage(check) {
     await browser.close()
   }
 }
+
+test('空间遮蔽与主题或轨道景深逐样本结合，颜色不依赖最后一次深度', async () => {
+  const ao = { 'post.occlusion.strength': '1', 'post.occlusion.radius': '1.25' }
+  const lens = { 'post.dof.aperture': '1', 'post.dof.focus': '4', 'post.dof.range': '0.1' }
+  const sun = { 'sampling.sun': '10', 'sampling.count': '2' }
+  const bytes = String(127 * 95 * 8 * 3)
+  assert.throws(
+    () => config({ ...ao, ...lens, ...sun, 'sampling.maxScratchBytes': String(Number(bytes) - 1) }),
+    /maxScratchBytes/
+  )
+  const cfg = (opts) => {
+    const c = config(opts)
+    delete c.camera.orthographicHeight
+    return c
+  }
+  const configs = {
+    both: cfg({ ...ao, ...lens, ...sun, 'sampling.maxScratchBytes': bytes }),
+    ao: cfg({ ...ao, ...sun }),
+    lens: cfg({ ...sun, ...lens }),
+    one: cfg({ ...ao, ...lens }),
+    glass: cfg({ ...glass, ...lens }),
+    legacy: cfg({ ...lens, ...sun, 'post.occlusion.strength': '1' }),
+    ortho: config({ ...lens, ...sun })
+  }
+  await withPage(async (page) => {
+    const r = await page.evaluate((configs) => {
+      const { T, runtime, cameraDof } = window.testHost
+      const tr = (start, end = start) => [
+        { frame: 0, value: start, ease: 'linear' },
+        { frame: 2, value: end, ease: 'linear' }
+      ]
+      const ref = (id) => ({ id, instance: '/sample', kind: 'point' })
+      const effects = {
+        limits: { residentBytes: 1048576, scratchBytes: 1048576, indices: 100, vertices: 100, points: 20 },
+        lamps: [],
+        cuts: [],
+        views: [
+          {
+            instance: '/sample',
+            span: [0, 2],
+            aim: ref('back'),
+            move: { kind: 'dolly', axis: [0, 0, 1], distance: tr(6) },
+            lens: { kind: 'fov', verticalDeg: tr(40) },
+            focus: { from: ref('center'), to: ref('back'), mix: tr(0, 1), range: 0.2, aperture: 40 }
+          }
+        ]
+      }
+      const track = {
+        position: [0, 0, 6],
+        target: [0, 0, 0],
+        fov: 40,
+        depthOfField: { near: 3.9, far: 4.1, cocScale: 10 }
+      }
+      function frame(cfg, tracked = false) {
+        const api = runtime.create(document.body, cfg, tracked ? [track] : null)
+        api.light('key').position.set(1, 1, 4)
+        const back = new T.Mesh(new T.PlaneGeometry(10, 10), new T.MeshBasicMaterial({ color: 0xffffff }))
+        const front = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0x0000ff }))
+        api.scene.add(back, front)
+        back.visible = !cfg.captureAlpha
+        if (cfg.effects) {
+          api.optics.bindings.point('center', back, [0, 0, 2])
+          api.optics.bindings.point('back', back)
+          api.optics.seal(cameraDof)
+        }
+        const paint = api.renderer.render.bind(api.renderer)
+        let count, reverse
+        api.renderer.render = (s, v) => {
+          // 模拟两个子视图看到不同深度。同一组输入交换顺序，误读末次深度会改变边界。
+          if (s === api.scene) front.position.z = (count++ + reverse) % 2 === 0 ? 2 : 0.44
+          paint(s, v)
+        }
+        function read(order, absolute = 0) {
+          count = 0
+          reverse = order
+          api.lockView(tracked ? track : undefined, false, undefined, absolute)
+          api.render(absolute, absolute, 30)
+          const gl = api.renderer.getContext(),
+            pixels = new Uint8Array(127 * 95 * 4)
+          gl.readPixels(0, 0, 127, 95, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+          if (gl.getError() !== gl.NO_ERROR) throw Error('webgl')
+          return pixels
+        }
+        const a = read(0),
+          draws = count,
+          b = cfg.effects ? read(0, 1) : read(1),
+          c = read(0)
+        api.dispose()
+        return {
+          draws,
+          a,
+          order: a.reduce((s, v, i) => Math.max(s, Math.abs(v - b[i])), 0),
+          seek: a.every((v, i) => v === c[i])
+        }
+      }
+      const both = frame(configs.both),
+        ao = frame(configs.ao),
+        lens = frame(configs.lens),
+        one = frame(configs.one),
+        tracked = frame(configs.ao, true),
+        transparent = frame({ ...configs.both, captureAlpha: true }),
+        shot = frame({ ...configs.ao, effects })
+      const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0)
+      function rejection(cfg, poses, reader) {
+        try {
+          runtime.create(document.body, cfg, poses, reader).dispose()
+          return ''
+        } catch (e) {
+          return e.message
+        }
+      }
+      return {
+        draws: both.draws,
+        order: both.order,
+        seek: both.seek,
+        one: one.draws === 1 && one.a.some((x, i) => i % 4 === 0 && x > 0),
+        // 蓝色前景在透明背景上的离焦边缘应有分数覆盖率，编码后仍保持预乘。
+        edge:
+          transparent.a.some((v, i) => i % 4 === 3 && v > 0 && v < 255 && transparent.a[i - 1] > 0) &&
+          transparent.a.every(
+            (v, i) =>
+              i % 4 !== 3 || (transparent.a[i - 1] <= v && transparent.a[i - 2] === 0 && transparent.a[i - 3] === 0)
+          ),
+        track: diff(both.a, tracked.a),
+        shot: diff(both.a, shot.a),
+        shifted: shot.order,
+        repeated: shot.seek,
+        legacy: rejection(configs.legacy),
+        ortho: rejection(configs.ortho),
+        lens: diff(both.a, ao.a),
+        ao: diff(both.a, lens.a),
+        glass: rejection(configs.glass),
+        reader: rejection(configs.ao, null, {}),
+        budget: rejection(
+          { ...configs.ao, tokens: { ...configs.ao.tokens, 'sampling.maxScratchBytes': String(127 * 95 * 8 * 2) } },
+          [track]
+        )
+      }
+    }, configs)
+    assert.equal(r.draws, 2)
+    // 先积累的一个样本多经历一次半浮点量化，换序只允许相邻码值。相同顺序逐字节一致。
+    assert.equal(r.order <= 1 && r.seek && r.one && r.edge, true, JSON.stringify(r))
+    assert.equal(r.track, 0)
+    assert.equal(r.shot, 0)
+    assert.ok(r.shifted > 1 && r.repeated)
+    assert.match(r.ortho, /E_ORTHOGRAPHIC_CAMERA/)
+    assert.ok(r.ao > 0 && r.lens > 0, JSON.stringify(r))
+    for (const e of [r.glass, r.reader, r.budget, r.legacy]) assert.match(e, /E_SCENE_SAMPLING/)
+  })
+})
+
+test('GPU 碎屑在平面反弹并产生火星，显色受遮挡和水平风影响且乱序可复算', async () => {
+  await withPage(async (page) => {
+    const value = await page.evaluate((cfg) => {
+      const { T, runtime, mountedParticles } = window.testHost
+      const api = runtime.create(document.body, cfg)
+      const e = {
+        id: 'drop',
+        seed: 11,
+        count: 1,
+        startSeconds: 0,
+        spreadSeconds: 0,
+        lifeSeconds: 4,
+        origin: [0, 1, 0],
+        extent: [0, 0, 0],
+        velocity: [0, 0, 0],
+        jitter: [0, 0, 0],
+        gravity: 2,
+        radius: 0.1,
+        color: '#ff0000',
+        opacity: 1,
+        groundY: 0,
+        restitution: 0.75,
+        impact: { count: 10, speed: 2, radius: 0.08, color: '#00ff00', lifeSeconds: 1 }
+      }
+      const mount = mountedParticles(
+        T,
+        () => api.scene,
+        (r) => api.retainResource(r)
+      )
+      const p = mount({ emitters: [e], maxBytes: 1000, maxInstances: 11 })
+      const cover = new T.Mesh(new T.PlaneGeometry(10, 10), new T.MeshBasicMaterial({ color: 0 }))
+      cover.position.z = 1
+      api.scene.add(cover)
+      const read = (s, x = 0, hide = false) => {
+        p.drawAt(s, [x, 0, 0])
+        cover.visible = hide
+        api.lockView()
+        api.render(0, 0, 30)
+        const gl = api.renderer.getContext(),
+          d = new Uint8Array(127 * 95 * 4)
+        gl.readPixels(0, 0, 127, 95, gl.RGBA, gl.UNSIGNED_BYTE, d)
+        const red = [],
+          green = []
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i]) red.push(i / 4)
+          if (d[i + 1]) green.push(i / 4)
+        }
+        return { red, green }
+      }
+      const before = read(-1),
+        a = read(0.5),
+        b = read(1.5),
+        c = read(1.5, 1),
+        d = read(3),
+        hidden = read(0.5, 0, true),
+        again = read(0.5)
+      p.dispose()
+      const large = mount({
+        maxInstances: 34100,
+        maxBytes: 1400000,
+        emitters: [{ ...e, count: 34100, impact: undefined, extent: [1, 0.2, 0.1], radius: 0.01 }]
+      })
+      let triangles
+      const paint = api.renderer.render.bind(api.renderer)
+      api.renderer.render = (s, v) => {
+        paint(s, v)
+        if (s === api.scene) triangles = api.renderer.info.render.triangles
+      }
+      large.drawAt(0)
+      api.lockView()
+      api.render(0, 0, 30)
+      const gl = api.renderer.getContext()
+      const instanced = gl.getError() === gl.NO_ERROR && triangles
+      api.dispose()
+      return { before, a, b, c, d, hidden, again, instanced }
+    }, config())
+    assert.deepEqual(value.a, value.again)
+    for (const f of [value.hidden, value.d, value.before]) assert.deepEqual(f, { red: [], green: [] })
+    assert.ok(value.a.red.length && !value.a.green.length && value.b.red.length && value.b.green.length)
+    assert.ok(value.c.red[0] % 127 > value.b.red[0] % 127)
+    assert.equal(value.instanced, 34100 * 2)
+  })
+})
 
 test('真实主视图投影、分维积累、视空间遮蔽和局部折射在乱序绘制与释放后保持一致', async () => {
   await withPage(async (page) => {

@@ -1,0 +1,111 @@
+import { cameraPlanes } from '../camera/depth.ts'
+
+type Input = { pass: string; channel: 'color' | 'depth' | 'viewProjection' }
+type Source = {
+  kind: 'scene'
+  scene: any
+  reads?: Record<string, Input>
+  prepare?: (view: { camera: any; inputs: Readonly<Record<string, any>> }) => void
+}
+type Shadow = { kind: 'shadow'; scene: any; camera: any; material?: any }
+type Composite = { kind: 'composite'; front: string; back: string; mode: 'over' | 'depth' }
+export type Pass = { id: string; scale?: number } & (Source | Shadow | Composite)
+export type GraphSpec = { width: number; height: number; maxBytes: number; output: string; passes: readonly Pass[] }
+export function invalid(reason: string): never {
+  throw Error('E_RENDER_GRAPH: ' + reason)
+}
+const validName = (s: string) => typeof s === 'string' && s.trim().length > 0
+const positive = (n: number) => Number.isSafeInteger(n) && n > 0
+
+/** 只在挂载时编译依赖。拷贝连线，保留动态场景、材质和相机引用。 */
+export function graphPlan(spec: GraphSpec) {
+  if (
+    !spec ||
+    ![spec.width, spec.height, spec.maxBytes].every(positive) ||
+    !Array.isArray(spec.passes) ||
+    !validName(spec.output)
+  )
+    invalid('expected dimensions, byte budget, output and passes')
+  const nodes = new Map<string, { pass: Pass; width: number; height: number; dependencies: Set<string> }>()
+  let bytes = 0
+  for (const source of spec.passes as readonly Pass[]) {
+    if (!source || !validName(source.id) || nodes.has(source.id)) invalid('invalid or duplicate id')
+    const scale = source.scale === undefined ? 1 : source.scale
+    if (!Number.isFinite(scale) || scale <= 0 || scale > 1) invalid('invalid scale at ' + source.id)
+    const width = Math.ceil(spec.width * scale),
+      height = Math.ceil(spec.height * scale)
+    bytes += width * height * 12
+    if (!positive(bytes) || bytes > spec.maxBytes) invalid('image budget exceeded at ' + source.id)
+    const dependencies = new Set<string>()
+    const pass = { ...source }
+    switch (pass.kind) {
+      case 'scene': {
+        if (!pass.scene?.isScene || (pass.prepare !== undefined && typeof pass.prepare !== 'function'))
+          invalid('invalid scene at ' + pass.id)
+        if (pass.reads !== undefined && (!pass.reads || Array.isArray(pass.reads) || typeof pass.reads !== 'object'))
+          invalid('invalid reads')
+        const entries = Object.entries(pass.reads ?? {})
+        if (entries.length && !pass.prepare) invalid('missing reader at ' + pass.id)
+        pass.reads = Object.fromEntries(
+          entries.map(([key, edge]) => {
+            if (
+              !validName(key) ||
+              !edge ||
+              !validName(edge.pass) ||
+              !['color', 'depth', 'viewProjection'].includes(edge.channel)
+            )
+              invalid('invalid channel at ' + pass.id)
+            dependencies.add(edge.pass)
+            return [key, { ...edge }]
+          })
+        )
+        break
+      }
+      case 'shadow':
+        if (
+          !pass.scene?.isScene ||
+          (pass.material !== undefined &&
+            (!pass.material?.isMaterial || !pass.material.depthWrite || !pass.material.depthTest))
+        )
+          invalid('invalid caster at ' + pass.id)
+        cameraPlanes(pass.camera)
+        break
+      case 'composite':
+        if (!['over', 'depth'].includes(pass.mode) || pass.front === pass.back) invalid('invalid blend at ' + pass.id)
+        dependencies.add(pass.front)
+        dependencies.add(pass.back)
+        break
+      default:
+        invalid('unknown pass')
+    }
+    nodes.set(pass.id, { pass, width, height, dependencies })
+  }
+  if (!nodes.has(spec.output) || nodes.get(spec.output)!.pass.kind === 'shadow') invalid('missing main view output')
+  const consumers = new Map<string, string[]>()
+  for (const [id, node] of nodes) {
+    for (const dependency of node.dependencies) {
+      const producer = nodes.get(dependency)
+      if (!producer) invalid('missing source ' + dependency)
+      if (
+        producer.pass.kind === 'shadow' &&
+        (node.pass.kind === 'composite' ||
+          (node.pass.kind === 'scene' &&
+            Object.values(node.pass.reads!).some((input) => input.pass === dependency && input.channel === 'color')))
+      )
+        invalid('light view has no main color at ' + id)
+      if (!consumers.has(dependency)) consumers.set(dependency, [])
+      consumers.get(dependency)!.push(id)
+    }
+  }
+  // 每个结点都必须对唯一输出有贡献，禁止隐藏的分支和读写反馈。
+  for (const id of nodes.keys()) if (!consumers.has(id) && id !== spec.output) invalid('unused pass ' + id)
+  const queue = [...nodes.keys()].filter((id) => !nodes.get(id)!.dependencies.size)
+  for (const id of queue)
+    for (const consumer of consumers.get(id) ?? []) {
+      const next = nodes.get(consumer)!
+      next.dependencies.delete(id)
+      if (!next.dependencies.size) queue.push(consumer)
+    }
+  if (queue.length !== nodes.size) invalid('cyclic pass dependencies')
+  return { bytes, order: queue.map((id) => nodes.get(id)!) }
+}

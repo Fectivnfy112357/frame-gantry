@@ -60,6 +60,6 @@ node --experimental-strip-types direct.mjs focus 640 testExposure
 
 1. `direct.mjs` 编译并捕获整片 720 帧主序列。分镜时段依次为 0、3、6、9、12、14.5、17、20.5、23.5、26.5 秒。
 2. `shutter.mjs` 编译包含 `shotEffects.cuts` 的完整时间线，读取 `exposureScale`，由 `exposureCapturePlan` 在第 72 至 143 帧间生成五次采样。每帧曝光宽度为 0.645 帧，首尾在镜头边界裁切。客户端将 360 个采样时刻编成一条单独的引擎捕获序列，避免每个样本重启浏览器。样本重新求值产品姿态、镜头和焦点。此批量方式有自己的运行编号，未使用单次原生曝光的选帧凭据。
-3. `expose.mjs` 校验帧窗和权重，用 FFmpeg 解包不透明帧，按引擎的 `decodeSrgbV1`、`accumulatePremultiplied`、`encodeSrgbV1` 分行合成 72 帧，硬链接其余 648 帧。所有图像均来自本次渲染。
+3. `expose.mjs` 校验帧窗和权重，用 FFmpeg 解包不透明帧，调用引擎的 `resolveExposurePixels` 分块合成 72 帧，硬链接其余 648 帧。所有图像均来自本次渲染。
 4. `deliver.mjs` 通过引擎后期包的音样边界、封装参数和媒体检测接口输出 1920×1080 与 3200×1800 H.264/AAC 文件。两版直接读取原尺寸帧。
 5. `check.py` 解码两条流，逐帧核对时间戳、相邻画面及逐秒左右声道的相关偏移。`audit.mjs` 交叉核对运行日志中的机位、焦点、实灯和反射卡，以及交付文件与两份运行编号，生成 capture-report.json。
