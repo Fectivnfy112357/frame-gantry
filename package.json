@@ -19,6 +19,7 @@
     "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
     "verify": "npm run typecheck && npm run lint && npm run format:check && npm run depcruise && npm run spec:sync && npm run md:lint && npm run docs:check",
     "test": "NODE_COMPILE_CACHE=./out/.node-cache node scripts/testing/engine-tests.mjs",
+    "test:examples": "node --test --experimental-strip-types \"examples/*/tests/**/*.test.{ts,mjs}\" \"packages/engine/*/examples/tests/**/*.test.{ts,mjs}\"",
     "test:gates": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/gates/**/*.test.ts\" \"tests/gates/**/*.test.mjs\"",
     "depcruise": "depcruise --config .dependency-cruiser.cjs packages/engine",
     "gen:schema": "node scripts/schema/gen-schema.mjs",

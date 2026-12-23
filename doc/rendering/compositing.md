@@ -200,7 +200,7 @@ const { image, peakBytes } = ctx.raster.passes(base, {
 
 整景快门只接受有证据的覆盖和层序，如合格的不透明 Three 画布、纯色 DOM 及受支持的 SVG 填充。Pixi、任意文字、未知滤镜和跨画布共享深度未获支持；分层 LUT 与该快门路径同时启用返回 `E_EXPOSURE_LAYER_ORDER`。真正改变像素的 Three 局部滤镜不能冒充不透明曝光源，也不能与同帧依赖最终可见主体的自动对焦同时使用；将其作为独立图层处理。覆盖全画幅的无效裁剪保留直接画面和对焦证据。
 
-若报 `E_EXPOSURE_LINEAR_COMPOSITION` 或 `no current opaque Three receipt`，先查[不透明曝光检查](../../packages/engine/compiler/src/adapters/three-page.ts)收到的实际绘制。输出看似全不透明仍可能提交透明材质。透明例外只允许满足专门约束的单次平面绘制。用[产品片曝光小样](../guides/veyra.md#中断后从哪里继续)可对照实际路径。只对确实不贡献画面的装饰剔除绘制，不能靠改透明标志伪造覆盖。
+若报 `E_EXPOSURE_LINEAR_COMPOSITION` 或 `no current opaque Three receipt`，先查[不透明曝光检查](../../packages/engine/compiler/src/adapters/three-page.ts)收到的实际绘制。输出看似全不透明仍可能提交透明材质。透明例外只允许满足专门约束的单次平面绘制。用[产品片曝光小样](../../examples/veyra/README.md#中断后从哪里继续)可对照实际路径。只对确实不贡献画面的装饰剔除绘制，不能靠改透明标志伪造覆盖。
 
 独立、可按给定时间重绘的 DOM 实例可在编译时传 `{ subframe: true, instanceShutter: { short: 0.5, still: 0 } }`。键为实例路径。取样时间为输出帧加上子帧偏差乘比例，合法范围 [0,1]，缺省为 1。端点裁窗仍以原输出帧为中心。比例 0 的对象仍参与原层序的遮挡和曝光合成。调用方需保证绘制不依赖上次调用的私有状态。显示参考、显式跨实例依赖、受求解或响应轨迹控制的目标及非 DOM 目标会触发 `E_EXPOSURE_INSTANCE`。运行时仍需按整景曝光要求提供采样和授权参数。
 

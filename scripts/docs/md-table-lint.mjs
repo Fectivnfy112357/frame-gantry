@@ -3,10 +3,10 @@
 //  1) 列数一致——某行少一列会让整行判据失效；
 //  2) 表头后必须有分隔行——空行截断后留下的「孤立单行表格」在渲染里是坏行，列数检查看不见；
 //  3) 单元格里不得出现连续分隔符 `||`——它通常意味着该行被空格或空行截断了。
-import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync, globSync } from 'node:fs'
 
 const files = process.argv.slice(2)
-// 无参时扫文档体系的全部位置：仓根 + doc/（递归）。改扫描范围要同一次改这里与 docs-check。
+// 与 docs-check 保持一致，只取示例入口，避免扫描客户端依赖与输出目录。
 function defaultTargets() {
   const out = readdirSync('.').filter((f) => f.endsWith('.md'))
   const walk = (dir) => {
@@ -17,6 +17,7 @@ function defaultTargets() {
     }
   }
   for (const dir of ['doc', 'tests/fixtures']) if (existsSync(dir)) walk(dir)
+  out.push(...globSync('examples/*/README.md'))
   return out
 }
 const targets = files.length ? files : defaultTargets()

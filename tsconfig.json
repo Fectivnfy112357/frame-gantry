@@ -25,6 +25,8 @@
   },
   "include": [
     "packages/engine/*/src/**/*.ts",
+    "packages/engine/*/examples/tests/**/*.ts",
+    "examples/*/tests/**/*.ts",
     "tests/**/*.ts"
   ],
   // 门禁夹具是输入，不是库代码：里面故意有违规源码（barrel 整包导入等）。

@@ -4,7 +4,7 @@
 
 - 初次接入从[可直接运行的客户端](#可直接运行的客户端)开始。
 - 已有工程可直接查[编译](#编译装配)、[组件上下文](#组件生命周期与上下文)、[三维造型](#三维造型与材质)、[共享运动](#共享运动与跨实例结果)、[捕获](#捕获和恢复)、[选帧与交付](#选帧与交付)或[错误定位](#错误定位)。
-- 要看完整工程，运行[滑块与屏幕标注](../guides/render.md)、[多镜头产品片](../guides/veyra.md)、[霓虹港城市飞越](../guides/estuary.md)或[雪寺与鲸竖屏短片](../guides/moonwake.md)。
+- 要看完整工程，运行[滑块与屏幕标注](../guides/render.md)、[多镜头产品片](../../examples/veyra/README.md)、[霓虹港城市飞越](../../examples/estuary/README.md)、[雪寺与鲸竖屏短片](../../examples/moonwake/README.md)或[黄昏天桥](../../examples/skybridge/README.md)。
 
 ## 可直接运行的客户端
 
@@ -167,9 +167,9 @@ console.log(paths.get('marker'))
 
 [空间采样与景深](../rendering/camera-sampling.md#空间采样与景深)由主题和机位配置。已捕获样本的[离线曝光积分](../rendering/compositing.md#快门曝光与显示参考)从 Node 包 `@framegantry/runtime` 取 `resolveExposurePixels`。
 
-[雪寺与鲸](../guides/moonwake.md#核对引擎和组件的分工)给出曲面、骨架、涂层图案、分层雾和滤色共同使用的完整接法。
+[雪寺与鲸](../../examples/moonwake/README.md#核对引擎和组件的分工)给出曲面、骨架、涂层图案、分层雾和滤色共同使用的完整接法。
 
-[黄昏天桥](../guides/skybridge.md#复用场景部件)演示如何在同一机位对照白模、光栅与路径追踪，复用环境图、风化材质和车流的绝对时间轨迹。
+[黄昏天桥](../../examples/skybridge/README.md#复用场景部件)演示如何在同一机位对照白模、光栅与路径追踪，复用环境图、风化材质和车流的绝对时间轨迹。
 
 以下片段放进异步 Three 挂载函数。要求组件消耗 `color.accent`、`material.roughness`、`material.metalness`，主题提供颜色和数值字符串，并已配置相机及光照。把这一段接入[三维示例](../guides/world-example.mjs)时，把第一个 `mount(el, ctx)` 改为 `async mount(el, ctx)`，给清单的 `themeTokens.consumes` 增加两个 `material.*` 键，再替换从创建 `block` 到赋值 `el.block` 的三行，保留原有投影与运动。
 

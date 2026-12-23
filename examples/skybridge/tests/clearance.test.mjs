@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
-import { install } from '../../packages/engine/scene3d/src/vendor-entry.ts'
-import { stairParts } from '../../packages/engine/scene3d/src/architecture/parts.ts'
-import { bridge } from '../../examples/skybridge/src/bridge.mjs'
-import { palette, workshop } from '../../examples/skybridge/src/workshop.mjs'
+import { install } from '../../../packages/engine/scene3d/src/vendor-entry.ts'
+import { stairParts } from '../../../packages/engine/scene3d/src/architecture/parts.ts'
+import { bridge } from '../src/bridge.mjs'
+import { palette, workshop } from '../src/workshop.mjs'
 
 test('天桥两侧主拱均不侵入四个上行梯段的踏步与扶手净空', (t) => {
   const scene = new THREE.Scene()

@@ -6,7 +6,7 @@
 
 FrameGantry 是用代码制作二维动画和三维视频的渲染引擎，核心职责是跨领域的统一计算与协调。Three.js 负责三维绘制，HyperFrames 负责页面帧捕获。引擎负责通用造型与运动求解、共享世界、镜头与声音的时间协调，以及分段渲染、后期和结果核验。
 
-工作区包位于 `packages/engine/`。客户端提供工程、组件、主题、素材和创作意图。[VEYRA 产品片](doc/guides/veyra.md)是 `examples/veyra/` 下的可运行客户端示例。`tests/fixtures/` 仅用于验证输入契约。当前不提供独立安装的 SDK、项目 CLI 或内置组件库。
+工作区包位于 `packages/engine/`。客户端提供工程、组件、主题、素材和创作意图。[VEYRA 产品片](examples/veyra/README.md)是 `examples/veyra/` 下的可运行客户端示例。`tests/fixtures/` 仅用于验证输入契约。当前不提供独立安装的 SDK、项目 CLI 或内置组件库。
 
 ## 引擎与客户端的分工
 
@@ -54,9 +54,11 @@ FrameGantry 是用代码制作二维动画和三维视频的渲染引擎，核�
 
 JSON Schema 用 `npm run gen:schema`，引擎创作成员目录用 `npm run authoring:catalog`。不要手改生成物。冻结快照的变动另按授权规则处理。
 
+客户端示例的使用说明写在 `examples/<名称>/README.md`，由[文档目录](doc/README.md)链接，示例专属测试放在同目录下的 `tests/`。引擎包内示例的测试放在包内的 `examples/tests/`。用 `npm run test:examples` 独立运行示例测试。通用引擎契约与单元测试继续放在仓库根的 `tests/`。
+
 ## 验证和交付
 
-- 日常开发基线为 `npm run build`、`npm run typecheck` 和引擎自测。验证客户端调用时，可从[最小客户端](doc/reference/client-api.md#可直接运行的客户端)、[共享世界示例](doc/guides/render.md#从空工程画一个运动物体)或[产品片示例](doc/guides/veyra.md)选择与改动相关的入口。
+- 日常开发基线为 `npm run build`、`npm run typecheck` 和引擎自测。验证客户端调用时，可从[最小客户端](doc/reference/client-api.md#可直接运行的客户端)、[共享世界示例](doc/guides/render.md#从空工程画一个运动物体)或[产品片示例](examples/veyra/README.md)选择与改动相关的入口。
 - 按 [开发自测](doc/guides/testing.md) 选取受影响用例。纯文档运行 `npm run md:lint`、`npm run docs:check`。改字段表加 `npm run spec:sync`。修改代码检查类型、lint、格式和实际行为。
 - 修改多套测试共用的生产模块、脚本或依赖时集中跑适用的完整套件一次。相同输入复用已有结果。失败时先说明要复测的行为和停止条件，修复后仅重跑受影响部分。
 - 实验分支验证新技术时，保留可复查的证据和结论。正式实现按所在模块的契约和测试要求落地，不把实验脚本直接搬上主干。

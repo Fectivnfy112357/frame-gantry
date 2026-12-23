@@ -24,7 +24,7 @@ flowchart TD
   L --> M["validator 分析 / gates 判定 / 调用方验收"]
 ```
 
-这是数据流。[世界、分层、曝光与交付核验按需启用，检查可在各自证据就绪时执行。包间静态引用另受[依赖检查配置](../../.dependency-cruiser.cjs](https://github.com/Fectivnfy112357/frame-gantry/tree/main/examples/veyra))约束。
+这是数据流。世界、分层、曝光与交付核验按需启用，检查可在各自证据就绪时执行。包间静态引用另受[依赖检查配置](../../.dependency-cruiser.cjs)约束。
 
 | 阶段 | 输入、提交点与失败边界 |
 |---|---|

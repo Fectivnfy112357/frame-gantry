@@ -75,20 +75,25 @@ if (docFiles.length === 0) {
   errors.push(DOC_DIR + '/  目录不存在或没有 Markdown\n    改法：文档都放 ' + DOC_DIR + '/，仓根只留 ' + ROOT_ENTRY)
 }
 
-// doc/ 之外没有游离文档
+// 客户端自述与源码共同维护，导航和链接检查与引擎手册一致。
+const examplePages = []
 const stray = []
 const walk = (dir) => {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (WALK_SKIP.has(e.name) || e.name.startsWith('.')) continue
     const p = join(dir, e.name)
     if (e.isDirectory()) walk(p)
-    else if (e.name.endsWith('.md')) stray.push(toPosix(relative(root, p)))
+    else if (e.name.endsWith('.md')) {
+      const file = toPosix(relative(root, p))
+      if (/^examples\/[^/]+\/README\.md$/.test(file)) examplePages.push(file)
+      else stray.push(file)
+    }
   }
 }
 walk(root)
 // 包内自述（随包安装的那一份，例如 packages/sdk/api/docs/assembly-sdk.md）不是仓库文档：
 // 它们跟包走、由安装态读取，进 doc/ 反而会变成第二份需要同步的正文。范围按**包目录的 docs/**
-// 精确放开，不放宽到任意子目录——仓内其他 .md 仍必须落在仓根或 doc/。
+// 精确放开，不放宽到任意子目录。
 const ALLOWED_PACKAGE_DOC = /^packages\/[a-z]+\/[a-z0-9-]+\/docs\/[^/]+\.md$/
 for (const p of stray) {
   if (p === ROOT_ENTRY) continue
@@ -98,19 +103,16 @@ for (const p of stray) {
     p +
       '  仓根与 ' +
       DOC_DIR +
-      '/ 之外的文档\n    本仓文档工具按仓根与 ' +
-      DOC_DIR +
-      '/ 扫描（md:lint、contract-sync、inputs.test），放别处会静默失去覆盖\n    改法：移到 ' +
-      DOC_DIR +
-      '/ 并加入 ' +
+      '/ 之外的游离文档\n    改法：项目说明放入 doc/，示例说明放入 examples/<名称>/README.md，并加入 ' +
       catalog +
-      '，或先改工具范围再放'
+      ' 的导航'
   )
 }
 
+const catalogPages = [...docFiles, ...examplePages]
 const allPages = [
   ROOT_ENTRY,
-  ...docFiles,
+  ...catalogPages,
   ...stray.filter((f) => ALLOWED_FIXTURE_README.test(f) || ALLOWED_PACKAGE_DOC.test(f))
 ]
 // 代码围栏必须配平
@@ -222,7 +224,7 @@ function linkedPages(file) {
 }
 if (!linkedPages(ROOT_ENTRY).has(catalog)) errors.push('维护规范必须链接到 ' + catalog)
 const listedPages = linkedPages(catalog)
-for (const file of docFiles) {
+for (const file of catalogPages) {
   if (file !== catalog && !listedPages.has(file)) errors.push('目录缺少 ' + file)
   if (file !== catalog && !linkedPages(file).has(catalog)) errors.push(file + ' 缺少返回文档目录的链接')
 }
@@ -272,6 +274,8 @@ if (errors.length > 0) {
       DOC_DIR +
       '/ ' +
       docFiles.length +
+      ' 份、示例 ' +
+      examplePages.length +
       ' 份、' +
       countPackages() +
       ' 个包\n'
@@ -287,7 +291,9 @@ process.stdout.write(
     DOC_DIR +
     '/ 下 ' +
     docFiles.length +
-    ' 份文档全部可从目录进入、相对链接可达、包目录 与磁盘一致（' +
+    ' 份文档与 ' +
+    examplePages.length +
+    ' 份示例自述全部可从目录进入、相对链接可达、包目录与磁盘一致（' +
     pkgCount +
     ' 个包）、无范围外文档\n'
 )
