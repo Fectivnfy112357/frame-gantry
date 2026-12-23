@@ -1,3 +1,4 @@
+import { vehicleLight } from './vehicle-light.mjs'
 import { viaduct } from './viaduct.mjs'
 import { towers } from './towers.ts'
 const steel = [0.32, 0.37, 0.43],
@@ -10,7 +11,7 @@ const steel = [0.32, 0.37, 0.43],
   pink = [2.35, 0.048, 0.41]
 const pi = Math.PI
 // 静态街区与活动车队共用原型，每组运动只改父节点的绝对变换。
-export function build(ctx, scene, surface) {
+export function build(ctx, scene, surface, hybrid = false) {
   const T = ctx.three
   // 街道与交通从各自装配起点取样，楼群增减构件不会改变沿街店名和车流位置。
   let seed = 1698920899
@@ -368,9 +369,11 @@ export function build(ctx, scene, surface) {
     for (let lane = 0; lane < 2; lane++) {
       parent = new T.Group()
       scene.add(parent)
+      const cars = []
       for (let i = 0; i < 36; i++) {
         const z = i * 36 + r() * 18,
           x = s * (lane ? 8.77 : 5.18)
+        if (hybrid) cars.push({ x, z })
         const paint = pick(carColors)
         put('chassis', x, 0.66, z, 1, 1, 1, paint, 4)
         put('canopy', x, 1.14, z - 0.13 * s, 1, 1, 1, iron, 4)
@@ -406,6 +409,7 @@ export function build(ctx, scene, surface) {
         box(x, 0.59, z + 2.47 * s, 0.5, 0.156, 0.056, silver)
       }
       const row = parent
+      if (hybrid) vehicleLight(T, row, cars, s)
       animation.push((t) => (row.position.z = 450 - s * (t - 10) * (lane ? 20 : 28)))
       parent = scene
     }
@@ -426,7 +430,15 @@ export function build(ctx, scene, surface) {
     animation.push((t) => (row.position.x = (t - 10) * (j % 2 ? 61 : -54)))
     parent = scene
   }
-  for (const [root, prototypes] of groups) for (const parts of prototypes.values()) root.add(parts.build())
+  for (const [root, prototypes] of groups)
+    for (const parts of prototypes.values()) {
+      const group = parts.build()
+      if (root === scene)
+        group.traverse((m) => {
+          if (m.isMesh) m.userData.fixed = true
+        })
+      root.add(group)
+    }
   groups.clear()
   return (t) => animation.forEach((update) => update(t))
 }

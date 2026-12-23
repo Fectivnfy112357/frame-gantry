@@ -18,11 +18,11 @@ export default {
     const glass = await ctx.texture(ctx.asset('glass.png'), 'albedo')
     const ads = await ctx.texture(ctx.asset('district.png'), 'albedo')
     for (const tex of [field, glass]) tex.wrapS = tex.wrapT = T.RepeatWrapping
-    el.animate = build(ctx, scene, citySurfaces(ctx, { field, glass, ads }))
-    el.waves = waterfront(ctx, scene)
-    dusk(ctx, scene)
+    el.animate = build(ctx, scene, citySurfaces(ctx, { field, glass, ads }, shot.hybrid), shot.hybrid)
+    el.waves = waterfront(ctx, scene, shot.hybrid)
+    dusk(ctx, scene, shot.hybrid)
     el.graph = cityGraph(ctx, scene, shot)
-    console.log('estuary:pathTrace ' + JSON.stringify(shot))
+    console.log((shot.hybrid ? 'estuary:hybrid ' : 'estuary:pathTrace ') + JSON.stringify(shot))
   },
   drawAt({ el, clock }) {
     const t = times[clock.localFrame]

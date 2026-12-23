@@ -30,6 +30,21 @@ node examples/estuary/make-film.mjs preview --width 1920 --samples 192 --bounces
 
 灯牌使用 Noto Sans CJK Black 和 DejaVu Sans Bold。[贴图脚本](surfaces.py)在 Linux 上读取上述字体，Windows 上查找微软雅黑或黑体与 Arial，macOS 上查找苹方与 Arial。字体安装在其他位置时，用 `ESTUARY_CJK_FONT` 和 `ESTUARY_LATIN_FONT` 指定文件。字体集合可用 `ESTUARY_CJK_INDEX` 选择字形，默认 NotoSansCJK 的 TTC 取索引 2，其他文件取 0。
 
+## 用混合光追输出 1080p 影片
+
+在支持 WebGL 2 的独立显卡上运行。完整影片还需要 ffprobe 和支持 `h264_nvenc`、`-stats_enc_pre` 的 FFmpeg，以及可用的 NVIDIA 硬件编码器。本机回环端口用于把帧从浏览器送入编码器。
+
+```bash
+node examples/estuary/make-film.mjs hybrid --frames 0,548,1090
+node examples/estuary/make-film.mjs hybrid
+```
+
+第一条命令生成用于检查画面的 PNG。第二条命令从头生成全部 1,320 帧、22 秒立体声和 `Neon-Estuary-hybrid.mp4`。查看本次工作目录中的 `hybrid-review.json` 核对帧数、时间戳、相邻帧差、画幅和声音。可用 PowerShell 的 `Measure-Command { node examples/estuary/make-film.mjs hybrid }` 测量包含生成纹理、编译、音轨、渲染、封装与核验的耗时。
+
+[混合拍摄](hybrid.mjs)沿用原航线，以 1920 × 1080 和 60 fps 直接取帧。[帧传输](hybrid-stream.mjs)将 RGBA 按序送到本机编码器，不保存整套 PNG。每帧记录实际机位，封装后由[成片检查](check_hybrid.py)逐帧解码。该模式使用连续画布读回和独立检查，不产生下方正式分段捕获的运行凭据或续渲记录。
+
+主画面使用光栅化，[射线反射](../../doc/rendering/compositing.md#给光栅场景添加射线反射)在湿路、港池、玻璃和车漆上查询静态街区。车辆和列车仍按航线时钟移动，但不进入静态反射索引。[灯光和接触阴影](src/vehicle-light.mjs)随车辆移动。此模式近似玻璃透射和间接照明，雨后高光与多次反弹的全路径追踪画面会有差别。
+
 ## 快速预览完整航线
 
 在具备上述预览环境、FFmpeg 和 ffprobe 的电脑上，从仓库根运行以下命令。

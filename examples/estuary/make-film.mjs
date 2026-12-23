@@ -3,7 +3,23 @@ import { join, resolve } from 'node:path'
 import { filmDirectory, run } from '../../scripts/example-runner.mjs'
 
 const mode = process.argv[2]
-if (mode === 'preview' || mode === 'draft') {
+if (mode === 'hybrid') {
+  const { renderHybrid } = await import('./hybrid.mjs')
+  const args = process.argv.slice(3)
+  const frames = args[1]?.split(',').map(Number)
+  if (
+    args.length &&
+    (args.length !== 2 || args[0] !== '--frames' || !/^\d+(,\d+)*$/.test(args[1]) || frames.some((f) => f >= 1320))
+  )
+    throw Error('hybrid [--frames 0,548,1090]')
+  const out = resolve(import.meta.dirname, '../../out')
+  mkdirSync(out, { recursive: true })
+  const work = mkdtempSync(join(out, 'estuary-'))
+  console.log('工作目录', work)
+  run('examples/estuary/surfaces.py', [work])
+  await renderHybrid(work, frames)
+  if (!frames) run('examples/estuary/check_hybrid.py', [work])
+} else if (mode === 'preview' || mode === 'draft') {
   const { previewOptions, renderPreview } = await import('./preview.mjs')
   const args = process.argv.slice(3)
   const { draftPlan, renderDraft } = await import('./draft.mjs')

@@ -34,7 +34,7 @@ function bucket(n) {
   return Math.max(1, Math.round(2 ** (Math.round(2 * Math.log2(n)) / 2)))
 }
 
-export function citySurfaces(ctx, { field, glass, ads }) {
+export function citySurfaces(ctx, { field, glass, ads }, hybrid = false) {
   const T = ctx.three
   const variants = new WeakMap()
   const materials = new Map()
@@ -46,6 +46,22 @@ export function citySurfaces(ctx, { field, glass, ads }) {
   }
   function finish(kind, col, power) {
     const color = new T.Color(...col)
+    // 不透明的室内层先绘制。单面玻璃混合室内颜色后写入深度，反射射线从玻璃表面出发。
+    if (hybrid && (kind === 'glazing' || kind === 'canopy')) {
+      const office = kind === 'glazing'
+      const pane = new T.MeshPhysicalMaterial({
+        color: office ? 0x7899b1 : 0x577489,
+        metalness: office ? 0.67 : 0.58,
+        roughness: office ? 0.066 : 0.096,
+        clearcoat: office ? 0.93 : 0.7,
+        clearcoatRoughness: office ? 0.035 : 0.06,
+        transparent: true,
+        opacity: office ? 0.32 : 0.41,
+        depthWrite: true
+      })
+      pane.userData.rayStrength = 0.25
+      return pane
+    }
     switch (kind) {
       case 'screen':
         return new T.MeshPhysicalMaterial({
@@ -105,14 +121,17 @@ export function citySurfaces(ctx, { field, glass, ads }) {
           clearcoat: 0.7,
           clearcoatRoughness: 0.06
         })
-      case 'paint':
-        return new T.MeshPhysicalMaterial({
+      case 'paint': {
+        const paint = new T.MeshPhysicalMaterial({
           color,
           metalness: 0.52,
           roughness: 0.235,
           clearcoat: 1,
           clearcoatRoughness: 0.09
         })
+        if (hybrid) paint.userData.rayStrength = 0.19
+        return paint
+      }
       case 'alloy':
         return new T.MeshStandardMaterial({ color, metalness: 0.79, roughness: 0.54, roughnessMap: field })
       default:
