@@ -38,6 +38,27 @@ export function frontage(ctx, kit, m, random) {
     studio.emissiveIntensity = 0.37
   }
   const leaves = balconyLeaves(ctx)
+  // 偏斜的百叶、室内隔墙和窄灯带分开着色，玻璃仍然从场景接收真实倒影。
+  const mullion = m.joint.clone()
+  const stone = m.plaster.clone()
+  const spandrel = m.officeBlue.clone()
+  const voile = m.plaster.clone()
+  const glow = m.interior.clone()
+  const balconyGlass = m.glass.clone()
+  const reflector = m.curtain.clone()
+  if (!m.vehicle.clay) {
+    mullion.color.setHex(0x1c2129)
+    stone.color.setHex(0xc6b9a6)
+    spandrel.color.setHex(0x25303c)
+    spandrel.roughness = 0.33
+    voile.color.setHex(0xa99b89)
+    glow.emissiveIntensity = 3.14
+    balconyGlass.color.setHex(0x9ba6ac)
+    balconyGlass.transmission = 0.92
+    reflector.color.setHex(0xb0a8a0)
+    reflector.roughness = 0.062
+    reflector.metalness = 0.276
+  }
   const shrub = m.pine.clone()
   shrub.side = ctx.three.DoubleSide
   const turn = (x, z, angle, u, v) => [
@@ -48,6 +69,8 @@ export function frontage(ctx, kit, m, random) {
     const pitch = 3.5
     const span = width / columns
     const { tall, curve, open, room } = style
+    const deep = z < -85
+    const facade = ctx.prim.det.rng(764, 'facade-' + x + '-' + z).next
     function mount(u, y, v, w, h, d, material) {
       const [px, pz] = turn(x, z, angle, u, v)
       const mesh = d === 0 ? piece(pane, material, [px, y, pz], [w, h, 1]) : box([px, y, pz], [w, h, d], material)
@@ -57,12 +80,17 @@ export function frontage(ctx, kit, m, random) {
     // 层高以下的非透视区由暗色裙板封闭，室内后墙低于楼芯前沿。
     mount(0, (floors * pitch) / 2, -room, width, floors * pitch, 0.066, m.lining)
     for (let j = 0; j <= columns; j++) {
-      const fin = tall && j % 4 === 0
+      const fin = (tall && j % 3 === 0) || (deep && !curve && j % 2 === 0)
+      if (fin) {
+        const u = j * span - width / 2
+        mount(u - 0.134, (floors * pitch) / 2, 0.125, 0.073, floors * pitch, 0.337, mullion)
+        mount(u + 0.108, (floors * pitch) / 2, 0.224, 0.05, floors * pitch, 0.18, m.steel)
+      }
       mount(
         j * span - width / 2,
         (floors * pitch) / 2,
         0.033,
-        fin ? 0.21 : 0.058,
+        fin ? (deep ? 0.34 : 0.19) : 0.065,
         floors * pitch,
         fin ? 0.48 : 0.097,
         fin ? m.plaster : m.joint
@@ -75,7 +103,22 @@ export function frontage(ctx, kit, m, random) {
     }
     for (let i = 0; i < floors; i++) {
       const h = i * pitch
-      const bright = tall ? i % 5 === 0 : i % 3 === 0
+      const bright = !deep && (tall ? i % 5 === 0 : i % 3 === 0)
+      if (deep) {
+        // 远端塔楼的石材窗套跨越两扇窗。外挑的檐口在下层玻璃上形成实阴影。
+        mount(0, h + 0.29, 0.171, width, 0.53, 0.38, stone)
+        mount(0, h + 0.611, 0.186, width, 0.093, 0.45, mullion)
+        mount(0, h + 3.249, 0.092, width, 0.355, 0.2, spandrel)
+        if (!curve) mount(0, h + 3.287, 0.214, width, 0.049, 0.08, m.steel)
+        if (i === floors - 1) mount(0, h + 3.43, 0.187, width, 0.246, 0.46, stone)
+      } else if (open) {
+        mount(0, h + 0.038, 0.977, width, 0.343, 1.784, m.plaster)
+        mount(0, h + 0.227, 1.814, width, 0.062, 0.081, mullion)
+        mount(0, h + 3.11, 0.065, width, 0.665, 0.147, spandrel)
+      } else if (!curve) {
+        mount(0, h + 3.113, 0.053, width, 0.273, 0.144, spandrel)
+        mount(0, h + 3.279, 0.091, width, 0.043, 0.087, mullion)
+      }
       mount(0, h + 0.073, 0.05, width, 0.146, 0.16, bright ? m.bronze : m.joint)
       mount(0, h + 1.13, 0.033, width, 0.042, 0.075, m.joint)
       mount(0, h + 0.46, 0.02, width, 0.51, 0, m.lining)
@@ -92,7 +135,7 @@ export function frontage(ctx, kit, m, random) {
         mount(0, h + 0.23, 1.56, width, 0.103, 0.075, m.joint)
         for (let j = 0; j < columns; j++) {
           const u = (j + 0.5) * span - width / 2
-          mount(u, h + 0.71, 1.56, span - 0.055, 0.88, 0, m.shade)
+          mount(u, h + 0.71, 1.56, span - 0.055, 0.88, 0, balconyGlass)
           mount(u - span / 2, h + 0.71, 1.56, 0.043, 0.95, 0.06, m.steel)
           if ((i * 5 + j) % 7 === 0) {
             mount(u, h + 0.42, 1.16, span * 0.78, 0.45, 0.4, m.bronze)
@@ -111,13 +154,52 @@ export function frontage(ctx, kit, m, random) {
         const u = (j + 0.5) * span - width * 0.5
         const lit = !curve && i < 10 && random() > (occupied ? 0.72 : 0.96)
         const glass = lit ? m.window : random() > (tall ? 0.55 : 0.81) || open ? m.shade : m.curtain
-        const tinted = !lit && (z < -80 || (!tall && (j % 3 === 1 || i % 4 === 0)))
+        const tinted = !lit && (open || (deep && facade() < 0.41) || (!tall && (j % 3 === 1 || i % 4 === 0)))
         // 临街阅览区成组亮灯，不改变原有幕墙倾角与其他楼栋的灯位序列。
         const interval = open ? 14 : 23
         const lounge = !curve && z > -80 && (i * 7 + j + Math.floor(Math.abs(x))) % interval < 2
-        const panel = mount(u, h + pitch / 2, 0, span, pitch, 0, lounge ? m.window : tinted ? smoke : glass)
+        const panel = mount(
+          u,
+          h + pitch / 2,
+          0,
+          span,
+          pitch,
+          0,
+          lounge || lit ? m.window : tinted ? smoke : !open && (j + 3 * i) % 7 === 2 ? reflector : glass
+        )
+        if (!curve) {
+          // 开启扇的下沿向外推，窗框与玻璃同步倾斜。
+          if (!open && (i * 7 + j * 3) % 11 === 1) {
+            const flap = mount(u, h + 1.894, 0.151, span * 0.879, 1.37, 0, m.shade)
+            flap.rotation.order = 'YXZ'
+            flap.rotation.x = -0.13
+            mount(u, h + 1.211, 0.241, span * 0.887, 0.069, 0.073, mullion)
+            for (const d of [-1, 1])
+              mount(u + d * span * 0.433, h + 1.894, 0.151, 0.04, 1.37, 0.05, mullion).rotation.set(
+                -0.13,
+                angle,
+                0,
+                'YXZ'
+              )
+          }
+          const depth = room * 0.66
+          if (facade() < (deep ? 0.54 : 0.29)) {
+            const drop = 0.25 + facade() * 1.25
+            mount(u, h + 3.11 - drop / 2, -0.212, span * 0.89, drop, 0, facade() < 0.65 ? voile : m.ash)
+            for (let k = 0; k < 4; k++) mount(u, h + 3.08 - (drop * (k + 1)) / 4, -0.19, span * 0.89, 0.043, 0, mullion)
+          }
+          if ((deep && facade() < 0.53) || (open && facade() < 0.54) || (lit && facade() < 0.73)) {
+            mount(u, h + 2.651, -depth, span * 0.73, 0.126, 0, glow)
+            if ((deep || open) && !lit && !lounge)
+              mount(u, h + 2.18, -room + 0.115, span * 0.924, 1.673, 0, facade() < 0.26 ? studio : reading)
+            mount(u - 0.09, h + 1.175, -0.54 * room, span * 0.62, 0.125, 0, stone)
+            mount(u + 0.177, h + 1.411, -0.54 * room, 0.397, 0.372, 0, mullion)
+            mount(u - 0.211, h + 1.33, -0.54 * room, 0.126, 0.22, 0, m.interior)
+          }
+          if (deep && j % 2 === 1) mount(u, h + 1.629, 0.074, span, 0.093, 0.071, mullion)
+        }
         // 同一排玻璃安装角存在细小偏差，画外楼宇的反射在分格处轻微错开。
-        panel.rotation.x = (random() - 0.5) * 0.011
+        panel.rotation.set((random() - 0.5) * 0.022, angle, 0, 'YXZ')
         if (curve) continue
         if (lit || lounge || j % 3 === 0)
           mount(u - span * 0.48, h + 1.74, -0.51 * room, 0.067, 3.06, 0.94 * room, m.ash)
@@ -163,7 +245,7 @@ export function frontage(ctx, kit, m, random) {
             piece(shape, material, [bx, y + lift, bz]).rotation.y = angle + (side < 0 ? -Math.PI / 2 : 0)
           }
           band(slab, m.stone, 0.07)
-          band(balustrade, m.shade, 0.71)
+          band(balustrade, balconyGlass, 0.71)
           band(sill, m.joint, 0.23)
           band(rail, m.steel, 1.2)
           for (let j = 0; j <= 4; j++) {
@@ -219,8 +301,8 @@ export function frontage(ctx, kit, m, random) {
   offices(26, 21, 11, 14)
   offices(-31, 22, 15, 18)
   // 上部从临街裙楼后退，独立的弧面幕墙在拱肋背后形成两层轮廓。
-  tower(-23.5, -111, 13.2, -0.09, 1.55, 9)
-  tower(-29.4, -135, 11.9, 0.2, 1.5, 13)
+  tower(-24.35, -106, 14.5, -0.14, 2.6, 10)
+  tower(-28.5, -137, 12.6, 0.14, 2.1, 15)
   skyline(ctx, kit, m)
 }
 
@@ -228,7 +310,7 @@ export function frontage(ctx, kit, m, random) {
 export function library(ctx, kit, m) {
   const { rod, box, arc, piece } = kit
   const x = -26.68,
-    z = -1.9
+    z = -0.18
   const ring = (r, h) => {
     const points = Array.from({ length: 49 }, (_, j) => [
       x + r * Math.sin((j * Math.PI) / 24),
@@ -240,9 +322,11 @@ export function library(ctx, kit, m) {
   const cylinder = new ctx.three.CylinderGeometry(1, 1, 1, 64)
   const disk = (r, h, y, material) => piece(cylinder, material, [x, y, z], [r, h, r])
   disk(5.65, 0.36, 5.81, m.bronze)
-  disk(5.93, 0.23, 9.03, m.ivory)
+  disk(6.47, 0.184, 9.042, m.ivory)
+  disk(6.39, 0.049, 8.932, m.interior)
   disk(2.26, 0.18, 10.71, m.brass)
   disk(2.04, 4.67, 8.33, m.shelf)
+  for (let i = 0; i < 13; i++) disk(2.185, 0.034, 6.068 + i * 0.363, m.interior)
   disk(3.36, 5.49, 2.925, m.glass)
   disk(2.74, 5.49, 2.925, m.wood)
   disk(4.93, 0.32, 0.33, m.stone)
@@ -264,7 +348,8 @@ export function library(ctx, kit, m) {
       dx = Math.sin(a),
       dz = Math.cos(a)
     const at = (r, y) => [x + r * dx, y, z + r * dz]
-    if (i % 2 === 0) rod(at(5.39, 6), at(5.39, 9), 0.12, m.brass)
+    rod(at(5.39, 6), at(5.39, 9), i % 2 === 0 ? 0.114 : 0.045, m.brass)
+    if (i % 2 === 0) rod(at(5.39, 0.18), at(5.39, 5.69), 0.145, m.plaster)
     if (i % 3 === 0) {
       rod(at(3.81, 6), at(3.81, 6.75), 0.088, m.ash)
       piece(cylinder, m.brass, at(3.81, 6.77), [0.41, 0.064, 0.41])

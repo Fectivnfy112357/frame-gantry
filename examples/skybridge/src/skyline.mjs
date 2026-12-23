@@ -82,8 +82,8 @@ export function skyline(ctx, { box, piece, rod }, m) {
   const tank = new T.CylinderGeometry(0.68, 0.68, 1.47, 10)
   const surface = (color, roughness, metalness) =>
     m.vehicle.clay ? m.plaster : new T.MeshStandardMaterial({ color, roughness, metalness })
-  const walls = [0xb8afa4, 0x736760, 0x778388, 0x9e806d].map((c) => surface(c, 0.84, 0))
-  const sashes = [0x09111a, 0x455762, 0x1a3035, 0x93a1a7, 0xb9a28a].map((c) => surface(c, 0.31, 0.37))
+  const walls = [0xbcb2a6, 0x5b5553, 0x839197, 0xa27d66].map((c) => surface(c, 0.84, 0))
+  const sashes = [0x09111a, 0x404a52, 0x1a242d, 0x82898b, 0xab9988].map((c) => surface(c, 0.31, 0.37))
   const reveal = surface(0x16181f, 0.72, 0.09)
   const trim = surface(0xbcc1c0, 0.57, 0.24)
   // 接续主街的路基。地块顶面接零标高，路面微抬，留到第一排住宅前。
@@ -141,6 +141,11 @@ export function skyline(ctx, { box, piece, rod }, m) {
         if (loggia) {
           for (const sign of [-1, 1]) mount(u + sign * (span / 2 - 0.11), h / 2, 0.43, 0.2, h, 0.86, wall)
         } else if (style === 2) mount(u - span / 2 + 0.11, h / 2, 0.13, 0.17, h, 0.26, m.plaster)
+        const exposed = !side || side * x < 0
+        if (exposed && z > -365 && !loggia) {
+          mount(u - span / 2 + 0.07, h / 2, 0.168, 0.127, h, 0.36, style === 1 ? reveal : trim)
+          mount(u - span / 2 + 0.159, h / 2, 0.34, 0.093, h, 0, reveal)
+        }
         for (let k = 0; k < floors; k++) {
           const y = pitch * k
           const mid = y + 2.59 - height / 2
@@ -170,6 +175,12 @@ export function skyline(ctx, { box, piece, rod }, m) {
           if (!side || z > -280) {
             mount(u, mid + 0.18, 0.072, frame, 0.081, 0, trim)
             if (random() < 0.39) mount(u, y + 2.25, 0.083, frame - 0.19, 0.33, 0, random() < 0.5 ? m.ash : m.plaster)
+          }
+          if (exposed && z > -365 && !loggia) {
+            mount(u, mid - height / 2 - 0.035, 0.161, frame + 0.11, 0.107, 0.323, trim)
+            mount(u, mid - height / 2 - 0.167, 0.071, frame + 0.089, 0.15, 0, reveal)
+            if (style === 1 || style === 3)
+              mount(u, y + 2.771, 0.1, span - 0.15, 0.193, 0, style === 1 ? m.lining : m.ash)
           }
           if (loggia) {
             mount(u, y + 0.1, 0.57, span, 0.2, 1.14, wall)
@@ -215,17 +226,19 @@ export function skyline(ctx, { box, piece, rod }, m) {
   // 近两排不封住车道，中心留低，较高的住宅沿远街两端集中。
   apartment(-32, -209, 9, 6, 1, 0.18)
   apartment(-27, -250, 9.2, 6, 2, 0.09)
-  apartment(-26, -283, 12.1, 9, 3, 0.27)
+  apartment(-26, -283, 12.1, 8, 3, 0.27)
   apartment(-20, -324, 12, 7, 0, -0.17)
   apartment(-20, -215, 10.4, 4, 1, 0.31)
   apartment(-5, -242, 14, 4, 2, -0.1)
-  apartment(-7, -375, 9.6, 7, 1, 0.19)
+  apartment(-7, -375, 9.6, 11, 1, 0.19)
   apartment(7, -304, 11, 7, 2, -0.24)
   apartment(11, -352, 12.5, 8, 1, 0.09)
-  apartment(26, -273, 11.2, 10, 0, -0.15)
+  apartment(26, -273, 11.2, 9, 0, -0.15)
   apartment(20, -248, 9.4, 5, 3, 0.3)
   apartment(38, -239, 10, 6, 1, 0.1)
   apartment(52, -330, 14, 10, 3, -0.08)
+  apartment(41, -308, 10.5, 11, 1, 0.28)
+  apartment(12, -393, 9.5, 10, 2, -0.16)
   apartment(26, -195, 9.8, 4, 2, -0.24)
   for (let j = 0; j < 12; j++)
     apartment(-62 + j * 14, -407 - (j % 3) * 23, 12, 5 + ((j * 3) % 4), j % 4, 0.14 * ((j % 3) - 1))

@@ -54,10 +54,10 @@ export function palette(ctx, clay) {
     joint: standard(0x43434b, 0.31, 0.74),
     paper: new T.MeshStandardMaterial({ color: 0xffe6bd, side: T.DoubleSide, roughness: 0.67 }),
     glass: new T.MeshPhysicalMaterial({
-      color: 0xc4e4df,
-      roughness: 0.04,
-      transmission: 0.95,
-      ior: 1.5,
+      color: 0xf4f6f5,
+      roughness: 0.018,
+      transmission: 0.989,
+      ior: 1.45,
       thickness: 0.04
     }),
     office: standard(0x667686, 0.18, 0.83),
@@ -78,8 +78,8 @@ export function palette(ctx, clay) {
     saffron: standard(0xe39d23),
     coat: standard(0xb63122),
     mint: standard(0x33696d),
-    leaf: standard(0x686d2f),
-    pine: standard(0x303f23),
+    leaf: standard(0x80823e),
+    pine: standard(0x435127),
     olive: standard(0x989436),
     gold: standard(0xbd7c25),
     rose: standard(0xd58a91),
@@ -119,11 +119,11 @@ function curtainWall(T) {
   const coating = (color) =>
     new T.MeshPhysicalMaterial({
       color,
-      metalness: 0.53,
-      transmission: 0.81,
+      metalness: 0.382,
+      transmission: 0.88,
       thickness: 0,
       ior: 1.54,
-      roughness: 0.047,
+      roughness: 0.035,
       clearcoat: 0.78,
       clearcoatRoughness: 0.045
     })
@@ -145,10 +145,10 @@ export function twilight(ctx, scene, mode) {
   const T = ctx.three
   const { texture, sunDirection } = ctx.scene3d.environment.sky({
     width: 2048,
-    zenith: [0.4, 0.7, 1.22],
+    zenith: [0.46, 0.63, 1.02],
     horizon: [2.35, 1.6, 1.18],
     horizonWidthDeg: 10,
-    ground: [0.12, 0.11, 0.105],
+    ground: [0.15, 0.125, 0.103],
     sun: { elevation: 18, azimuth: 18, radiusDeg: 0.27, disc: [0, 0, 0], halo: [2.2, 1.33, 0.75] },
     clouds: {
       seed: 619,
@@ -161,8 +161,8 @@ export function twilight(ctx, scene, mode) {
     }
   })
   scene.background = scene.environment = texture
-  const sun = new T.DirectionalLight(0xffe9cd, 2.55)
-  scene.environmentIntensity = 0.8
+  const sun = new T.DirectionalLight(0xffe9cd, 2.81)
+  scene.environmentIntensity = 0.945
   sun.position.fromArray(sunDirection).multiplyScalar(60)
   if (mode !== 'trace') {
     // 正交投影覆盖桥面、近景车道和两侧楼梯。同一帧的像素扰动共用这张灯光深度图。

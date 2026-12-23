@@ -1,8 +1,60 @@
 import { workshop } from './workshop.mjs'
 import { shell, chassis } from './coachwork.mjs'
 
+// 低地板客车的驾驶区位于行进方向左侧。玻璃用单片，车门的上半部共用侧窗。
+function saloon({ box, rod, beam, oval }, m) {
+  const v = m.vehicle
+  box([0, 2.844, 0], [2.31, 0.045, 10.95], v.headrest)
+  for (const side of [-1, 1]) {
+    const x = side * 0.59
+    box([x, 2.805, 0], [0.08, 0.035, 10.72], v.strip)
+    rod([x, 2.55, -5.3], [x, 2.55, 5.29], 0.039, v.handrail)
+    for (let i = 0; i < 9; i++) {
+      const z = -4.68 + i * 1.09
+      if (side > 0 && Math.abs(z + 1.51) < 0.7) continue
+      box([side * 0.825, 1.616, z], [0.52, 0.108, 0.45], v.upholstery)
+      const back = z - 0.22
+      box([side * 0.825, 1.865, back], [0.515, 0.583, 0.118], v.upholstery).rotation.x = -0.13
+      box([side * 0.825, 2.116, back - 0.04], [0.43, 0.103, 0.135], v.headrest)
+      rod([x, 1.35, back - 0.09], [x, 2.83, back - 0.09], 0.035, v.handrail)
+      if (i % 3 === 0) {
+        beam([x, 2.55, z], [x, 2.35, z - 0.07], [0.023, 0.024], v.headrest)
+        beam([x, 2.55, z], [x, 2.35, z + 0.07], [0.023, 0.024], v.headrest)
+        rod([x, 2.35, z - 0.07], [x, 2.35, z + 0.07], 0.032, v.handrail)
+      }
+    }
+    box([side * 1.13, 2.67, 0], [0.17, 0.22, 11.09], v.upholstery)
+    box([side * 1.015, 2.64, 0], [0.038, 0.055, 10.99], v.strip)
+  }
+  box([-0.59, 1.495, 5.19], [1.06, 0.223, 0.5], v.upholstery)
+  box([-0.61, 1.625, 5.135], [0.51, 0.117, 0.22], v.frame)
+  box([-0.611, 1.684, 5.136], [0.46, 0.04, 0.146], v.instruments)
+  for (let i = 0; i < 6; i++)
+    box([-0.833 + i * 0.079, 1.715, 5.17], [0.033, 0.018, 0.019], i === 1 ? v.marker : v.chrome)
+  box([-0.19, 1.778, 5.13], [0.163, 0.12, 0.067], v.instruments).rotation.y = 0.34
+  box([0.39, 1.55, 5.05], [0.33, 0.48, 0.31], v.upholstery)
+  box([0.39, 1.82, 5.05], [0.218, 0.06, 0.268], v.handrail)
+  rod([0.29, 1.31, 4.34], [0.29, 2.832, 4.34], 0.042, v.handrail)
+  rod([-0.13, 1.31, 4.02], [-0.13, 2.832, 4.02], 0.04, v.handrail)
+  box([-0.61, 1.76, 4.26], [0.54, 0.81, 0.15], v.frame)
+  oval([-0.61, 1.835, 4.51], [0.511, 0.604, 0.344], v.upholstery)
+  oval([-0.61, 2.158, 4.54], [0.218, 0.275, 0.217], m.skin)
+  oval([-0.61, 2.247, 4.53], [0.23, 0.145, 0.244], m.rubber)
+  for (const s of [-1, 1]) {
+    rod([-0.61 + s * 0.2, 1.955, 4.54], [-0.61 + s * 0.23, 1.749, 4.745], 0.117, v.upholstery)
+    rod([-0.61 + s * 0.23, 1.749, 4.745], [-0.61 + s * 0.15, 1.811, 4.96], 0.078, m.skin)
+  }
+  for (let i = 0; i < 12; i++) {
+    const rim = (a) => [-0.61 + 0.206 * Math.cos(a), 1.73 + 0.147 * Math.sin(a), 4.97 - 0.115 * Math.sin(a)]
+    rod(rim((i * Math.PI) / 6), rim(((i + 1) * Math.PI) / 6), 0.032, m.rubber)
+  }
+}
+
 function bus(ctx, m) {
-  const { box, beam, rod, oval, piece, finish } = workshop(ctx)
+  const kit = workshop(ctx)
+  const { box, beam, rod, oval, piece, finish } = kit
+  const pane = new ctx.three.PlaneGeometry()
+  saloon(kit, m)
   const v = m.vehicle
   piece(
     shell(
@@ -50,12 +102,17 @@ function bus(ctx, m) {
   )
   box([0, 0.806, 0], [2.03, 0.23, 11.21], m.rubber)
   box([0, 1.32, 0], [2.4, 0.06, 11.22], v.frame)
-  box([0, 2.03, 5.64], [2.29, 1.78, 0.048], v.window).rotation.x = -0.075
-  box([0, 2.01, -5.627], [2.31, 1.78, 0.055], v.window)
+  piece(pane, v.windscreen, [0, 2.036, 5.642], [2.32, 1.699, 1]).rotation.x = -0.075
+  piece(pane, v.saloon, [0, 2.088, -5.62], [2.31, 1.545, 1]).rotation.y = Math.PI
+  box([0, 1.253, 5.706], [2.312, 0.18, 0.033], v.frame)
+  box([0, 1.139, 5.704], [2.261, 0.037, 0.027], v.chrome)
+  box([0, 2.898, 5.616], [2.294, 0.038, 0.04], v.chrome)
+  box([0, 2.432, 5.587], [2.262, 0.042, 0.05], v.frame)
+  box([0, 1.426, 5.5], [2.232, 0.032, 0.034], v.chrome)
   box([0, 1.38, 5.26], [2.27, 0.13, 0.52], v.frame)
   box([0, 2.685, 5.635], [2.24, 0.407, 0.081], v.frame)
   box([0, 0.39, 5.6], [2.27, 0.244, 0.18], v.blue)
-  box([0, 0.52, 5.694], [0.46, 0.134, 0.018], m.mint)
+  plate(box, v, 0.52, 5.704, 1)
   box([0, 0.758, 5.652], [0.89, 0.214, 0.049], m.joint)
   for (let j = 0; j < 3; j++) box([0, 0.698 + 0.055 * j, 5.68], [0.82, 0.015, 0.018], v.chrome)
   // 彩色分区与点阵车次牌。
@@ -73,7 +130,12 @@ function bus(ctx, m) {
       box([-0.088 + 0.222 * j, 2.75 - k * 0.061, 5.688], [0.12 + 0.025 * (k % 2), 0.033, 0.02], m.lamp)
   for (const sign of [-1, 1]) {
     const x = sign * 1.217
-    box([x, 2.088, 0], [0.067, 1.545, 11.19], v.window)
+    piece(pane, v.saloon, [sign * 1.24, 2.088, 0], [11.19, 1.545, 1]).rotation.y = (sign * Math.PI) / 2
+    box([sign * 1.253, 2.445, 0], [0.029, 0.043, 11.16], v.frame)
+    box([sign * 1.253, 1.334, 0], [0.03, 0.066, 11.18], v.frame)
+    box([sign * 1.252, 1.265, 0], [0.019, 0.017, 11.125], v.chrome)
+    beam([sign * 1.135, 1.259, 5.703], [sign * 1.135, 2.88, 5.58], [0.091, 0.104], v.frame)
+    for (const z of [-4.44, -2.48, 0.432, 2.42, 4.315]) box([sign * 1.255, 2.531, z], [0.034, 0.039, 0.179], v.chrome)
     box([x, 2.802, 0], [0.071, 0.14, 11.14], v.frame)
     for (const [a, b] of [
       [-5.51, -4.205],
@@ -89,15 +151,13 @@ function bus(ctx, m) {
     }
     for (const z of [-5.58, 5.545]) box([x, 2.08, z], [0.092, 1.62, 0.141], v.frame)
     for (let i = -5; i <= 5; i++) box([sign * 1.254, 2.09, i * 0.972], [0.032, 1.58, 0.058], v.frame)
-    for (let i = 0; i < 8; i++) {
-      const z = -4.68 + i * 1.09
-      box([sign * 0.802, 1.42, z], [0.51, 0.29, 0.49], m.joint)
-      box([sign * 0.802, 1.682, z - 0.235], [0.5, 0.64, 0.114], m.joint).rotation.x = -0.09
-      rod([sign * 0.557, 1.35, z - 0.33], [sign * 0.557, 2.83, z - 0.33], 0.026, m.yellow)
+    for (const z of [-4.31, -2.69, -0.23, 2.646, 4.141]) {
+      box([sign * 1.261, 0.789, z], [0.02, 0.034, 0.129], v.marker)
+      box([sign * 1.261, 0.556, z], [0.023, 0.058, 0.182], v.chrome)
     }
     if (sign > 0)
       for (const z of [-1.51, 4.61]) {
-        box([1.269, 1.496, z], [0.041, 2.375, 1.126], v.window)
+        box([1.269, 0.82, z], [0.041, 1.03, 1.126], v.frame)
         for (const d of [-0.546, 0, 0.546]) box([1.303, 1.496, z + d], [0.035, 2.375, 0.048], v.frame)
       }
     box([sign * 0.893, 0.77, 5.646], [0.439, 0.2, 0.077], v.frame)
@@ -109,9 +169,19 @@ function bus(ctx, m) {
     rod([sign * 1.17, 2.731, 5.17], [sign * 1.53, 2.627, 5.844], 0.052, m.joint)
     oval([sign * 1.53, 2.42, 5.844], [0.237, 0.433, 0.158], m.rubber)
   }
+  for (const z of [2.33, 3.65]) {
+    box([0, 3.094, z], [1.21, 0.092, 0.879], v.pearl)
+    for (let i = -4; i <= 4; i++) box([0, 3.15, z + i * 0.072], [0.87, 0.023, 0.029], m.joint)
+  }
   box([0, 3.128, -1], [1.643, 0.202, 4.24], m.steel)
   for (let i = 0; i < 18; i++) box([0, 3.241, -2.79 + i * 0.18], [1.345, 0.029, 0.057], m.joint)
   return chassis(ctx, finish(), m, true, true)
+}
+
+function plate(box, v, y, z, face) {
+  box([0, y, z], [0.47, 0.146, 0.023], v.frame)
+  box([0, y, z + face * 0.014], [0.436, 0.124, 0.01], v.plate)
+  for (let i = -3; i <= 3; i++) box([i * 0.054, y, z + face * 0.021], [0.021, 0.061, 0.006], v.frame)
 }
 
 function sedan(ctx, m, finish, headlights = false) {
@@ -119,6 +189,13 @@ function sedan(ctx, m, finish, headlights = false) {
   const { piece, box, beam, oval } = kit
   const v = m.vehicle
   const paint = v[finish]
+  // 前灯沿引擎盖相邻截面连续转弯，避免从侧前方看见日行灯悬在翼子板外。
+  const nose = [
+    [2.023, 0.902, 0.194, 0.812],
+    [2.153, 0.841, 0.198, 0.755],
+    [2.267, 0.742, 0.213, 0.691],
+    [2.329, 0.609, 0.238, 0.645]
+  ]
   const rear = -1.45,
     front = 1.43
   const arch = (z, high) => [
@@ -144,8 +221,8 @@ function sedan(ctx, m, finish, headlights = false) {
         [-0.67, 0.94, 0.174, 0.946],
         [0.49, 0.94, 0.174, 0.928],
         ...arch(front, 0.921),
-        [2.064, 0.883, 0.195, 0.789],
-        [2.267, 0.742, 0.213, 0.691],
+        [1.928, 0.939, 0.198, 0.849],
+        ...nose,
         [2.359, 0.537, 0.251, 0.612],
         [2.379, 0, 0.439, 0.439]
       ],
@@ -192,6 +269,24 @@ function sedan(ctx, m, finish, headlights = false) {
   box([0, 0.351, 0], [1.413, 0.326, 4.51], m.rubber)
   box([0, 0.944, -0.197], [1.535, 0.048, 2.535], v.frame)
   box([0, 1.004, 0.706], [1.439, 0.088, 0.389], m.joint)
+  function contourBonnet(side) {
+    const line = [
+      [0.53, 0.92, 1.16],
+      [0.558, 0.908, 1.43],
+      [0.615, 0.867, 1.825],
+      [0.645, 0.793, 2.023],
+      [0.575, 0.739, 2.153],
+      [0.468, 0.684, 2.267],
+      [0.367, 0.642, 2.329],
+      [0, 0.621, 2.359]
+    ]
+    for (let i = 1; i < line.length; i++) {
+      const [x, y, z] = line[i - 1],
+        [u, v, w] = line[i]
+      beam([side * x, y, z], [side * u, v, w], [0.013, 0.012], i < 4 ? paint : m.joint)
+    }
+  }
+  box([0, 0.581, 2.37], [0.106, 0.049, 0.025], v.chrome)
   for (const s of [-1, 1]) {
     for (const z of [-0.896, 0.144]) {
       box([s * 0.39, 1.046, z], [0.446, 0.282, 0.137], m.joint).rotation.x = -0.135
@@ -204,18 +299,96 @@ function sedan(ctx, m, finish, headlights = false) {
     beam([s * 0.676, 1.382, -0.913], [s * 0.689, 1.451, -0.344], [0.034, 0.037], paint)
     beam([s * 0.689, 1.451, -0.344], [s * 0.668, 1.396, 0.375], [0.034, 0.037], paint)
     beam([s * 0.916, 0.233, -1.048], [s * 0.916, 0.233, 1.038], [0.056, 0.045], v.frame)
-    for (const z of [-0.83, 0.38]) box([s * 0.904, 0.792, z], [0.039, 0.026, 0.187], v.chrome)
+    contourBonnet(s)
     beam([s * 0.798, 0.973, 0.648], [s * 0.983, 1.011, 0.644], [0.055, 0.047], v.frame)
     oval([s * 0.984, 1.039, 0.654], [0.235, 0.129, 0.214], paint)
     oval([s * 0.984, 1.039, 0.584], [0.187, 0.091, 0.078], v.chrome)
+    // 窗沿包边、车门分缝与下部折线沿侧围收口。
+    const contour = (points, width, mat) => {
+      for (let i = 1; i < points.length; i++) {
+        const side = ([x, y, z]) => [s * x, y, z]
+        beam(side(points[i - 1]), side(points[i]), [width, width], mat)
+      }
+    }
+    contour(
+      [
+        [0.879, 0.878, -1.59],
+        [0.91, 0.868, -0.85],
+        [0.909, 0.847, 0.62],
+        [0.888, 0.836, 1.262]
+      ],
+      0.022,
+      v.chrome
+    )
+    contour(
+      [
+        [0.835, 0.956, -1.63],
+        [0.696, 1.376, -0.918],
+        [0.663, 1.463, -0.42],
+        [0.674, 1.411, 0.347],
+        [0.823, 0.943, 1.135]
+      ],
+      0.024,
+      v.chrome
+    )
+    contour(
+      [
+        [0.947, 0.609, -1.066],
+        [0.942, 0.579, 0.577],
+        [0.961, 0.598, 1.026]
+      ],
+      0.018,
+      paint
+    )
+    for (const z of [-0.205, 0.869])
+      contour(
+        [
+          [0.899, 0.854, z],
+          [0.933, 0.68, z],
+          [0.932, 0.479, z - 0.028],
+          [0.907, 0.226, z - 0.046]
+        ],
+        0.014,
+        v.frame
+      )
+    for (const z of [-0.773, 0.33]) box([s * 0.934, 0.739, z], [0.026, 0.038, 0.162], v.chrome)
+    contour(
+      [
+        [0.799, 0.952, -1.67],
+        [0.734, 0.945, -2.201],
+        [0.624, 0.867, -2.354],
+        [0.605, 0.795, -2.396]
+      ],
+      0.012,
+      v.frame
+    )
+    contour(
+      [
+        [0.062, 0.865, -2.367],
+        [0.532, 0.864, -2.367],
+        [0.864, 0.863, -2.223]
+      ],
+      0.026,
+      v.chrome
+    )
+    box([s * 0.59, 0.348, -2.367], [0.376, 0.033, 0.057], v.chrome)
+    beam([s * 0.831, 0.811, -2.336], [s * 0.914, 0.831, -2.18], [0.047, 0.054], v.stop)
+    beam([s * 0.468, 0.675, -2.418], [s * 0.822, 0.709, -2.313], [0.048, 0.041], v.ruby)
     // 近光透镜、内侧反射碗、上沿日行条和外侧方向灯各自保留几何。
-    const strip = (y, offset, thickness, height, material) =>
-      beam([s * 0.488, y, 2.302 + offset], [s * 0.866, y + 0.073, 2.047 + offset], [thickness, height], material)
-    strip(0.631, 0, 0.118, 0.122, v.frame)
-    strip(0.642, 0.063, 0.073, 0.086, v.lens)
-    strip(0.674, 0.104, 0.027, 0.025, v.running)
-    oval([s * 0.676, 0.669, 2.227], [0.122, 0.087, 0.089], v.dipped)
-    oval([s * 0.846, 0.732, 2.119], [0.054, 0.038, 0.077], v.marker)
+    const lamp = nose.map(([z, r, low, high]) => [r * 0.927, low + (high - low) * 0.879, z])
+    contour(lamp, 0.089, v.frame)
+    contour(
+      lamp.map(([x, y, z]) => [x + 0.017, y + 0.021, z + 0.018]),
+      0.059,
+      v.lens
+    )
+    contour(
+      lamp.map(([x, y, z]) => [x + 0.009, y + 0.052, z + 0.013]),
+      0.023,
+      v.running
+    )
+    oval([s * 0.717, 0.65, 2.28], [0.078, 0.048, 0.061], v.dipped)
+    oval([s * 0.851, 0.757, 2.04], [0.041, 0.028, 0.049], v.marker)
     beam([s * 0.67, 0.286, 2.197], [s * 0.843, 0.424, 2.078], [0.076, 0.081], v.frame)
     beam([s * 0.487, 0.744, -2.399], [s * 0.855, 0.796, -2.289], [0.078, 0.102], v.ruby)
     beam([s * 0.488, 0.752, -2.445], [s * 0.858, 0.807, -2.328], [0.036, 0.036], v.stop)
@@ -223,10 +396,12 @@ function sedan(ctx, m, finish, headlights = false) {
     box([s * 0.681, 0.292, -2.394], [0.165, 0.029, 0.012], v.ruby)
   }
   box([0, 0.331, 2.359], [1.02, 0.112, 0.035], v.frame)
-  box([0, 0.491, 2.389], [0.442, 0.127, 0.019], m.mint)
-  box([0, 0.514, -2.419], [0.458, 0.129, 0.022], m.mint)
+  plate(box, v, 0.491, 2.389, 1)
+  plate(box, v, 0.514, -2.419, -1)
   box([0, 0.274, -2.388], [1.308, 0.103, 0.079], v.frame)
-  box([0, 0.626, -2.422], [0.089, 0.047, 0.012], v.chrome)
+  box([0, 0.626, -2.422], [0.115, 0.065, 0.019], v.chrome)
+  box([0, 0.286, -2.4], [1.566, 0.017, 0.05], v.chrome)
+  box([0, 0.766, -2.414], [1.084, 0.079, 0.033], finish === 'black' ? v.ruby : paint)
   if (finish === 'black') box([0, 0.751, -2.424], [1.026, 0.028, 0.035], v.stop)
   return chassis(ctx, kit.finish(), m, false, headlights)
 }
@@ -251,9 +426,9 @@ export function traffic(ctx, scene, m) {
       roll(arcLength)
     })
   }
-  lane(bus(ctx, m), -6.3, 0, 6)
-  lane(sedan(ctx, m, 'pearl'), -2.76, 19, 8)
-  lane(sedan(ctx, m, 'black'), 2.71, 12, -9.5)
+  lane(bus(ctx, m), -6.3, 0.28, 6)
+  lane(sedan(ctx, m, 'pearl'), -2.56, 19.82, 8)
+  lane(sedan(ctx, m, 'black'), 2.71, 11.1, -9.5)
   lane(sedan(ctx, m, 'silver'), 6.2, -3, -8.5)
   lane(sedan(ctx, m, 'champagne'), 9.8, -15, -7)
   lane(sedan(ctx, m, 'silver'), 2.75, -24, -7.5)

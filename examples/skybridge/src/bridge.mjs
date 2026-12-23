@@ -18,7 +18,11 @@ function finishRib(T, mesh, point, stations, clay) {
     let t = p.x / stations.at(-1)[0]
     for (let k = 0; k < 3; k++) {
       center.fromArray(point(t))
-      tangent.fromArray(point(t + 0.5)).sub(offset.fromArray(point(t - 0.5)))
+      const epsilon = 0.0001
+      tangent
+        .fromArray(point(t + epsilon))
+        .sub(offset.fromArray(point(t - epsilon)))
+        .multiplyScalar(0.5 / epsilon)
       t += offset.subVectors(p, center).dot(tangent) / tangent.lengthSq()
     }
     offset.subVectors(p, center.fromArray(point(t))).normalize()
@@ -39,6 +43,8 @@ export function bridge(ctx, kit, m) {
     ? m.ivory
     : new T.MeshStandardMaterial({ color: 0xe7dfd8, roughness: 0.53, metalness: 0.19, vertexColors: true })
   const seam = clay ? m.ivory : new T.MeshStandardMaterial({ color: 0xa29b93, roughness: 0.47, metalness: 0.36 })
+  const glazing = m.glass.clone()
+  glazing.side = T.DoubleSide
   const collar = new T.CylinderGeometry(0.342, 0.342, 0.021, 32, 1, true)
   const lens = clay
     ? m.ivory
@@ -46,26 +52,26 @@ export function bridge(ctx, kit, m) {
   const stairCenter = 16.65,
     railOffset = 1.14,
     pier = 14.9
-  // 梯梁内缘在 |x|=15.35。拱脚落在桥墩外挑的横梁上，连同承座最外缘止于 15.19。
-  const springX = 14.64,
-    springY = 5.96,
-    springZ = 3.67
+  // 四次项让拱肋在桥面以下迅速收陡。承座最外侧止于 15.26 米，梯梁内缘为 15.35 米。
+  const springX = 14.78,
+    springY = 0.42,
+    springZ = 4.91
   box([0, 5.8, 0], [42, 0.4, 6], m.stone)
   for (const side of [-1, 1]) {
     const z = 3.12 * side
-    const crownY = side > 0 ? 15.35 : 14.19
+    const crownY = side > 0 ? 14.64 : 13.72
     const crownZ = side > 0 ? 4.02 : 5.12
     const point = (t) => [
       t * springX,
-      crownY - (crownY - springY) * t * t,
+      crownY - (crownY - springY) * t * t * (0.37 + 0.63 * t * t),
       side * (crownZ - (crownZ - springZ) * t * t)
     ]
     for (const end of [-1, 1]) {
       const x = end * springX
-      box([x, 5.44, side * 2.8], [1.1, 0.36, 2.74], m.ivory)
-      rod([end * pier, 3.62, side * 1.9], [x, 5.42, side * springZ], 0.38, m.ivory)
-      box([x, 5.69, side * springZ], [0.98, 0.14, 0.95], m.steel)
-      box([x, springY, side * springZ], [0.8, 0.4, 0.8], m.ivory)
+      box([x, 0.3, side * springZ], [0.96, 0.28, 1.16], m.stone)
+      box([x, 0.463, side * springZ], [0.894, 0.061, 1.03], m.steel)
+      for (const dx of [-0.373, 0.373])
+        for (const dz of [-0.41, 0.41]) box([x + dx, 0.528, side * springZ + dz], [0.079, 0.094, 0.079], m.joint)
     }
     const stations = Array.from({ length: 121 }, (_, i) => point(i / 60 - 1))
     finishRib(T, arc(stations, 0.67, enamel), point, stations, clay)
@@ -78,8 +84,8 @@ export function bridge(ctx, kit, m) {
       sleeve.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...worldTangent))
     }
     for (let i = -7; i <= 7; i++) {
-      const a = point(i / 8),
-        b = [a[0] + 0.75, 5.8, z]
+      const a = point(i / 9.5),
+        b = [a[0] + (side > 0 ? 0.88 : -0.37), 5.8, z]
       rod(a, b, 0.065, m.joint)
       rod(b, [b[0], 6.16, b[2]], 0.12, m.steel)
     }
@@ -112,7 +118,9 @@ export function bridge(ctx, kit, m) {
         0.047,
         m.joint
       )
-      box([(left + right) / 2, 6.52, edge], [right - left, 0.94, 0.039], m.glass)
+      const length = right - left
+      piece(new T.PlaneGeometry(length, 0.94), glazing, [(left + right) / 2, 6.52, edge])
+      for (const y of [6.07, 6.984]) box([(left + right) / 2, y, edge], [length, 0.035, 0.054], m.steel)
     }
     for (const x of [-outside, -inside, inside, outside])
       beam([x, 7.1, edge], [x, 7.05, side * 3], [0.046, 0.046], m.steel)
@@ -120,7 +128,7 @@ export function bridge(ctx, kit, m) {
   // 波浪膜顶和卷边采用同一条母线，避免独立放样导致漏光缝。
   const roof = (u, v) => [
     26 * u - 13,
-    8.92 +
+    8.69 +
       0.31 * Math.cos(6 * Math.PI * u) +
       0.39 * Math.sin(Math.PI * v) +
       0.16 * Math.sin(4 * Math.PI * u + 0.68 * v),
@@ -157,23 +165,62 @@ export function bridge(ctx, kit, m) {
     }
     const x = stairCenter * s
     for (const d of [-1, 1]) {
-      const a = [x, 0.18, d * 15],
-        b = [x, 3.1, d * 9.4],
+      // 东南梯的下半段沿街角折向广场，平台两侧分别对准上下梯段。
+      const corner = s > 0 && d > 0
+      const a = corner ? [x + 6.81, 0.18, 9.2] : [x, 0.18, d * 15],
+        b = corner ? [x + 1.21, 3.1, 9.2] : [x, 3.1, d * 9.4],
         c = [x, 3.1, d * 8],
         e = [x, 6, d * 3]
       stairs(a, b, 2.34, 17, m.stone)
       stairs(c, e, 2.34, 17, m.stone)
-      box([x, 2.99, d * 8.7], [2.42, 0.22, 1.4], m.stone)
-      rod([x, 0.12, d * 8.7], [x, 3, d * 8.7], 0.28, m.steel)
-      for (const edge of [-1, 1]) {
-        const path = [a, b, c, e].map(([, y, z]) => [x + edge * railOffset, y, z])
+      const landingZ = corner ? 9.2 : d * 8.7
+      box([x, 2.99, landingZ], [2.42, 0.22, corner ? 2.4 : 1.4], m.stone)
+      rod([x, 0.12, landingZ], [x, 3, landingZ], 0.28, m.steel)
+      function balustrade(path) {
         rail(path, 1.05, 0.8, 0.046, m.steel)
-        for (let i = 0; i < 3; i++) beam(path[i], path[i + 1], [0.32, 0.135], m.ivory)
+        for (let i = 1; i < path.length; i++) {
+          const p = path[i - 1],
+            q = path[i]
+          beam(p, q, [0.32, 0.135], m.ivory)
+          const pane = ctx.scene3d.geom.parametric({
+            segments: [1, 1],
+            position(u, v) {
+              return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u + 0.114 + v * 0.847, p[2] + (q[2] - p[2]) * u]
+            }
+          })
+          piece(pane.geometry, glazing)
+          for (const h of [0.19, 0.973]) beam([p[0], p[1] + h, p[2]], [q[0], q[1] + h, q[2]], [0.044, 0.04], m.steel)
+        }
+      }
+      for (const edge of [-1, 1]) {
+        const dx = edge * railOffset
+        if (corner) {
+          balustrade([
+            [a[0], a[1], landingZ + dx],
+            [b[0], b[1], landingZ + dx]
+          ])
+          const landing =
+            edge < 0
+              ? [
+                  [x + 1.21, 3.1, landingZ + railOffset],
+                  [x + dx, 3.1, landingZ + railOffset]
+                ]
+              : []
+          balustrade([...landing, [x + dx, 3.1, c[2]], [x + dx, 6, e[2]]])
+        } else balustrade([a, b, c, e].map(([, y, z]) => [x + dx, y, z]))
       }
     }
     const lift = 19.55 * s
     box([lift, 4, 0], [2.8, 8, 3.52], m.glass)
     for (const dx of [-1.41, 1.41]) for (const z of [-1.78, 1.78]) box([lift + dx, 4, z], [0.112, 8.05, 0.12], m.joint)
+    for (const dx of [-1.12, 1.12]) {
+      for (const dz of [-1.43, 1.43]) box([lift + dx, 3.98, dz], [0.076, 7.98, 0.079], m.steel)
+      for (const dz of [-0.33, 0.33]) box([lift + dx, 3.98, dz], [0.08, 7.94, 0.038], m.joint)
+    }
+    for (const y of [1.1, 3.1, 5.05, 7.1]) box([lift, y, 1.797], [2.83, 0.039, 0.074], m.steel)
+    box([lift, 1.409, 1.762], [1.64, 2.42, 0.086], m.office)
+    box([lift, 1.409, 1.821], [0.051, 2.42, 0.021], m.joint)
+    box([lift + 1.05, 1.65, 1.828], [0.281, 0.51, 0.039], m.legend)
     for (const y of [0.2, 2, 4, 6, 8]) box([lift, y, 0], [2.98, 0.1, 3.73], m.steel)
     for (const dx of [-0.62, 0.62]) box([lift + dx, 6.98, 1.69], [1.2, 1.9, 0.09], m.office)
     box([lift, 7.85, 1.81], [2, 0.075, 0.05], m.lamp)
@@ -381,7 +428,9 @@ export function pedestrians(kit, m) {
   const treadTop = 3.1 + ((6 - 3.1) * 11) / 17
   const treadCenter = 8 - ((8 - 3) * 10.5) / 17
   person(-16.65, treadTop - (0.065 - 0.06) * scale, treadCenter + 0.066 * scale, Math.PI, 1.68, red, 0, true)
-  person(16.63, 3.1, 8.6, 0, 1.8, wool, 0.134, false)
+  person(16.63, 3.1, 9.68, 0, 1.8, wool, 0.134, false)
   person(-13.8, 0.18, 4, 0.61, 1.68, sage, 0.157, true)
-  person(-14.3, 0.18, -1.6, -0.17, 1.82, navy, 0.197, false)
+  person(-14.31, 0.18, -1.17, -0.17, 1.82, navy, 0.197, false)
+  person(-18.51, 0.18, 7.03, 2.82, 1.76, navy, 0.202, true)
+  person(-18.98, 0.18, 7.05, 2.91, 1.62, sand, 0.16, false)
 }

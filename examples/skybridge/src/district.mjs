@@ -1,4 +1,5 @@
 import { frontage, library } from './frontage.mjs'
+import { sidewalk } from './streetscape.mjs'
 import { foliage } from './foliage.mjs'
 const tau = 2 * Math.PI
 
@@ -7,15 +8,17 @@ export function district(ctx, kit, m, random) {
   box([0, -0.12, -78], [380, 0.2, 244], m.stone)
   box([0, -0.041, -80], [24, 0.082, 244], m.road)
   for (const s of [-1, 1]) {
-    box([s * 24, 0.08, -66], [24, 0.2, 204], m.stone)
-    box([s * 11.97, 0.07, -68], [0.17, 0.17, 204], m.stone)
+    box([s * 24, 0.071, -66], [24, 0.2, 204], m.stone)
+    box([s * 16.985, 0.173, -5.625], [9.45, 0.005, 63], m.lining)
+    sidewalk(ctx, kit, m, s)
+    box([s * 11.97, 0.07, -100], [0.17, 0.17, 123], m.stone)
     rail(
       [
         [s * 12.12, 0.18, 32],
         [s * 12.12, 0.18, -62]
       ],
       0.75,
-      1.04,
+      1.2,
       0.044,
       m.steel
     )
@@ -52,15 +55,53 @@ export function district(ctx, kit, m, random) {
     patches: tips.length,
     position(u, v, p) {
       const [a, z, r] = tips[p]
-      return [(0.6 + r * u) * clipped(Math.cos(a)), (0.36 + (r + 0.021) * u) * clipped(Math.sin(a)), z + 0.062 * v]
+      return [(0.6 + r * u) * clipped(Math.cos(a)), (0.36 + (r + 0.021) * u) * clipped(Math.sin(a)), z + 0.081 * v]
     }
   }).geometry
+  // 绿篱切口的枝叶朝向路口。正反面共享几何，不占用街树的随机序列。
+  const sprout = ctx.prim.det.rng(931, 'hedge-ends').next
+  const ends = Array.from({ length: 385 }, () => [1.08 * (sprout() - 0.5), sprout() * 0.425, sprout() * 0.058])
+  const cut = ctx.scene3d.geom.parametric({
+    segments: [1, 1],
+    patches: ends.length,
+    position(u, v, i) {
+      const [x, y, r] = ends[i]
+      return [x + 0.06 * u - 0.03, y + 0.076 * v, 0.009 + r * u + (r - 0.031) * v]
+    }
+  }).geometry
+  // 每丛叶片沿叶脉从暗到亮，枝叶两面均能截获斜入射的天光。
+  const leaves = m.leaf.clone()
+  leaves.side = ctx.three.DoubleSide
+  if (!m.vehicle.clay) {
+    leaves.vertexColors = true
+    for (const surface of [cut, hedge]) {
+      const colors = new Float32Array(surface.attributes.position.count * 4)
+      for (let i = 0; i < colors.length; i += 16) {
+        const tone = 0.22 + sprout() ** 2 * 1.23
+        for (let j = 0; j < 4; j++) {
+          const lum = tone * (j < 2 ? 0.79 : 1.18)
+          colors.set([lum, lum * (1 + sprout() * 0.18), lum * 0.77, 1], i + j * 4)
+        }
+      }
+      surface.setAttribute('color', new ctx.three.BufferAttribute(colors, 4))
+    }
+  }
   for (let i = -10; i < 3; i++) {
-    const z = 10 * i
+    const z = 10 * i - 3.23
     box([0, 0.26, z], [1.39, 0.52, 8.42], m.stone)
+    if (i >= -3) {
+      for (const side of [-1, 1]) {
+        box([side * 0.681, 0.488, z], [0.097, 0.08, 8.48], m.plaster)
+        for (let j = -4; j <= 4; j++) box([side * 0.697, 0.224, z + j * 0.842], [0.011, 0.419, 0.021], m.lining)
+      }
+    }
+    box([0, 0.736, z], [1.132, 0.521, 8.191], m.pine)
     kit.piece(line, m.pine, [0, 0.68, z])
     if (i >= -2) {
-      kit.piece(hedge, m.leaf, [0, 0.68, z])
+      for (const direction of [-1, 1]) {
+        kit.piece(cut, leaves, [0, 0.525, z + direction * 4.096]).rotation.y = direction < 0 ? Math.PI : 0
+      }
+      kit.piece(hedge, leaves, [0, 0.68, z])
       kit.piece(hedge, m.pine, [0, 0.716, z]).rotation.y = Math.PI
     }
   }
@@ -76,12 +117,12 @@ export function district(ctx, kit, m, random) {
     }
     for (const z of [8, 1, -6, -13]) {
       if (s < 0) continue
-      tree(z === 1 ? 24.1 : 21, 0.17, z, 6 + random() * 2, 'near')
+      tree(z === 1 ? 24.1 : z === 8 ? 25 : 21, 0.17, z, 6 + random() * 2, 'near')
     }
   }
   for (const x of [-0.8, 3.6]) {
     box([x, 6.24, -1.59], [1.9, 0.47, 1.13], m.bronze)
-    tree(x, 6.45, -1.59, 2.26, 'blossom')
+    tree(x, 6.45, -1.59, 2.54, 'blossom')
   }
   // 樱树沿书廊外缘前移，保留原来的树冠朝向。
   tree(-22.1, 0.18, 5.75, 5.88, 'blossom', 3.66)

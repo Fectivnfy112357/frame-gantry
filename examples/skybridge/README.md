@@ -8,9 +8,9 @@
 
 ![黄昏的双拱天桥、玻璃幕墙与远处街区](skybridge.png)
 
-[查看原尺寸 PNG](skybridge.png)。这是第 0 帧，1920 × 1080，每像素 96 个样本，4 次反弹，启用空间降噪。可直接查看，无需安装依赖。
+[查看原尺寸 PNG](skybridge.png)。这是第 0 帧，1920 × 1080，每像素 512 个样本，6 次反弹，启用空间降噪。可直接查看，无需安装依赖。
 
-从仓库根运行 `node --test examples/skybridge/tests/clearance.test.mjs` 可单独检查两侧主拱与四个梯口的净空。该测试只计算几何相交，不生成图像。
+从仓库根运行 `node --test "examples/skybridge/tests/*.test.mjs"` 可检查两侧主拱与四个梯口的净空、两侧铺装的朝向与砖缝、后排塔楼的窗面与檐口进深，以及跳帧前后驾驶员和座椅是否被多层玻璃遮挡。这些测试检查几何和材质。车窗内的明暗、幕墙反射和远景层次需另看渲染图。
 
 ## 从同一个机位看三种输出
 
@@ -22,7 +22,7 @@ node examples/skybridge/render.mjs --mode raster
 node examples/skybridge/render.mjs --mode trace --samples 8 --bounces 4
 ```
 
-要使用上方成图的参数，运行 `node examples/skybridge/render.mjs --mode trace --width 1920 --height 1080 --samples 96 --bounces 4 --frames 0`。
+要使用上方成图的参数，运行 `node examples/skybridge/render.mjs --mode trace --width 1920 --height 1080 --samples 512 --bounces 6 --frames 0`。
 
 每次运行都会创建独立的 `out/skybridge-模式-随机后缀/`。终端打印图形设备和 PNG 的完整路径。目录内的 `input.json` 保存装配、主题、采样参数和请求顺序，`components/` 保存可重编的源文件和本次生成的 `shot.mjs`。输出序号从 0 开始，单帧默认写入 `0-frame-0.png`。
 
@@ -54,11 +54,12 @@ node examples/skybridge/render.mjs --mode raster --frames 0,24,0
 
 | 文件 | 造型与运动 |
 |---|---|
-| [桥梁和行人](src/bridge.mjs) | 用 `geom.sweep` 沿拱肋路径拉伸截面，按弧长排布管节和后拱嵌灯。拱脚由桥墩横梁承托，四个梯口留出踏步和扶手空间。行人按局部肩胯坐标调整步幅与背包 |
+| [桥梁和行人](src/bridge.mjs) | 用 `geom.sweep` 沿拱肋路径拉伸截面，按弧长排布管节和后拱嵌灯。拱脚落在路侧独立承座上，东南角楼梯经过平台后转向广场，四个梯口留出踏步和扶手空间。行人按局部肩胯坐标调整步幅与背包 |
 | [街区](src/district.mjs)和[树冠](src/foliage.mjs) | 用[参数曲面](../../doc/guides/world.md#用参数曲面和骨架控制同一张网格)生成连续绿篱、分枝、花簇和叶片。沿街复用不同疏密的枝梢几何，顶点色表达枝叶的明暗变化 |
-| [幕墙和书廊](src/frontage.mjs) | 分片幕墙内布置有进深的房间、百叶和照明，街区外另有可被镜面射线命中的楼宇。圆形书廊的书架、栏杆、桌灯与支撑独立建模 |
+| [人行道](src/streetscape.mjs) | 两侧分别用一张参数网格铺设深浅不同的石砖，砖缝露出下层砂浆。盲道凸条、缘石、雨水篦子和护栏沿车道布置 |
+| [幕墙和书廊](src/frontage.mjs) | 幕墙采用不同镀层，窗内布置隔墙、百叶、桌面和照明。后排塔楼有外挑的石材檐口和窗套。画外楼宇也参与反射。圆形书廊的书架、栏杆、桌灯与支撑独立建模 |
 | [远街与天际线](src/skyline.mjs) | 沿主街纵深排布不同层数和朝向的住宅。窗扇、阳台、遮阳檐、机房和水箱构成实际几何，按楼栋位置派生随机序列，独立控制各户灯光和窗色。远处路口的六辆车保持等灯姿态 |
-| [车流](src/traffic.mjs)与[车辆部件](src/coachwork.mjs) | 客户端给定车身截面、车道位置和速度。每次绘制按项目秒读取 `geom.route`，用返回的位置、切向和弧长同步车身与车轮。行人保持固定姿态 |
+| [车流](src/traffic.mjs)与[车辆部件](src/coachwork.mjs) | 公交驾驶台、座椅、扶手和顶灯位于车体内，侧窗和车门共用单片玻璃。轿车用截面建模，另设窗框、门缝、灯组和车牌。每次绘制按项目秒读取 `geom.route`，用返回的位置、切向和弧长同步车身与车轮。行人保持固定姿态 |
 | [道路和车漆](src/transport.mjs) | 复用[风化材质](../../doc/rendering/assets.md#烘焙可平铺的风化材质)的 `weathering.bands` 和 `wet`，让车辙沿车道延展，低洼处覆盖水膜 |
 | [装配与照明](src/workshop.mjs) | 按几何原型分组后交给引擎实例化。`curtainWall` 统一定义玻璃镀膜和透射。[environment.sky](../../doc/rendering/assets.md#烘焙线性天空全景图) 生成天空、环境照明和反射共用的线性全景图，日盘直射单独交给方向灯 |
 
