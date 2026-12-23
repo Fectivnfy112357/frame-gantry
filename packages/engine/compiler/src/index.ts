@@ -192,6 +192,7 @@ export function readWorldManifest(artifact: BuildArtifact): CompiledWorld | unde
 }
 
 export interface CompileOptions {
+  pathTracing?: boolean
   [compiledEffects]?: ReturnType<typeof compileEffects>
   [compiledWorld]?: CompiledWorld
   mediaLayer?: LocalMediaLayer
@@ -379,6 +380,8 @@ export async function compilePlan(
   opts: CompileOptions,
   side?: CompileSideChannel
 ): Promise<BuildArtifact> {
+  if (opts.pathTracing !== undefined && typeof opts.pathTracing !== 'boolean')
+    throw Error('E_RENDER_GRAPH: expected boolean pathTracing')
   const workDir = opts.outDir
   const toolchainRoot = opts.toolchainRoot ?? opts.repoRoot
   mkdirSync(join(workDir, 'components'), { recursive: true })
@@ -461,7 +464,11 @@ export async function compilePlan(
   }
   let sceneBrowserSolver: string | undefined
   if (plan.envRequirement.requiresThree) {
-    const threeVendor = await bundleVendor({ contents: THREE_VENDOR_ENTRY, resolveDir: toolchainRoot }, 'THREE', {
+    const contents = opts.pathTracing
+      ? THREE_VENDOR_ENTRY +
+        "\nexport { PathTracingSceneGenerator, PhysicalPathTracingMaterial, DenoiseMaterial } from 'three-gpu-pathtracer'"
+      : THREE_VENDOR_ENTRY
+    const threeVendor = await bundleVendor({ contents, resolveDir: toolchainRoot }, 'THREE', {
       toolchainRoot
     })
     writeFileSync(join(workDir, THREE_VENDOR_FILE), threeVendor.text)

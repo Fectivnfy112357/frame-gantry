@@ -1,8 +1,8 @@
 # 渲染 VEYRA PULSE 01 音箱宣传片
 
-[返回文档目录](../README.md)
+[返回文档目录](../../doc/README.md)
 
-先读[客户端 API](../reference/client-api.md)，再从 [direct.mjs](../../examples/veyra/direct.mjs) 查看装配、镜头和渲染配置。脚本以自身目录上两级为工具链根，复制时保持下例的目录深度。
+先读[客户端 API](../../doc/reference/client-api.md)，再从 [direct.mjs](direct.mjs) 查看装配、镜头和渲染配置。脚本以自身目录上两级为工具链根，复制时保持下例的目录深度。
 
 本例从外部客户端调用 FrameGantry，生成 30 秒、10 个镜头、24 fps 的音箱宣传片和 48 kHz 双声道原声。黑色、银色样机共享一套几何模板。品牌与音箱均为创意概念，未验证量产可行性、声学性能或商标可用性。画面由本地代码生成，无外部成品模型、生成视频或素材图。
 
@@ -36,7 +36,7 @@ test -f "$main/receipt.json" && bash publish-local.sh "$main"
 | 主序列的部分分段 | 从 `master.log` 读取原 `ROOT` 为 `main`。保持输入不变，用 `node --experimental-strip-types direct.mjs film 3200 film "$(basename "$main")"` 重编并验证七段完成记录 |
 | 旋钮采样的部分分段 | `node shutter.mjs 3200 samples-xxxxxx`，最后一个参数换为原采样目录名。采样序列共三段 |
 | 两次捕获均完成 | `motion` 指向已有 `plans.json`、`receipt.json` 的采样目录。运行 `bash publish-local.sh "$main" "$motion"` 跳过捕获 |
-| 只改配乐 | 用 `python3 sound.py` 重建 `pulse.wav`，从 `edit.log` 取 `ROOT`，按 [publish-local.sh](../../examples/veyra/publish-local.sh) 的后半段重新执行两种尺寸的封装、解码和审计 |
+| 只改配乐 | 用 `python3 sound.py` 重建 `pulse.wav`，从 `edit.log` 取 `ROOT`，按 [publish-local.sh](publish-local.sh) 的后半段重新执行两种尺寸的封装、解码和审计 |
 
 旋钮特写中侧面铭牌在构图外，客户端会剔除它的透明绘制。以下命令单独验证原生曝光路径，仅覆盖绝对帧 72、73、74。
 

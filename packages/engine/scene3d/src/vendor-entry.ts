@@ -1,5 +1,6 @@
 import { mountedGraph } from './render/graph.ts'
 import { createMediumKit } from './environment/medium.ts'
+import { mountedSky } from './environment/sky.ts'
 import { mountedMeshTools } from './geometry/mesh-tools.ts'
 import { mountedParticles } from './environment/ballistic.ts'
 import { cameraDepth } from './camera/depth.ts'
@@ -115,7 +116,8 @@ export function install(
     recordRay?: (record: WorldRayRecord, sample?: object, verify?: () => void) => void,
     readSupport?: Parameters<typeof mountedSupport>[1]['readSupport'],
     readDraft?: () => unknown,
-    finishes?: Pick<Parameters<typeof mountedFinish>[1], 'finishTexture' | 'registerFinish'>
+    finishes?: Pick<Parameters<typeof mountedFinish>[1], 'finishTexture' | 'registerFinish'>,
+    checkPathTracing?: () => void
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -163,7 +165,7 @@ export function install(
     const { bindNozzle, ...weather } = bindMountedWeather(THREE, readScene, instancePath)
     const kit = {
       character: bindCharacter(THREE, readScene),
-      environment: { ...environmentOperations, ...weather },
+      environment: { ...environmentOperations, ...weather, sky: mountedSky(THREE, retainResource) },
       surface,
       ...createPlanarSurface(THREE, graphics),
       precipitation: (
@@ -311,7 +313,7 @@ export function install(
       finish: mountedFinish(THREE, { ...finishes, resolveToken, readScene, retainResource }),
       ...createStaging(THREE, geom.batch),
       ...createMediumKit(THREE, resolveToken, retainResource),
-      renderGraph: mountedGraph(THREE, readScene, retainResource),
+      renderGraph: mountedGraph(THREE, readScene, retainResource, checkPathTracing),
       depth: cameraDepth,
       particles: mountedParticles(THREE, readScene, retainResource),
       field: mountedFields(THREE, retainResource),
@@ -556,6 +558,7 @@ export function install(
       ) => number | null
       prepared?: ScenePreparedSource
       retainResource?: (resource: { dispose(): void }) => void
+      checkPathTracing?: () => void
       instanceClock?: DomainClock
       recordRay?: (record: WorldRayRecord, sample?: object, verify?: () => void) => void
       readSupport?: Parameters<typeof mountedSupport>[1]['readSupport']
@@ -586,7 +589,8 @@ export function install(
       hooks?.recordRay,
       hooks?.readSupport,
       hooks?.readDraft,
-      { finishTexture: hooks?.finishTexture, registerFinish: hooks?.registerFinish }
+      { finishTexture: hooks?.finishTexture, registerFinish: hooks?.registerFinish },
+      hooks?.checkPathTracing
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

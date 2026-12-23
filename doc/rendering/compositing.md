@@ -29,6 +29,7 @@ el.graph = ctx.scene3d.renderGraph({
 | 结点 | 可读资源与合成约定 |
 | --- | --- |
 | `scene` | 使用宿主正在绘制的相机。用 `reads` 给上游的 `color`、`depth`、`viewProjection` 取别名。同步 `prepare` 仅更新此场景的输入，不改相机、依赖和借用资源 |
+| `pathTrace` | [物理积分](#用路径追踪绘制物理场景)使用当前透视机位，输出线性颜色、首表面深度和同视图矩阵 |
 | `shadow` | 指定 `scene`、透视或正交光相机 `camera`，输出光源深度和投影视图矩阵。默认双面深度材质适用于不透明网格和标准蒙皮。自定义位移、镂空需要匹配的 `material`。禁止把光源视图直接合入主视图 |
 | `composite` | `mode: 'depth'` 在非空的同视图像素中选最近者，同深度选前层。`mode: 'over'` 用前层透明度合成并保留后层深度，适合已截断的体积层 |
 
@@ -37,6 +38,83 @@ el.graph = ctx.scene3d.renderGraph({
 每个结点独立使用 `scale` 在 (0, 1] 缩放宽高并向上取整。颜色线性采样，深度最近邻。用 `graph.order` 核对拓扑顺序，`graph.bytes` 为全部 RGBA16F 与深度目标按每像素 12 字节估算的载荷，不含驱动、宿主和源场景资源。必须显式给出正整数宽高和 `maxBytes`。重复标识、缺失引用、环、孤立结点、超预算或递归绘制报 `E_RENDER_GRAPH`。无效裁面报 `E_CAMERA_DEPTH`。资源只在图存活期间借用，提前结束调用 `graph.dispose()`，也可随宿主卸载。完整接法见[展板组件实画测试](../../tests/contract/scene-composition.test.mjs)。
 
 可选的 `filter: { fragment, uniforms? }` 直接作用在图的输出面，不新增目标。组件在 `fragment` 中定义 `vec4 fgFilter(vec2 uv, vec4 rgba, vec3 ray, float distanceToSurface)`，接收归一化画面坐标、线性预乘颜色、当前视图的世界单位射线和沿射线的表面距离。透视距离从相机中心量起，正交距离沿相机前轴量起。远裁面或无表面传 0。返回线性预乘颜色，图继续写入原深度。函数约定与[涂层图案](assets.md#给涂层添加自定义图案)共用。参考[天空与调色](../../examples/moonwake/src/light.frag)。
+
+**控制高光**
+
+在渲染图根选项里加入 `highlights: { threshold: 1, shoulder: 2, scatter: 0.09, radius: 3 }`，光栅与路径追踪都可用。输出面先扩散亮部，再压缩高光，之后才执行 `filter`。保留原覆盖率、深度和线性 HDR，曝光、色调映射和编码仍由宿主统一执行。省略此选项保持原输出，不额外分配图像目标。
+
+- `threshold` 为线性直色的最大通道阈值。超出部分按 `shoulder × ln(1 + 超出量 / shoulder)` 回落，肩宽越大越接近原值。RGB 同比例缩放以保留色相。
+- `scatter` 取 0–1。设为 0 只压缩高光。正值按两个采样环和邻点覆盖率扩散亮部，适合表现小面积强光在镜头里的散射。完全透明的像素不会凭空产生光。已有宿主泛光时需考虑叠加效果。
+- `radius` 按图的原画幅像素计，不超过长边。半径、阈值和肩宽都必须是可用单精度正规数表示的正数。启用后滤色片段不得重复定义 `fgHighlights`、`fgHalo`、`fgPeak`、`fgExcess`、`fgResponse` 或 `FG_HIGHLIGHTS`。
+
+## 用路径追踪绘制物理场景
+
+在 Node 的 [compileAssembly 选项](../reference/client-api.md)中传 `pathTracing: true`。Three 组件在 `mount` 中建立独立的物理场景和渲染图。下面的 `room` 使用世界坐标，尺寸单位按米解释。
+
+```js
+const T = ctx.three
+const room = new T.Scene()
+const floor = new T.Mesh(new T.BoxGeometry(8, 0.2, 8), new T.MeshStandardMaterial({ color: 0xbcbcbc }))
+floor.position.y = -1.1
+const lamp = new T.RectAreaLight(0xffeedf, 9, 2, 1.5)
+lamp.position.set(2, 3, 2)
+lamp.lookAt(0, 0, 0)
+el.glass = new T.Mesh(new T.SphereGeometry(1, 48, 32), new T.MeshPhysicalMaterial({
+  roughness: 0.04, transmission: 1, ior: 1.48, thickness: 1
+}))
+room.add(floor, lamp, el.glass)
+ctx.camera.position.set(0, 0, 5)
+ctx.camera.lookAt(0, 0, 0)
+el.graph = ctx.scene3d.renderGraph({
+  width: 640, height: 360, maxBytes: 16 * 1024 ** 2, output: 'room',
+  passes: [{
+    id: 'room', kind: 'pathTrace', scene: room,
+    samples: 24, bounces: 4, seed: 31,
+    maxTriangles: 5000, textureSize: 256, maxTextures: 4,
+    lens: { focusDistance: 4, apertureMm: 8, blades: 6 },
+    denoise: true
+  }]
+})
+```
+
+在 `drawAt` 用绝对时间设置 `el.glass` 的位置。图每次读取当前机位和可见对象，按遍历顺序展开实例。每次独立清空积分目标，以种子、像素和样本序号生成射线。帧序和机位切换不会累积上一帧的颜色。颜色交回宿主进行线性合成、色调映射和编码。深度使用同一批三角形在标准针孔投影下的双面首表面，包含玻璃外壁。景深边缘、镜中影像和玻璃后的物体不会改变这个距离。远裁面只限制深度绘制，须覆盖需要合成的可见几何。
+
+| 参数 | 用途与边界 |
+| --- | --- |
+| `samples`、`bounces`、`seed` | 每像素样本数和反弹上限为正整数。透射穿越也使用同一上限。种子为非负整数，种子与样本数之和、反弹数均不得超过有符号 32 位整数上限。每次宿主子视图都会完整计算一遍 |
+| `maxBatchWork` | 可选正整数。单批按像素数 × 样本数 × `2 × bounces` 估算，计入同额透射穿越。必须至少容纳一个像素的一个样本，否则报 `E_RENDER_GRAPH`。省略时取 4,194,304 与单像素单样本开销中的较大者 |
+| `maxTriangles`、`textureSize`、`maxTextures` | 正整数。按可见实例累计三角形，单次最多 65,535 个展开网格。每张不同的材质纹理占一个正方形 RGBA8 图集层，按 `textureSize` 重采样，最多 `maxTextures` 层。材质贴图用于单位区间数据，环境图另存 |
+| `lens` | 省略时为针孔。填写时，`focusDistance` 是从近裁面沿主射线量取的正距离，`apertureMm` 是正光圈直径，单位毫米。`blades` 取 0 表示圆形，或至少 3 片叶片 |
+| `denoise` | 默认关闭。`true` 等价于 `{ threshold: 0.2, outlierRatio: 3 }`。正数 `threshold` 控制双边滤波的线性色差容限，调低可保留细纹。大于 1 的 `outlierRatio` 越大，越容易保留单像素高光 |
+
+图像预算在每像素 12 字节之外另加 16 字节的浮点积分，启用降噪时再加 8 字节。图集计入 `4 × textureSize² × maxTextures` 字节。几何、加速结构、灯光、环境采样表、驱动缓存和源资产不在此估算内。
+
+**保护轮廓和小灯**
+
+开启降噪时，首表面的底色、顶点色和发光材质标记决定哪些像素参与过滤。直接可见的发光材质和背景保留原值。对其余像素，在 3×3 邻域内选取深度差不超过 5%、底色各通道差不超过 0.08 的非发光表面邻点。至少有六个邻点时，先检查中心是否位于向相反方向延伸的细线上。保留符合条件的线条。其余候选去掉最亮邻点，再计算峰值与均值，避免相邻两颗异常亮点互相抬高阈值。若中心峰值超过 0.01 且大于余下邻域峰值的 `outlierRatio` 倍，以余下邻点的均值替换。最后只在没有跨越表面边界的区域做空间双边滤波。
+
+首表面参考不含纹理、折射和镜中细节。真实的单像素或双像素反光也可能被滤去，例如车漆反射的远处灯光。检查时与关闭降噪的同帧对照，必要时调高 `outlierRatio` 或增加采样数。[受控像素测试](../../tests/contract/surface-denoise.test.mjs)比较等亮度的离群点、细线、窗格和发光面，并检查亮部扩散后的透明覆盖率。
+
+**多机位和重复取帧**
+
+每个追踪结点只保留最近一份静态几何和 GPU 加速结构。按展开次序比较几何与材质共享关系、完整世界矩阵、索引以及位置、法线、切线、UV 和顶点色的实际内容。全部一致时，移动机位或改灯光可以复用，否则重新构建。有蒙皮的场景始终重建。材质参数、纹理槽和光源按当前视图重新读取。释放渲染图时一并释放缓存。
+
+代价是保留展开后的合并几何、GPU 结构和一份 CPU 输入快照。快照包括每个唯一几何的规范化属性及索引数据，以及每个展开网格的 16 个双精度矩阵值和两个 32 位槽号。启用降噪时合并几何每顶点另存 4 字节首表面参考。以上均独立于图像预算，动态场景依然需要为重建预留内存。
+
+**控制提交批次**
+
+默认单批可提交 1024×512、四次反弹的一幅样本。小画幅会合并多个样本。若单幅样本超过预算，引擎以裁剪区分块，保留完整视口、像素坐标、采样顺序与浮点累计结果。每批从正在绘制的浮点附件同步读取 1 个像素，确认结果可用再提交下一批。读回值不参与图像计算。失败立即中断，设备丢失沿用 `E_GRAPHICS_CONTEXT_LOST`。
+
+批次预算只限制排队量，实际耗时还受几何、材质、光源和设备影响。设备负载高时可调低 `maxBatchWork`，代价是更多同步等待。它不会降低画幅、样本数或反弹次数，也不会降低全幅缓冲的内存需求。
+
+**场景要求**
+
+- 单材质三角网格支持 `MeshStandardMaterial` 和 `MeshPhysicalMaterial`。玻璃使用 `transmission`，保留不透明混合和完整覆盖。贴图用已加载的普通二维纹理和第一组 UV，按重复平铺读取。修改纹素后置 `needsUpdate = true`。支持普通实例矩阵和骨骼蒙皮。材质数组、实例色、形变目标、部分绘制范围、透明裁切、自定义着色、点线和位移贴图不能参与此积分。
+- 支持方向光、矩形面光、点光和聚光灯。背景取纯色或等距柱状全景，环境照明使用 `scene.environment`。全景图使用线性 RGBA 浮点或半浮点 `DataTexture`。空背景为黑色。雾、环境光灯、投影贴图和 IES 不受支持。
+- 聚光方向由 `SpotLight.target` 的世界位置决定。目标与灯位分开，建议设置正的 `penumbra` 让光斑边缘平滑过渡。发光材质、灯具和镜面反射分别检查，金属需要可反射的场景或环境照明。薄玻璃用零厚度和默认无限衰减距离，实体玻璃使用有厚度的封闭几何和正的 `thickness`。
+- 使用 WebGL 2，要求浮点颜色附件和浮点混合。主视图禁用正交、宿主遮蔽、太阳采样及宿主景深，避免重复计算光学效果。缺少编译选项、设备能力不足、超预算或不支持的输入按 `E_RENDER_GRAPH` 拒绝，不自动切换光栅。着色器链接失败沿用宿主 `E_SHADER_LINK`。主动释放图调用 `el.graph.dispose()`，组件仍管理源资产。
+
+[真实浏览器对照](../../tests/contract/path-tracing.test.mjs)使用相机背后的发光板，检查间接光、镜面反射、透射、首表面深度、降噪、灯光和乱序取帧。[输入与释放测试](../../tests/unit/scene3d/path-tracing.test.ts)覆盖预算、无效输入、上传失败恢复和当前蒙皮姿态。
 
 ## 按源时间绘制弹道粒子
 
@@ -122,7 +200,7 @@ const { image, peakBytes } = ctx.raster.passes(base, {
 
 整景快门只接受有证据的覆盖和层序，如合格的不透明 Three 画布、纯色 DOM 及受支持的 SVG 填充。Pixi、任意文字、未知滤镜和跨画布共享深度未获支持；分层 LUT 与该快门路径同时启用返回 `E_EXPOSURE_LAYER_ORDER`。真正改变像素的 Three 局部滤镜不能冒充不透明曝光源，也不能与同帧依赖最终可见主体的自动对焦同时使用；将其作为独立图层处理。覆盖全画幅的无效裁剪保留直接画面和对焦证据。
 
-若报 `E_EXPOSURE_LINEAR_COMPOSITION` 或 `no current opaque Three receipt`，先查[不透明曝光检查](../../packages/engine/compiler/src/adapters/three-page.ts)收到的实际绘制。输出看似全不透明仍可能提交透明材质。透明例外只允许满足专门约束的单次平面绘制。用[产品片曝光小样](../guides/veyra.md#中断后从哪里继续)可对照实际路径。只对确实不贡献画面的装饰剔除绘制，不能靠改透明标志伪造覆盖。
+若报 `E_EXPOSURE_LINEAR_COMPOSITION` 或 `no current opaque Three receipt`，先查[不透明曝光检查](../../packages/engine/compiler/src/adapters/three-page.ts)收到的实际绘制。输出看似全不透明仍可能提交透明材质。透明例外只允许满足专门约束的单次平面绘制。用[产品片曝光小样](../../examples/veyra/README.md#中断后从哪里继续)可对照实际路径。只对确实不贡献画面的装饰剔除绘制，不能靠改透明标志伪造覆盖。
 
 独立、可按给定时间重绘的 DOM 实例可在编译时传 `{ subframe: true, instanceShutter: { short: 0.5, still: 0 } }`。键为实例路径。取样时间为输出帧加上子帧偏差乘比例，合法范围 [0,1]，缺省为 1。端点裁窗仍以原输出帧为中心。比例 0 的对象仍参与原层序的遮挡和曝光合成。调用方需保证绘制不依赖上次调用的私有状态。显示参考、显式跨实例依赖、受求解或响应轨迹控制的目标及非 DOM 目标会触发 `E_EXPOSURE_INSTANCE`。运行时仍需按整景曝光要求提供采样和授权参数。
 

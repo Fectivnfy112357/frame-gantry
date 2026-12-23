@@ -4,7 +4,7 @@
 
 - 初次接入从[可直接运行的客户端](#可直接运行的客户端)开始。
 - 已有工程可直接查[编译](#编译装配)、[组件上下文](#组件生命周期与上下文)、[三维造型](#三维造型与材质)、[共享运动](#共享运动与跨实例结果)、[捕获](#捕获和恢复)、[选帧与交付](#选帧与交付)或[错误定位](#错误定位)。
-- 要看完整工程，运行[滑块与屏幕标注](../guides/render.md)、[多镜头产品片](../guides/veyra.md)、[霓虹港城市飞越](../guides/estuary.md)或[雪寺与鲸竖屏短片](../guides/moonwake.md)。
+- 要看完整工程，运行[滑块与屏幕标注](../guides/render.md)、[多镜头产品片](../../examples/veyra/README.md)、[霓虹港城市飞越](../../examples/estuary/README.md)、[雪寺与鲸竖屏短片](../../examples/moonwake/README.md)或[黄昏天桥](../../examples/skybridge/README.md)。
 
 ## 可直接运行的客户端
 
@@ -118,6 +118,7 @@ console.log(version, entries.length, gaps, choice.available, choice.missing, cho
 | `toolchainRoot,packagedComponentRoot` | 可选，默认分别为引擎源码根和该根下的 `components`。当前不随引擎附送组件。`allowFixtureRoot` 仅供隔离测试 |
 | `quality` | 省略按空对象解析。实例、像素帧、颜色和音频参数见[项目质量](thresholds.md) |
 | `world,shotEffects` | 分别声明共享源与镜头。只需要其中一项时可单独传入。两者都在编译选项层 |
+| `pathTracing` | 可选布尔值。设为 `true` 时向 Three 工程提供物理积分器。组件在 [renderGraph 中选择 pathTrace](../rendering/compositing.md#用路径追踪绘制物理场景)，其它结点沿用原绘制方式 |
 | `subframe,displayReferenceInstances,instanceShutter` | 子帧页、曝光外绘制的 DOM 实例、独立 DOM 快门缩放，按[合成约束](../rendering/compositing.md)使用 |
 | `mediaLayer,localPreviewInstance` | 单个本地离线视频平面、受支持实例的本地预览。视频平面与本地预览、子帧曝光及非空显示参考列表互斥 |
 
@@ -158,12 +159,17 @@ console.log(paths.get('marker'))
 | --- | --- |
 | 回折曲面、关节赋权与变形 | [geom.parametric、geom.skin](../guides/world.md#用参数曲面和骨架控制同一张网格) |
 | 共用三维场、分层体积、物理涂层与图案 | [noise3d、volume、layeredSurface](../rendering/assets.md#让体积和涂层共用三维噪声) |
-| 阴影、深度、多分辨率图层与输出滤色 | [renderGraph、depth](../rendering/compositing.md#在一个组件内合成多个三维场景) |
+| 太阳方向、云层与线性 HDR 环境反射 | [environment.sky](../rendering/assets.md#烘焙线性天空全景图) 生成光栅与光追共用的经纬全景图。用 `horizonWidthDeg` 控制地平线渐变，用 `clouds.detail` 调节细云混合量 |
+| 多尺度磨损、压痕和水膜 | [weatheredSurface](../rendering/assets.md#烘焙可平铺的风化材质) 的 `weathering`、`wet` 生成标准物理材质 |
+| 阴影、深度、多分辨率图层、高光和输出滤色 | [renderGraph、depth](../rendering/compositing.md#在一个组件内合成多个三维场景)，图级 `highlights` 先于 `filter` 执行 |
+| 物理反弹、反射、透射、光圈与降噪 | [pathTrace](../rendering/compositing.md#用路径追踪绘制物理场景) 提供 `denoise` 参数，自动判断能否复用最近一次几何 |
 | 独立碎屑、反弹与首次碰撞飞溅 | [particles](../rendering/compositing.md#按源时间绘制弹道粒子) |
 
 [空间采样与景深](../rendering/camera-sampling.md#空间采样与景深)由主题和机位配置。已捕获样本的[离线曝光积分](../rendering/compositing.md#快门曝光与显示参考)从 Node 包 `@framegantry/runtime` 取 `resolveExposurePixels`。
 
-[雪寺与鲸](../guides/moonwake.md#核对引擎和组件的分工)给出曲面、骨架、涂层图案、分层雾和滤色共同使用的完整接法。
+[雪寺与鲸](../../examples/moonwake/README.md#核对引擎和组件的分工)给出曲面、骨架、涂层图案、分层雾和滤色共同使用的完整接法。
+
+[黄昏天桥](../../examples/skybridge/README.md#复用场景部件)演示如何在同一机位对照白模、光栅与路径追踪，复用环境图、风化材质和车流的绝对时间轨迹。
 
 以下片段放进异步 Three 挂载函数。要求组件消耗 `color.accent`、`material.roughness`、`material.metalness`，主题提供颜色和数值字符串，并已配置相机及光照。把这一段接入[三维示例](../guides/world-example.mjs)时，把第一个 `mount(el, ctx)` 改为 `async mount(el, ctx)`，给清单的 `themeTokens.consumes` 增加两个 `material.*` 键，再替换从创建 `block` 到赋值 `el.block` 的三行，保留原有投影与运动。
 

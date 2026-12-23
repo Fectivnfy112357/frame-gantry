@@ -24,7 +24,7 @@ flowchart TD
   L --> M["validator 分析 / gates 判定 / 调用方验收"]
 ```
 
-这是数据流。[世界、分层、曝光与交付核验按需启用，检查可在各自证据就绪时执行。包间静态引用另受[依赖检查配置](../../.dependency-cruiser.cjs](https://github.com/Fectivnfy112357/frame-gantry/tree/main/examples/veyra))约束。
+这是数据流。世界、分层、曝光与交付核验按需启用，检查可在各自证据就绪时执行。包间静态引用另受[依赖检查配置](../../.dependency-cruiser.cjs)约束。
 
 | 阶段 | 输入、提交点与失败边界 |
 |---|---|
@@ -47,7 +47,7 @@ flowchart TD
 | `packages/engine/det` | 种子派生、随机序列、时间换算、缓动与数值约定 |
 | `packages/engine/authoring` | 二维几何、绘制、字形、排版与作者侧计算 |
 | `packages/engine/raster` | 受控像素、采样、调色板、网屏与 PNG |
-| `packages/engine/scene3d` | 三维几何、空间查询、人物、环境、光照及装配求解 |
+| `packages/engine/scene3d` | 三维几何、空间查询、人物、环境、光照及装配求解。[路径追踪](../rendering/compositing.md#用路径追踪绘制物理场景)复用 `three-gpu-pathtracer` 0.0.28 的 WebGL 场景生成器、物理积分与降噪材质。编译器按需把它和 Three、`three-mesh-bvh` 打入同一份浏览器模块 |
 | `packages/engine/game` | 固定步仿真、规则、碰撞、轨迹、精灵及输入 |
 | `packages/engine/registry` | 调用方的组件根、清单与实例解析；索引与时间归属 |
 | `packages/engine/compiler` | 装配编译、资产闭包、页面、浏览器通道和渲染适配器 |
@@ -179,6 +179,10 @@ flowchart LR
 用正交的关系表达动作：移动根、局部姿态、看向目标、手握约束、脚下支撑各有所有者。不能把「边走边看／边游边抓」逐条注册成固定动作。求解先声明约束和各自的范围，再裁定冲突；不满足残差或缺少实际绑定时报告原因。已可定位地形步态、视线、骨骼与单手道具交接，不由此保证任意骨架、多肢协作或完整的人物状态协议。
 
 ### 机位、布光与曝光
+
+[环境求解](../../packages/engine/scene3d/src/environment/sky.ts)沿用同一太阳方位与周期场烘焙线性天空全景图。客户端决定环境图和方向灯如何分担直射光。[风化材质](../../packages/engine/scene3d/src/materials/weathered-surface.ts)按独立纹理频率、压痕与水膜生成标准物理贴图。两条渲染路径共享这些输入，客户端负责安排可被反射或透射看到的实体、玻璃和室内空间。
+
+[路径追踪](../../packages/engine/scene3d/src/render/path-integrator.ts)在每次读取时清空颜色积分，按当前视图更新材质、灯光和环境。[几何复用](../../packages/engine/scene3d/src/render/path-geometry.ts)以实际属性、索引、实例变换和共享关系比对最近一次展开的静态网格，变形骨架重新构建加速结构。首表面深度与材质标记为[空间降噪](../../packages/engine/scene3d/src/render/path-denoise.ts)提供边缘约束。[渲染图](../../packages/engine/scene3d/src/render/graph.ts)在输出端处理可选的高光扩散与压缩，宿主统一完成曝光、色调映射与编码。资源开销、缓存失效和传递边界见[物理场景绘制](../rendering/compositing.md#用路径追踪绘制物理场景)。
 
 - [布光求解](../../packages/engine/scene3d/src/lighting/studio.ts)与 [Three 绑定](../../packages/engine/compiler/src/adapters/studio-lighting.ts)分开；外部组件可通过宿主的可选 `studioLighting` 对已采用主体表明主光方向、距离范围和补/轮廓光相对强度。没有声明不改变默认画面；声明空范围、方向无法由实际坐标表达、主体或视图不受支持时拒绝，不能换固定灯位冒充求解。光源与目标由适配器创建和释放。
 - [焦点切换](../../packages/engine/compiler/src/adapters/focus-switch.ts)已经在同挂载、同镜头内记录相邻且成功呈现主视图的焦点所有权变化。当前景深仍读当前采用的视图；此记录不是跨镜头、分段或可移植像素历史。
