@@ -115,12 +115,12 @@ function foliage(ctx, kit, m, random) {
       ]
     }
   })
-  return (x, y, z, h, colors, detail = false, blooming = false, upright = false) => {
+  return (x, y, z, h, colors, detail = false, blooming = false, upright = false, phaseZ = z) => {
     const crown = h * 0.29
     const density = blooming ? 2 : detail ? 4 : z >= -50 ? 2 : 1
     rod([x, y, z], [x - 0.12, y + 0.78 * h, z], h * 0.032, m.bark)
     for (let i = 0; i < 6; i++) {
-      const a = i * 2.4 + z * 0.59 + random() * 0.65
+      const a = i * 2.4 + phaseZ * 0.59 + random() * 0.65
       const spread = upright ? 1.15 - 0.12 * i : 1
       const p = [
         x + Math.cos(a) * h * 0.159 * spread,
@@ -226,10 +226,14 @@ export function district(ctx, kit, m, random) {
   }
   const tree = foliage(ctx, kit, m, random)
   for (const s of [-1, 1]) {
+    // 两处后梯占用首两株的种植带。左侧避开书廊和楼角，右侧接到第二排行道树外。
+    const stairPlanting = s < 0 ? [-20.45, -13] : [24, 24]
     for (let i = 0; i < 13; i++) {
       const z = -8 - 6 * i
+      // 固定树位也保留这次取样，避免后续树型和窗灯布局变化。
+      const x = s * (14 + random() * 3)
       tree(
-        s * (14 + random() * 3),
+        stairPlanting[i] ?? x,
         0.15,
         z,
         5 + random() * 3,
@@ -239,15 +243,16 @@ export function district(ctx, kit, m, random) {
     }
     for (const z of [8, 1, -6, -13]) {
       if (s < 0) continue
-      tree(s * 21, 0.17, z, 6 + random() * 2, [m.leaf, m.pine], true)
+      tree(z === 1 ? 24.1 : 21, 0.17, z, 6 + random() * 2, [m.leaf, m.pine], true)
     }
   }
   for (const x of [-0.8, 3.6]) {
     box([x, 6.24, -1.59], [1.9, 0.47, 1.13], m.bronze)
     tree(x, 6.45, -1.59, 2.35, [m.rose, m.cherry], true, true)
   }
-  tree(-22.8, 0.18, 3.66, 5.88, [m.cherry, m.rose], true, true)
-  tree(14.8, 0.18, -12.3, 10.1, [m.gold, m.leafGold, m.olive], true, false, true)
+  // 樱树沿书廊外缘前移，保留原来的树冠朝向。
+  tree(-22.1, 0.18, 5.75, 5.88, [m.cherry, m.rose], true, true, false, 3.66)
+  tree(13.75, 0.18, -12.3, 10.1, [m.gold, m.leafGold, m.olive], true, false, true)
   frontage(ctx, kit, m, random)
   library(ctx, kit, m)
 }

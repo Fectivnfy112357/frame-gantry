@@ -1,42 +1,72 @@
 // 行走面高六米。悬索从每根拱肋独立落至桥缘，桥下净高约五米半。
 export function bridge(ctx, kit, m) {
   const { box, rod, beam, arc, stairs, rail, piece } = kit
+  const stairCenter = 16.65,
+    railOffset = 1.14,
+    pier = 14.9
+  // 梯梁内缘在 |x|=15.35。拱脚落在桥墩外挑的横梁上，连同承座最外缘止于 15.19。
+  const springX = 14.64,
+    springY = 5.96,
+    springZ = 3.67
   box([0, 5.8, 0], [42, 0.4, 6], m.stone)
   for (const side of [-1, 1]) {
     const z = 3.12 * side
-    const rise = side > 0 ? 15.1 : 13.94
-    const point = (t) => [t * 20, 0.25 + rise * (1 - t * t), z + side * (1 - t * t) * (side > 0 ? 0.9 : 2)]
+    const crownY = side > 0 ? 15.35 : 14.19
+    const crownZ = side > 0 ? 4.02 : 5.12
+    const point = (t) => [
+      t * springX,
+      crownY - (crownY - springY) * t * t,
+      side * (crownZ - (crownZ - springZ) * t * t)
+    ]
+    for (const end of [-1, 1]) {
+      const x = end * springX
+      box([x, 5.44, side * 2.8], [1.1, 0.36, 2.74], m.ivory)
+      rod([end * pier, 3.62, side * 1.9], [x, 5.42, side * springZ], 0.38, m.ivory)
+      box([x, 5.69, side * springZ], [0.98, 0.14, 0.95], m.steel)
+      box([x, springY, side * springZ], [0.8, 0.4, 0.8], m.ivory)
+    }
     arc(
       Array.from({ length: 81 }, (_, i) => point(i / 40 - 1)),
       0.67,
       m.ivory
     )
     for (let i = -7; i <= 7; i++) {
-      const a = point(i / 10),
-        b = [i * 2.05 + 1.06, 5.8, z]
+      const a = point(i / 8),
+        b = [a[0] + 0.75, 5.8, z]
       rod(a, b, 0.065, m.joint)
       rod(b, [b[0], 6.16, b[2]], 0.12, m.steel)
     }
-    for (let j = -21; j <= 21; j++) {
-      const [x, y, offset] = point(j / 25)
+    for (let j = -18; j <= 18; j++) {
+      const [x, y, offset] = point(j / 19)
       const radius = side > 0 ? 0.091 : 0.118
       kit.oval([x + 0.04, y + 0.04, offset + 0.317], [radius, radius, 0.083], m.lamp)
     }
     box([0, 5.68, z], [42, 0.49, 0.27], m.ivory)
     box([0, 5.72, z + 0.15 * side], [29, 0.23, 0.065], m.sign)
     for (let i = -13; i <= 13; i++) box([i, 5.68, z + 0.2 * side], [0.76, 0.05, 0.03], m.cool)
-    rail(
-      [
-        [-15.6, 6, z * 0.9],
-        [15.6, 6, z * 0.9]
-      ],
-      1.1,
-      1.3,
-      0.047,
-      m.joint
-    )
-    box([0, 6.52, z * 0.9], [31.2, 0.94, 0.039], m.glass)
-    for (const x of [-20, 20]) box([x, 0.24, z], [1.65, 0.48, 1.6], m.stone)
+    // 每处梯口只在扶手端点与桥面接续，玻璃板不横穿出口。
+    const edge = z * 0.9
+    const inside = stairCenter - railOffset,
+      outside = stairCenter + railOffset
+    for (const [left, right] of [
+      [-21, -outside],
+      [-inside, inside],
+      [outside, 21]
+    ]) {
+      rail(
+        [
+          [left, 6, edge],
+          [right, 6, edge]
+        ],
+        1.1,
+        1.3,
+        0.047,
+        m.joint
+      )
+      box([(left + right) / 2, 6.52, edge], [right - left, 0.94, 0.039], m.glass)
+    }
+    for (const x of [-outside, -inside, inside, outside])
+      beam([x, 7.1, edge], [x, 7.05, side * 3], [0.046, 0.046], m.steel)
   }
   // 波浪膜顶和卷边采用同一条母线，避免独立放样导致漏光缝。
   const roof = (u, v) => [
@@ -73,10 +103,10 @@ export function bridge(ctx, kit, m) {
   }
   for (const s of [-1, 1]) {
     for (const z of [-1.9, 1.9]) {
-      rod([s * 14.9, 0, z], [s * 14.9, 5.74, z], 0.64, m.ivory)
-      rod([s * 14.9, 3.6, z], [s * 13.6, 5.64, z], 0.34, m.ivory)
+      rod([s * pier, 0, z], [s * pier, 5.74, z], 0.64, m.ivory)
+      rod([s * pier, 3.6, z], [s * 13.6, 5.64, z], 0.34, m.ivory)
     }
-    const x = 16.65 * s
+    const x = stairCenter * s
     for (const d of [-1, 1]) {
       const a = [x, 0.18, d * 15],
         b = [x, 3.1, d * 9.4],
@@ -87,7 +117,7 @@ export function bridge(ctx, kit, m) {
       box([x, 2.99, d * 8.7], [2.42, 0.22, 1.4], m.stone)
       rod([x, 0.12, d * 8.7], [x, 3, d * 8.7], 0.28, m.steel)
       for (const edge of [-1, 1]) {
-        const path = [a, b, c, e].map(([, y, z]) => [x + edge * 1.14, y, z])
+        const path = [a, b, c, e].map(([, y, z]) => [x + edge * railOffset, y, z])
         rail(path, 1.05, 0.8, 0.046, m.steel)
         for (let i = 0; i < 3; i++) beam(path[i], path[i + 1], [0.32, 0.135], m.ivory)
       }
@@ -230,7 +260,11 @@ export function pedestrians(kit, m) {
     [14.57, 2.06, -0.93, 1.72, m.steel, 0.09, false]
   ]
   for (const [x, z, ...pose] of crowd) person(x, 6, z, ...pose)
-  person(-16.65, 4.97, 4.82, 3.14, 1.68, m.coat, 0.148, true)
+  // 红衣行人在上段第 11 级并脚停留，按鞋底高度和鞋心前移量反算身体原点。
+  const scale = 1.68 / 1.75
+  const treadTop = 3.1 + ((6 - 3.1) * 11) / 17
+  const treadCenter = 8 - ((8 - 3) * 10.5) / 17
+  person(-16.65, treadTop - (0.065 - 0.06) * scale, treadCenter + 0.066 * scale, Math.PI, 1.68, m.coat, 0, true)
   person(16.63, 3.1, 8.6, 0, 1.8, m.paint, 0.134, false)
   person(-13.8, 0.18, 4, 0.61, 1.68, m.mint, 0.157, true)
   person(-14.3, 0.18, -1.6, -0.17, 1.82, m.jeans, 0.197, false)
