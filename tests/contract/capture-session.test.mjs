@@ -171,7 +171,7 @@ test('同步与延迟挂载在真实首帧及非零段首完成，两条标尺�
   )
   const debugRoot = process.env.PRODUCER_RENDERS_DIR
     ? resolve(process.env.PRODUCER_RENDERS_DIR, '..')
-    : resolve(dirname(realpathSync(join(root, 'node_modules/.bin/hyperframes'))), '../..')
+    : resolve(dirname(realpathSync(join(root, 'node_modules/hyperframes/bin/hyperframes.mjs'))), '../..')
   rmSync(join(debugRoot, '.debug', archive.job, 'compiled/index.html'))
   const gate = () => renderLogGate.run({ root, artifact, plan, frameStage: stage })
   assert.deepEqual(

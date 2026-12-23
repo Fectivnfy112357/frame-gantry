@@ -1,5 +1,11 @@
 import { spawn } from 'node:child_process'
 
+// FFmpeg 先拆滤镜图，再拆选项。盘符冒号需要经过两次解析。
+export function escapeFilterPath(path: string): string {
+  const option = path.replace(/[\\':]/g, '\\$&')
+  return option.replace(/[\\'[\],;]/g, '\\$&')
+}
+
 export interface ToolResult {
   code: number | null
   stdout: string

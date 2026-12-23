@@ -44,7 +44,12 @@ export function spawnHyperframes(argv: string[], opts: DriverOptions): Promise<D
       delete env.PRODUCER_HEADLESS_SHELL_PATH
       delete env.PUPPETEER_EXECUTABLE_PATH
     }
-    const child = spawn(opts.binPath, argv, { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const moduleEntry = opts.binPath.endsWith('.mjs')
+    const child = spawn(moduleEntry ? process.execPath : opts.binPath, moduleEntry ? [opts.binPath, ...argv] : argv, {
+      cwd: opts.cwd,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
     let killed: DriverResult['killed'] = null
     const watch = watchFrames(
       opts.framesDir,

@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { digestOf, sha256Hex } from '@framegantry/schema'
 import { dirname, join, resolve } from 'node:path'
-import { mustRun } from './ffmpeg.ts'
+import { mustRun, escapeFilterPath } from './ffmpeg.ts'
 
 export interface LayerCompositeLayer {
   /** 层标识（backdrop/three/pixi/dom），只用于报错与清单，不参与排序 */
@@ -67,10 +67,7 @@ export class LayerCompositeError extends Error {
   }
 }
 
-/** filtergraph 里的路径转义：冒号与反斜杠会被当成选项分隔，必须转义。 */
-export function escapeFilterPath(path: string): string {
-  return path.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'")
-}
+export { escapeFilterPath } from './ffmpeg.ts'
 
 export function layerCompositeFilter(input: Pick<LayerCompositeInput, 'layers'>): string {
   if (input.layers.length === 0) throw new LayerCompositeError('E_LAYER_COMPOSITE_EMPTY', 'no layers to composite')

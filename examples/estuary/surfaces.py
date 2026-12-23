@@ -7,9 +7,20 @@ import numpy as np
 
 out = Path(sys.argv[1]) / 'textures'
 out.mkdir(parents=True, exist_ok=True)
-latin = os.environ.get('ESTUARY_LATIN_FONT', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
-cjk = os.environ.get('ESTUARY_CJK_FONT', '/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc')
-cjk_index = int(os.environ.get('ESTUARY_CJK_INDEX', '2' if cjk.lower().endswith('.ttc') else '0'))
+fonts = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts'
+def font_path(variable, *choices):
+    if os.environ.get(variable):
+        return os.environ[variable]
+    for path in choices:
+        if Path(path).is_file():
+            return str(path)
+    raise FileNotFoundError(f'请通过 {variable} 指定字体文件')
+
+latin = font_path('ESTUARY_LATIN_FONT', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+                  fonts / 'arialbd.ttf', '/System/Library/Fonts/Supplemental/Arial Bold.ttf')
+cjk = font_path('ESTUARY_CJK_FONT', '/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc',
+                fonts / 'msyhbd.ttc', fonts / 'simhei.ttf', '/System/Library/Fonts/PingFang.ttc')
+cjk_index = int(os.environ.get('ESTUARY_CJK_INDEX', '2' if Path(cjk).name.startswith('NotoSansCJK') and cjk.lower().endswith('.ttc') else '0'))
 rng = np.random.default_rng(607)
 atlas = Image.new('RGB', (2048, 6144))
 names = ['瞳孔','潮汐','极昼','义体','電脳城','深夜食堂','霓虹港','空轨','星屿','酸素','黑潮','光速','东区','雨街','空港','南环']

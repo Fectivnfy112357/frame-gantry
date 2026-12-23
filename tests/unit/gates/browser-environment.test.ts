@@ -1,3 +1,4 @@
+import { EXPECTED_GL_FLAGS } from '@framegantry/runtime'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { capturedBackendGate } from '@framegantry/gates/mid/captured-backend'
@@ -77,7 +78,7 @@ test('GT-G11-04 观测到的 gl flags 与期望不符 → block（真实观测�
 test('GT-G11-06 捕获模式回落到 beginframe → block', () => {
   const vs = capturedBackendGate.run(
     ctx({
-      chromeFlagsBackend: ['--use-gl=angle', '--use-angle=gl-egl'],
+      chromeFlagsBackend: [...EXPECTED_GL_FLAGS],
       flagsSource: 'host-log',
       gpuModeObserved: 'hardware',
       captureModeActual: 'beginframe'
@@ -89,7 +90,7 @@ test('GT-G11-06 捕获模式回落到 beginframe → block', () => {
 test('GR-G11-04 硬件图形参数 + screenshot → pass', () => {
   const vs = capturedBackendGate.run(
     ctx({
-      chromeFlagsBackend: ['--use-angle=gl-egl', '--use-gl=angle'],
+      chromeFlagsBackend: [...EXPECTED_GL_FLAGS.slice().reverse()],
       flagsSource: 'host-log',
       gpuModeObserved: 'hardware',
       captureModeActual: 'screenshot'
@@ -120,7 +121,7 @@ test('GN-G11-14 完全没有 gl 观测 → needs-evidence（不得 pass）', () 
 test('GN-G11-15 捕获模式未观测 → needs-evidence（不得用 argv 冒充）', () => {
   const vs = capturedBackendGate.run(
     ctx({
-      chromeFlagsBackend: ['--use-gl=angle', '--use-angle=gl-egl'],
+      chromeFlagsBackend: [...EXPECTED_GL_FLAGS],
       flagsSource: 'host-log',
       gpuModeObserved: 'hardware',
       captureModeActual: 'unknown'

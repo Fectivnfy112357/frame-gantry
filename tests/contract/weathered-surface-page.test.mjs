@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { test } from 'node:test'
 import { build } from 'esbuild'
 import puppeteer from 'puppeteer-core'
-import { findCaptureBrowser } from '@framegantry/runtime'
+import { EXPECTED_GL_FLAGS, findCaptureBrowser } from '@framegantry/runtime'
 
 test('光栅和路径积分都能观察到风化层和各微表面通道，切回原材质时像素复原', { timeout: 90000 }, async () => {
   const { outputFiles } = await build({
@@ -23,7 +23,7 @@ test('光栅和路径积分都能观察到风化层和各微表面通道，切�
   })
   const browser = await puppeteer.launch({
     executablePath: findCaptureBrowser(process.env, homedir()),
-    args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist']
+    args: ['--no-sandbox', '--disable-dev-shm-usage', ...EXPECTED_GL_FLAGS, '--enable-gpu', '--ignore-gpu-blocklist']
   })
   try {
     const page = await browser.newPage(),

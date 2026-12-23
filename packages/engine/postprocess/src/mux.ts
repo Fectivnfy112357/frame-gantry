@@ -2,7 +2,7 @@ import { OUTPUT_SAMPLE_RATE } from '@framegantry/schema'
 import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { EncodeSpec } from '@framegantry/schema'
-import { mustRun, ToolError } from './ffmpeg.ts'
+import { escapeFilterPath, mustRun, ToolError } from './ffmpeg.ts'
 import {
   frameBoundary,
   frameRateArg,
@@ -95,7 +95,7 @@ export function muxArgs(i: MuxInput, audioEndSample?: number): string[] {
   ]
   const hasAudio = Boolean(i.audio && i.encodeSpec.streamLayout === 'video+audio')
   if (hasAudio) args.push('-i', i.audio!, '-map', '0:v:0', '-map', '1:a:0')
-  if (i.lutCube) args.push('-vf', 'lut3d=' + i.lutCube)
+  if (i.lutCube) args.push('-vf', 'lut3d=' + escapeFilterPath(i.lutCube))
   args.push(...encoderArgs(i.encodeSpec, i.fps))
   args.push(...audioArgs(i.encodeSpec, hasAudio, audioEndSample))
   // MP4 edit durations use the movie clock; a millisecond clock can round

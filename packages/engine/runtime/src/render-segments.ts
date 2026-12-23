@@ -299,7 +299,7 @@ async function capturePass(
   const { segment, ...input } = pass
   const { workers, envDrift, requestsLogPath, stallGapMs, derivedStallGapMs, captureBackend, faultInjection, faults } =
     opts
-  const binPath = join(opts.root, 'node_modules/.bin/hyperframes')
+  const binPath = join(opts.root, 'node_modules/hyperframes/bin/hyperframes.mjs')
   const attempt =
     workers === 1 && !envDrift ? beginCapture(artifact, plan, pass, opts.recordBudgetBytes, opts.outDir) : undefined
   const argv = attempt?.argv ?? input.argv

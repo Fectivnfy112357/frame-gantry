@@ -1,3 +1,4 @@
+import { python } from '../../scripts/example-runner.mjs'
 import { Worker, isMainThread, workerData } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
 import { once } from 'node:events'
@@ -51,9 +52,9 @@ if (!isMainThread) {
   if (preview) {
     copyFileSync(file(dest, 0), resolve(root, '../preview', frame + '.png'))
   } else {
-    execFileSync('python3', [join(import.meta.dirname, 'score.py')], {
+    execFileSync(python, [join(import.meta.dirname, 'score.py')], {
       cwd: root,
-      env: { ...process.env, OPENBLAS_NUM_THREADS: '1' },
+      env: { ...process.env, PYTHONUTF8: '1', OPENBLAS_NUM_THREADS: '1' },
       stdio: 'inherit'
     })
     // 为钟击瞬态和 AAC 编码保留余量，按原分轨比例还原。

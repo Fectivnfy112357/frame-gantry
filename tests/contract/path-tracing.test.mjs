@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
 import test from 'node:test'
 import { compileAssembly } from '@framegantry/compiler'
-import { findCaptureBrowser } from '@framegantry/runtime'
+import { EXPECTED_GL_FLAGS, findCaptureBrowser } from '@framegantry/runtime'
 import { engineComponentRoot, fixtureManifest, fixtureTheme } from '../helpers/engine-fixtures.ts'
 import puppeteer from 'puppeteer-core'
 
@@ -165,8 +165,7 @@ test('路径积分读取透射、光源、几何与相机，跳帧和页面重�
       '--no-sandbox',
       '--disable-dev-shm-usage',
       '--allow-file-access-from-files',
-      '--use-gl=angle',
-      '--use-angle=gl-egl',
+      ...EXPECTED_GL_FLAGS,
       '--enable-gpu',
       '--ignore-gpu-blocklist'
     ]

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import puppeteer from 'puppeteer-core'
 import { compileAssembly } from '@framegantry/compiler'
-import { findCaptureBrowser } from '@framegantry/runtime'
+import { EXPECTED_GL_FLAGS, findCaptureBrowser } from '@framegantry/runtime'
 import { engineComponentRoot, fixtureManifest, fixtureTheme } from '../helpers/engine-fixtures.ts'
 
 test('native mounted actor rises and walks on one source clock and rendered skeleton', { timeout: 45000 }, async () => {
@@ -120,7 +120,7 @@ export default {
   }
   const browser = await puppeteer.launch({
     executablePath: findCaptureBrowser(process.env, homedir()),
-    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+    args: ['--no-sandbox', '--allow-file-access-from-files', ...EXPECTED_GL_FLAGS]
   })
   async function mount(fps) {
     const { artifact } = await build(fps)

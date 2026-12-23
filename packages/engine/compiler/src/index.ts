@@ -30,7 +30,7 @@ export {
   type WorldMotionInput
 } from './world-timeline.ts'
 import { realpathSync, mkdirSync, writeFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs'
-import { dirname, join, basename } from 'node:path'
+import { dirname, join, basename, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { sha256Hex, manifestKey, digestOf, collectVariantSelections } from '@framegantry/schema'
 import type {
@@ -1123,7 +1123,7 @@ export function emitFontFaces(
     const src = join(themeDir, f.src)
     const base = '/' + f.src.split('/').pop()
     // 路径范围：字体必须落在主题目录内（`../` 逃逸不因为「文件恰好存在」被放行）
-    if (!src.startsWith(themeDir + '/'))
+    if (!src.startsWith(themeDir + sep))
       throw new Error(
         'E_FONT_PATH: theme ' +
           themeId +
@@ -1145,7 +1145,7 @@ export function emitFontFaces(
       )
     // 格式 / 字节 / 无可执行内容：与 manifest 资产同一套判据（kind = font），不另立一份规则。
     // 许可仍不在引擎判定范围——这里只判「这份字节能不能当字体加载」。
-    if (!realpathSync(src).startsWith(realpathSync(themeDir) + '/'))
+    if (!realpathSync(src).startsWith(realpathSync(themeDir) + sep))
       throw new Error('E_FONT_PATH: font symlink escapes theme')
     const bytes = readFileSync(src)
     assertAssetUsable({ kind: 'font', logicalPath: f.src, bytes })

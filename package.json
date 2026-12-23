@@ -4,13 +4,14 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=22.19.0"
   },
   "packageManager": "npm@12.2.2",
   "workspaces": [
     "packages/engine/*"
   ],
   "scripts": {
+    "setup": "node install.mjs",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
@@ -18,14 +19,14 @@
     "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
     "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
     "verify": "npm run typecheck && npm run lint && npm run format:check && npm run depcruise && npm run spec:sync && npm run md:lint && npm run docs:check",
-    "test": "NODE_COMPILE_CACHE=./out/.node-cache node scripts/testing/engine-tests.mjs",
+    "test": "node scripts/testing/engine-tests.mjs",
     "test:examples": "node --test --experimental-strip-types \"examples/*/tests/**/*.test.{ts,mjs}\" \"packages/engine/*/examples/tests/**/*.test.{ts,mjs}\"",
-    "test:gates": "NODE_COMPILE_CACHE=./out/.node-cache node --test --experimental-strip-types \"tests/gates/**/*.test.ts\" \"tests/gates/**/*.test.mjs\"",
+    "test:gates": "node --test --experimental-strip-types \"tests/gates/**/*.test.ts\" \"tests/gates/**/*.test.mjs\"",
     "depcruise": "depcruise --config .dependency-cruiser.cjs packages/engine",
     "gen:schema": "node scripts/schema/gen-schema.mjs",
     "spec:sync": "node --experimental-strip-types scripts/schema/spec-sync.mjs",
     "md:lint": "node scripts/docs/md-table-lint.mjs",
-    "test:contract": "NODE_COMPILE_CACHE=./out/.node-cache node scripts/testing/engine-tests.mjs --contract",
+    "test:contract": "node scripts/testing/engine-tests.mjs --contract",
     "authoring:catalog": "node --experimental-strip-types scripts/schema/authoring-catalog.mjs",
     "docs:check": "node scripts/docs/docs-check.mjs"
   },
@@ -39,6 +40,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@puppeteer/browsers": "3.3.1",
     "@types/node": "^22.10.0",
     "@types/pngjs": "^6.0.5",
     "dependency-cruiser": "^16.10.4",

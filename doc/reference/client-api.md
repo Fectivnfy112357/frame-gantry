@@ -8,76 +8,17 @@
 
 ## 可直接运行的客户端
 
-在[仓库根](../../package.json)用 Node.js 22.18 或更高版本与项目指定的 npm 安装一次依赖（`npm ci`）。工作区导出 TypeScript 源文件，以下命令直接执行 ESM。使用 HyperFrames 可启动的浏览器，编码需要 `ffmpeg`、`ffprobe`。三维和 Pixi 还需可用的图形环境。没有单独发布的 SDK 或项目 CLI。
+在[仓库根](../../package.json)用 Node.js 22.19 或更高版本与 npm 运行[安装脚本](../../install.mjs)。推荐使用 [.nvmrc](../../.nvmrc) 的 Node 26.8.1 和 packageManager 指定的 npm 12.2.2。使用其他 Node 版本时，请搭配兼容的 npm。Windows PowerShell、macOS 和 Linux 均可使用以下命令。
 
-从仓库根执行下列命令。它会创建独立的 `out/dot-*` 工程，在本地写入组件、输入记录和媒体。放在工作区内是为了让 Node 能找到私有包。`toolchainRoot` 指定引擎工具链，不能替代脚本自身的模块解析。
-
-```bash
-node --experimental-strip-types --input-type=module <<'JS'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { compileAssembly } from '@framegantry/compiler'
-import { buildHyperframesArgv, renderArtifact } from '@framegantry/runtime'
-import { postprocess } from '@framegantry/postprocess'
-
-const toolchainRoot = process.cwd()
-mkdirSync('out', { recursive: true })
-const root = mkdtempSync(join(toolchainRoot, 'out/dot-'))
-const outDir = join(root, 'output')
-const component = join(root, 'components/effects/dot')
-mkdirSync(join(component, 'src'), { recursive: true })
-const theme = { id: 'night', primitives: {}, semantic: {
-  'color.surface': '#142036', 'color.accent': '#ffb642'
-} }
-const manifest = {
-  manifestVersion: '1.2.0', id: 'effect.dot', version: '1.0.0',
-  modality: 'dom', granularity: 'effect', inputs: [], children: null,
-  assets: [], timing: {}, acceptance: {}, failureHints: {},
-  license: { source: 'local drawing', license: 'MIT', redistributable: true },
-  randomness: { usesSeed: false },
-  themeTokens: { consumes: ['color.surface', 'color.accent'], optional: [] },
-  capabilities: { requiresThree: false, requiresWebGL: false, requiresPixi: false, perFrameRender: false },
-  drawContract: { perFrameRender: false, awaitReady: true, deterministic: true }
-}
-writeFileSync(join(component, 'manifest.json'), JSON.stringify(manifest))
-writeFileSync(join(component, 'src/index.ts'), `
-export default {
-  mount(state, ctx) {
-    ctx.dom.box({ x: 0, y: 0, w: 320, h: 180, background: 'color.surface' })
-    state.dot = ctx.dom.box({ x: 12, y: 82, w: 16, h: 16, background: 'color.accent' })
-  },
-  drawAt({ el, clock, frames }) {
-    el.dot.set({ x: 12 + 280 * clock.localFrame / Math.max(1, frames - 1) })
-  }
-}
-`)
-const composition = { id: 'moving-dot', width: 320, height: 180, fps: 24, durationFrames: 24, seed: 7 }
-const assembly = {
-  assemblyVersion: 'qpa/1.1.0', composition, theme: { base: theme.id },
-  components: [{ path: 'marker', stage: 'dom', component: { id: manifest.id, version: manifest.version } }]
-}
-writeFileSync(join(root, 'input.json'), JSON.stringify({ assembly, theme }))
-const compiled = await compileAssembly(assembly, { root, toolchainRoot, outDir, theme, themeId: theme.id })
-const { artifact, plan } = compiled
-const capture = { workers: 1, envDrift: false }
-const buildArgv = range => buildHyperframesArgv({
-  ...capture, range, compositionFile: artifact.entry, outDir: join(outDir, 'frames'),
-  compositionWidth: plan.compositionWidth, compositionHeight: plan.compositionHeight, fps: plan.fps
-})
-const result = await renderArtifact(artifact, plan, {
-  ...capture, root: toolchainRoot, outDir, argv: buildArgv(), buildArgv, selfCompare: false
-})
-const { first, runId, audioTracks } = result
-if (!runId || first.frames.count !== composition.durationFrames || first.frames.naming.gaps.length)
-  throw Error('incomplete capture')
-const movie = await postprocess({
-  framesDir: first.frames.dir, fps: plan.fps, audio: null, audioTracks,
-  encodeSpec: { ...plan.encodeSpec, streamLayout: 'video' },
-  target: { lufs: null, truePeakDbtp: null }, outFile: join(outDir, 'dot.mp4')
-})
-console.log({ runId, count: first.frames.count, file: movie.mediaPath, audioError: movie.audioError })
-JS
+```sh
+node install.mjs
+node scripts/smoke.mjs
 ```
+
+- 安装会用 `npm ci` 重建当前仓库的 node_modules，包含开发和平台依赖。脚本按锁定版本准备 HyperFrames 的 Chrome Headless Shell，检查 FFmpeg、ffprobe、libx264 和 AAC，最后运行 TypeScript 构建。引擎通过工作区导出 TypeScript 源文件，安装范围限于本仓库，没有全局 SDK 或 CLI。
+- 缺少媒体工具时调用系统包管理器（Windows 用 WinGet，macOS 用 Homebrew，Linux 支持 apt、dnf、pacman）。请先准备相应包管理器，安装系统软件可能要求管理员权限。系统源提供的 FFmpeg 可能与参考版本 8.0.1 不同。已有浏览器路径变量优先，版本不符会停下。Debian 系统缺少浏览器动态库时会尝试用 apt 补齐。其他系统的共享库、图形驱动和字体由系统提供，三维与 Pixi 需要硬件图形环境。
+- 要制作带 Python 步骤的示例，第一条改为 `node install.mjs --examples`。脚本检查 Python 3，在 `out/python` 创建虚拟环境并安装 NumPy 和 Pillow。示例入口优先使用该环境。
+- [最小客户端](../../scripts/smoke.mjs)创建独立的 `out/dot-*` 工程，写入组件、输入记录和媒体。放在工作区内是为了让 Node 能找到私有包。`toolchainRoot` 指定引擎工具链，不能替代脚本自身的模块解析。
 
 输出一秒、320×180、24 fps 的无声视频。首帧橙色方块的左边界在 x=12，末帧在 x=292。`output/frames/frame_000001.png` 对应工程帧 0。这个最小例只走普通捕获和直接封装。需要可复核的交付记录时，用下文的交付流程替换最后一次 `postprocess`。
 

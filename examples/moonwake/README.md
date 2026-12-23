@@ -2,14 +2,14 @@
 
 [返回文档目录](../../doc/README.md)
 
-[示例客户端](make-film.sh)从雪后的寺檐开始，钟响后积雪滑落。镜头穿过山门，退到悬崖外，才看见托起古寺的鲸。最后一片云遮住镜头，画面回到开头。全片 15 秒，画面与声音都由代码生成，运行时无需下载素材。
+[示例客户端](make-film.mjs)从雪后的寺檐开始，钟响后积雪滑落。镜头穿过山门，退到悬崖外，才看见托起古寺的鲸。最后一片云遮住镜头，画面回到开头。全片 15 秒，画面与声音都由代码生成，运行时无需下载素材。
 
 ## 预览三个时刻
 
 按[客户端 API 调用手册](../../doc/reference/client-api.md#可直接运行的客户端)安装工作区依赖。在支持硬件 WebGL 2 和半浮点渲染目标的图形环境中，从仓库根目录运行以下命令。
 
 ```bash
-bash examples/moonwake/make-film.sh preview
+node examples/moonwake/make-film.mjs preview
 ```
 
 打开终端打印的预览目录。三张图片分别取自整片的绝对帧号，单独取帧时也沿用完整的运动和镜头轨道。
@@ -25,7 +25,7 @@ bash examples/moonwake/make-film.sh preview
 整片还需要 Python 3、NumPy、FFmpeg（含 libx264 和 AAC 编码器）和 ffprobe。为原帧和捕获归档预留数 GB 空间。
 
 ```bash
-bash examples/moonwake/make-film.sh film
+node examples/moonwake/make-film.mjs film
 ```
 
 每次调用都在 `out/` 下新建独立工作目录。运行成功后，打开本次工作目录里的 `film/成片.mp4`。画幅为 1080 × 1920，30 fps，共 450 帧，声音为 48 kHz 立体声。影片第 63 至 182 帧（含两端）使用 0.52 帧宽的快门，每帧采三个时刻，其余帧采一次。引擎的 `exposureCapturePlan` 给出时刻和权重，`film/exposures.json` 保存影片帧与采样序列的对应关系。690 个采样按每段最多 75 个捕获，世界记录使用采样序号，运动、风场和镜头按对应的影片秒数求值。[曝光与封装](deliver.mjs)调用 `resolveExposurePixels` 对不透明采样在线性光中积分，合成 450 帧，再编码成片。
