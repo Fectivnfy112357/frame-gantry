@@ -1,3 +1,5 @@
+import { transportPalette } from './transport.mjs'
+
 // 按原型分组，交给引擎构造同几何实例。车辆和固定结构在不同的局部坐标下装配。
 export function workshop(ctx) {
   const T = ctx.three
@@ -36,8 +38,17 @@ export function palette(ctx, clay) {
   const standard = (color, roughness = 0.65, metalness = 0) =>
     new T.MeshStandardMaterial({ color, roughness, metalness })
   const light = (color, strength) => new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: strength })
-  const body = (color) => new T.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.56, clearcoat: 0.9 })
   const stock = {
+    ...curtainWall(T),
+    ash: standard(0x675442, 0.59),
+    lining: standard(0x2d3845, 0.86),
+    legend: light(0xeef7fe, 1.84),
+    brass: standard(0xcc9a65, 0.35, 0.61),
+    plaster: standard(0xb1aa9c, 0.79),
+    shelf: light(0x97572d, 0.81),
+    ceiling: light(0xffcd83, 2.7),
+    wood: standard(0x66372a, 0.58),
+    leafGold: standard(0xca9245, 0.74),
     ivory: standard(0xece1d5, 0.35, 0.25),
     steel: standard(0x989b9b, 0.32, 0.7),
     joint: standard(0x43434b, 0.31, 0.74),
@@ -61,12 +72,6 @@ export function palette(ctx, clay) {
     yellow: standard(0xffbc45),
     paint: standard(0xe5e4db),
     rubber: standard(0x17171c, 0.79),
-    windshield: standard(0x27303b, 0.09, 0.8),
-    blue: body(0x2185ac),
-    pearl: body(0xece8e3),
-    black: body(0x242126),
-    silver: body(0x9598a1),
-    red: body(0xb94333),
     bark: standard(0x524333),
     skin: standard(0xc58964),
     jeans: standard(0x2d3845),
@@ -83,15 +88,14 @@ export function palette(ctx, clay) {
   if (clay) {
     const white = standard(0xe1e0dd)
     const insert = standard(0x969594)
-    return {
-      ...Object.fromEntries([...Object.keys(stock), 'road', 'stone'].map((k) => [k, white])),
+    Object.assign(stock, {
+      ...Object.fromEntries([...Object.keys(stock), 'stone'].map((k) => [k, white])),
       glass: standard(0xb9baba),
-      road: standard(0xb8b8b8),
-      windshield: insert,
       sign: insert,
       joint: insert,
       paper: new T.MeshStandardMaterial({ color: white.color, side: T.DoubleSide })
-    }
+    })
+    return Object.assign(stock, transportPalette(ctx, clay, stock))
   }
   const field = ctx.scene3d.noise3d({ seed: 77, size: 48, cells: 3, octaves: 4, gain: 0.6 })
   function pavement(repeat, base, wear, dust, roughness) {
@@ -105,35 +109,51 @@ export function palette(ctx, clay) {
       micro: { color: 0.23, roughness: 0.12, normal: 0.31 }
     })
   }
-  stock.road = pavement([6, 34], 'color.road', 'color.gravel', 'color.dust', 0.38)
   stock.stone = pavement([3, 5], 'color.stone', 'color.chalk', 'color.wash', 0.75)
-  return stock
+  field.dispose()
+  return Object.assign(stock, transportPalette(ctx, clay, stock))
 }
 
-// 同一张线性全景图作为背景与环境照明。贴图从下到上写入，暖天际线过渡到蓝紫色天顶。
-export function twilight(T, scene, mode) {
-  const width = 512,
-    height = 256,
-    data = new Float32Array(width * height * 4)
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const h = (y + 0.5) / height - 0.5,
-        phi = ((x + 0.5) / width) * 2 * Math.PI
-      const sky = Math.exp(-Math.max(h, 0) * 14)
-      const glow = 0.6 + 0.4 * Math.cos(phi - 1.9)
-      const cloud = 0.91 + 0.07 * Math.sin(4 * phi + 83 * h + Math.sin(15 * phi)) + 0.04 * Math.cos(230 * h + 6 * phi)
-      const warm = sky * glow * cloud
-      data.set(
-        h < -0.004 ? [0.17, 0.13, 0.12, 1] : [0.22 + 1.85 * warm, 0.34 + 1.08 * warm, 0.58 + 0.46 * warm, 1],
-        4 * (y * width + x)
-      )
-    }
-  const env = new T.DataTexture(data, width, height, T.RGBAFormat, T.FloatType)
-  env.mapping = T.EquirectangularReflectionMapping
-  env.needsUpdate = true
-  scene.background = scene.environment = env
-  const sun = new T.DirectionalLight(0xffd8b1, 2.75)
-  sun.position.set(-22, 28, 51)
+// 外层低辐射镀膜、阴面玻璃和亮房间的透光单片均从此处定义。
+function curtainWall(T) {
+  const coating = (color) =>
+    new T.MeshPhysicalMaterial({
+      color,
+      metalness: 0.53,
+      transmission: 0.81,
+      thickness: 0,
+      ior: 1.54,
+      roughness: 0.047,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.045
+    })
+  return {
+    curtain: coating(0xb6c4cd),
+    shade: coating(0x8ca2b3),
+    window: new T.MeshPhysicalMaterial({
+      color: 0xcbd7da,
+      transmission: 0.85,
+      thickness: 0,
+      roughness: 0.046,
+      ior: 1.49
+    })
+  }
+}
+
+// 同一张环境图照亮幕墙、车漆和路面。日盘直射只交给方向灯，环境图保留暖色光晕。
+export function twilight(ctx, scene, mode) {
+  const T = ctx.three
+  const { texture, sunDirection } = ctx.scene3d.environment.sky({
+    width: 1024,
+    zenith: [0.24, 0.36, 0.7],
+    horizon: [2.58, 1.5, 0.96],
+    ground: [0.12, 0.11, 0.105],
+    sun: { elevation: 18, azimuth: 18, radiusDeg: 0.27, disc: [0, 0, 0], halo: [2.2, 1.14, 0.52] },
+    clouds: { seed: 75, scale: 0.85, coverage: 0.505, stretch: 1.7, azimuth: 72, color: [0.53, 0.5, 0.61] }
+  })
+  scene.background = scene.environment = texture
+  const sun = new T.DirectionalLight(0xffe3c5, 2.45)
+  sun.position.fromArray(sunDirection).multiplyScalar(60)
   if (mode !== 'trace') {
     // 正交投影覆盖桥面、近景车道和两侧楼梯。同一帧的像素扰动共用这张灯光深度图。
     sun.castShadow = true

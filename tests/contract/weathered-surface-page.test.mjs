@@ -53,6 +53,11 @@ test('光栅和路径积分都能观察到风化层和各微表面通道，切�
         micro: { color: 0, roughness: 0, normal: 0 }
       }
       const plain = api.weatheredSurface(spec)
+      // 排除底色、基底法线的影响，分别观察清漆覆盖和水膜粗糙度。
+      const film = (amount, roughness) => api.weatheredSurface({ ...spec, wet: { amount, roughness, darkening: 0 } })
+      const damp = film(0.45, 0.12),
+        wet = film(1, 0.12),
+        matte = film(1, 0.66)
       const variants = [
         ...['wear', 'dust'].map((key) => api.weatheredSurface({ ...spec, [key]: { ...spec[key], amount: 1 } })),
         ...['color', 'roughness', 'normal'].map((key) =>
@@ -92,6 +97,9 @@ test('光栅和路径积分都能观察到风化层和各微表面通道，切�
         const reference = read(plain)
         const delta = (material) => read(material).reduce((sum, v, i) => sum + Math.abs(v - reference[i]), 0)
         const changes = variants.map(delta)
+        const full = read(wet)
+        const coatDifference = (m) => read(m).reduce((sum, v, i) => sum + Math.abs(v - full[i]), 0)
+        changes.push(coatDifference(damp), coatDifference(matte))
         const repeat = delta(plain)
         lease.dispose()
         return { changes, repeat }
@@ -103,7 +111,7 @@ test('光栅和路径积分都能观察到风化层和各微表面通道，切�
         bounces: 2,
         seed: 37,
         maxTriangles: 2048,
-        maxTextures: 3,
+        maxTextures: 4,
         textureSize: 64
       })
       for (const resource of resources.reverse()) resource.dispose()
@@ -113,7 +121,7 @@ test('光栅和路径积分都能观察到风化层和各微表面通道，切�
       return { raster, path }
     })
     assert.deepEqual(errors, [])
-    const channels = ['wear', 'dust', 'color', 'roughness', 'normal']
+    const channels = ['wear', 'dust', 'color', 'roughness', 'normal', 'coverage', 'wet roughness']
     for (const [name, pass] of Object.entries(result)) {
       assert.equal(pass.repeat, 0, name)
       pass.changes.forEach((delta, i) => assert.ok(delta > 0, name + ' ' + channels[i]))

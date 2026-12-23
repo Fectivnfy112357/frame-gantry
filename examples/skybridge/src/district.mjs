@@ -1,122 +1,140 @@
+import { frontage, library } from './frontage.mjs'
 const tau = 2 * Math.PI
 
-// 玻璃楼层沿圆角平面环绕。不同高度与进深的窗间板、檐口和窗格共用一套楼层标高。
-function tower(ctx, kit, m, x, z, w, d, floors, radius, frame, facade, random) {
-  const { box, piece } = kit
+// 一组互相搭接的封闭叶团负责遮挡。叶片沿同一组曲面散布，不用贴图裁切轮廓。
+function canopy(ctx, kit, spray) {
   const T = ctx.three
-  const a = w / 2,
-    b = d / 2,
-    r = radius
-  const shape = new T.Shape()
-  shape.moveTo(-a + r, -b)
-  shape.lineTo(a - r, -b)
-  shape.quadraticCurveTo(a, -b, a, -b + r)
-  shape.lineTo(a, b - r)
-  shape.quadraticCurveTo(a, b, a - r, b)
-  shape.lineTo(-a + r, b)
-  shape.quadraticCurveTo(-a, b, -a, b - r)
-  shape.lineTo(-a, -b + r)
-  shape.quadraticCurveTo(-a, -b, -a + r, -b)
-  const layer = new T.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 6 }).rotateX(-Math.PI / 2)
-  const pitch = 3.25
-  const height = floors * pitch
-  piece(layer, facade, [x, 0, z], [1, height, 1])
-  for (let i = 0; i <= floors; i++) {
-    const h = pitch * i
-    piece(layer, frame, [x, h, z], [1.012, i % 5 === 0 ? 0.39 : 0.15, 1.016])
-    if (i % 5 === 0) piece(layer, m.interior, [x, h + 0.37, z], [1.009, 0.045, 1.014])
-    if (i < floors) piece(layer, m.joint, [x, h + 0.42, z], [1.002, 0.47, 1.003])
+  const { parametric } = ctx.scene3d.geom
+  const lobes = 6
+  function surface(index, phi, y) {
+    const phase = index * 2.4
+    const radial = Math.sqrt(1 - y * y)
+    const x = Math.cos(phi) * radial,
+      z = Math.sin(phi) * radial
+    const bulge = 0.315 + 0.046 * Math.sin(6 * x + 4 * z + 3 * y + phase) + 0.026 * Math.cos(11 * z - 7 * y + phase)
+    const distance = index === 0 ? 0 : 0.245
+    return [
+      distance * Math.cos(phase) + bulge * x,
+      distance * Math.sin(phase * 2.8) * 0.75 + bulge * y * 0.87,
+      distance * Math.sin(phase) + bulge * z
+    ]
   }
-  for (const side of [false, true]) {
-    const half = side ? b : a
-    const near = side ? (x > 0 ? -1 : 1) : 1
-    const cols = Math.max(2, Math.round(((half - r) * 2) / 1.27))
-    const span = ((half - r) * 2) / cols
-    const place = (u, y, ext, width, h, depth, material) =>
-      side
-        ? box([x + near * (a + ext), y, z + u], [depth, h, width], material)
-        : box([x + u, y, z + b + ext], [width, h, depth], material)
-    for (let i = 0; i < floors; i++) {
-      const h = i * pitch
-      place(0, h + 1.42, 0.052, 2 * (half - r), 0.068, 0.072, m.joint)
-      place(0, h + 2.95, 0.05, 2 * (half - r), 0.051, 0.073, m.joint)
-      if (r < 1) {
-        place(0, h + 0.15, 0.62, 2 * (half - r), 0.21, 1.45, m.stone)
-        place(0, h + 1.21, 1.22, 2 * (half - r), 0.07, 0.07, m.steel)
-        place(0, h + 0.62, 1.22, 2 * (half - r), 0.65, 0.04, m.office)
-      }
-    }
-    for (let j = 0; j <= cols; j++) {
-      const u = r - half + j * span
-      const fin = j % 5 === 0
-      place(u, height / 2, 0.04, fin ? 0.18 : 0.063, height, fin ? 0.53 : 0.15, fin ? frame : m.joint)
-      if (r < 1 && j % 3 === 0) place(u, height / 2, 1.22, 0.25, height, 0.26, m.stone)
-      if (j === cols) break
-      for (let i = 0; i < floors; i++) {
-        const value = random()
-        if (value < 0.55) continue
-        const light = value > 0.84
-        const glass = light ? (value > 0.97 ? m.interior : m.foyer) : m.officeBlue
-        place(u + span / 2, i * pitch + 1.94, 0.024, span - 0.1, 2.35, 0.033, glass)
-        if (light) {
-          place(u + span / 2, i * pitch + 2.71, 0.056, span - 0.17, 0.09, 0.031, m.interior)
-          place(u + span / 3, i * pitch + 1.66, 0.056, 0.081, 1.71, 0.036, m.joint)
-          place(u + span * 0.59, i * pitch + 1.57, 0.058, span * 0.48, 0.3 * value, 0.042, m.officeBlue)
-        }
-      }
-    }
-    for (const end of [-1, 1])
-      for (let i = 1; i <= 5; i++) {
-        if (side) continue
-        const t = i / 6
-        box([x + end * (a - r + r * (2 * t - t * t)), height / 2, z + b - r * t * t], [0.07, height, 0.07], m.joint)
-      }
+  const cluster = parametric({
+    segments: [13, 6],
+    wrapU: true,
+    patches: lobes,
+    position: (u, v, i) => surface(i, tau * u, 1 - 2 * v)
+  }).geometry
+  const { position } = cluster.attributes
+  const tones = new Float32Array(position.count * 4)
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i)
+    const light = 0.55 + 0.46 * y + 0.16 * Math.cos(27 * x + 11 * y) * Math.sin(31 * z)
+    tones.set([light, light * 1.04, light * 0.91, 1], i * 4)
   }
-  box([x, height + 0.52, z], [w * 0.62, 1.02, d * 0.58], m.joint)
+  cluster.setAttribute('color', new T.BufferAttribute(tones, 4))
+
+  // 叶片的姿态和尺度只消费各自的子序列，改变叶层数不会改变街区或窗灯。
+  function leaves(layer, count) {
+    const next = ctx.prim.det.rng(layer, 'leaf-orientation').next
+    const points = spray.slice(0, count).map(([azimuth, height, offset], i) => {
+      const phi = azimuth + layer * 2.4
+      const y = 2 * height,
+        angle = next() * tau
+      const anchor = new T.Vector3(...surface((i + layer) % lobes, phi, y))
+      const axis = new T.Vector3().setFromSphericalCoords(1, Math.acos(y), Math.PI / 2 - phi)
+      anchor.addScaledVector(axis, 0.012 + 0.115 * offset)
+      const side = new T.Vector3(-Math.sin(phi), 0, Math.cos(phi)).applyAxisAngle(axis, angle)
+      const vein = new T.Vector3().crossVectors(axis, side).addScaledVector(axis, next() * 0.97 - 0.41)
+      vein.normalize().multiplyScalar(0.036 + 0.026 * next())
+      side.multiplyScalar(0.013 + 0.019 * next())
+      return { anchor, side, vein }
+    })
+    return parametric({
+      segments: [1, 1],
+      patches: points.length,
+      position(u, v, i) {
+        const { anchor, side, vein } = points[i]
+        return anchor
+          .clone()
+          .addScaledVector(vein, u + v - 1)
+          .addScaledVector(side, u - v)
+          .toArray()
+      }
+    }).geometry
+  }
+  const layers = Array.from({ length: 4 }, (_, i) => leaves(i, spray.length))
+  const far = leaves(4, 128)
+  const foliageMaterials = new Map()
+  function foliageMaterial(material) {
+    if (!foliageMaterials.has(material)) {
+      const core = material.clone(),
+        blade = material.clone()
+      core.vertexColors = true
+      blade.side = T.DoubleSide
+      foliageMaterials.set(material, { core, blade })
+    }
+    return foliageMaterials.get(material)
+  }
+  return (p, size, angle, colors, index, density, blooming) => {
+    const primary = foliageMaterial(colors[index % colors.length])
+    if (!blooming) kit.piece(cluster, primary.core, p, size).rotation.y = angle
+    for (let j = 0; j < density; j++) {
+      const material = foliageMaterial(colors[(index + j + 1) % colors.length])
+      kit.piece(density === 1 ? far : layers[j], material.blade, p, size).rotation.y = angle
+    }
+  }
 }
 
 function foliage(ctx, kit, m, random) {
   const { piece, rod } = kit
-  // 同一簇的新叶由多个独立小曲面组成，中心密实、轮廓不规则。
-  const cluster = ctx.scene3d.geom.parametric({
-    segments: [5, 3],
-    wrapU: true,
-    patches: 13,
-    position(u, v, patch) {
-      const angle = tau * u,
-        n = patch * 2.4,
-        radius = 0.235 + 0.07 * Math.sin(n)
-      const ring = radius * (v === 0 || v === 1 ? 0 : Math.sin(Math.PI * v)) * (1 + 0.31 * Math.cos(angle * 3 + n))
-      return [
-        0.28 * Math.cos(n) + ring * Math.cos(angle),
-        0.25 * Math.sin(n * 3) + radius * (1 - 2 * v),
-        0.29 * Math.sin(n) + ring * Math.sin(angle)
-      ]
-    }
-  }).geometry
   const spray = Array.from({ length: 340 }, () => [random() * tau, random() - 0.5, random() * 0.38])
-  const leaf = ctx.scene3d.geom.parametric({
+  const crownGroup = canopy(ctx, kit, spray)
+  // 花序由枝梢附近成簇的小花组成，保留花簇间能望见后排楼宇的缝隙。
+  const flowerRng = ctx.prim.det.rng(55, 'blossoms').next
+  const flowers = Array.from({ length: 640 }, (_, i) => {
+    const n = Math.floor(i / 32) * 2.4
+    return [
+      0.412 * Math.cos(n) + flowerRng() * 0.33 - 0.165,
+      0.29 * Math.sin(n * 2.95) + flowerRng() * 0.3 - 0.15,
+      0.4 * Math.sin(n) + flowerRng() * 0.36 - 0.18,
+      flowerRng() * tau
+    ]
+  })
+  const blossom = ctx.scene3d.geom.parametric({
     segments: [1, 1],
-    patches: spray.length,
+    patches: 640,
     position(u, v, p) {
-      const [n, y, variation] = spray[p],
-        r = Math.sqrt(0.25 - y * y) * (0.81 + variation)
+      const [x, y, z, phase] = flowers[p]
       return [
-        (r + 0.08 * u) * Math.cos(n) + 0.058 * v * Math.sin(n),
-        y + 0.056 * v - 0.036 * u,
-        (r + 0.08 * u) * Math.sin(n) - 0.058 * v * Math.cos(n)
+        x + (0.042 * u - 0.021) * Math.cos(phase) + 0.035 * v * Math.sin(phase),
+        y + 0.023 * u + 0.043 * v,
+        z + (0.042 * u - 0.021) * Math.sin(phase) - 0.035 * v * Math.cos(phase)
       ]
     }
-  }).geometry
-  return (x, y, z, h, colors, detail = false) => {
+  })
+  return (x, y, z, h, colors, detail = false, blooming = false, upright = false) => {
     const crown = h * 0.29
+    const density = blooming ? 2 : detail ? 4 : z >= -50 ? 2 : 1
     rod([x, y, z], [x - 0.12, y + 0.78 * h, z], h * 0.032, m.bark)
     for (let i = 0; i < 6; i++) {
       const a = i * 2.4 + z * 0.59 + random() * 0.65
-      const p = [x + Math.cos(a) * h * 0.159, y + h * (0.56 + 0.052 * i + 0.084 * random()), z + Math.sin(a) * h * 0.19]
+      const spread = upright ? 1.15 - 0.12 * i : 1
+      const p = [
+        x + Math.cos(a) * h * 0.159 * spread,
+        y + h * (0.56 + 0.052 * i + 0.084 * random()),
+        z + Math.sin(a) * h * 0.19 * spread
+      ]
       rod([x, y + h * 0.38, z], p, h * 0.016, m.bark)
       const s = crown * (1 + random() * 0.3)
-      piece(cluster, colors[i % colors.length], p, [s, s, s]).rotation.y = a
+      if (blooming) {
+        for (let j = 0; j < 3; j++) {
+          piece(blossom.geometry, colors[(i + j) % colors.length], p, [s, s, s]).rotation.y = a + j * 1.9
+        }
+      }
+      crownGroup(p, [s, s * (0.92 + 0.17 * Math.sin(a)), s], a, colors, i, density, blooming)
       if (detail) {
         for (let j = 0; j < 4; j++) {
           const t = a + j * 1.67
@@ -127,8 +145,18 @@ function foliage(ctx, kit, m, random) {
             m.bark
           )
         }
-        piece(leaf, colors[(i + 1) % colors.length], p, [s * 1.16, s * 1.07, s * 1.11]).rotation.y = a
-        piece(leaf, colors[(i + 2) % colors.length], p, [s * 1.04, s, s * 1.13]).rotation.y = -a
+      }
+    }
+    if (upright) {
+      // 直立树种在主干上端逐渐收窄，两根侧梢错开高度。
+      for (const [dx, dy, dz, r] of [
+        [-0.064, 0.88, 0.053, 0.74],
+        [0.059, 0.934, -0.022, 0.59],
+        [0.022, 1.004, 0.01, 0.39]
+      ]) {
+        const tip = [x + dx * h, y + dy * h, z + dz * h]
+        rod([x - 0.12, y + 0.74 * h, z], tip, h * 0.008, m.bark)
+        crownGroup(tip, [r * crown, r * crown * 1.4, r * crown], dy * 9, colors, 0, 4, false)
       }
     }
   }
@@ -209,26 +237,17 @@ export function district(ctx, kit, m, random) {
         i < 3
       )
     }
-    for (const z of [8, 1, -6, -13]) tree(s * 21, 0.17, z, 6 + random() * 2, [m.leaf, m.pine], true)
+    for (const z of [8, 1, -6, -13]) {
+      if (s < 0) continue
+      tree(s * 21, 0.17, z, 6 + random() * 2, [m.leaf, m.pine], true)
+    }
   }
-  for (const x of [-5.1, 4.7]) {
+  for (const x of [-0.8, 3.6]) {
     box([x, 6.24, -1.59], [1.9, 0.47, 1.13], m.bronze)
-    tree(x, 6.45, -1.59, 2.35, [m.rose, m.cherry], true)
+    tree(x, 6.45, -1.59, 2.35, [m.rose, m.cherry], true, true)
   }
-  const site = (x, z, w, d, n, r, frame, facade) => tower(ctx, kit, m, x, z, w, d, n, r, frame, facade, random)
-  site(-34, -9, 18, 24, 13, 0.4, m.stone, m.officeBlue)
-  site(-29, -34, 19, 21, 17, 1, m.steel, m.office)
-  site(-19, -56, 18, 20, 15, 3, m.bronze, m.officeBlue)
-  site(-27, -82, 31, 25, 18, 2, m.stone, m.office)
-  site(-13.4, -104, 21, 16, 13, 3.4, m.joint, m.officeBlue)
-  site(36, -21, 17, 23, 17, 0.7, m.stone, m.officeBlue)
-  site(31, -53, 20, 21, 14, 3.5, m.joint, m.office)
-  site(25, -83, 17, 19, 12, 0.5, m.bronze, m.officeBlue)
-  for (let i = 0; i < 25; i++) {
-    const x = (i - 12) * 11.8,
-      z = -135 - random() * 61,
-      h = 6 + random() * 11
-    box([x, h / 2, z], [10, h, 10], i % 3 ? m.stone : m.officeBlue)
-    for (let y = 3; y < h; y += 3.3) box([x, y, z], [10.33, 0.39, 10.33], m.joint)
-  }
+  tree(-22.8, 0.18, 3.66, 5.88, [m.cherry, m.rose], true, true)
+  tree(14.8, 0.18, -12.3, 10.1, [m.gold, m.leafGold, m.olive], true, false, true)
+  frontage(ctx, kit, m, random)
+  library(ctx, kit, m)
 }

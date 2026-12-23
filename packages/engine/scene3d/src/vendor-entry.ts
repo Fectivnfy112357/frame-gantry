@@ -1,5 +1,6 @@
 import { mountedGraph } from './render/graph.ts'
 import { createMediumKit } from './environment/medium.ts'
+import { mountedSky } from './environment/sky.ts'
 import { mountedMeshTools } from './geometry/mesh-tools.ts'
 import { mountedParticles } from './environment/ballistic.ts'
 import { cameraDepth } from './camera/depth.ts'
@@ -164,7 +165,7 @@ export function install(
     const { bindNozzle, ...weather } = bindMountedWeather(THREE, readScene, instancePath)
     const kit = {
       character: bindCharacter(THREE, readScene),
-      environment: { ...environmentOperations, ...weather },
+      environment: { ...environmentOperations, ...weather, sky: mountedSky(THREE, retainResource) },
       surface,
       ...createPlanarSurface(THREE, graphics),
       precipitation: (

@@ -12,6 +12,45 @@ void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}
 const fragment = `
 varying vec2 coord;
 uniform sampler2D frontColor, frontDepth, backColor, backDepth;
+#ifdef FG_HIGHLIGHTS
+uniform vec3 fgHighlights;
+uniform vec2 fgHalo;
+float fgPeak(vec3 c){return max(max(c.r,c.g),c.b);}
+vec4 fgExcess(vec4 color){
+  float peak=fgPeak(color.rgb);
+  return vec4(color.rgb*max(0.,1.-color.a*fgHighlights.x/max(peak,1e-8)),color.a);
+}
+vec4 fgResponse(vec4 color){
+  if(color.a<=0.)return color;
+  if(fgHighlights.z>0.){
+    // 在未映射的线性颜色上扩散阈值以上的能量，均匀亮面不增亮。
+    vec4 spread=vec4(0.);
+    for(int i=0;i<8;i++){
+      float angle=float(i)*.7853981634;
+      vec2 offset=fgHalo*vec2(cos(angle),sin(angle));
+      spread+=fgExcess(texture2D(frontColor,coord+offset*.45))*.09;
+      spread+=fgExcess(texture2D(frontColor,coord+offset))*.035;
+    }
+    if(spread.a>0.)color.rgb+=(spread.rgb*(color.a/spread.a)-fgExcess(color).rgb)*fgHighlights.z;
+  }
+  // 在阈值处斜率为一，亮部仍保留 HDR。三个通道共同缩放，保持原色比。
+  float peak=fgPeak(color.rgb)/color.a;
+  if(peak>fgHighlights.x){
+    float delta=peak-fgHighlights.x;
+    float width=fgHighlights.y;
+    // 避免过宽肩部下 1+u 舍入成 1，或极窄肩部下直接相除溢出。
+    float value;
+    if(delta>width){
+      value=width*(log(delta)-log(width)+log(1.+width/delta));
+    }else{
+      float u=delta/width;
+      value=u<.001?delta*(1.-.5*u):width*log(1.+u);
+    }
+    color.rgb*=(fgHighlights.x+value)/peak;
+  }
+  return color;
+}
+#endif
 void main(){
  vec4 a=texture2D(frontColor,coord);
  float z=texture2D(frontDepth,coord).r;
@@ -27,6 +66,9 @@ void main(){
  a=a+b*(1.-a.a);
  z=d;
  #endif
+ #endif
+ #ifdef FG_HIGHLIGHTS
+ a=fgResponse(a);
  #endif
  #ifdef FG_FILTER
  vec3 v=(fgInverse*vec4(coord*2.-1.,-1.,1.)).xyz;
@@ -51,6 +93,12 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner, 
     const { order, bytes } = graphPlan(spec)
     if (order.some(({ pass }) => pass.kind === 'pathTrace')) checkPathTracing?.()
     const filter = spec.filter === undefined ? undefined : appearance(spec.filter, 'fgFilter', invalid)
+    if (
+      filter &&
+      spec.highlights &&
+      /\b(?:fgHighlights|fgHalo|fgPeak|fgExcess|fgResponse|FG_HIGHLIGHTS)\b/.test(filter.fragment)
+    )
+      invalid('reserved highlight binding in filter')
     function sourceCheck(scene: any) {
       if (!(scene instanceof T.Scene) || scene === root || (scene.parent && (scene.parent !== root || scene.visible)))
         invalid('source must be detached or a hidden child of this scene')
@@ -81,6 +129,7 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner, 
       inverse = new T.Matrix4()
     function quad(front: Image, back?: Image, nearest = false) {
       const effect = back ? undefined : filter
+      const optics = back ? undefined : spec.highlights
       const material = own(
         new T.ShaderMaterial({
           vertexShader,
@@ -92,8 +141,18 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner, 
               '\n' +
               fragment
             : fragment,
-          defines: { ...(back ? { LAYERS: 1 } : {}), ...(nearest ? { NEAREST: 1 } : {}) },
+          defines: {
+            ...(back ? { LAYERS: 1 } : {}),
+            ...(nearest ? { NEAREST: 1 } : {}),
+            ...(optics ? { FG_HIGHLIGHTS: 1 } : {})
+          },
           uniforms: {
+            ...(optics
+              ? {
+                  fgHighlights: { value: [optics.threshold, optics.shoulder, optics.scatter] },
+                  fgHalo: { value: [optics.radius / spec.width, optics.radius / spec.height] }
+                }
+              : {}),
             ...(effect ? { ...effect.uniforms, fgPlanes: { value: planes }, fgInverse: { value: inverse } } : {}),
             frontColor: { value: front.color },
             frontDepth: { value: front.depth },

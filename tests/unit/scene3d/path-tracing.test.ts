@@ -5,6 +5,7 @@ import * as tracing from 'three-gpu-pathtracer'
 import { graphPlan, type PathTrace } from '../../../packages/engine/scene3d/src/render/graph-plan.ts'
 import { mountedGraph } from '../../../packages/engine/scene3d/src/render/graph.ts'
 import { pathBatches } from '../../../packages/engine/scene3d/src/render/path-integrator.ts'
+import { pathGeometry } from '../../../packages/engine/scene3d/src/render/path-geometry.ts'
 import { traceInventory } from '../../../packages/engine/scene3d/src/render/path-input.ts'
 
 const kit = { ...T, ...tracing }
@@ -78,6 +79,106 @@ test('光追图预算含累积、纹理和可选滤波缓冲，编译和宿主�
     /AO conflict/
   )
   assert.equal(root.children.length, 0)
+})
+
+test('高光压缩拒绝不可表示的阈值、扩散半径和冲突的滤色符号', () => {
+  const { spec } = sceneSpec()
+  const highlights = { threshold: 1, shoulder: 2, scatter: 0.1, radius: 3 }
+  assert.equal(graphPlan({ ...spec, highlights }).bytes, spec.maxBytes)
+  for (const bad of [
+    { threshold: 0 },
+    { shoulder: 1e-40 },
+    { shoulder: 1e40 },
+    { radius: 33 },
+    { scatter: -1 },
+    { scatter: 1.1 }
+  ]) {
+    assert.throws(() => graphPlan({ ...spec, highlights: { ...highlights, ...bad } }), /highlight response/)
+  }
+  const mount = mountedGraph(
+    kit,
+    () => new T.Scene(),
+    () => {}
+  )
+  assert.throws(
+    () =>
+      mount({
+        ...spec,
+        highlights,
+        filter: { fragment: 'uniform vec3 fgHighlights;vec4 fgFilter(vec2 uv,vec4 c,vec3 ray,float z){return c;}' }
+      }),
+    /reserved highlight/
+  )
+})
+
+test('仅复用完全相同的加速结构，重排材质、原位改写、索引和当前属性布局均可区分', () => {
+  const { scene, sphere, pass } = sceneSpec()
+  const sibling = new T.Mesh(sphere.geometry, sphere.material)
+  scene.add(sibling)
+  const camera = new T.PerspectiveCamera()
+  const collect = traceInventory(T, pass)
+  let builds = 0,
+    disposed = 0,
+    fail = false
+  const cache = pathGeometry(kit, {
+    bvh: {
+      updateFrom() {
+        builds++
+        if (fail) throw Error('failed upload')
+      }
+    },
+    attributesArray: { updateFrom() {} },
+    materialIndexAttribute: { updateFrom() {} }
+  })
+  const seen = new Set()
+  function read() {
+    const frame = collect(camera)
+    const geometry = cache.prepare(frame.meshes)
+    if (!seen.has(geometry)) {
+      geometry.addEventListener('dispose', () => disposed++)
+      seen.add(geometry)
+    }
+    return { geometry, ...frame }
+  }
+  const original = read()
+  camera.position.x = 1
+  sphere.material.color.set(0x00ff00)
+  sphere.material.map = new T.DataTexture(new Uint8Array(4), 1, 1)
+  const updated = read()
+  assert.equal(updated.geometry, original.geometry)
+  assert.equal(updated.textures[0], sphere.material.map)
+  assert.equal(builds, 1)
+  sibling.material = new T.MeshStandardMaterial()
+  const slots = read()
+  assert.notEqual(slots.geometry, original.geometry)
+  assert.equal(slots.geometry.attributes.materialIndex.getX(sphere.geometry.attributes.position.count), 1)
+  ;[sphere.material, sibling.material] = [sibling.material, sphere.material]
+  const swapped = read()
+  assert.equal(swapped.geometry, slots.geometry)
+  assert.equal(swapped.materials[1], sibling.material)
+  const { position, uv } = sphere.geometry.attributes
+  for (const write of [
+    () => position.setX(0, position.getX(0) + 0.1),
+    () => uv.setY(1, 0.73),
+    () => sphere.geometry.computeTangents(),
+    () => sphere.geometry.index.setX(1, 3),
+    () => (sibling.position.x = 3)
+  ]) {
+    const before = read()
+    write()
+    const after = read()
+    assert.notEqual(after.geometry, before.geometry)
+    assert.equal(after.geometry, read().geometry)
+  }
+  fail = true
+  sibling.position.x = 2
+  assert.throws(read, /failed upload/)
+  fail = false
+  assert.equal(read().geometry, read().geometry)
+  cache.clear()
+  cache.clear()
+  assert.equal(disposed, seen.size)
+  assert.equal(builds, seen.size + 1)
 })
 
 test('分批按像素和路径步数约束飞行中的任务，完整覆盖尾块并在失败后清除裁剪', () => {
@@ -276,7 +377,8 @@ test('纹理上传失败恢复原绘制状态，重试重建图集且按当前�
         if (++copies === 1) output.addEventListener('dispose', () => atlasDisposals++)
         if (fail) throw Error('copy failed')
       }
-      if (mesh.material.isMeshDepthMaterial) first.push(mesh.geometry.attributes.position.getX(0))
+      if (mesh.geometry.attributes.materialIndex && mesh.material.depthWrite)
+        first.push(mesh.geometry.attributes.position.getX(0))
       if (mesh.material.uniforms?.seed) seeds.push(mesh.material.seed)
     }
   }

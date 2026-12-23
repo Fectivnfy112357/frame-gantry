@@ -28,6 +28,15 @@ function mount(el, ctx) {
   )
   red.position.z = -0.85
   scene.add(wall, sphere, area, red)
+  const spot = new T.SpotLight(0xffcc88, 18, 0, 0.22, 0.4, 2)
+  spot.position.set(0, 0, 1)
+  const pixel = (2 * 5.8 * Math.tan(T.MathUtils.degToRad(ctx.camera.fov) * 0.5)) / 64
+  const lamp = new T.Mesh(
+    new T.PlaneGeometry(pixel, pixel),
+    new T.MeshStandardMaterial({ color: 0, emissive: 0xff4000, emissiveIntensity: 8 })
+  )
+  lamp.position.set(pixel * 0.5, pixel * 0.5, -0.8)
+  scene.add(spot, spot.target, lamp)
   // 蓝色发光面在相机后方。画面内白墙只可能由二次射线照亮。
   const panel = new T.InstancedMesh(
     new T.BoxGeometry(9, 9, 0.1),
@@ -61,12 +70,13 @@ function mount(el, ctx) {
     textureSize: 64,
     maxTextures: 3
   }
-  const define = (pass) =>
+  const define = (pass, highlights) =>
     ctx.scene3d.renderGraph({
       width: 96,
       height: 64,
       maxBytes: 1000000,
       output: 'room',
+      highlights,
       passes: [pass],
       filter: {
         uniforms: { displayDepth: depth },
@@ -77,19 +87,25 @@ function mount(el, ctx) {
   let graph = define(base),
     mode = 0
   el.seek = (frame) => {
-    // 最后两次复用第 1 帧同一光学输入，仅改变提交批次。
-    const f = frame >= 18 ? 1 : frame
-    const next = frame >= 18 ? frame : f < 8 ? 0 : f === 8 ? 1 : f === 10 ? 2 : f === 11 ? 3 : 4
+    // 第 18、19 帧复用第 1 帧同一光学输入，仅改变提交批次。
+    const f = frame === 18 || frame === 19 ? 1 : frame
+    const next =
+      frame >= 20 && frame <= 22 ? 20 : frame >= 18 ? frame : f < 8 ? 0 : f === 8 ? 1 : f === 10 ? 2 : f === 11 ? 3 : 4
     if (next !== mode) {
       graph.dispose()
-      graph = define({
-        ...base,
-        bounces: next === 1 ? 1 : 4,
-        samples: next && next < 18 ? 24 : 8,
-        maxBatchWork: next === 18 ? 96 * 13 * 8 : next === 19 ? 96 * 64 * 8 * 3 : undefined,
-        denoise: next === 2,
-        lens: next === 3 ? { focusDistance: 1, apertureMm: 140, blades: 5 } : undefined
-      })
+      graph = define(
+        {
+          ...base,
+          bounces: next === 1 ? 1 : 4,
+          samples: next && next < 18 ? 24 : 8,
+          maxBatchWork: next === 18 ? 96 * 13 * 8 : next === 19 ? 96 * 64 * 8 * 3 : undefined,
+          denoise: next === 2 || next === 23,
+          lens: next === 3 ? { focusDistance: 1, apertureMm: 140, blades: 5 } : undefined
+        },
+        f >= 24
+          ? { threshold: 0.1, shoulder: f === 25 ? 1e35 : f === 26 ? 1e-35 : 2, scatter: f === 24 ? 0.3 : 0, radius: 3 }
+          : undefined
+      )
       mode = next
     }
     depth.value = f === 7 ? 1 : 0
@@ -100,7 +116,10 @@ function mount(el, ctx) {
     pattern.needsUpdate = true
     original.emissiveIntensity = f === 13 ? 0 : 3
     scene.environment = f === 16 ? sky : null
-    sphere.visible = f < 8 || f >= 12
+    sphere.visible = f < 8 || (f >= 12 && f < 18)
+    spot.visible = f === 20 || f === 21
+    spot.target.position.set(f === 20 ? -1.3 : 1.3, 0, -1)
+    lamp.visible = f >= 22
     red.visible = f < 8
     area.visible = f < 8
     sphere.position.x = f === 2 ? 1 : 0
@@ -111,7 +130,7 @@ function mount(el, ctx) {
   }
 }
 
-test('路径积分读取透射、光源、几何与相机，跳帧和页面重载可复现', { timeout: 120000 }, async (t) => {
+test('路径积分读取透射、光源、几何与相机，跳帧和页面重载可复现', { timeout: 180000 }, async (t) => {
   const root = process.cwd()
   mkdirSync('out', { recursive: true })
   const temp = mkdtempSync(join(root, 'out/path-tracing-'))
@@ -126,7 +145,7 @@ test('路径积分读取透射、光源、几何与相机，跳帧和页面重�
   const { artifact } = await compileAssembly(
     {
       assemblyVersion: 'qpa/1.1.0',
-      composition: { id: 'proof', width: 96, height: 64, fps: 24, durationFrames: 20, seed: 7 },
+      composition: { id: 'proof', width: 96, height: 64, fps: 24, durationFrames: 27, seed: 7 },
       theme: { base: 'engine-fixture' },
       components: [{ path: 'room', stage: 'three', component: { id, version: '1.0.0' }, slots: {} }]
     },
@@ -173,6 +192,8 @@ test('路径积分读取透射、光源、几何与相机，跳帧和页面重�
           blue = 0,
           brightness = 0,
           variation = 0
+        let left = 0,
+          right = 0
         for (let i = 0; i < data.length; i += 4) {
           const x = (i / 4) % 96,
             y = Math.floor(i / 384)
@@ -183,8 +204,21 @@ test('路径积分读取透射、光源、几何与相机，跳帧和页面重�
           }
           if (x >= 16 && x < 80 && y >= 16 && y < 48) variation += Math.abs(data[i + 2] - data[i + 6])
           brightness += data[i] + data[i + 1] + data[i + 2]
+          if (x < 48) left += data[i]
+          else right += data[i]
         }
-        return { red, green, blue, brightness, variation, image: document.querySelector('canvas').toDataURL() }
+        const center = data[4 * (32 * 96 + 48)]
+        return {
+          red,
+          green,
+          blue,
+          brightness,
+          variation,
+          left,
+          right,
+          center,
+          image: document.querySelector('canvas').toDataURL()
+        }
       }, f)
     const a = await read(1)
     const b = await read(2),
@@ -230,6 +264,23 @@ test('路径积分读取透射、光源、几何与相机，跳帧和页面重�
     assert.deepEqual(await read(1), a)
     assert.deepEqual(await read(18), a)
     assert.deepEqual(await read(19), a)
+    const left = await read(20),
+      right = await read(21)
+    t.diagnostic('聚光目标左右移位前后红色总量 ' + [left.left, left.right, right.left, right.right].join('/'))
+    assert.ok(left.left > left.right && right.right > right.left)
+    const lamp = await read(22),
+      denoised = await read(23),
+      glow = await read(24),
+      wide = await read(25),
+      narrow = await read(26)
+    t.diagnostic(
+      '单像素发光点直出、降噪、扩散和两种极端肩宽 ' +
+        [lamp, denoised, glow, wide, narrow].map((x) => x.center).join('/')
+    )
+    assert.ok(lamp.center > 0 && lamp.center === denoised.center)
+    assert.ok(glow.red - glow.center > lamp.red - lamp.center)
+    assert.equal(wide.center, lamp.center)
+    assert.ok(narrow.center > 0 && narrow.center < wide.center)
     await page.reload()
     assert.deepEqual(await read(1), a)
     assert.deepEqual(errors, [])

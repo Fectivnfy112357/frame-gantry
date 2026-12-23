@@ -1,6 +1,7 @@
 import { invalid, type PathTrace } from './graph-plan.ts'
 import { traceInventory } from './path-input.ts'
 import { pathDenoiser } from './path-denoise.ts'
+import { pathGeometry } from './path-geometry.ts'
 
 // 一条路径最多 bounces 次反弹，透射穿越另有同额步数。排队量按最多步数估计，
 // 默认相当于四次反弹时的一张 1024×512 样本，不替工程设定总采样或画幅上限。
@@ -54,6 +55,7 @@ export function pathIntegrator(T: any, spec: PathTrace, width: number, height: n
   const { scene, seed, bounces, lens, textureSize } = spec
   const inventory = traceInventory(T, spec)
   const integrator = new T.PhysicalPathTracingMaterial()
+  const acceleration = pathGeometry(T, integrator)
   // PCG 只读取像素和样本序号。任意机位和冷启动均从同一序列开头计算。
   integrator.setDefine('RANDOM_TYPE', 0)
   integrator.resolution.set(width, height)
@@ -75,12 +77,12 @@ export function pathIntegrator(T: any, spec: PathTrace, width: number, height: n
   })
   const filter = pathDenoiser(T, spec.denoise, accumulation)
   const integrate = pathBatches(spec, accumulation)
-  const resolve = filter?.material ?? new T.MeshBasicMaterial({ map: accumulation.texture })
+  const resolve = filter?.restore ?? new T.MeshBasicMaterial({ map: accumulation.texture })
   resolve.depthTest = resolve.depthWrite = resolve.toneMapped = false
   const plane = new T.PlaneGeometry(2, 2)
   const quad = new T.Mesh(plane, integrator)
   const screen = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  const depth = new T.MeshDepthMaterial({ side: T.DoubleSide, colorWrite: false })
+  const depth = filter?.guide ?? new T.MeshDepthMaterial({ side: T.DoubleSide, colorWrite: false })
   const solid = new T.DataTexture(new Float32Array(4), 1, 1, T.RGBAFormat, T.FloatType)
   // 直接持有图集的渲染目标。数组纹理本身无法归还其帧缓冲，也不能持有源材质的变换。
   const atlas = new T.WebGLArrayRenderTarget(textureSize, textureSize, 1, {
@@ -157,20 +159,14 @@ export function pathIntegrator(T: any, spec: PathTrace, width: number, height: n
     const gl = renderer.getContext()
     const maximum = renderer.capabilities.maxTextureSize
     if (textureSize > maximum) invalid('texture size exceeds device')
-    const { meshes, lights, textureCount } = inventory(camera, maximum)
-    if (textureCount > gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) invalid('path texture budget exceeded')
-    // 每次从当前几何重建，跳帧不会继承另一种拓扑、蒙皮、索引位宽或之前的 BVH 划分。
-    const generator = new T.PathTracingSceneGenerator(meshes)
+    const { meshes, lights, materials, textures } = inventory(camera, maximum)
     function select(output: any, layer = 0) {
       renderer.setRenderTarget(output, layer)
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) invalid('incomplete path framebuffer')
     }
     try {
-      const { geometry, materials, textures, bvh } = generator.generate()
-      const a = geometry.attributes
-      integrator.bvh.updateFrom(bvh)
-      integrator.attributesArray.updateFrom(a.normal, a.tangent, a.uv, a.color)
-      integrator.materialIndexAttribute.updateFrom(a.materialIndex)
+      if (textures.length > gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) invalid('path texture budget exceeded')
+      const geometry = acceleration.prepare(meshes)
       upload(renderer, materials, textures, select)
       integrator.lights.updateFrom(lights)
       lighting()
@@ -187,14 +183,17 @@ export function pathIntegrator(T: any, spec: PathTrace, width: number, height: n
       select(target)
       renderer.clear()
       // 直接读取本次 BVH 的三角面。首表面深度包含玻璃，不调用源场景的光栅回调。
+      filter?.prepare(camera, target, geometry, materials)
       const first = new T.Mesh(geometry, depth)
       first.frustumCulled = false
       first.layers.mask = camera.layers.mask
       renderer.render(first, camera)
       if (filter) {
-        filter.prepare(camera, target.depthTexture)
         select(filter.target)
         quad.material = filter.reject
+        renderer.render(quad, screen)
+        select(accumulation)
+        quad.material = filter.material
         renderer.render(quad, screen)
         select(target)
       }
@@ -202,15 +201,16 @@ export function pathIntegrator(T: any, spec: PathTrace, width: number, height: n
       renderer.render(quad, screen)
       if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) invalid('WebGL path draw failed')
     } catch (error) {
+      acceleration.clear()
       layers.length = 0
       sky = undefined
       throw error
     } finally {
-      generator.geometry.dispose()
       for (const mesh of meshes) mesh.skeleton?.dispose()
     }
   }
   function dispose() {
+    acceleration.clear()
     for (const resource of [
       integrator.bvh,
       integrator.attributesArray,
@@ -230,6 +230,7 @@ export function pathIntegrator(T: any, spec: PathTrace, width: number, height: n
       plane,
       accumulation,
       filter?.target,
+      filter?.material,
       filter?.reject
     ])
       resource?.dispose()

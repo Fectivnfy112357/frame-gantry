@@ -112,16 +112,57 @@ const enamel = ctx.scene3d.weatheredSurface({
   base: { color: 'color.paint', roughness: 0.52, metalness: 0.1 },
   wear: { color: 'color.alloy', roughness: 0.23, metalness: 0.85, amount: 0.7 },
   dust: { color: 'color.dust', roughness: 0.93, metalness: 0, amount: 0.24 },
-  micro: { color: 0.15, roughness: 0.1, normal: 0.35 }
+  micro: { color: 0.15, roughness: 0.1, normal: 0.35 },
+  weathering: {
+    frequency: [4, 2],
+    bands: [{ axis: 'u', center: 0.27, width: 0.08, strength: 0.6 }]
+  },
+  wet: { amount: 0.42, roughness: 0.14, darkening: 0.4 }
 })
 shell.material = enamel
 field.dispose() // 仅在没有其他场读取者时提前释放
 ```
 
-材质的 `size` 是方形贴图的边长，取 16 至 2048 的整数，与场的体素边长相互独立。`repeat` 表示 U、V 两轴的正重复次数，省略时均为 1。其余数值均在 0 至 1 之间。低频场控制起伏，磨损在高处露出 `wear` 层，积尘随后在低处覆盖 `dust` 层。两层的 `amount` 分别控制覆盖强度。这些起伏来自纹理，无法推断实际网格的朝向或接触位置。`micro` 三项分别控制高频颜色变化、粗糙度变化与切线空间法线强度。两层覆盖与三项微表面强度全部归零时得到均匀底材。
+材质的 `size` 是方形贴图的边长，取 16 至 2048 的整数，与场的体素边长相互独立。`repeat` 表示 U、V 两轴的正重复次数，省略时均为 1。低频场控制起伏，磨损在高处露出 `wear` 层，积尘随后在低处覆盖 `dust` 层。两层的 `amount` 分别控制覆盖强度。`micro` 三项分别控制高频颜色变化、粗糙度变化与切线空间法线强度。覆盖强度与物理参数均取 0 至 1。
 
-每份材质持有三张可周期平铺的 RGBA16F 贴图。颜色图存线性 RGB，物理参数图的红、绿、蓝通道分别存高度、粗糙度和金属度，法线图由跨边界的高度差生成。高度不改变几何。基础级共占 `24 * size ** 2` 字节，光栅另生成 mip。路径追踪的 `maxTextures` 为每份独立材质预留三层，图集按 `textureSize` 重采样为 RGBA8，不能保证与光栅逐像素一致。
+可选的 `weathering` 在保留低频起伏的同时调整磨痕和颗粒的尺度。`frequency` 为两轴频率倍数，取不超过 `size / 2` 的正整数，省略整个选项时均为 1。可选的 `bands` 数组模拟反复摩擦形成的压痕。每条压痕沿 `axis` 指定的坐标 `u` 或 `v` 测量，中心 `center` 与强度 `strength` 取 0 至 1，总宽 `width` 取 (0, 1]，位置与宽度都相对单张贴图归一化。压痕跨周期边缘连续，相交时按最强的一条计算。压实区颜色变暗，表面磨光，积尘减少。
+
+可选的 `wet` 为凹处和压痕添加水膜。三项均取 0 至 1。`amount` 控制从干燥到全覆盖的填充程度，`roughness` 是全覆盖区的水膜粗糙度，边缘更粗糙，`darkening` 控制底色变暗的最大比例。湿润处的微观法线趋于平坦。起伏来自纹理，不改变几何，也不会自动推断网格的朝向或接触位置。
+
+每份干燥材质持有三张可周期平铺的 RGBA16F 贴图。颜色图存线性 RGB，物理参数图的红、绿、蓝通道分别存高度、粗糙度和金属度，法线图由跨边界的高度差生成。`wet.amount` 大于 0 时额外分配一张贴图，红、绿通道分别供 `clearcoatMap` 和 `clearcoatRoughnessMap` 读取。基础级每张占 `8 * size ** 2` 字节，光栅另生成 mip。路径追踪的 `maxTextures` 为每份独立材质预留三层或四层，图集按 `textureSize` 重采样为 RGBA8，不能保证与光栅逐像素一致。
 
 可在同次挂载内将材质直接用于多个网格。烘焙完成后不再读取输入场。不要替换或单独释放贴图，停用所有读取者后可调用材质的 `dispose()`，或交由挂载回收。已失效或其他挂载创建的场报 `E_NOISE_3D`。参数不合法、颜色令牌无效、缺失主 UV 或材质贴图失效报 `E_WEATHERED_SURFACE`。
+
+## 烘焙线性天空全景图
+
+在 Three 组件的 `mount` 中调用 `ctx.scene3d.environment.sky`，给同一场景的背景、漫反射照明和镜面反射提供一张经纬全景图。下面的晴天展台把日盘直射交给单独的方向灯，环境图只保留太阳周围的光晕。
+
+```js
+const T = ctx.three
+const { texture, sunDirection } = ctx.scene3d.environment.sky({
+  width: 1024,
+  zenith: [0.15, 0.34, 0.78],
+  horizon: [1.6, 1.4, 1.1],
+  ground: [0.11, 0.09, 0.08],
+  sun: { elevation: 35, azimuth: 70, radiusDeg: 0.27, disc: [0, 0, 0], halo: [1.5, 1.1, 0.6] },
+  clouds: { seed: 54, coverage: 0.46, scale: 0.9, stretch: 2.2, azimuth: 18, color: [0.82, 0.86, 0.93] }
+})
+const stage = new T.Scene()
+stage.background = stage.environment = texture
+const sun = new T.DirectionalLight(0xffeddc, 2.8)
+sun.position.fromArray(sunDirection).multiplyScalar(30)
+stage.add(sun)
+```
+
+把 `stage` 交给[三维渲染图](compositing.md#在一个组件内合成多个三维场景)。已有 `ctx.environment` 加载清单中的外部环境图，`ctx.scene3d.environment.sky` 则在挂载时从参数生成。它不添加灯光或场景几何。若日盘也要参与环境照明，可直接用 `disc` 给出辐射值，注意不要再用方向灯重复计算同一束直射光。
+
+| 输入 | 约束和含义 |
+| --- | --- |
+| `width` | 128 至 2048 的偶数，图高为宽的一半。宽度 2048 时 RGBA16F 基础图占 16 MiB，宿主和采样器的派生资源另计 |
+| `zenith`、`horizon`、`ground` | 天顶、地平线和下半球颜色。这里所有颜色都用非负线性 RGB 三元组，可超过 1。输入及合成结果必须能存入半精度浮点数 |
+| `sun` | `elevation` 是 −90 至 90 度的高度角，`azimuth` 从 +Z 朝 +X 计，`radiusDeg` 取 (0, 90] 度。`disc` 和 `halo` 分别控制日盘与周边光晕。返回的 `sunDirection` 是从原点指向太阳的单位向量 |
+| `clouds` | 可省略。整数种子 `seed` 决定云形，`coverage` 取 0 至 1，0 表示无云。`scale` 是投影频率，取 (0, 128]，值越大云纹越细。`stretch` 沿 `azimuth` 指定的方位拉伸，最小为 1。`color` 给出云层颜色 |
+
+云纹按方向投影到固定全景图，移动相机不会产生近景云的视差，也不会自动改变方向灯亮度。需要空间厚度时另用[体积介质](#让体积和涂层共用三维噪声)。不支持的角度、颜色、分辨率或云参数报 `E_SKY`。宿主在卸载时释放纹理，提前调用 `texture.dispose()` 前应先解除所有场景引用。
 
 [返回文档目录](../README.md)

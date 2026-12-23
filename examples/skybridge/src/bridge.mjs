@@ -4,7 +4,8 @@ export function bridge(ctx, kit, m) {
   box([0, 5.8, 0], [42, 0.4, 6], m.stone)
   for (const side of [-1, 1]) {
     const z = 3.12 * side
-    const point = (t) => [t * 20, 0.25 + 15.1 * (1 - t * t), z + side * (1 - t * t) * 0.9]
+    const rise = side > 0 ? 15.1 : 13.94
+    const point = (t) => [t * 20, 0.25 + rise * (1 - t * t), z + side * (1 - t * t) * (side > 0 ? 0.9 : 2)]
     arc(
       Array.from({ length: 81 }, (_, i) => point(i / 40 - 1)),
       0.67,
@@ -12,10 +13,14 @@ export function bridge(ctx, kit, m) {
     )
     for (let i = -7; i <= 7; i++) {
       const a = point(i / 10),
-        b = [i * 2.13, 5.8, z]
-      rod(a, b, 0.082, m.joint)
+        b = [i * 2.05 + 1.06, 5.8, z]
+      rod(a, b, 0.065, m.joint)
       rod(b, [b[0], 6.16, b[2]], 0.12, m.steel)
-      if (side > 0) box([a[0], a[1], a[2] + 0.335], [0.09, 0.09, 0.035], m.lamp)
+    }
+    for (let j = -21; j <= 21; j++) {
+      const [x, y, offset] = point(j / 25)
+      const radius = side > 0 ? 0.091 : 0.118
+      kit.oval([x + 0.04, y + 0.04, offset + 0.317], [radius, radius, 0.083], m.lamp)
     }
     box([0, 5.68, z], [42, 0.49, 0.27], m.ivory)
     box([0, 5.72, z + 0.15 * side], [29, 0.23, 0.065], m.sign)
@@ -36,7 +41,10 @@ export function bridge(ctx, kit, m) {
   // 波浪膜顶和卷边采用同一条母线，避免独立放样导致漏光缝。
   const roof = (u, v) => [
     26 * u - 13,
-    8.92 + 0.35 * Math.cos(6 * Math.PI * u) + 0.39 * Math.sin(Math.PI * v),
+    8.92 +
+      0.31 * Math.cos(6 * Math.PI * u) +
+      0.39 * Math.sin(Math.PI * v) +
+      0.16 * Math.sin(4 * Math.PI * u + 0.68 * v),
     -2.6 + 2.7 * v
   ]
   piece(ctx.scene3d.geom.parametric({ segments: [60, 8], position: roof, flip: true }).geometry, m.paper)
@@ -46,6 +54,14 @@ export function bridge(ctx, kit, m) {
       0.093,
       m.ivory
     )
+  arc(
+    Array.from({ length: 61 }, (_, i) => {
+      const [x, y, z] = roof(i / 60, 1)
+      return [x, y - 0.04, z + 0.027]
+    }),
+    0.048,
+    m.lamp
+  )
   for (let i = 0; i <= 6; i++) {
     const top = roof(i / 6, 0)
     rod([top[0], 6, -2.55], top, 0.084, m.steel)
@@ -84,32 +100,79 @@ export function bridge(ctx, kit, m) {
     box([lift, 7.85, 1.81], [2, 0.075, 0.05], m.lamp)
     box([lift, 8.26, 0], [4.25, 0.17, 5.46], m.ivory)
   }
-  // 中央路牌上用白色珐琅符号标明步行方向。
-  box([0, 5.73, 3.5], [5.88, 1.12, 0.42], m.ivory)
-  box([0, 5.73, 3.74], [5.58, 0.96, 0.08], m.sign)
+  wayfinding(kit, m)
+}
+
+// 以十个设计单位作字高。中文和英文按各自的字宽与字距排版，字面由独立笔画形成。
+function wayfinding({ box, beam }, m) {
+  box([0, 5.73, 3.5], [5.88, 1.26, 0.42], m.ivory)
+  box([0, 5.73, 3.74], [5.58, 1.09, 0.08], m.sign)
   for (const sign of [-1, 1]) {
-    const x = sign * 2.25
-    box([x, 5.72, 3.793], [0.65, 0.08, 0.04], m.cool)
+    const x = sign * 2.24
+    box([x, 5.73, 3.795], [0.61, 0.065, 0.028], m.legend)
     for (const up of [-1, 1])
-      beam([x + sign * 0.32, 5.72, 3.79], [x + sign * 0.08, 5.72 + up * 0.2, 3.79], [0.08, 0.04], m.cool)
+      beam([x + sign * 0.3, 5.73, 3.795], [x + sign * 0.086, 5.73 + up * 0.183, 3.795], [0.068, 0.028], m.legend)
   }
-  // 导向牌的图形字样由独立笔画组成，无需系统字体。
-  const letters = {
-    L: ['10', '10', '10', '11'],
-    I: ['1', '1', '1', '1'],
-    N: ['1001', '1101', '1011', '1001'],
-    K: ['101', '110', '110', '101']
+  const strokes = {
+    云: [
+      [1, 1, 9, 1],
+      [0, 4.2, 10, 4.2],
+      [4.6, 4.2, 0.85, 9.1, 8.55, 8.35],
+      [6.9, 6, 9.7, 10]
+    ],
+    桥: [
+      [0, 3, 3.55, 3],
+      [1.9, 0, 1.9, 10],
+      [1.9, 3, 0.1, 7.1],
+      [1.9, 3.9, 3.6, 6.1],
+      [9.4, 0.2, 4.3, 1],
+      [3.8, 3, 10, 3],
+      [6.5, 0.6, 6.1, 3, 5.4, 4.5, 3.8, 6],
+      [7.25, 3, 8.1, 4.7, 10.3, 6.1],
+      [5.4, 5.75, 5.3, 8.13, 4.2, 10],
+      [8.3, 5.74, 8.3, 10]
+    ],
+    S: [[7, 0.5, 1.6, 0.5, 0.3, 2, 0.3, 3.5, 1.7, 5, 5.5, 5, 6.7, 6.3, 6.7, 8.3, 5.5, 9.6, 0, 9.6]],
+    K: [
+      [0, 0, 0, 10],
+      [0.1, 5.9, 7, 0],
+      [2.4, 4, 7, 10]
+    ],
+    Y: [
+      [0, 0, 3.5, 5, 7, 0],
+      [3.5, 5, 3.5, 10]
+    ],
+    B: [
+      [0, 10, 0, 0, 5, 0, 6.5, 1.3, 6.5, 3.3, 5, 5, 0, 5],
+      [5, 5, 7, 6.7, 7, 8.4, 5.2, 10, 0, 10]
+    ],
+    R: [
+      [0, 10, 0, 0, 5, 0, 7, 1.4, 7, 4.1, 5, 5.5, 0, 5.5],
+      [3.5, 5.5, 7, 10]
+    ],
+    I: [
+      [1, 0, 6, 0],
+      [3.5, 0, 3.5, 10],
+      [1, 10, 6, 10]
+    ],
+    D: [[0, 10, 0, 0, 4, 0, 7, 2.7, 7, 7.3, 4, 10, 0, 10]],
+    G: [[7, 1, 5.6, 0, 2.5, 0, 0, 2.5, 0, 7.5, 2.5, 10, 7, 10, 7, 5.8, 3.6, 5.8]],
+    E: [
+      [7, 0, 0, 0, 0, 10, 7, 10],
+      [0, 5, 5.8, 5]
+    ]
   }
-  let offset = -0.78
-  for (const letter of 'LINK') {
-    const rows = letters[letter]
-    rows.forEach((row, j) =>
-      [...row].forEach((ink, i) => {
-        if (ink === '1') box([offset + 0.12 * i, 5.93 - 0.13 * j, 3.798], [0.107, 0.118, 0.05], m.paint)
-      })
-    )
-    offset += 0.12 * (rows[0].length + 1)
+  function line(text, top, unit, advance, offset, weight) {
+    for (let i = 0; i < text.length; i++) {
+      const x = (i - (text.length - 1) / 2) * advance
+      for (const path of strokes[text[i]]) {
+        const at = (j) => [x + (path[j] - offset) * unit, top - path[j + 1] * unit, 3.795]
+        for (let j = 2; j < path.length; j += 2) beam(at(j - 2), at(j), [weight, 0.025], m.legend)
+      }
+    }
   }
+  line('云桥', 6.145, 0.052, 0.79, 5, 0.055)
+  line('SKYBRIDGE', 5.477, 0.0215, 0.247, 3.5, 0.037)
 }
 
 // 桥面和站前广场用同一套人体比例，按姿势改变肩胯朝向、手臂和步幅。

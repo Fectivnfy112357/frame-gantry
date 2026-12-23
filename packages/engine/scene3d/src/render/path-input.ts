@@ -28,7 +28,8 @@ function triangleGeometry(T: any, geometry: any) {
   const count = position.count
   if (!Number.isSafeInteger(count) || !count) invalid('invalid vertex count')
   if (geometry.index) {
-    if (geometry.index.itemSize !== 1) invalid('invalid triangle indices')
+    if (geometry.index.itemSize !== 1 || geometry.index.normalized || geometry.index.isInterleavedBufferAttribute)
+      invalid('invalid triangle indices')
     for (let i = 0; i < geometry.index.count; i++) {
       const index = geometry.index.getX(i)
       if (!Number.isSafeInteger(index) || index < 0 || index >= count) invalid('invalid triangle indices')
@@ -214,6 +215,7 @@ export function traceInventory(T: any, spec: PathTrace) {
         invalid('conflicting texture views of one source')
       sources.set(key, map)
     }
-    return { meshes, lights, textureCount: textures.size }
+    // 单材质网格按稳定编号平铺，与生成器的排序相同。材质和图集槽每次重新枚举。
+    return { meshes, lights, materials: meshes.map((m) => m.material), textures: [...textures] }
   }
 }

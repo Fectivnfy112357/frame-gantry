@@ -30,6 +30,7 @@ export type GraphSpec = {
   maxBytes: number
   output: string
   filter?: Appearance
+  highlights?: { threshold: number; shoulder: number; scatter: number; radius: number }
   passes: readonly Pass[]
 }
 export function invalid(reason: string): never {
@@ -47,6 +48,19 @@ export function graphPlan(spec: GraphSpec) {
     !validName(spec.output)
   )
     invalid('expected dimensions, byte budget, output and passes')
+  const highlights = spec.highlights
+  if (
+    highlights !== undefined &&
+    (!highlights ||
+      ![highlights.threshold, highlights.shoulder, highlights.radius].every(
+        (v) => Number.isFinite(v) && Number.isFinite(Math.fround(v)) && Math.fround(v) >= 2 ** -126
+      ) ||
+      highlights.radius > Math.max(spec.width, spec.height) ||
+      !Number.isFinite(highlights.scatter) ||
+      highlights.scatter < 0 ||
+      highlights.scatter > 1)
+  )
+    invalid('invalid highlight response')
   const nodes = new Map<string, { pass: Pass; width: number; height: number; dependencies: Set<string> }>()
   let bytes = 0
   for (const source of spec.passes as readonly Pass[]) {

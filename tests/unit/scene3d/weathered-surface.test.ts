@@ -115,6 +115,16 @@ test('拒绝非法参数、失效场和越权颜色，失败不会占有额外�
     { dust: { ...spec.dust, amount: -1 } },
     { wear: { ...spec.wear, metalness: 1.01 } },
     { base: { ...spec.base, color: 'color.unknown' } },
+    { weathering: { frequency: [0, 1] as const } },
+    { weathering: { frequency: [1, 1.5] as const } },
+    { weathering: { frequency: [26, 1] as const } },
+    { weathering: { frequency: [1, 1] as const, bands: [{ axis: 'u' as const, center: 0, width: 0, strength: 1 }] } },
+    {
+      weathering: { frequency: [1, 1] as const, bands: [{ axis: 'v' as const, center: -1, width: 0.25, strength: 1 }] }
+    },
+    { wet: { amount: NaN, roughness: 0.25, darkening: 0.2 } },
+    { wet: { amount: 0, roughness: 1.1, darkening: 0.2 } },
+    { wet: { amount: 1, roughness: 0.1, darkening: -0.1 } },
     { micro: { ...spec.micro, normal: NaN } }
   ]) {
     assert.throws(() => kit.weatheredSurface({ ...spec, ...patch }), /E_WEATHERED_SURFACE/)
@@ -123,6 +133,63 @@ test('拒绝非法参数、失效场和越权颜色，失败不会占有额外�
   spec.field.dispose()
   assert.throws(() => kit.weatheredSurface(spec), /E_NOISE_3D/)
   assert.equal(owner.length, 1)
+})
+
+test('湿润度为零时保留干材质，随填充程度调暗底色、平滑法线并逐渐覆盖凹地', () => {
+  const { kit, spec } = mounted()
+  const paint = (amount: number) => kit.weatheredSurface({ ...spec, wet: { amount, roughness: 0.12, darkening: 0.55 } })
+  const plain = kit.weatheredSurface(spec)
+  const dry = paint(0),
+    damp = paint(0.5),
+    wet = paint(1)
+  assert.equal(dry.clearcoatMap, null)
+  for (const slot of ['map', 'normalMap', 'roughnessMap'])
+    assert.deepEqual(dry[slot].image.data, plain[slot].image.data)
+  assert.equal(wet.clearcoatMap, wet.clearcoatRoughnessMap)
+  assert.equal(wet.clearcoatMap.colorSpace, T.NoColorSpace)
+  const masks = new Set<number>()
+  for (let i = 0; i < spec.size ** 2 * 4; i += 4) {
+    masks.add(damp.clearcoatMap.image.data[i])
+    assert.equal(wet.clearcoatMap.image.data[i], half(1))
+    assert.equal(wet.clearcoatMap.image.data[i + 1], half(0.12))
+    assert.ok(wet.map.image.data[i] <= damp.map.image.data[i] && damp.map.image.data[i] <= dry.map.image.data[i])
+    assert.ok(wet.normalMap.image.data[i + 2] >= dry.normalMap.image.data[i + 2])
+  }
+  assert.ok(masks.has(half(1)) && masks.has(0) && masks.size > 2)
+  let releases = 0
+  wet.clearcoatMap.addEventListener('dispose', () => releases++)
+  wet.dispose()
+  wet.dispose()
+  assert.equal(releases, 1)
+  damp.clearcoatRoughnessMap = null
+  assert.throws(() => checkWeatheredSurface(damp, new T.PlaneGeometry()), /E_WEATHERED_SURFACE/)
+})
+
+test('条带在接缝两边相连，变更微观频率保留大尺度起伏并改变磨损图案', () => {
+  const { kit, spec } = mounted()
+  const original = kit.weatheredSurface(spec)
+  const frequency = [3, 2] as const
+  const detail = kit.weatheredSurface({ ...spec, weathering: { frequency } })
+  assert.notDeepEqual(detail.map.image.data, original.map.image.data)
+  const bands = [
+    { axis: 'u' as const, center: 0, width: 0.2, strength: 1 },
+    { axis: 'v' as const, center: 0.5, width: 0.2, strength: 0.7 }
+  ]
+  const track = kit.weatheredSurface({ ...spec, weathering: { frequency, bands } })
+  const mirror = kit.weatheredSurface({
+    ...spec,
+    weathering: { frequency, bands: [{ ...bands[0]!, center: 1 }, bands[1]!] }
+  })
+  assert.deepEqual(track.map.image.data, mirror.map.image.data)
+  const index = (x: number, y: number) => 4 * (y * spec.size + x)
+  const h = (x: number, y: number) => track.roughnessMap.image.data[index(x, y)]
+  for (const [x, y] of [
+    [0, 0],
+    [50, 0],
+    [25, 25]
+  ] as const)
+    assert.ok(h(x, y) < detail.roughnessMap.image.data[index(x, y)])
+  assert.equal(h(25, 10), detail.roughnessMap.image.data[index(25, 10)])
 })
 
 test('烘焙后可释放输入，双路径拒绝缺失 UV 和失效贴图，宿主只回收各通道一次', () => {

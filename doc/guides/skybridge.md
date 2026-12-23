@@ -40,11 +40,15 @@ node examples/skybridge/render.mjs --mode raster --frames 0,24,0
 
 ## 复用场景部件
 
-[挂载入口](../../examples/skybridge/src/index.ts)构建独立场景，向引擎提交通道、资源上限和镜头。相机对焦距离为 43 米，光追使用七叶片光圈。三种模式共用首表面深度驱动的远景薄雾。这里的薄雾是输出滤色，玻璃仍计入首表面深度。
+[挂载入口](../../examples/skybridge/src/index.ts)构建独立场景，向引擎提交通道、资源上限和镜头。相机对焦距离为 43 米，光追使用七叶片光圈。渲染图先处理高光扩散和压缩，再用首表面深度控制远景薄雾。玻璃仍计入首表面深度。
 
 | 文件 | 造型与运动 |
 |---|---|
 | [桥梁和行人](../../examples/skybridge/src/bridge.mjs) | 用 `geom.sweep` 沿拱肋路径拉伸截面，膜顶和卷边共用母线。用 `structure` 放置阶梯、扶手和吊索，按局部肩胯坐标调整行人步幅与背包 |
-| [街区与绿化](../../examples/skybridge/src/district.mjs) | 圆角楼板、竖梃、阳台、亮窗和内饰沿楼层展开。用 [参数曲面](world.md#用参数曲面和骨架控制同一张网格)生成树冠、连续绿篱与独立叶片 |
-| [车流](../../examples/skybridge/src/traffic.mjs) | 客户端给定车身截面、车道位置和速度。每次绘制按项目秒读取 `geom.route`，用返回的位置、切向和弧长同步车身与车轮。行人保持固定姿态 |
-| [装配与照明](../../examples/skybridge/src/workshop.mjs) | 按几何原型分组后交给引擎实例化。用 `noise3d` 和 `weatheredSurface` 生成路面与石材，用线性全景图和方向光同时照明两条渲染路径 |
+| [街区与绿化](../../examples/skybridge/src/district.mjs) | 用[参数曲面](world.md#用参数曲面和骨架控制同一张网格)生成连续绿篱、枝梢小花和独立叶片 |
+| [幕墙和书廊](../../examples/skybridge/src/frontage.mjs) | 分片幕墙内布置有进深的房间、百叶和照明，街区外另有可被镜面射线命中的楼宇。圆形书廊的书架、栏杆、桌灯与支撑独立建模 |
+| [车流](../../examples/skybridge/src/traffic.mjs)与[车辆部件](../../examples/skybridge/src/coachwork.mjs) | 客户端给定车身截面、车道位置和速度。每次绘制按项目秒读取 `geom.route`，用返回的位置、切向和弧长同步车身与车轮。行人保持固定姿态 |
+| [道路和车漆](../../examples/skybridge/src/transport.mjs) | 复用[风化材质](../rendering/assets.md#烘焙可平铺的风化材质)的 `weathering.bands` 和 `wet`，让车辙沿车道延展，低洼处覆盖水膜 |
+| [装配与照明](../../examples/skybridge/src/workshop.mjs) | 按几何原型分组后交给引擎实例化。`curtainWall` 统一定义玻璃镀膜和透射。[environment.sky](../rendering/assets.md#烘焙线性天空全景图) 生成天空、环境照明和反射共用的线性全景图，日盘直射单独交给方向灯 |
+
+用同一机位检查主楼圆角处的倒影。光栅模式仅从全景图取环境反射，光追还能命中画外楼体，局部透过镀膜看到室内。车流会改变世界变换，因而不能沿用同一份静态加速结构。切换机位前保持车辆位置不变，才有机会复用几何。
