@@ -47,7 +47,7 @@ flowchart TD
 | `packages/engine/det` | 种子派生、随机序列、时间换算、缓动与数值约定 |
 | `packages/engine/authoring` | 二维几何、绘制、字形、排版与作者侧计算 |
 | `packages/engine/raster` | 受控像素、采样、调色板、网屏与 PNG |
-| `packages/engine/scene3d` | 三维几何、空间查询、人物、环境、光照及装配求解。[路径追踪](../rendering/compositing.md#用路径追踪绘制物理场景)复用 `three-gpu-pathtracer` 0.0.28 的 WebGL 场景生成器、物理积分与降噪材质。编译器按需把它和 Three、`three-mesh-bvh` 打入同一份浏览器模块 |
+| `packages/engine/scene3d` | 三维几何、空间查询、人物、环境、光照及装配求解。[路径追踪](../rendering/compositing.md#用路径追踪绘制物理场景)复用 `three-gpu-pathtracer` 0.0.28 的 WebGL 场景生成器、物理积分与降噪材质。编译器按需把它和 Three、`three-mesh-bvh` 打入同一份浏览器模块。[混合反射](../rendering/compositing.md#给光栅场景添加射线反射)用同一份 BVH 模块构建静态三角形索引并在光栅深度测试后查询反射射线 |
 | `packages/engine/game` | 固定步仿真、规则、碰撞、轨迹、精灵及输入 |
 | `packages/engine/registry` | 调用方的组件根、清单与实例解析；索引与时间归属 |
 | `packages/engine/compiler` | 装配编译、资产闭包、页面、浏览器通道和渲染适配器 |

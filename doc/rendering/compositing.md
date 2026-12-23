@@ -47,6 +47,28 @@ el.graph = ctx.scene3d.renderGraph({
 - `scatter` 取 0–1。设为 0 只压缩高光。正值按两个采样环和邻点覆盖率扩散亮部，适合表现小面积强光在镜头里的散射。完全透明的像素不会凭空产生光。已有宿主泛光时需考虑叠加效果。
 - `radius` 按图的原画幅像素计，不超过长边。半径、阈值和肩宽都必须是可用单精度正规数表示的正数。启用后滤色片段不得重复定义 `fgHighlights`、`fgHalo`、`fgPeak`、`fgExcess`、`fgResponse` 或 `FG_HIGHLIGHTS`。
 
+## 给光栅场景添加射线反射
+
+在 `compileAssembly` 的第二个参数中启用 `pathTracing: true`，为透视视图的 `scene` 结点传入 `rayReflections`。适合从移动的车漆、玻璃或波动的水面观察静态建筑和灯光。以下变量均由客户端持有，`glass` 是 `objects` 中写入深度的网格。
+
+```js
+const pass = {
+  id: 'street', kind: 'scene', scene: objects,
+  rayReflections: {
+    staticMeshes: [facade, sign],
+    receivers: [{ mesh: glass, strength: 0.35 }],
+    maxTriangles: 250000, maxDistance: 480
+  }
+}
+```
+
+[反射实现](../../packages/engine/scene3d/src/render/ray-reflections.ts)在挂载时把 `staticMeshes` 的三角形变换到世界空间，构建一棵包围盒层次结构（BVH）。之后每个接收面片元按世界法线反射视线，查询一次最近的双面命中，按视角和距离混合近似底色、发光颜色和发光纹理。屏幕外也能命中。超过 `maxDistance` 或未命中保留原有光栅结果。不会计算多次反弹、折射或动态物体之间的镜像。
+
+- 两份列表都不能为空。静态集合只放完整的单材质 Mesh 或 InstancedMesh，使用三角形和有限变换。请排除不应遮挡射线的透明面和运动网格。静态位置、材质颜色与发光强度取挂载时的值，更新这些值需要重建图。最多借用 4 张二维发光贴图，按原始 UV0 读取。未模拟贴图矩阵、裁切、顶点色、实例色和自定义顶点位移。
+- 接收面在原场景中正常绘制，必须有法线并写入深度。每个网格只列一次。`strength` 取 (0, 1]。可选的非负 `normalScale` 在大于零时要求有 UV0 和法线贴图，用于扰动射线方向。网格变换和法线可动，实例矩阵变化后须标记 `needsUpdate`。蒙皮、变形目标、批处理网格不适用。
+- `maxTriangles` 是展开实例后的正整数上限，`maxDistance` 是正的世界空间距离。非法参数、超出三角形预算、缺失光追模块或非透视视图报 `E_RENDER_GRAPH`。反射直接复用既有颜色和深度目标。几何、索引和 BVH 数据纹理单独占用显存，不计入图像预算。图销毁时释放这些资源，原网格和纹理由客户端持有。
+- 输出滤色函数可通过 `frontColor`、`frontDepth` 在相邻坐标读取输出结点原始的线性预乘颜色和深度，采样值尚未经过图级高光或滤色。参见[霓虹港光照](../../examples/estuary/src/light.ts)。
+
 ## 用路径追踪绘制物理场景
 
 在 Node 的 [compileAssembly 选项](../reference/client-api.md)中传 `pathTracing: true`。Three 组件在 `mount` 中建立独立的物理场景和渲染图。下面的 `room` 使用世界坐标，尺寸单位按米解释。

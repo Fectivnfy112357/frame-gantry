@@ -103,6 +103,7 @@ console.log(paths.get('marker'))
 | 太阳方向、云层与线性 HDR 环境反射 | [environment.sky](../rendering/assets.md#烘焙线性天空全景图) 生成光栅与光追共用的经纬全景图。用 `horizonWidthDeg` 控制地平线渐变，用 `clouds.detail` 调节细云混合量 |
 | 多尺度磨损、压痕和水膜 | [weatheredSurface](../rendering/assets.md#烘焙可平铺的风化材质) 的 `weathering`、`wet` 生成标准物理材质 |
 | 阴影、深度、多分辨率图层、高光和输出滤色 | [renderGraph、depth](../rendering/compositing.md#在一个组件内合成多个三维场景)，图级 `highlights` 先于 `filter` 执行 |
+| 在光栅主画面上追踪屏幕外反射 | [scene.rayReflections](../rendering/compositing.md#给光栅场景添加射线反射) 用静态世界三角形和动态接收面计算一次反射 |
 | 物理反弹、反射、透射、光圈与降噪 | [pathTrace](../rendering/compositing.md#用路径追踪绘制物理场景) 提供 `denoise` 参数，自动判断能否复用最近一次几何 |
 | 独立碎屑、反弹与首次碰撞飞溅 | [particles](../rendering/compositing.md#按源时间绘制弹道粒子) |
 

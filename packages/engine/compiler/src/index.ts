@@ -466,7 +466,7 @@ export async function compilePlan(
   if (plan.envRequirement.requiresThree) {
     const contents = opts.pathTracing
       ? THREE_VENDOR_ENTRY +
-        "\nexport { PathTracingSceneGenerator, PhysicalPathTracingMaterial, DenoiseMaterial } from 'three-gpu-pathtracer'"
+        "\nexport { PathTracingSceneGenerator, PhysicalPathTracingMaterial, DenoiseMaterial } from 'three-gpu-pathtracer'\nexport { MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, BVHShaderGLSL } from 'three-mesh-bvh'"
       : THREE_VENDOR_ENTRY
     const threeVendor = await bundleVendor({ contents, resolveDir: toolchainRoot }, 'THREE', {
       toolchainRoot
