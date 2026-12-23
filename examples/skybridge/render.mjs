@@ -9,37 +9,32 @@ import puppeteer from 'puppeteer-core'
 
 const { values } = parseArgs({
   options: {
-    mode: { type: 'string', default: 'trace' },
+    mode: { type: 'string', default: 'hybrid' },
     width: { type: 'string', default: '640' },
     height: { type: 'string', default: '360' },
-    samples: { type: 'string', default: '8' },
-    bounces: { type: 'string', default: '4' },
-    frames: { type: 'string', default: '0' },
-    raw: { type: 'boolean', default: false }
+    frames: { type: 'string', default: '0' }
   }
 })
 const { mode } = values
 const frames = values.frames.split(',').map((s) => (/^[0-9]+$/.test(s) ? Number(s) : NaN))
 const width = Number(values.width),
-  height = Number(values.height),
-  samples = Number(values.samples),
-  bounces = Number(values.bounces)
+  height = Number(values.height)
 const fps = 24,
   durationFrames = 96
 if (
-  !['clay', 'raster', 'trace'].includes(mode) ||
-  ![width, height, samples, bounces].every((n) => Number.isSafeInteger(n) && n > 0) ||
+  !['clay', 'raster', 'hybrid'].includes(mode) ||
+  ![width, height].every((n) => Number.isSafeInteger(n) && n > 0) ||
   frames.some((n) => !Number.isInteger(n) || n < 0 || n >= durationFrames)
 )
   throw Error(
-    '用法：node examples/skybridge/render.mjs --mode clay|raster|trace --width 640 --height 360 --samples 8 --bounces 4 --frames 0,24 （帧号范围 0 到 95）'
+    '用法：node examples/skybridge/render.mjs --mode clay|raster|hybrid --width 640 --height 360 --frames 0,24 （帧号范围 0 到 95）'
   )
 const toolchainRoot = resolve(import.meta.dirname, '../..')
 mkdirSync(join(toolchainRoot, 'out'), { recursive: true })
 const root = mkdtempSync(join(toolchainRoot, 'out/skybridge-' + mode + '-'))
 const component = join(root, 'components/shots/skybridge')
 cpSync(join(import.meta.dirname, 'src'), join(component, 'src'), { recursive: true })
-const shot = { mode, width, height, samples, bounces, denoise: !values.raw }
+const shot = { mode, width, height }
 writeFileSync(join(component, 'src/shot.mjs'), 'export default ' + JSON.stringify(shot))
 const theme = {
   id: 'skybridge',
@@ -75,16 +70,12 @@ const theme = {
     'post.dof.focus': '6',
     'post.dof.range': '3.2',
     // 两张 RGBA16F 累积图按分辨率分配，重用同一时刻的车辆姿态。
-    ...(mode === 'trace'
-      ? {}
-      : {
-          'sampling.count': '8',
-          'sampling.pixel': '0.59',
-          'sampling.occlusion': '360',
-          'sampling.maxScratchBytes': String(256 * 1024 * 1024),
-          'post.occlusion.radius': '1.5',
-          'post.occlusion.strength': '1'
-        })
+    'sampling.count': '8',
+    'sampling.pixel': '0.59',
+    'sampling.occlusion': '360',
+    'sampling.maxScratchBytes': String(256 * 1024 * 1024),
+    'post.occlusion.radius': '1.5',
+    'post.occlusion.strength': '1'
   }
 }
 const manifest = {
@@ -119,7 +110,7 @@ const { artifact } = await compileAssembly(assembly, {
   outDir: join(root, 'capture'),
   theme,
   themeId: theme.id,
-  pathTracing: mode === 'trace'
+  rayReflections: mode === 'hybrid'
 })
 const browser = await puppeteer.launch({
   executablePath: findCaptureBrowser(process.env, homedir()),

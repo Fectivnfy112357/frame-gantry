@@ -142,7 +142,7 @@ function bake(T: any, input: WeatheredInput, tint: (key: string) => any) {
   return { color, response, normal, film }
 }
 
-// 路径积分器直接读取材质，不触发光栅的 onBeforeRender。两种入口共用同一生命周期检查。
+// 构建静态反射索引时网格可能在画外，不能只依赖 onBeforeRender 检查。
 const surfaces = new WeakMap<object, (geometry: any) => void>()
 export function checkWeatheredSurface(material: object, geometry: any) {
   surfaces.get(material)?.(geometry)

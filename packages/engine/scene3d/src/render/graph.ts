@@ -1,7 +1,7 @@
 import { appearance } from '../materials/appearance.ts'
 import { cameraDepth, cameraPlanes } from '../camera/depth.ts'
 import { graphPlan, invalid, type GraphSpec } from './graph-plan.ts'
-import { pathIntegrator } from './path-integrator.ts'
+import { rayReflections } from './ray-reflections.ts'
 
 type Owner = (resource: { dispose(): void }) => void
 type Image = { color: any; depth: any; viewProjection: any }
@@ -11,7 +11,10 @@ void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}
 `
 const fragment = `
 varying vec2 coord;
-uniform sampler2D frontColor, frontDepth, backColor, backDepth;
+#ifndef FG_FILTER
+uniform sampler2D frontColor, frontDepth;
+#endif
+uniform sampler2D backColor, backDepth;
 #ifdef FG_HIGHLIGHTS
 uniform vec3 fgHighlights;
 uniform vec2 fgHalo;
@@ -86,12 +89,11 @@ void main(){
 `
 
 // 图内只借用源场景。嵌套渲染时切回原目标即可恢复该目标的视区与裁剪。
-export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner, checkPathTracing?: () => void) {
+export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner) {
   return (spec: GraphSpec) => {
     const root: any = readScene?.()
     if (!root?.isScene || !retain) invalid('no active scene')
     const { order, bytes } = graphPlan(spec)
-    if (order.some(({ pass }) => pass.kind === 'pathTrace')) checkPathTracing?.()
     const filter = spec.filter === undefined ? undefined : appearance(spec.filter, 'fgFilter', invalid)
     if (
       filter &&
@@ -135,7 +137,7 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner, 
           vertexShader,
           fragmentShader: effect
             ? '#define FG_FILTER\n' +
-              'uniform mat4 fgInverse;uniform vec2 fgPlanes;\n' +
+              'uniform mat4 fgInverse;uniform vec2 fgPlanes;uniform sampler2D frontColor, frontDepth;\n' +
               cameraDepth.glsl +
               effect.fragment +
               '\n' +
@@ -171,7 +173,10 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner, 
     }
     try {
       const draws = order.map(({ pass, width, height }) => {
-        const trace = pass.kind === 'pathTrace' ? own(pathIntegrator(T, pass, width, height)) : undefined
+        const reflections =
+          pass.kind === 'scene' && pass.rayReflections
+            ? own(rayReflections(T, pass.scene, pass.rayReflections))
+            : undefined
         const depth = new T.DepthTexture(width, height, T.UnsignedIntType)
         depth.minFilter = depth.magFilter = T.NearestFilter
         const target = own(
@@ -211,12 +216,10 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner, 
           try {
             scene.visible = true
             if (shadow) scene.overrideMaterial = shadow
-            if (trace) trace.draw(renderer, camera, target)
-            else {
-              renderer.setRenderTarget(target)
-              renderer.clear()
-              renderer.render(scene, camera)
-            }
+            renderer.setRenderTarget(target)
+            renderer.clear()
+            renderer.render(scene, camera)
+            reflections?.draw(renderer, camera)
           } finally {
             scene.overrideMaterial = override
             scene.visible = visible

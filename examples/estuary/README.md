@@ -4,42 +4,25 @@
 
 [霓虹港客户端](make-film.mjs)用一个连续镜头从楼顶俯冲至雨后街道，穿过高架，再拉升飞出环形船坞。影片长 22 秒，航线约 3.33 公里。城区覆盖 6.25 × 8 公里，含港池。3,120 个主建筑地块中有 2,340 个地标地块和 780 个普通地块。这个比例按地块计数，画面里的可见面积会随视角变化。
 
-## 先看三张原帧
+## 查看成片
 
-按[客户端 API 调用手册](../../doc/reference/client-api.md#可直接运行的客户端)安装工作区依赖。在可运行硬件 WebGL 的图形会话下，从仓库根执行以下命令。示例使用 Python 3、NumPy 和 Pillow，要求图形设备支持 4 倍 MSAA。
+[《霓虹港》1080p60 完整视频](Neon-Estuary-hybrid.mp4) · [进城原帧](estuary.png)
 
-```bash
-node examples/estuary/make-film.mjs preview
-```
+成片使用 Git LFS 保存。克隆后如视频显示为指针文件，在仓库根目录运行 `git lfs pull --include="examples/estuary/Neon-Estuary-hybrid.mp4"`。
 
-脚本每次新建一个 `out/estuary-*` 工作目录，生成贴图后按整片时钟取帧。打开终端最后打印的预览目录，查看 `0.png` 的天际线、`548.png` 的街面倒影和 `1317.png` 的港口。这三张 2048 × 1152 的图还没有经过成片调色与缩放。
+按[客户端 API 调用手册](../../doc/reference/client-api.md#可直接运行的客户端)配置工作区、Chromium、Python 3、NumPy 和 Pillow。[贴图脚本](surfaces.py)使用中英文字体，必要时通过 `ESTUARY_CJK_FONT` 和 `ESTUARY_LATIN_FONT` 指定字体文件。
 
-灯牌使用 Noto Sans CJK Black 和 DejaVu Sans Bold。[贴图脚本](surfaces.py)在 Linux 上读取上述字体，Windows 上查找微软雅黑或黑体与 Arial，macOS 上查找苹方与 Arial。字体安装在其他位置时，用 `ESTUARY_CJK_FONT` 和 `ESTUARY_LATIN_FONT` 指定文件。字体集合可用 `ESTUARY_CJK_INDEX` 选择字形，默认 NotoSansCJK 的 TTC 取索引 2，其他文件取 0。
+## 用混合光追输出 1080p 影片
 
-## 生成影片和航线图
-
-完整渲染还需要 FFmpeg、ffprobe 和支持硬链接的本地文件系统。原帧、捕获档案和编码结果需要数 GB 磁盘空间。
+在支持 WebGL 2 的独立显卡上运行。完整影片还需要 ffprobe 和支持 `h264_nvenc`、`-stats_enc_pre` 的 FFmpeg，以及可用的 NVIDIA 硬件编码器。本机回环端口用于把帧从浏览器送入编码器。
 
 ```bash
-node examples/estuary/make-film.mjs film
+node examples/estuary/make-film.mjs --frames 0,548,1090
+node examples/estuary/make-film.mjs
 ```
 
-脚本按绝对帧号分四段捕获，相邻两段重叠 8 帧。[分段合并脚本](assemble.py)核对输入、运行记录和重叠区像素。同一通道的 8 位色值相差超过 1 时停止。这个判据只用于本例。
+第一条命令生成用于检查画面的 PNG。第二条命令从头生成全部 1,320 帧、22 秒立体声和 `Neon-Estuary-hybrid.mp4`。查看本次工作目录中的 `hybrid-review.json` 核对帧数、时间戳、相邻帧差、画幅和声音。可用 PowerShell 的 `Measure-Command { node examples/estuary/make-film.mjs }` 测量包含生成纹理、编译、音轨、渲染、封装与核验的耗时。
 
-成功后在工作目录的 `assembly-*/release/` 中查看以下文件。
+[混合拍摄](hybrid.mjs)沿用原航线，以 1920 × 1080 和 60 fps 直接取帧。[帧传输](hybrid-stream.mjs)将 RGBA 按序送到本机编码器，不保存整套 PNG。每帧记录实际机位，封装后由[成片检查](check_hybrid.py)逐帧解码。该模式使用连续画布读回和独立检查，不产生分段捕获的运行凭据或续渲记录。
 
-| 文件 | 查看内容 |
-|---|---|
-| `Neon-Estuary.mp4` | 1920 × 1080、60 fps、双声道影片 |
-| `flight.html` | 本地播放影片并同步显示城区、速度和高度。点击曲线或场景名跳转。移动时保留同目录的影片和 `skyline.png` |
-| `media.json`、`review.json` | 摄影机位置核对、音视频探测、地块统计、时间戳和相邻帧差 |
-
-## 从哪里修改
-
-| 目标 | 客户端实现 |
-|---|---|
-| 调整建筑密度和地标外形 | [地块分配](src/districts.mjs)与[塔楼生成](src/towers.ts)控制布局、建筑轮廓、灯带和巨幕 |
-| 修改近景模型 | [街道和交通](src/blocks.ts)用 `ctx.scene3d.geom.solid` 生成带倒角的剖面，按街区批量实例化重复构件 |
-| 修改湿路、港池和灯光 | [组件入口](src/index.ts)登记平面反射和抗锯齿，[自定义着色器](src/light.ts)采样当前机位的反射和表面纹理 |
-| 修改飞行节奏和声音 | [航线](src/flight.mjs)生成机位与目标点，[装配脚本](render.mjs)提交相机轨道，[声音脚本](sound.py)按轨迹计算过桥时刻 |
-| 修改交付物 | [调色](grade.mjs)、[封装](deliver.mjs)、[航线图](chart.mjs)和[成片检查](check_film.py)共用这次装配的结果 |
+主画面使用光栅化，[射线反射](../../doc/rendering/compositing.md#给光栅场景添加射线反射)在湿路、港池、玻璃和车漆上查询静态街区。车辆和列车仍按航线时钟移动，但不进入静态反射索引。[灯光和接触阴影](src/vehicle-light.mjs)随车辆移动。此模式近似玻璃透射和间接照明，每条反射射线只取最近一次命中。

@@ -5,16 +5,16 @@ import { build } from 'esbuild'
 import puppeteer from 'puppeteer-core'
 import { EXPECTED_GL_FLAGS, findCaptureBrowser } from '@framegantry/runtime'
 
-test('光栅和路径积分都能观察到风化层和各微表面通道，切回原材质时像素复原', { timeout: 90000 }, async () => {
+test('光栅和混合反射都能观察到风化层和各微表面通道，切回原材质时像素复原', { timeout: 90000 }, async () => {
   const { outputFiles } = await build({
     stdin: {
       resolveDir: process.cwd(),
       contents: `
  import * as T from 'three'
- import {PathTracingSceneGenerator, PhysicalPathTracingMaterial, DenoiseMaterial} from 'three-gpu-pathtracer'
+ import * as bvh from 'three-mesh-bvh'
  import {createMediumKit} from './packages/engine/scene3d/src/environment/medium.ts'
  import {mountedGraph} from './packages/engine/scene3d/src/render/graph.ts'
- window.kit={T:{...T,PathTracingSceneGenerator,PhysicalPathTracingMaterial,DenoiseMaterial},createMediumKit,mountedGraph}
+ window.kit={T:{...T,...bvh},createMediumKit,mountedGraph}
  `
     },
     platform: 'browser',
@@ -105,20 +105,24 @@ test('光栅和路径积分都能观察到风化层和各微表面通道，切�
         return { changes, repeat }
       }
       const raster = compare({ kind: 'scene' })
-      const path = compare({
-        kind: 'pathTrace',
-        samples: 4,
-        bounces: 2,
-        seed: 37,
-        maxTriangles: 2048,
-        maxTextures: 4,
-        textureSize: 64
+      const wall = new T.Mesh(new T.PlaneGeometry(4, 4), new T.MeshStandardMaterial({ emissive: 0x3366ff }))
+      wall.position.z = 4
+      const hybrid = compare({
+        kind: 'scene',
+        rayReflections: {
+          staticMeshes: [wall],
+          receivers: [{ mesh: ball, strength: 0.35 }],
+          maxTriangles: 2,
+          maxDistance: 15
+        }
       })
+      wall.geometry.dispose()
+      wall.material.dispose()
       for (const resource of resources.reverse()) resource.dispose()
       ball.geometry.dispose()
       target.dispose()
       renderer.dispose()
-      return { raster, path }
+      return { raster, hybrid }
     })
     assert.deepEqual(errors, [])
     const channels = ['wear', 'dust', 'color', 'roughness', 'normal', 'coverage', 'wet roughness']

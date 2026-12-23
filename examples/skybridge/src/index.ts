@@ -4,6 +4,25 @@ import { bridge, pedestrians } from './bridge.mjs'
 import { district } from './district.mjs'
 import { traffic } from './traffic.mjs'
 
+// 车流单独装配，路面和玻璃只接收射线，避免把车流或透明镀层固化到街区索引中。
+function avenueReflections(scene, district, materials) {
+  const staticMeshes = [],
+    receivers = []
+  district.traverse((object) => {
+    if (!object.isMesh) return
+    const material = object.material
+    if (!material.transmission && !material.transparent && material !== materials.road) staticMeshes.push(object)
+  })
+  scene.traverse((mesh) => {
+    if (!mesh.isMesh) return
+    const m = mesh.material
+    if (m === materials.road) receivers.push({ mesh, strength: 0.19, normalScale: 0.14 })
+    else if (m.transmission) receivers.push({ mesh, strength: m === materials.glass ? 0.11 : 0.26 })
+    else if (m.clearcoat === 1) receivers.push({ mesh, strength: 0.22 })
+  })
+  return { staticMeshes, receivers, maxTriangles: 1200000, maxDistance: 165 }
+}
+
 export default {
   mount(el, ctx) {
     const scene = new ctx.three.Scene()
@@ -14,26 +33,19 @@ export default {
     district(ctx, kit, m, random)
     bridge(ctx, kit, m)
     pedestrians(kit, m)
-    scene.add(kit.finish())
+    const buildings = kit.finish()
+    scene.add(buildings)
     el.traffic = traffic(ctx, scene, m)
     ctx.camera.position.set(16.7, 9.48, 43)
     ctx.camera.lookAt(-1.88, 6.37, 0)
-    const { width, height, samples, bounces, denoise } = shot
-    const pass =
-      shot.mode === 'trace'
-        ? {
-            id: 'avenue',
-            kind: 'pathTrace',
-            scene,
-            samples,
-            bounces,
-            denoise: denoise && { threshold: 0.128, outlierRatio: 1.82 },
-            seed: 1024,
-            maxTriangles: 1200000,
-            maxTextures: 12,
-            textureSize: 512
-          }
-        : { id: 'avenue', kind: 'scene', scene }
+    const { width, height } = shot
+    const pass = { id: 'avenue', kind: 'scene', scene }
+    if (shot.mode === 'hybrid') pass.rayReflections = avenueReflections(scene, buildings, m)
+    scene.traverse((mesh) => {
+      if (!mesh.isMesh) return
+      mesh.castShadow = !mesh.material.transmission && !mesh.material.transparent
+      mesh.receiveShadow = true
+    })
     el.graph = ctx.scene3d.renderGraph({
       width,
       height,

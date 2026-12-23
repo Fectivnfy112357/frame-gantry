@@ -341,7 +341,6 @@ export interface ThreeAdapterApi {
   camera: unknown
   componentCamera: unknown
   optics?: ReturnType<typeof mountOptics>
-  checkPathTracing(): void
   retainResource(resource: {
     dispose(): void
     addEventListener(type: 'dispose', listener: () => void): void
@@ -1534,14 +1533,6 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
       },
       optics,
-      checkPathTracing() {
-        ensureLive()
-        // 图内追踪有自己的光源、反弹和镜头。主视图后期无法再次还原这些射线。
-        if (orthographic !== undefined || occlusion || sampling?.sun || trackDof || dof)
-          throw Error(
-            'E_RENDER_GRAPH: path tracing requires a perspective view without host AO, sun sampling or lens blur'
-          )
-      },
       retainResource(resource) {
         ensureLive()
         if (owned.has(resource)) return

@@ -55,7 +55,6 @@
     "puppeteer-core": "^25.16.0",
     "three": "^0.187.0",
     "three-bvh-csg": "0.0.19",
-    "three-gpu-pathtracer": "0.0.28",
     "three-mesh-bvh": "0.10.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0",

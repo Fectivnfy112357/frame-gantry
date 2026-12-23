@@ -2,28 +2,22 @@ import type { Appearance } from '../materials/appearance.ts'
 import { cameraPlanes } from '../camera/depth.ts'
 
 type Input = { pass: string; channel: 'color' | 'depth' | 'viewProjection' }
+export type RayReflections = {
+  staticMeshes: readonly any[]
+  receivers: readonly { mesh: any; strength: number; normalScale?: number }[]
+  maxTriangles: number
+  maxDistance: number
+}
 type Source = {
+  rayReflections?: RayReflections
   kind: 'scene'
   scene: any
   reads?: Record<string, Input>
   prepare?: (view: { camera: any; inputs: Readonly<Record<string, any>> }) => void
 }
-export type PathTrace = {
-  kind: 'pathTrace'
-  scene: any
-  samples: number
-  bounces: number
-  maxBatchWork?: number
-  seed: number
-  maxTriangles: number
-  textureSize: number
-  maxTextures: number
-  denoise?: boolean | { threshold: number; outlierRatio: number }
-  lens?: { focusDistance: number; apertureMm: number; blades: number }
-}
 type Shadow = { kind: 'shadow'; scene: any; camera: any; material?: any }
 type Composite = { kind: 'composite'; front: string; back: string; mode: 'over' | 'depth' }
-export type Pass = { id: string; scale?: number } & (Source | Shadow | Composite | PathTrace)
+export type Pass = { id: string; scale?: number } & (Source | Shadow | Composite)
 export type GraphSpec = {
   width: number
   height: number
@@ -38,6 +32,7 @@ export function invalid(reason: string): never {
 }
 const validName = (s: string) => typeof s === 'string' && s.trim().length > 0
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0
+const scalar = (n: number) => Number.isFinite(n) && Number.isFinite(Math.fround(n)) && Math.fround(n) > 0
 
 /** 只在挂载时编译依赖。拷贝连线，保留动态场景、材质和相机引用。 */
 export function graphPlan(spec: GraphSpec) {
@@ -74,54 +69,38 @@ export function graphPlan(spec: GraphSpec) {
     const dependencies = new Set<string>()
     const pass = { ...source }
     switch (pass.kind) {
-      case 'pathTrace': {
-        const { samples, bounces, seed, maxTriangles, textureSize, maxTextures, lens } = pass
-        if (
-          !pass.scene?.isScene ||
-          ![samples, bounces, maxTriangles, textureSize, maxTextures].every(positive) ||
-          !Number.isSafeInteger(seed) ||
-          seed < 0 ||
-          seed + samples > 0x7fffffff ||
-          bounces > 0x7fffffff ||
-          'reads' in pass ||
-          'prepare' in pass
-        )
-          invalid('invalid path sampling at ' + pass.id)
-        if (pass.maxBatchWork !== undefined && (!positive(pass.maxBatchWork) || pass.maxBatchWork < 2 * bounces))
-          invalid('batch must fit a pixel including transmission at ' + pass.id)
-        const scalar = (n: number) => Number.isFinite(n) && Number.isFinite(Math.fround(n)) && Math.fround(n) > 0
-        const filter = pass.denoise
-        if (filter !== undefined && typeof filter !== 'boolean') {
-          if (
-            !filter ||
-            !scalar(filter.threshold) ||
-            !scalar(filter.outlierRatio) ||
-            Math.fround(filter.outlierRatio) <= 1
-          )
-            invalid('invalid denoiser at ' + pass.id)
-          pass.denoise = { ...filter }
-        }
-        if (lens !== undefined) {
-          if (
-            !lens ||
-            ![lens.focusDistance, lens.apertureMm].every(scalar) ||
-            !Number.isSafeInteger(lens.blades) ||
-            lens.blades > 0x7fffffff ||
-            (lens.blades !== 0 && lens.blades < 3)
-          )
-            invalid('invalid path lens at ' + pass.id)
-          pass.lens = { ...lens }
-        }
-        // RGBA32F 积分、RGBA8 材质图集。几何、BVH 与驱动内部存储独立于图像预算。
-        bytes += width * height * (filter ? 24 : 16) + textureSize ** 2 * maxTextures * 4
-        if (!positive(bytes) || bytes > spec.maxBytes) invalid('image budget exceeded at ' + pass.id)
-        break
-      }
       case 'scene': {
         if (!pass.scene?.isScene || (pass.prepare !== undefined && typeof pass.prepare !== 'function'))
           invalid('invalid scene at ' + pass.id)
         if (pass.reads !== undefined && (!pass.reads || Array.isArray(pass.reads) || typeof pass.reads !== 'object'))
           invalid('invalid reads')
+        const rays = pass.rayReflections
+        if (rays !== undefined) {
+          if (
+            !rays ||
+            !positive(rays.maxTriangles) ||
+            !scalar(rays.maxDistance) ||
+            !Array.isArray(rays.staticMeshes) ||
+            !rays.staticMeshes.length ||
+            !Array.isArray(rays.receivers) ||
+            !rays.receivers.length ||
+            rays.staticMeshes.some((m: any) => !m?.isMesh) ||
+            rays.receivers.some(
+              (r: any) =>
+                !r?.mesh?.isMesh ||
+                !scalar(r.strength) ||
+                r.strength > 1 ||
+                (r.normalScale !== undefined && r.normalScale !== 0 && !scalar(r.normalScale))
+            ) ||
+            new Set(rays.receivers.map((r: any) => r.mesh)).size !== rays.receivers.length
+          )
+            invalid('invalid ray reflections at ' + pass.id)
+          pass.rayReflections = {
+            ...rays,
+            staticMeshes: [...rays.staticMeshes],
+            receivers: rays.receivers.map((r: any) => ({ ...r }))
+          }
+        }
         const entries = Object.entries(pass.reads ?? {})
         if (entries.length && !pass.prepare) invalid('missing reader at ' + pass.id)
         pass.reads = Object.fromEntries(

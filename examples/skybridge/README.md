@@ -8,45 +8,21 @@
 
 ![黄昏的双拱天桥、玻璃幕墙与远处街区](skybridge.png)
 
-[查看原尺寸 PNG](skybridge.png)。这是第 0 帧，1920 × 1080，每像素 512 个样本，6 次反弹，启用空间降噪。可直接查看，无需安装依赖。
+[查看原尺寸 PNG](skybridge.png)。这是先前留存的 1920 × 1080 构图参考。
 
 从仓库根运行 `node --test "examples/skybridge/tests/*.test.mjs"` 可检查两侧主拱与四个梯口的净空、两侧铺装的朝向与砖缝、后排塔楼的窗面与檐口进深，以及跳帧前后驾驶员和座椅是否被多层玻璃遮挡。这些测试检查几何和材质。车窗内的明暗、幕墙反射和远景层次需另看渲染图。
 
 ## 从同一个机位看三种输出
 
-按[客户端手册](../../doc/reference/client-api.md#可直接运行的客户端)安装工作区依赖，确认 Chromium 可用。从仓库根目录依次执行以下命令。默认输出 640 × 360 像素。
+在[工作区](../../doc/reference/client-api.md#可直接运行的客户端)中使用支持 WebGL 2 的浏览器。默认用混合光追绘制，可切换白模和普通光栅对照。
 
 ```bash
 node examples/skybridge/render.mjs --mode clay
 node examples/skybridge/render.mjs --mode raster
-node examples/skybridge/render.mjs --mode trace --samples 8 --bounces 4
+node examples/skybridge/render.mjs --mode hybrid --width 1920 --height 1080 --frames 0,24,0
 ```
 
-要使用上方成图的参数，运行 `node examples/skybridge/render.mjs --mode trace --width 1920 --height 1080 --samples 512 --bounces 6 --frames 0`。
-
-每次运行都会创建独立的 `out/skybridge-模式-随机后缀/`。终端打印图形设备和 PNG 的完整路径。目录内的 `input.json` 保存装配、主题、采样参数和请求顺序，`components/` 保存可重编的源文件和本次生成的 `shot.mjs`。输出序号从 0 开始，单帧默认写入 `0-frame-0.png`。
-
-| 模式 | 可以检查什么 |
-|---|---|
-| `clay` | 用中性白和灰色粗糙材质检查桥面净空、楼梯落点和车体比例。玻璃、桥牌和连接件分配不同灰度，玻璃在这里也变为不透明白模 |
-| `raster` | 恢复原有材质，用方向光阴影快速查看构图、路面细节与车辆位置 |
-| `trace` | 编译时开启 `pathTracing`，用 [renderGraph](../../doc/rendering/compositing.md) 的 `pathTrace` 通道采样。比较桥下和车辆接地处的阴影、玻璃栏板后方的景物与幕墙反射 |
-
-白模和光栅都有独立的主光与环境光强度，白模还改变入射角以突出轮廓。两者每帧共用一张 2048 × 2048 的方向光阴影图，通过宿主[空间采样与遮蔽](../../doc/rendering/camera-sampling.md#空间光源和遮蔽)用八个子视图平滑吊索并计算接触遮蔽。两张 RGBA16F 暂存图共占每像素 16 字节，示例单独为它们预留 256 MiB 上限。追踪模式沿用原有灯光和路径积分，不启用上述光栅阴影或遮蔽采样。
-
-## 调整样本和绝对帧
-
-```bash
-node examples/skybridge/render.mjs --mode trace --width 800 --height 450 --samples 20 --bounces 4
-node examples/skybridge/render.mjs --mode trace --width 800 --height 450 --samples 20 --bounces 4 --raw
-node examples/skybridge/render.mjs --mode raster --frames 0,24,0
-```
-
-- `--width`、`--height` 分别指定画布宽高。相机保持垂直视角，建议按 16∶9 同比调整。
-- `--samples` 是每像素路径样本数，`--bounces` 控制反弹次数，均为正整数，仅在追踪时生效。默认启用空间降噪。`--raw` 只关闭降噪，仍执行远景薄雾和宿主色调映射。对比时注意窄吊索和车窗边缘，低采样可能产生亮点，较强降噪会抹平暗部细节。
-- `--frames` 按请求顺序读取绝对帧，范围为 0 到 95，帧率为 24。上述第三条命令依次写入 `0-frame-0.png`、`1-frame-24.png`、`2-frame-0.png`。同一环境下比较首尾两张，再观察中间一张的车流位移。可以将模式改为 `trace` 复查追踪时的跳帧行为。
-
-路径追踪需要 WebGL 2、浮点颜色附件和浮点混合。分辨率、样本数及反弹次数都会影响耗时。优先单独运行较小画面，确认设备与可用资源。若报 `E_RENDER_GRAPH`，检查错误中的设备能力、材质或资源预算。若出现 `WebGL frame unavailable`，核对错误码、上下文是否失效和实际画布尺寸。图像预算不包含全部 BVH 构建与驱动内存。示例在追踪失败时退出，不会用光栅结果代替。
+输出 PNG 和参数写入 `out/skybridge-模式-随机后缀/`。帧号按 24 fps 取 0 到 95。最后一条命令按请求顺序重复读取首帧，可核对车流跳帧复现。混合光追使用[静态街区射线反射](../../doc/rendering/compositing.md#给光栅场景添加射线反射)，玻璃、车漆和湿路接收反射。
 
 ## 复用场景部件
 
@@ -63,4 +39,4 @@ node examples/skybridge/render.mjs --mode raster --frames 0,24,0
 | [道路和车漆](src/transport.mjs) | 复用[风化材质](../../doc/rendering/assets.md#烘焙可平铺的风化材质)的 `weathering.bands` 和 `wet`，让车辙沿车道延展，低洼处覆盖水膜 |
 | [装配与照明](src/workshop.mjs) | 按几何原型分组后交给引擎实例化。`curtainWall` 统一定义玻璃镀膜和透射。[environment.sky](../../doc/rendering/assets.md#烘焙线性天空全景图) 生成天空、环境照明和反射共用的线性全景图，日盘直射单独交给方向灯 |
 
-用同一机位检查主楼圆角处的倒影。光栅模式仅从全景图取环境反射，光追还能命中画外楼体，局部透过镀膜看到室内。车流会改变世界变换，因而不能沿用同一份静态加速结构。切换机位前保持车辆位置不变，才有机会复用几何。
+用同一机位检查主楼圆角处的倒影。光栅模式仅从全景图取环境反射，光追还能命中画外楼体，局部透过镀膜看到室内。车流更新不需要重建静态街区索引。
