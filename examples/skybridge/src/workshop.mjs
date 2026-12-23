@@ -144,15 +144,25 @@ function curtainWall(T) {
 export function twilight(ctx, scene, mode) {
   const T = ctx.three
   const { texture, sunDirection } = ctx.scene3d.environment.sky({
-    width: 1024,
-    zenith: [0.24, 0.36, 0.7],
-    horizon: [2.58, 1.5, 0.96],
+    width: 2048,
+    zenith: [0.4, 0.7, 1.22],
+    horizon: [2.35, 1.6, 1.18],
+    horizonWidthDeg: 10,
     ground: [0.12, 0.11, 0.105],
-    sun: { elevation: 18, azimuth: 18, radiusDeg: 0.27, disc: [0, 0, 0], halo: [2.2, 1.14, 0.52] },
-    clouds: { seed: 75, scale: 0.85, coverage: 0.505, stretch: 1.7, azimuth: 72, color: [0.53, 0.5, 0.61] }
+    sun: { elevation: 18, azimuth: 18, radiusDeg: 0.27, disc: [0, 0, 0], halo: [2.2, 1.33, 0.75] },
+    clouds: {
+      seed: 619,
+      scale: 0.305,
+      coverage: 0.398,
+      stretch: 1.04,
+      azimuth: 206,
+      color: [0.396, 0.36, 0.41],
+      detail: 1
+    }
   })
   scene.background = scene.environment = texture
-  const sun = new T.DirectionalLight(0xffe3c5, 2.45)
+  const sun = new T.DirectionalLight(0xffe9cd, 2.55)
+  scene.environmentIntensity = 0.8
   sun.position.fromArray(sunDirection).multiplyScalar(60)
   if (mode !== 'trace') {
     // 正交投影覆盖桥面、近景车道和两侧楼梯。同一帧的像素扰动共用这张灯光深度图。
@@ -165,8 +175,8 @@ export function twilight(ctx, scene, mode) {
     sun.shadow.bias = -0.00004
     sun.shadow.radius = 2.1
     if (mode === 'raster') {
-      sun.intensity = 3.9
-      scene.environmentIntensity = 0.78
+      sun.intensity = 4.1
+      scene.environmentIntensity = 0.57
     } else {
       sun.color.set(0xfff5ec)
       sun.position.set(-35, 46, 28)

@@ -74,6 +74,61 @@ test('横跨经度零点的日盘连续。云层可重复、独立旋转和关�
   assert.equal(resources.size, 0)
 })
 
+test('地平线半宽按高度角混合线性辐射，不改变下半球或太阳方向', () => {
+  const { sky } = owner()
+  const spec = { ...config, sun: { ...config.sun, disc: [0, 0, 0], halo: [0, 0, 0] } }
+  const clear = sky(spec)
+  // 经度、纬度均按纹素中心取样，让半宽精确落在第八行天空纹素。
+  const angle = (7.5 * 360) / spec.width
+  const band = sky({ ...spec, horizonWidthDeg: angle })
+  const v = 0.5 + angle / 180
+  assert.ok(Math.abs(intensity(band.texture, 0, v) - 0.55) < 0.001)
+  assert.ok(intensity(band.texture, 0, v / 2 + 0.25) > intensity(band.texture, 0, v))
+  assert.ok(intensity(band.texture, 0, v + 0.1) < intensity(band.texture, 0, v))
+  assert.equal(intensity(clear.texture, 0, 0.2), intensity(band.texture, 0, 0.2))
+  assert.deepEqual(clear.sunDirection, band.sunDirection)
+  clear.texture.dispose()
+  band.texture.dispose()
+})
+
+test('细云增加同纬度的局部变化，零细节保留原图，混合只作用于有云的上半球', () => {
+  const { sky, resources } = owner()
+  const spec = {
+    ...config,
+    zenith: [1, 1, 1],
+    horizon: [1, 1, 1],
+    sun: { ...config.sun, disc: [0, 0, 0], halo: [0, 0, 0] }
+  }
+  function bake(detail?: number, coverage = clouds.coverage) {
+    const { texture } = sky({ ...spec, clouds: { ...clouds, detail, coverage } })
+    const data = texture.image.data
+    texture.dispose()
+    return data
+  }
+  const smooth = bake()
+  const fine = bake(1)
+  const blend = bake(0.5)
+  assert.deepEqual(smooth, bake(0))
+  assert.deepEqual(fine, bake(1))
+  assert.deepEqual(bake(1, 0), bake(0, 0))
+  const start = fine.length / 2
+  assert.deepEqual(fine.subarray(0, start), smooth.subarray(0, start))
+  // 底色恒定，比较同一纬线上相邻纹素的二阶差分，排除整体明暗偏移。
+  const read = (pixels: Uint16Array, i: number) => T.DataUtils.fromHalfFloat(pixels[i]!)
+  function variation(data: Uint16Array) {
+    let sum = 0
+    for (let i = start; i < data.length; i += 4) {
+      const x = (i / 4) % spec.width
+      if (x > 0 && x + 1 < spec.width) sum += Math.abs(read(data, i - 4) + read(data, i + 4) - 2 * read(data, i))
+    }
+    return sum
+  }
+  assert.ok(variation(fine) > variation(smooth))
+  for (let i = start; i < fine.length; i += 4)
+    assert.ok(Math.abs(read(blend, i) - 0.5 * (read(smooth, i) + read(fine, i))) < 0.001)
+  assert.equal(resources.size, 0)
+})
+
 test('天空拒绝无效角度、尺寸、极端辐射值与非法云参数，失败后无残留资源', () => {
   const { sky, resources } = owner()
   for (const bad of [
@@ -83,11 +138,17 @@ test('天空拒绝无效角度、尺寸、极端辐射值与非法云参数，�
     { width: NaN },
     { zenith: [0, -1, 2] },
     { horizon: [1, NaN, 1] },
+    { horizonWidthDeg: 0 },
+    { horizonWidthDeg: 91 },
+    { horizonWidthDeg: NaN },
     { sun: { ...config.sun, elevation: 91 } },
     { sun: { ...config.sun, radiusDeg: 0 } },
     { sun: { ...config.sun, azimuth: Infinity } },
     { clouds: { ...clouds, stretch: 0.5 } },
     { clouds: { ...clouds, coverage: 1.1 } },
+    { clouds: { ...clouds, detail: -0.1 } },
+    { clouds: { ...clouds, detail: 1.1 } },
+    { clouds: { ...clouds, detail: NaN } },
     { clouds: { ...clouds, seed: NaN } },
     { clouds, sun: { ...config.sun, disc: [65504, 1, 1], halo: [65504, 1, 1] } }
   ])

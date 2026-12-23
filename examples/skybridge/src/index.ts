@@ -27,12 +27,11 @@ export default {
             scene,
             samples,
             bounces,
-            denoise: denoise && { threshold: 0.127, outlierRatio: 3 },
+            denoise: denoise && { threshold: 0.105, outlierRatio: 3 },
             seed: 1024,
-            maxTriangles: 950000,
+            maxTriangles: 1200000,
             maxTextures: 12,
-            textureSize: 512,
-            lens: { focusDistance: 43, apertureMm: 2.2, blades: 7 }
+            textureSize: 512
           }
         : { id: 'avenue', kind: 'scene', scene }
     el.graph = ctx.scene3d.renderGraph({
@@ -41,12 +40,20 @@ export default {
       maxBytes: 512 * 1024 * 1024,
       output: 'avenue',
       passes: [pass],
-      highlights: { threshold: 1, shoulder: 2, scatter: 0.092, radius: 3 },
+      highlights: { threshold: 1.4, shoulder: 2.6, scatter: 0.063, radius: 2.5 },
       filter: {
         fragment: `
        vec4 fgFilter(vec2 uv,vec4 rgba,vec3 ray,float distanceToSurface){
-          float haze=1.-exp(-pow(max(0.,distanceToSurface-72.)*.0034,1.5));
-          return vec4(mix(rgba.rgb,vec3(.98,.79,.72),haze),rgba.a);
+          // 用同一亮度增益压低暗部，保留玻璃倒影和发光体的色相。
+          float light=dot(rgba.rgb,vec3(.2126,.7152,.0722))/max(rgba.a,1e-6);
+          vec3 surface=rgba.rgb*mix(.91,1.,smoothstep(.015,.42,light));
+          // 首表面之前的低空浮尘随高度衰减。天空没有首表面，沿用全景图自身的空气色。
+          float path=max(0.,distanceToSurface-55.);
+          float rise=ray.y*path/48.;
+          float column=abs(rise)<.001?1.-.5*rise:(1.-exp(-rise))/rise;
+          float haze=1.-exp(-path*.00165*column*exp(-ray.y*55./48.));
+          vec3 air=mix(vec3(.69,.53,.5),vec3(.65,.64,.77),smoothstep(.0,.16,ray.y));
+          return vec4(mix(surface,air*rgba.a,haze),rgba.a);
        }
      `
       }

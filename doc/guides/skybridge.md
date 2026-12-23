@@ -40,13 +40,14 @@ node examples/skybridge/render.mjs --mode raster --frames 0,24,0
 
 ## 复用场景部件
 
-[挂载入口](../../examples/skybridge/src/index.ts)构建独立场景，向引擎提交通道、资源上限和镜头。相机对焦距离为 43 米，光追使用七叶片光圈。渲染图先处理高光扩散和压缩，再用首表面深度控制远景薄雾。玻璃仍计入首表面深度。
+[挂载入口](../../examples/skybridge/src/index.ts)构建独立场景，向引擎提交通道、资源上限和镜头。光追采用针孔相机，便于同时观察桥上行人和远楼窗框。渲染图先处理高光扩散和压缩，再根据首表面距离和视线仰角计算沿途的薄雾。玻璃仍计入首表面深度，天空使用全景图自身的颜色。
 
 | 文件 | 造型与运动 |
 |---|---|
-| [桥梁和行人](../../examples/skybridge/src/bridge.mjs) | 用 `geom.sweep` 沿拱肋路径拉伸截面，膜顶和卷边共用母线。用 `structure` 放置阶梯、扶手和吊索，按局部肩胯坐标调整行人步幅与背包 |
-| [街区与绿化](../../examples/skybridge/src/district.mjs) | 用[参数曲面](world.md#用参数曲面和骨架控制同一张网格)生成连续绿篱、枝梢小花和独立叶片 |
+| [桥梁和行人](../../examples/skybridge/src/bridge.mjs) | 用 `geom.sweep` 沿拱肋路径拉伸截面，按弧长排布管节和后拱嵌灯。拱脚由桥墩横梁承托，四个梯口留出踏步和扶手空间。行人按局部肩胯坐标调整步幅与背包 |
+| [街区](../../examples/skybridge/src/district.mjs)和[树冠](../../examples/skybridge/src/foliage.mjs) | 用[参数曲面](world.md#用参数曲面和骨架控制同一张网格)生成连续绿篱、分枝、花簇和叶片。沿街复用不同疏密的枝梢几何，顶点色表达枝叶的明暗变化 |
 | [幕墙和书廊](../../examples/skybridge/src/frontage.mjs) | 分片幕墙内布置有进深的房间、百叶和照明，街区外另有可被镜面射线命中的楼宇。圆形书廊的书架、栏杆、桌灯与支撑独立建模 |
+| [远街与天际线](../../examples/skybridge/src/skyline.mjs) | 沿主街纵深排布不同层数和朝向的住宅。窗扇、阳台、遮阳檐、机房和水箱构成实际几何，按楼栋位置派生随机序列，独立控制各户灯光和窗色。远处路口的六辆车保持等灯姿态 |
 | [车流](../../examples/skybridge/src/traffic.mjs)与[车辆部件](../../examples/skybridge/src/coachwork.mjs) | 客户端给定车身截面、车道位置和速度。每次绘制按项目秒读取 `geom.route`，用返回的位置、切向和弧长同步车身与车轮。行人保持固定姿态 |
 | [道路和车漆](../../examples/skybridge/src/transport.mjs) | 复用[风化材质](../rendering/assets.md#烘焙可平铺的风化材质)的 `weathering.bands` 和 `wet`，让车辙沿车道延展，低洼处覆盖水膜 |
 | [装配与照明](../../examples/skybridge/src/workshop.mjs) | 按几何原型分组后交给引擎实例化。`curtainWall` 统一定义玻璃镀膜和透射。[environment.sky](../rendering/assets.md#烘焙线性天空全景图) 生成天空、环境照明和反射共用的线性全景图，日盘直射单独交给方向灯 |

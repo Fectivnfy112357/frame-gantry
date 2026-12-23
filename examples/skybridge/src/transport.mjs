@@ -1,25 +1,31 @@
 // 整个路幅共用一个 UV 周期。按三车道的中心线和不同轮距，给柏油表面两组深浅不等的压痕。
 function asphalt(ctx) {
-  const field = ctx.scene3d.noise3d({ seed: 436, size: 64, cells: 4, octaves: 4, gain: 0.64 })
+  const field = ctx.scene3d.noise3d({ seed: 436, size: 64, cells: 8, octaves: 3, gain: 0.64 })
   const bands = []
   for (const direction of [-1, 1])
     for (const lane of [2.76, 6.29, 9.81]) {
       for (const wheel of [-1, 1]) {
         const center = 0.5 + (direction * lane + wheel * 0.845) / 24
-        bands.push({ axis: 'u', center, width: 0.76 / 24, strength: 0.9 })
-        bands.push({ axis: 'u', center: center + (wheel * 0.068) / 24, width: 0.36 / 24, strength: 1 })
+        const compression = lane === 6.29 ? 0.86 : lane === 2.76 ? 0.74 : 0.65
+        bands.push({ axis: 'u', center, width: 0.69 / 24, strength: compression })
+        bands.push({
+          axis: 'u',
+          center: center + (wheel * 0.068) / 24,
+          width: 0.275 / 24,
+          strength: compression + 0.11
+        })
       }
     }
   const road = ctx.scene3d.weatheredSurface({
     field,
     size: 512,
-    repeat: [1, 10],
+    repeat: [1, 4],
     base: { color: 'color.road', roughness: 0.43, metalness: 0 },
     wear: { color: 'color.gravel', roughness: 0.39, metalness: 0, amount: 0.23 },
     dust: { color: 'color.dust', roughness: 0.76, metalness: 0, amount: 0.045 },
     micro: { color: 0.28, roughness: 0.1, normal: 0.13 },
-    weathering: { frequency: [5, 3], bands },
-    wet: { amount: 0.414, roughness: 0.16, darkening: 0.46 }
+    weathering: { frequency: [3, 4], bands },
+    wet: { amount: 0.393, roughness: 0.225, darkening: 0.54 }
   })
   field.dispose()
   return road

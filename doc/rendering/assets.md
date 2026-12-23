@@ -143,9 +143,10 @@ const { texture, sunDirection } = ctx.scene3d.environment.sky({
   width: 1024,
   zenith: [0.15, 0.34, 0.78],
   horizon: [1.6, 1.4, 1.1],
+  horizonWidthDeg: 9,
   ground: [0.11, 0.09, 0.08],
   sun: { elevation: 35, azimuth: 70, radiusDeg: 0.27, disc: [0, 0, 0], halo: [1.5, 1.1, 0.6] },
-  clouds: { seed: 54, coverage: 0.46, scale: 0.9, stretch: 2.2, azimuth: 18, color: [0.82, 0.86, 0.93] }
+  clouds: { seed: 54, coverage: 0.46, scale: 0.6, stretch: 2.2, azimuth: 18, color: [0.82, 0.86, 0.93], detail: 0.8 }
 })
 const stage = new T.Scene()
 stage.background = stage.environment = texture
@@ -160,8 +161,12 @@ stage.add(sun)
 | --- | --- |
 | `width` | 128 至 2048 的偶数，图高为宽的一半。宽度 2048 时 RGBA16F 基础图占 16 MiB，宿主和采样器的派生资源另计 |
 | `zenith`、`horizon`、`ground` | 天顶、地平线和下半球颜色。这里所有颜色都用非负线性 RGB 三元组，可超过 1。输入及合成结果必须能存入半精度浮点数 |
+| `horizonWidthDeg` | 可选，取 (0, 90] 度。地平线颜色的权重随高度角按高斯曲线衰减，在该角度与天顶各占一半。省略时沿用按视线仰角正弦值指数衰减的渐变 |
 | `sun` | `elevation` 是 −90 至 90 度的高度角，`azimuth` 从 +Z 朝 +X 计，`radiusDeg` 取 (0, 90] 度。`disc` 和 `halo` 分别控制日盘与周边光晕。返回的 `sunDirection` 是从原点指向太阳的单位向量 |
 | `clouds` | 可省略。整数种子 `seed` 决定云形，`coverage` 取 0 至 1，0 表示无云。`scale` 是投影频率，取 (0, 128]，值越大云纹越细。`stretch` 沿 `azimuth` 指定的方位拉伸，最小为 1。`color` 给出云层颜色 |
+| `clouds.detail` | 细云混合量，取 0 至 1，省略或 0 保留原云形。1 使用多尺度扰动形成云团、细丝和透光边缘，按局部密度计算透光率。中间值在线性空间混合两种结果 |
+
+细云增加挂载期的噪声采样，烘焙结果仍为一张全景图。远处云纹受全景纹素大小限制，烘焙会按投影面积削弱高频。需要更清晰的薄云时，先提高 `width`，再调 `scale` 和 `coverage`。同一覆盖参数下两种云形的可见面积可能不同。
 
 云纹按方向投影到固定全景图，移动相机不会产生近景云的视差，也不会自动改变方向灯亮度。需要空间厚度时另用[体积介质](#让体积和涂层共用三维噪声)。不支持的角度、颜色、分辨率或云参数报 `E_SKY`。宿主在卸载时释放纹理，提前调用 `texture.dispose()` 前应先解除所有场景引用。
 
