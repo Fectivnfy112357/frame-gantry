@@ -31,6 +31,7 @@ import { parseRenderCounts } from './render-counts.ts'
 import { assertPageReady } from './page-failure.ts'
 import type { RenderCountRecord } from './render-counts.ts'
 
+export { resolveExposurePixels } from './exposure-capture.ts'
 export * from './argv.ts'
 export * from './chrome-lock.ts'
 export * from './capture.ts'

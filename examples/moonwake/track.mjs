@@ -1,9 +1,8 @@
 import { exposureCapturePlan } from '@framegantry/compiler'
 import { motionSolve } from '@framegantry/authoring'
-import { rootSampleAt, solveLocalPose } from '@framegantry/scene3d'
 import * as T from 'three'
 
-const { sin, cos, exp, PI, log } = Math
+const { sin, exp, PI, log } = Math
 const tracks = []
 function channel(target, values, fn = (x) => x) {
   tracks.push({ target, interp: 'monotone', keys: values.map(([t, x]) => ({ at: (t + 1) * 30, value: fn(x) })) })
@@ -137,66 +136,32 @@ const instants = exposures.flatMap((p) => p.times)
 export const bell = 1.82,
   samples = [],
   keys = []
-const zero = [0, 0, 0]
-function pose(time, position) {
-  const root = rootSampleAt('whale', time, () => ({ position, velocity: [-24, 0, 0] }), [0, 0, 0, 1])
-  const joints = [],
-    ends = [],
-    pivots = []
-  function add(pivot, parent, offset, rotation, angularVelocity) {
-    const id = 'bone' + joints.length
-    pivots.push(pivot)
-    joints.push({
-      id,
-      parent,
-      localPosition: offset,
-      localRotation: rotation.toArray(),
-      localVelocity: zero,
-      angularVelocity
-    })
-    ;[zero, [1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach((localPosition, i) =>
-      ends.push({ id: id + '-' + i, joint: id, localPosition, localVelocity: zero })
-    )
-  }
-  const axis = new T.Vector3(0, 0, 1),
-    roll = new T.Vector3(1, 0, 0)
-  let last = 0,
-    velocity = 0
-  for (let i = 0; i < 9; i++) {
-    const phase = time * 1.46 - i * 0.345 - 1.22,
-      amp = 0.71 * (i / 8) ** 1.06,
-      angle = sin(phase) * amp,
-      v = cos(phase) * amp * 1.46
+// 脊柱和两侧胸鳍共用静止空间。第一节没有旋转，兼作胸鳍的固定根。
+export const joints = [
+  { id: 'spine0', position: [0, -89, 0] },
+  ...Array.from({ length: 8 }, (_, i) => ({
+    id: 'spine' + (i + 1),
+    parent: 'spine' + i,
+    position: [21 * (i + 1), -89, 0]
+  })),
+  { id: 'port', parent: 'spine0', position: [-66, -102, -27] },
+  { id: 'starboard', parent: 'spine0', position: [-66, -102, 27] }
+]
+const axis = new T.Vector3(0, 0, 1),
+  roll = new T.Vector3(1, 0, 0)
+function pose(time) {
+  let last = 0
+  return joints.map(({ position }, i) => {
+    if (i >= 9) {
+      const side = Math.sign(position[2])
+      return new T.Quaternion().setFromAxisAngle(roll, -side * 0.27 * sin(time * 1.01 + 0.8 + 0.24 * side)).toArray()
+    }
+    const phase = time * 1.46 - i * 0.345 - 1.22
+    const angle = sin(phase) * 0.71 * (i / 8) ** 1.06
     const rotation = new T.Quaternion().setFromAxisAngle(axis, angle - last)
-    const twist = i === 8 ? 0.42 : 0
-    rotation.multiply(new T.Quaternion().setFromAxisAngle(roll, twist * sin(phase - 0.55)))
-    add([21 * i, -89, 0], i ? 'bone' + (i - 1) : null, i ? [21, 0, 0] : [0, -89, 0], rotation, [
-      twist * 1.46 * cos(phase - 0.55),
-      0,
-      v - velocity
-    ])
+    if (i === 8) rotation.multiply(new T.Quaternion().setFromAxisAngle(roll, 0.42 * sin(phase - 0.55)))
     last = angle
-    velocity = v
-  }
-  for (const side of [-1, 1]) {
-    const at = [-66, -102, 27 * side],
-      phase = time * 1.01 + 0.8 + 0.24 * side
-    add(at, null, at, new T.Quaternion().setFromAxisAngle(roll, -side * 0.27 * sin(phase)), [
-      -side * 0.2727 * cos(phase),
-      0,
-      0
-    ])
-  }
-  const { endpoints } = solveLocalPose(T, root, zero, joints, ends)
-  return pivots.map((pivot, j) => {
-    const [p, x, y, z] = endpoints.slice(4 * j, 4 * j + 4).map((e) => new T.Vector3(...e.worldPoint))
-    const matrix = new T.Matrix4()
-      .makeBasis(x.sub(p), y.sub(p), z.sub(p))
-      .setPosition(p.sub(new T.Vector3(...position)))
-    return matrix
-      .multiply(new T.Matrix4().makeTranslation(...pivot.map((v) => -v)))
-      .toArray()
-      .map((v) => +v.toFixed(7))
+    return rotation.toArray()
   })
 }
 for (let i = 0; i <= instants.length; i++) {
@@ -228,6 +193,6 @@ for (let i = 0; i <= instants.length; i++) {
       pitch: (Math.atan2(dy, d) * 180) / PI,
       fov: m.lens,
       roll: j * 5 + sin(t * 1.14) * 0.38 + 2.5 * exp(-(((t - 7.5) / 1.42) ** 2)),
-      bones: pose(time, position)
+      rotations: pose(time)
     })
 }

@@ -176,3 +176,46 @@ console.log(q.samples[0].states, q.samples[0].reads, q.events, q.cues)
 按 `view` 缩小到特定三维机位，按 `instancePath` 查实例。用 `sourceSeconds` 反查 `outputs` 的所有时间点或停顿窗。用 `sourceRange` 限制源事件窗。读者的 `indices` 指向该次样本的 `states`。射线记录按[渲染指南](render.md)启用。声音预定在 `cues`，实际交付音轨由捕获结果的 `audioTracks` 交给后期。预定不证明成片实响，投影在画内也不证明无遮挡。
 
 错误会指出失败阶段。检查 `E_WORLD_DEFINITION` 时先核对名称、实体、实例窗口、音频资产和播放端点。`E_WORLD_MOUNT` 检查重复、缺失、越权与过期的登记和读取。`E_WORLD_PREPARE` 检查键和源窗、盒体边界、数值精度与发射配置。实例释放后不能再用旧读句柄，重复采样不会追加事件。
+
+## 用参数曲面和骨架控制同一张网格
+
+在 Three 组件的 `mount(el, ctx)` 中给出局部米制形状和关节。下面的弯管沿 X 轴延伸，圆周沿 V 方向闭合。纹理坐标在接缝两侧分别保留 0 和 1，两侧共享法线。组件需声明并提供 `color.accent` 令牌。
+
+```js
+const { geom } = ctx.scene3d
+const { geometry } = geom.parametric({
+  segments: [48, 24],
+  wrapV: true,
+  flip: true,
+  position: (u, v) => [u * 2, 0.1 * Math.cos(v * 2 * Math.PI), 0.1 * Math.sin(v * 2 * Math.PI)]
+})
+el.pipe = geom.skin({
+  geometry,
+  material: ctx.material('color.accent'),
+  joints: [
+    { id: 'root', position: [0, 0, 0] },
+    { id: 'elbow', parent: 'root', position: [1, 0, 0] },
+    { id: 'end', parent: 'elbow', position: [2, 0, 0] }
+  ]
+})
+el.pipeQuery = geom.deformation(
+  [{ surfaceId: 'tube', mesh: el.pipe.mesh }],
+  { record: 'pipe', units: 'm', archive: false }
+)
+```
+
+[参数曲面](../../packages/engine/scene3d/src/geometry/parametric.ts)的 `segments` 是 U、V 两向的正整分段数。`patches` 默认 1，设为正整数可一次生成多片互不连面的带或板。`position(u, v, patch, i, j)` 按片、行、列求值，前两个参数在单位区间内，后三个分别是从 0 开始的片号、列号、行号。回调应只由其输入和稳定参数决定，返回三个可存入 Float32 的有限数。默认正面沿 U 切线叉乘 V 切线，`flip` 翻转面序和法线。`wrapU` 或 `wrapV` 要求该向至少三段，末端位置从首端复制。整条开边收至一点时自动去掉冗余三角形。非法细分、其他塌缩面或无有效法线时抛 `E_PARAMETRIC`。单独使用曲面时自行创建并挂载网格。
+
+[蒙皮](../../packages/engine/scene3d/src/geometry/skin.ts)克隆输入几何并挂入当前场景或场景内指定的 `parent`，无需再添加原网格。输入须有位置、法线、有效三角形和常规材质，避免额外顶点位移或自定义着色器绕过查询。只允许一个根，父关节先声明，静止位置都用网格局部绝对坐标。每个顶点投影到最近的骨段，在两端间线性分配权重，同距时取先声明的段。单关节对应刚性部件。可用 `weights(point, index)` 覆盖投影，返回一至四个关节名互异的 `[id, weight]`，例如 `[['elbow', 2], ['end', 1]]`。引擎归一化非负且总和为正的权重。
+
+在 `drawAt({el, clock})` 中先更新整套局部四元数，再取同一姿态的表面。重复取帧不累积转角。
+
+```js
+const half = 0.35 * Math.sin(clock.projectSeconds)
+const rest = [0, 0, 0, 1]
+el.pipe.setPose([rest, [0, 0, Math.sin(half), Math.cos(half)], rest])
+const sample = el.pipeQuery.at({ sourceSeconds: clock.projectSeconds })
+const nearest = sample.nearest([1.8, 0, 0], 2)
+```
+
+姿态按关节声明顺序传入非零 `[x, y, z, w]`，错误输入不会改动之前的姿态。无效骨链、权重、姿态或失效绑定报 `E_SKIN`。组件卸载时自动清理，提前调用 `el.pipe.dispose()` 会移除绑定网格、释放克隆几何与骨架，原几何和材质仍由原持有方管理。

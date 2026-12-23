@@ -1,5 +1,63 @@
 # 图层、色彩与曝光
 
+## 在一个组件内合成多个三维场景
+
+在 Three 组件的 `mount` 建图一次。在 `drawAt` 根据绝对时间更新物体和 `el.seconds`。下面的 `objects` 是只在图中绘制的 Three.Scene，`fog` 来自[非均匀体积](assets.md#让体积和涂层共用三维噪声)。雾在主视图每个子样本绘制时读取该次实体深度。
+
+```js
+const air = new ctx.three.Scene()
+air.add(fog.mesh)
+el.seconds = 0
+el.graph = ctx.scene3d.renderGraph({
+  width: 1280, height: 720, maxBytes: 32 * 1024 ** 2, output: 'result',
+  passes: [
+    { id: 'objects', kind: 'scene', scene: objects },
+    {
+      id: 'fog', kind: 'scene', scene: air, scale: 0.5,
+      reads: { stop: { pass: 'objects', channel: 'depth' } },
+      prepare({ camera, inputs }) {
+        fog.setFrame({ camera, depth: inputs.stop, seconds: el.seconds })
+      }
+    },
+    { id: 'result', kind: 'composite', front: 'fog', back: 'objects', mode: 'over' }
+  ]
+})
+```
+
+[渲染图](../../packages/engine/scene3d/src/render/graph.ts)在挂载根中放置输出面。它写出线性颜色和主视图深度，参与宿主深度测试。适合用作场景底图。自定义着色器要输出线性预乘颜色。源场景可独立，也可作为挂载根的隐藏直属子场景，后者便于使用要求挂载的蒙皮对象。不要传入主场景本身。源对象、材质和灯光仍由原所有者管理。
+
+| 结点 | 可读资源与合成约定 |
+| --- | --- |
+| `scene` | 使用宿主正在绘制的相机。用 `reads` 给上游的 `color`、`depth`、`viewProjection` 取别名。同步 `prepare` 仅更新此场景的输入，不改相机、依赖和借用资源 |
+| `shadow` | 指定 `scene`、透视或正交光相机 `camera`，输出光源深度和投影视图矩阵。默认双面深度材质适用于不透明网格和标准蒙皮。自定义位移、镂空需要匹配的 `material`。禁止把光源视图直接合入主视图 |
+| `composite` | `mode: 'depth'` 在非空的同视图像素中选最近者，同深度选前层。`mode: 'over'` 用前层透明度合成并保留后层深度，适合已截断的体积层 |
+
+`ctx.scene3d.depth.encode(camera, distance)` 把近远裁面内的正向轴距变为标准 WebGL 深度，`decode(camera, z)` 逆变换。斜射线长度要先投影到相机前轴。仅支持透视与正交常规深度。GLSL 片段 `depth.glsl` 提供 `fgDepth(distanceZ, clip, ortho)`、`fgDistance(z, clip, ortho)`，其中 `clip` 为近远平面向量。`fgShadowVisibility(shadowDepth, lightVP, worldPosition, bias)` 用 3×3 比较过滤返回可见率，偏置为归一化深度，光锥外视为可见。
+
+每个结点独立使用 `scale` 在 (0, 1] 缩放宽高并向上取整。颜色线性采样，深度最近邻。用 `graph.order` 核对拓扑顺序，`graph.bytes` 为全部 RGBA16F 与深度目标按每像素 12 字节估算的载荷，不含驱动、宿主和源场景资源。必须显式给出正整数宽高和 `maxBytes`。重复标识、缺失引用、环、孤立结点、超预算或递归绘制报 `E_RENDER_GRAPH`。无效裁面报 `E_CAMERA_DEPTH`。资源只在图存活期间借用，提前结束调用 `graph.dispose()`，也可随宿主卸载。完整接法见[展板组件实画测试](../../tests/contract/scene-composition.test.mjs)。
+
+可选的 `filter: { fragment, uniforms? }` 直接作用在图的输出面，不新增目标。组件在 `fragment` 中定义 `vec4 fgFilter(vec2 uv, vec4 rgba, vec3 ray, float distanceToSurface)`，接收归一化画面坐标、线性预乘颜色、当前视图的世界单位射线和沿射线的表面距离。透视距离从相机中心量起，正交距离沿相机前轴量起。远裁面或无表面传 0。返回线性预乘颜色，图继续写入原深度。函数约定与[涂层图案](assets.md#给涂层添加自定义图案)共用。参考[天空与调色](../../examples/moonwake/src/light.frag)。
+
+## 按源时间绘制弹道粒子
+
+需要逐点对应关系时用[点集](../guides/world.md#在同一机位挂载点集)。需要大量独立的碎屑、雪粉或火星时在 `mount` 创建[实例化粒子](../../packages/engine/scene3d/src/environment/ballistic.ts)。
+
+```js
+el.sparks = ctx.scene3d.particles({
+  maxInstances: 40000, maxBytes: 2000000,
+  emitters: [{
+    id: 'spark', seed: 8, count: 10000, startSeconds: 0, spreadSeconds: 0.4, lifeSeconds: 2,
+    origin: [0, 1, 0], extent: [0.6, 0, 0.2], velocity: [0, 0.1, 0], jitter: [1, 0.3, 1],
+    gravity: 9.81, radius: 0.015, color: '#ffce75', opacity: 0.8, groundY: 0, restitution: 0.4,
+    impact: { count: 3, lifeSeconds: 0.3, speed: 1.5, radius: 0.008, color: '#ff913c' }
+  }]
+})
+```
+
+在 `drawAt` 调用 `el.sparks.drawAt(seconds, [windX, 0, windZ])`。位置用局部米，Y 向上。发射时间分散在起点后的指定秒数内，位置与速度按各轴半幅随机。每次按给定的恒定水平风重新计算全段位移，上一帧和机位不改变结果。平面首次碰撞可反弹一次并发射一代细粒。粒子软边、寿命后半程淡出，测试深度但不写深度。视觉接触不产生世界事件或声音。
+
+`object` 自动挂到当前场景，首次求值前隐藏。`usage()` 给出包含派生粒子的实例数和字节载荷，每个发射器 72 字节，每实例 40 字节。预算按单个系统核对，超额或非法配置报 `E_BALLISTIC_PARTICLES`。`dispose()` 可重复调用。
+
 ## 颜色与顺序
 
 Three 场景在线性光中整合后按 [v1 场景映射](../../packages/engine/compiler/src/color/v1.ts) 映射并编码一次。场景 LUT 只修改它所绑定的三维输出；矢量、栅格、Pixi 和显示参考为 sRGB。光照域不是画布读回色域：8 位显示数据不能用作线性 HDR 源。
@@ -55,6 +113,8 @@ const { image, peakBytes } = ctx.raster.passes(base, {
 同一挂载在 `mount` 时准备的图可反复使用。宿主在动态求值前开始一次新采样。动态结果回调和随后的 `drawAt` 共享本次采样生成的图。下一次求值时这些图失效，即使再次读取同一帧。[栅格通道](../../packages/engine/compiler/src/adapters/raster-page.ts)在读取、改写、裁切和滤镜处理前检查图的来源，过期图报 `E_RASTER_PASS`，其他挂载的图报 `E_DOMAIN_LAYER_EFFECT`。Pixi 纹理提交遇到这两种情况都报 `E_PIXI_TEXTURE_SOURCE_OWNER`。
 
 ## 快门曝光与显示参考
+
+对已经采集的样本，Node 脚本可从 `@framegantry/runtime` 导入 `resolveExposurePixels({ width, height, samples, weights, opaque })`。按采集顺序传直通 sRGB RGBA8 的 `Uint8Array` 数组及总和为 1 的非负权重。按块在线性光中预乘、累加再还原，返回新的直通 RGBA8。可选 `opaque: true` 要求全部样本完全不透明。帧幅、权重或透明度不符报 `E_EXPOSURE_PIXELS`。此函数只处理像素，采样计划、帧窗授权和文件封装仍由原流程负责。
 
 [`exposureCapturePlan`](../../packages/engine/compiler/src/exposure.ts) 由帧、镜头边界和快门生成取样时间。[运行时曝光采集](../../packages/engine/runtime/src/exposure-capture.ts) 在独立目录逐样本取帧，进行 sRGB 解码和线性预乘累加；不同子帧不会舍入到同一整数帧。技术段只决定该段交付的帧，不改变绝对取样或冒充硬切；复用要求产物、参数、环境和所有帧证据一致。
 

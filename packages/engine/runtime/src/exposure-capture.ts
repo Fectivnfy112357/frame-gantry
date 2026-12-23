@@ -72,6 +72,49 @@ function assertExposureShape(out: Float64Array, rgba: Uint8Array): void {
     throw new Error('E_EXPOSURE_PIXELS: RGBA length and output must match a multiple of 4')
 }
 
+/** 已经捕获的子帧与现场捕获共用同一个 sRGB 传递和预乘积分。 */
+export function resolveExposurePixels(input: {
+  width: number
+  height: number
+  samples: readonly Uint8Array[]
+  weights: readonly number[]
+  opaque?: boolean
+}): Uint8Array {
+  const { width, height, samples, weights, opaque = false } = input
+  const length = width * height * 4
+  if (
+    ![width, height, length].every((n) => Number.isSafeInteger(n) && n > 0) ||
+    !Array.isArray(samples) ||
+    !samples.length ||
+    !Array.isArray(weights) ||
+    weights.length !== samples.length ||
+    typeof opaque !== 'boolean'
+  )
+    throw Error('E_EXPOSURE_PIXELS: invalid shape or count')
+  let sum = 0
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i],
+      w = weights[i]!
+    if (!(sample instanceof Uint8Array) || sample.length !== length || !Number.isFinite(w) || w < 0)
+      throw Error('E_EXPOSURE_PIXELS: invalid input at ' + i)
+    if (opaque)
+      for (let p = 3; p < length; p += 4)
+        if (sample[p] !== 255) throw Error('E_EXPOSURE_PIXELS: expected opaque sample')
+    sum += w
+  }
+  if (Math.abs(sum - 1) > Number.EPSILON * weights.length * 2) throw Error('E_EXPOSURE_PIXELS: weights must sum to one')
+  // 离线导出可并行处理多张大图，每个工作线程只保留一块浮点累加区。
+  const out = new Uint8Array(length)
+  const block = new Float64Array(Math.min(length, 4 * 16384))
+  for (let pos = 0; pos < length; pos += block.length) {
+    const part = block.subarray(0, length - pos).fill(0)
+    for (const [i, sample] of samples.entries())
+      addExposureRows(part, sample.subarray(pos, pos + part.length), SRGB8_TO_LINEAR, weights[i]!)
+    out.set(linearPremultipliedToSrgb8(part), pos)
+  }
+  return out
+}
+
 /** Display-referred source-over: one integer-time paint, never a shutter sample. */
 function compositeDisplayReference(out: Float64Array, rgba: Uint8Array): void {
   assertExposureShape(out, rgba)

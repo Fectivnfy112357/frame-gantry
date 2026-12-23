@@ -5,36 +5,16 @@ import { join, resolve } from 'node:path'
 import { mkdirSync, readFileSync, writeFileSync, linkSync, copyFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { PNG } from 'pngjs'
-import { accumulatePremultiplied, decodeSrgbV1, encodeSrgbV1 } from '@framegantry/compiler'
+import { resolveExposurePixels } from '@framegantry/runtime'
 import { postprocess } from '@framegantry/postprocess'
 
 const file = (dir, i) => join(dir, 'frame_' + String(i + 1).padStart(6, '0') + '.png')
-const linear = Float64Array.from({ length: 256 }, (_, i) => decodeSrgbV1(i / 255))
-
-// 所有输入都已合成到不透明背景。逐行在线性光下积分，避免跨帧持有整幅浮点图。
 function expose(paths, weights, out) {
   const images = paths.map((path) => PNG.sync.read(readFileSync(path)))
   const { width, height } = images[0]
   if (images.some((im) => im.width !== width || im.height !== height)) throw Error('采样尺寸不一致')
   const result = new PNG({ width, height })
-  const rows = weights.map(() => new Float64Array(width * 4))
-  for (let y = 0; y < height; y++) {
-    const begin = y * width * 4
-    for (const [k, im] of images.entries()) {
-      const row = rows[k]
-      for (let j = 0; j < row.length; j += 4) {
-        if (im.data[begin + j + 3] !== 255) throw Error('需要不透明画面')
-        for (let c = 0; c < 3; c++) row[j + c] = linear[im.data[begin + j + c]]
-        row[j + 3] = 1
-      }
-    }
-    const light = accumulatePremultiplied(rows, weights)
-    for (let j = 0; j < light.length; j += 4) {
-      for (let c = 0; c < 3; c++)
-        result.data[begin + j + c] = Math.round(255 * encodeSrgbV1(light[j + c] / light[j + 3]))
-      result.data[begin + j + 3] = 255
-    }
-  }
+  result.data.set(resolveExposurePixels({ width, height, samples: images.map((im) => im.data), weights, opaque: true }))
   writeFileSync(out, PNG.sync.write(result, { deflateLevel: 2, colorType: 2 }))
 }
 if (!isMainThread) {

@@ -217,9 +217,10 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
   )
     throw new ThreeTokenError('post.glass.width')
   // 只统计此配置新增的半浮点暂存图，不把设备资源上限猜成项目预算。
+  const dof = dofOrNull(t)
   const extraBytes =
     8 *
-    ((sampling ? 2 : radius ? 1 : 0) * input.width * input.height +
+    (((sampling ? 2 : radius ? 1 : 0) + (radius && dof?.aperture ? 1 : 0)) * input.width * input.height +
       (glass
         ? (glass.radius ? 2 : 1) *
           Math.ceil(input.width / glass.downsample) *
@@ -272,7 +273,7 @@ export function threeConfigFor(theme: Pick<ResolvedTheme, 'tokens'>, input: Thre
       occlusion,
       grain: num(t, 'post.grain.amount'),
       vignette: num(t, 'post.vignette'),
-      dof: dofOrNull(t)
+      dof
     }
   }
 }

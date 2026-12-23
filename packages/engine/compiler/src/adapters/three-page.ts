@@ -675,16 +675,14 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       (cfg.camera.orthographicHeight !== undefined || cameraPoses?.length || focusReader)
     )
       throw Error('E_SHOT_VIEW: competing or orthographic view ' + cfg.instancePath)
-    if (
-      focusTrack &&
-      (cfg.post.sampling || cfg.post.glass || cfg.post.occlusionRadius || !THREE.DepthTexture || cfg.captureAlpha)
-    )
+    if (focusTrack && (cfg.post.glass || !THREE.DepthTexture || cfg.captureAlpha))
       throw Error('E_SHOT_VIEW: incompatible focus ' + cfg.instancePath)
     const trackDof =
       focusTrack || !!focusReader || cameraPoses?.some((pose) => pose.depthOfField !== undefined) === true
     const orthographic = cfg.camera.orthographicHeight
     const { sampling, glass, occlusionRadius } = cfg.post
     const sampled = !!(sampling || glass || occlusionRadius)
+    const perViewLens = sampled && !!(trackDof || cfg.post.dof?.aperture)
     if (
       orthographic !== undefined &&
       (!Number.isFinite(orthographic) ||
@@ -699,12 +697,23 @@ export function installThreeRuntime(win: ThreeHostWindow): {
       sampled &&
       (!cfg.post.enabled ||
         THREE.HalfFloatType === undefined ||
-        trackDof ||
-        cfg.post.dof?.aperture ||
+        focusReader ||
+        (perViewLens && (glass || !THREE.DepthTexture)) ||
         (cfg.post.occlusion && !occlusionRadius) ||
         (occlusionRadius && !cfg.post.occlusion))
     )
-      throw new Error('E_SCENE_SAMPLING: requires HDR post, explicit occlusion radius and no lens blur')
+      throw new Error(
+        'E_SCENE_SAMPLING: requires HDR, explicit occlusion radius and precomputed focus without refraction'
+      )
+    // 机位轨在编译主题后才可知。让景深读已遮蔽的颜色需要一张独立全幅暂存。
+    if (perViewLens && occlusionRadius) {
+      const bytes = cfg.width * cfg.height * 8 * (sampling ? 3 : 2)
+      if (
+        !Number.isSafeInteger(bytes) ||
+        bytes > Number(cfg.tokens['sampling.maxScratchBytes'] ?? Number.MAX_SAFE_INTEGER)
+      )
+        throw new Error('E_SCENE_SAMPLING: insufficient lens scratch budget')
+    }
     if (trackDof && !cfg.post.enabled)
       throw new Error('E_DOMAIN_CAMERA_FOCUS_PASS: no depth composite at ' + cfg.instancePath)
     const grade = cfg.grade
@@ -837,6 +846,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
     const passes = cfg.post.enabled
       ? (bloom ? 5 : 2) +
         (sampling ? 2 * sampling.count - 1 : occlusionRadius ? 1 : 0) +
+        (perViewLens && occlusionRadius ? (sampling?.count ?? 1) : 0) +
         (glass ? (glass.radius ? 3 : 1) : 0)
       : 1
     const dof = cfg.post.enabled && cfg.post.dof?.aperture ? cfg.post.dof : null
@@ -858,11 +868,13 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         }
       : { near: 0, far: 0, cocScale: 0, limit: 0 }
     let focus: CameraPose['depthOfField']
+    const sampleLens = { ...themeDepth }
     function applyFocus(value: CameraPose['depthOfField']) {
       const depth = value ?? themeDepth
       compositeUniforms.uDofNear!.value = depth.near
       compositeUniforms.uDofFar!.value = depth.far
-      compositeUniforms.uDofScale!.value = depth.cocScale
+      compositeUniforms.uDofScale!.value = perViewLens ? 0 : depth.cocScale
+      if (perViewLens) Object.assign(sampleLens, depth, { limit: value ? 1 : themeDepth.limit })
       compositeUniforms.uDofLimit!.value = value ? 1 : themeDepth.limit
     }
 
@@ -969,6 +981,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
           select: selectTarget,
           draw: (s) => renderer.render(s, quadCamera),
           pass,
+          lens: perViewLens ? sampleLens : undefined,
           composite: compositeUniforms
         })
       : undefined
@@ -1562,7 +1575,7 @@ export function installThreeRuntime(win: ThreeHostWindow): {
         camera.copy(track ? trackCameraDefaults : componentCamera, false)
         if (track) {
           if (orthographic) throw new Error('E_ORTHOGRAPHIC_CAMERA: perspective track')
-          if (sampled && track.depthOfField) throw new Error('E_SCENE_SAMPLING: incompatible lens blur')
+          if (sampled && track.depthOfField && !perViewLens) throw new Error('E_SCENE_SAMPLING: undeclared lens blur')
           camera.position.set(track.position[0]!, track.position[1]!, track.position[2]!)
           camera.lookAt(track.target[0]!, track.target[1]!, track.target[2]!)
           if (track.roll) camera.rotateZ((track.roll * Math.PI) / 180)

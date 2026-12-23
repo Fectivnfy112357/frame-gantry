@@ -1,3 +1,4 @@
+import { intactLayeredSurface } from '../materials/layered-surface.ts'
 import type { Vec3 } from '@framegantry/schema'
 import type { WorldRayRecord } from '../motion/world-motion.ts'
 import type { ArchivedSurface } from './archived-ray.ts'
@@ -22,7 +23,7 @@ export function validateMaterials(T: any, materials: any[]) {
       material.alphaTest > 0 ||
       material.alphaHash ||
       material.wireframe ||
-      material.onBeforeCompile !== T.Material.prototype.onBeforeCompile
+      (material.onBeforeCompile !== T.Material.prototype.onBeforeCompile && !intactLayeredSurface(material))
     )
       throw Error('E_SURFACE_RECORD: unsupported material or vertex deformation')
   }

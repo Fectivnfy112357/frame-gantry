@@ -1,5 +1,3 @@
-in vec2 uv;
-out vec4 frag;
 vec3 sky(vec3 rd){
  float dis=length(rd-normalize(moon)),y=rd.y;
  vec3 c=mix(vec3(.003,.009,.032),vec3(.065,.137,.252),exp(-abs(y-.025)*4.9));
@@ -31,39 +29,17 @@ vec3 sky(vec3 rd){
  c=mix(c,vec3(.028,.071,.142)+vec3(.36,.53,.71)*exp(-dis*7.),veilsky);
  return c;
 }
-float ao(vec2 coord,float depth){
- float a=0.;vec2 dir=vec2(1,0);
- for(int i=1;i<=16;i++){
-  dir=mat2(-.737,.675,-.675,-.737)*dir;
-  float d=texture(scene,coord+dir*(float(i)*.0016)*vec2(1.7778,1.)).a;
-  float diff=(depth-d)/depth;
-  a+=smoothstep(.001,.007,diff)*(1.-smoothstep(.026,.134,diff));
- }
- return exp(-a*.111);
-}
-void main(){
- vec4 pix=texture(scene,uv);float dep=pix.a;
- vec3 rd=ray(uv),c=pix.rgb;
- if(dep==0.)c=sky(rd);
+vec4 fgFilter(vec2 uv,vec4 image,vec3 rd,float dep){
+ vec3 eye=cameraPosition-origin;
+ vec3 c=image.rgb;
+ // 体积已经在线性光中预乘，空处透出月面和星空。
+ if(dep==0.)c+=sky(rd)*(1.-image.a);
  else{
-  c*=ao(uv,dep);
-  vec3 fog=vec3(.071,.148,.24)+vec3(.14,.22,.38)*pow(max(0.,dot(rd,moon)),12.);
+   vec3 fog=vec3(.071,.148,.24)+vec3(.14,.22,.38)*pow(max(0.,dot(rd,moon)),12.);
   float mist=.0021*min(dep,56.)+.000073*dep;
   if(dep>7.)mist*=.49+.59*fb(rd*6.+drift*.26);
   c=mix(c,fog,1.-exp(-mist));
  }
- vec4 a=texture(air,uv);
- if(tm>6.5){
-  // 控制半分辨率云层在鲸体边缘的漏色
-  vec4 accum=vec4(0.);float count=0.;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-   vec2 st=uv+vec2(x,y)*1.7/res;
-   float w=1.-smoothstep(20.,160.,abs(texture(scene,st).a-dep));
-   accum+=w*texture(air,st);count+=w;
-  }
-  a=accum/max(count,.001);
- }
- c=a.rgb+a.a*c;
  if(tm>7.1){
   float sea=smoothstep(7.1,8.7,tm);
   vec3 p=eye+rd*(190.+54.*rd.x);
@@ -72,7 +48,7 @@ void main(){
   c=mix(c,vec3(.24,.45,.64),wisp*sea*.35);
  }
  if(tm>6.3&&dep>0.){
-  vec3 p=eye+rd*dep-vec3(0,heave,0);
+  vec3 p=eye+rd*dep;
   float layer=exp(-sq((p.y+45.+4.*sin(p.x*.119))/9.)-sq(p.x/89.));
   float w=detail(p*vec3(.041,.14,.053)+(-drift*.9));
   c=mix(c,vec3(.115,.221,.337),smoothstep(6.3,8.4,tm)*layer*smoothstep(.28,.69,w)*.62);
@@ -86,25 +62,18 @@ void main(){
   float plume=exp(-sq(l/sz))*smoothstep(-5.,7.,h)*(1.-smoothstep(10.,85.*sat((tm-9.3)*1.18)+11.,h))*smoothstep(.25,.67,d);
   c+=plume*blow*vec3(.36,.525,.67);
  }
- if(tm<8.7){
-  float len=dep==0.?98.:min(dep,98.);
-  float shaft=0.;
-  for(int j=0;j<13;j++){
-   vec3 p=eye+rd*len*(float(j)+.5)/13.;
-   p.y-=heave;
-   float fog=fb(p*vec3(.207,.65,.199)+drift*.63);
-   float y=-6.+3.*sin(p.x*.13);
-   shaft+=smoothstep(.34,.75,fog)*exp(-sq((p.y-y)/6.9));
-  }
-  c=mix(c,vec3(.16,.347,.58),sat(shaft*len*.0014)*(1.-smoothstep(6.7,8.65,tm)));
- }
  if(veil>0.){
   vec3 q=vec3(uv*vec2(2.4,3.9),clockSec*.38);
   q.xy+=vec2(clockSec*.94,-clockSec*.47);
-  float v=detail(q+fb(q*1.1)*.79);
+  // 斜穿噪声场，避开与画幅平行的纹素轴。
+  q=mat3(.8,.48,.36,-.6,.64,.48,0.,-.6,.8)*q;
+  float v=detail(q+vec3(fb(q*1.1),fb(q.yzx+4.2),fb(q.zxy-2.3))*.93);
   float alpha=smoothstep(.05,.89,veil*1.84+v-.87+.52*(1.-uv.x-uv.y));
   alpha=mix(alpha,1.,smoothstep(.89,.976,veil));
   c=mix(c,mix(vec3(.037,.102,.19),vec3(.773,.87,1.),smoothstep(.16,.94,v)),alpha);
  }
- frag=vec4(c,1.);
+ c=max(vec3(0.),c-vec3(.012,.017,.017));
+ c*=mix(vec3(.35),vec3(1.54),smoothstep(vec3(.0),vec3(.49),c));
+ c+=vec3(.0,.065,.048)*c.r*smoothstep(.12,1.3,c.r);
+ return vec4(c+vec3(.0009,.0016,.003),1.);
 }

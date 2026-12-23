@@ -1,3 +1,8 @@
+import { mountedGraph } from './render/graph.ts'
+import { createMediumKit } from './environment/medium.ts'
+import { mountedMeshTools } from './geometry/mesh-tools.ts'
+import { mountedParticles } from './environment/ballistic.ts'
+import { cameraDepth } from './camera/depth.ts'
 import type { DomainClock } from '@framegantry/det'
 import { mountedFields } from './environment/world-field.ts'
 import { mountedPoints } from './environment/point-cloud.ts'
@@ -305,10 +310,15 @@ export function install(
       bindings,
       finish: mountedFinish(THREE, { ...finishes, resolveToken, readScene, retainResource }),
       ...createStaging(THREE, geom.batch),
+      ...createMediumKit(THREE, resolveToken, retainResource),
+      renderGraph: mountedGraph(THREE, readScene, retainResource),
+      depth: cameraDepth,
+      particles: mountedParticles(THREE, readScene, retainResource),
       field: mountedFields(THREE, retainResource),
       points: mountedPoints(THREE, pointBudget, { instancePath, readScene, instanceClock, retainResource }),
       geom: {
         ...geom,
+        ...mountedMeshTools(THREE, { readScene, retainResource }),
         surface: mountedSurfaces(THREE, readScene, retainResource),
         query: mountedQueries(THREE, { readScene, recordRay, retainResource }),
         solid: mountedSolid(THREE, csg, { readScene, retainResource }),

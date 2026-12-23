@@ -9,6 +9,9 @@ uniform sampler2D uSource, uHistory, uDepth;
 uniform mat4 uInverse;
 uniform vec2 uTexel;
 uniform float uMix, uSpin, uRadius, uAmount;
+#ifdef FG_SAMPLE_LENS
+uniform vec4 uLens;
+#endif
 vec3 positionAt(vec2 uv, float z) {
   vec4 h = uInverse * vec4(vec3(uv,z)*2.0-1.0,1.0);
   return h.xyz/h.w;
@@ -51,6 +54,21 @@ float occlusion(){
 void main() {
   vec4 sampleColor=texture2D(uSource,vUv);
   if(uRadius>0.0 && sampleColor.a>0.0) sampleColor.rgb*=1.0-uAmount*occlusion();
+  #ifdef FG_SAMPLE_LENS
+  // 只借本次子视图的深度和逆投影。在预乘空间同时模糊颜色与覆盖率。
+  if(uLens.z>0.0){
+    float dist=-positionAt(vUv,texture2D(uDepth,vUv).r).z;
+    float coc=min(max(max(uLens.x-dist,dist-uLens.y),0.0)*uLens.z,uLens.w);
+    if(coc>0.0){
+      vec4 sum=vec4(0.);
+      for(int i=0;i<8;i++){
+        float angle=float(i)*0.7853981634;
+        sum+=texture2D(uSource,vUv+vec2(cos(angle),sin(angle))*uTexel*coc*4.);
+      }
+      sampleColor=mix(sampleColor,sum*.125,clamp(coc,0.,1.));
+    }
+  }
+  #endif
   gl_FragColor = mix(texture2D(uHistory,vUv),sampleColor,uMix);
 }
 `
@@ -131,6 +149,7 @@ export function createSceneSampler(
     draw: (scene: unknown) => void
     pass: (uniforms: Uniforms, fragment: string) => unknown
     composite: Uniforms
+    lens?: { near: number; far: number; cocScale: number; limit: number }
   }
 ) {
   const {
@@ -138,7 +157,7 @@ export function createSceneSampler(
     height,
     post: { sampling, occlusionRadius, glass }
   } = cfg
-  const { T, composite } = gpu
+  const { T, composite, lens } = gpu
   const fail = (reason: string): never => {
     throw new Error('E_SCENE_SAMPLING: ' + cfg.instancePath + ' ' + reason)
   }
@@ -181,7 +200,8 @@ export function createSceneSampler(
     uInverse: { value: null },
     uMix: { value: 1 },
     uSpin: { value: 0 },
-    uRadius: { value: occlusionRadius ?? 0 },
+    uRadius: { value: lens ? 0 : (occlusionRadius ?? 0) },
+    uLens: { value: [0, 0, 0, 0] },
     uAmount: { value: cfg.post.occlusion ?? 0 }
   } as Uniforms
   const filter = {
@@ -192,7 +212,17 @@ export function createSceneSampler(
     uSigma: { value: Math.max(0.5, radius / 3) },
     uBlock: { value: size }
   } as Uniforms
-  const resolve = sampling || occlusionRadius ? gpu.pass(bindings, resolveFragment) : undefined
+  const occlude =
+    lens && occlusionRadius
+      ? gpu.pass(
+          { ...bindings, uMix: { value: 1 }, uRadius: { value: occlusionRadius }, uHistory: bindings.uSource! },
+          resolveFragment
+        )
+      : undefined
+  const resolve =
+    sampling || occlusionRadius
+      ? gpu.pass(bindings, (lens ? '#define FG_SAMPLE_LENS\n' : '') + resolveFragment)
+      : undefined
   const blur = glass ? gpu.pass(filter, filterFragment) : undefined
   function dispose() {
     bindings.uSource!.value = bindings.uHistory!.value = bindings.uDepth!.value = bindings.uInverse!.value = null
@@ -224,9 +254,9 @@ export function createSceneSampler(
     dispose,
     render(input: Target, main: any, key: any, paint: (camera: any) => void) {
       if (input.width !== width || input.height !== height || !input.texture) fail('missing full-size source')
-      if (occlusionRadius && !input.depthTexture) fail('missing sample depth')
+      if ((occlusionRadius || lens) && !input.depthTexture) fail('missing sample depth')
       if (
-        occlusionRadius &&
+        (occlusionRadius || lens) &&
         (!main.projectionMatrixInverse?.elements.every(Number.isFinite) ||
           main.projectionMatrixInverse.determinant() === 0 ||
           main.reversedDepth)
@@ -286,6 +316,14 @@ export function createSceneSampler(
             bindings.uInverse!.value = view.projectionMatrixInverse
             bindings.uMix!.value = 1 / (i + 1)
             bindings.uSpin!.value = ((((sampling?.occlusion ?? 0) * Math.PI) / 180) * (i + 0.5)) / count
+            if (lens) {
+              bindings.uLens!.value = [lens.near, lens.far, lens.cocScale, lens.limit]
+              if (occlude) {
+                const shaded = target('occluded', width, height)
+                gpu.draw(occlude)
+                bindings.uSource!.value = shaded.texture
+              }
+            }
             result = target('integrate-' + (i % 2), width, height)
             gpu.draw(resolve)
           }
