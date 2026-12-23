@@ -1,4 +1,5 @@
-import { cameraPlanes } from '../camera/depth.ts'
+import { appearance } from '../materials/appearance.ts'
+import { cameraDepth, cameraPlanes } from '../camera/depth.ts'
 import { graphPlan, invalid, type GraphSpec } from './graph-plan.ts'
 
 type Owner = (resource: { dispose(): void }) => void
@@ -26,6 +27,12 @@ void main(){
  z=d;
  #endif
  #endif
+ #ifdef FG_FILTER
+ vec3 v=(fgInverse*vec4(coord*2.-1.,-1.,1.)).xyz;
+ vec3 ray=isOrthographic?vec3(0.,0.,-1.):normalize(v);
+ float distanceZ=fgDistance(z,fgPlanes,isOrthographic);
+ a=fgFilter(coord,a,ray*mat3(viewMatrix),z>=1.?0.:distanceZ/-ray.z);
+ #endif
  gl_FragColor=a;
  gl_FragDepth=z;
  #ifndef LAYERS
@@ -41,6 +48,7 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner) 
     const root: any = readScene?.()
     if (!root?.isScene || !retain) invalid('no active scene')
     const { order, bytes } = graphPlan(spec)
+    const filter = spec.filter === undefined ? undefined : appearance(spec.filter, 'fgFilter', invalid)
     function sourceCheck(scene: any) {
       if (!(scene instanceof T.Scene) || scene === root || (scene.parent && (scene.parent !== root || scene.visible)))
         invalid('source must be detached or a hidden child of this scene')
@@ -67,13 +75,24 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner) 
       lease.dispatchEvent({ type: 'dispose' })
     }
     const geometry = own(new T.PlaneGeometry(2, 2))
+    const planes = new T.Vector2(),
+      inverse = new T.Matrix4()
     function quad(front: Image, back?: Image, nearest = false) {
+      const effect = back ? undefined : filter
       const material = own(
         new T.ShaderMaterial({
           vertexShader,
-          fragmentShader: fragment,
+          fragmentShader: effect
+            ? '#define FG_FILTER\n' +
+              'uniform mat4 fgInverse;uniform vec2 fgPlanes;\n' +
+              cameraDepth.glsl +
+              effect.fragment +
+              '\n' +
+              fragment
+            : fragment,
           defines: { ...(back ? { LAYERS: 1 } : {}), ...(nearest ? { NEAREST: 1 } : {}) },
           uniforms: {
+            ...(effect ? { ...effect.uniforms, fgPlanes: { value: planes }, fgInverse: { value: inverse } } : {}),
             frontColor: { value: front.color },
             frontDepth: { value: front.depth },
             backColor: { value: back?.color },
@@ -144,6 +163,10 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner) 
         if (busy || closed || readScene!() !== root || scene !== root || screen.parent !== root)
           invalid('recursive or inactive graph')
         cameraPlanes(camera)
+        if (filter) {
+          inverse.copy(camera.projectionMatrixInverse)
+          planes.set(camera.near, camera.far)
+        }
         if (renderer.capabilities.logarithmicDepthBuffer || renderer.capabilities.reversedDepthBuffer)
           invalid('unsupported depth convention')
         if (order.some((n) => Math.max(n.width, n.height) > renderer.capabilities.maxTextureSize))

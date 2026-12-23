@@ -16,6 +16,7 @@ type VolumeInput = {
   sun: Point3
   color: string
   ambient: number
+  layer?: { thickness: number; variation: number; detail: number; shadowDistance: number }
 }
 type FrameInput = { camera: any; depth: any; seconds: number }
 
@@ -33,6 +34,9 @@ uniform vec2 edges,clipPlanes;
 uniform bool ortho;
 uniform float extinction,ambient;
 uniform int steps, shadowSteps;
+#ifdef FG_LAYER
+uniform vec4 layer;
+#endif
 
 ${cameraDepth.glsl}
 // 远近比很大时直接逆投影深度 1 的齐次 w 可能舍入到零。先求近裁面上的射线，再解轴向距离。
@@ -55,13 +59,29 @@ bool interval(vec3 p,vec3 d,inout float first,inout float last){
  return last>first;
 }
 float density(vec3 p){
- float value=texture(densityField,(p-travel)/period).r;
+ vec3 q=(p-travel)/period;
+ float value=texture(densityField,q).r;
+ #ifdef FG_LAYER
+ // 高度包络与细节使用同一平流坐标，采光射线与视线共用密度。
+ float y=(p.y-lowBound.y)/(highBound.y-lowBound.y);
+ float height=y-.5-(value-.5)*layer.y;
+ float shape=1.-abs(height)*2./layer.x;
+ if(shape< -layer.z)return 0.;
+ vec3 warped=q+value*.072;
+ float folds=texture(densityField,warped*4.17).r-.5;
+ folds+=.62*(texture(densityField,warped*10.1).r-.5);
+ folds+=.34*(texture(densityField,warped*33.1).r-.5);
+ value=(shape+layer.z*folds)*smoothstep(0.,.16,min(y,1.-y));
+ #endif
  return smoothstep(edges.x,edges.y,value);
 }
 float illumination(vec3 p){
  if(shadowSteps==0||ambient==1.)return 1.;
  float start=0.,stop=length(highBound-lowBound);
  if(!interval(p,lightDir,start,stop))return 1.;
+ #ifdef FG_LAYER
+ stop=min(stop,layer.w);
+ #endif
  float stride=stop/float(shadowSteps);
  float sum=0.;
  for(int i=0;i<shadowSteps;i++){
@@ -80,9 +100,16 @@ void main(){
  vec3 ray=delta/last;
  if(!interval(origin,ray,first,last))return;
  float stride=(last-first)/float(steps);
- float trans=1.,sum=0.;
+ float trans=1.,sum=0.,offset=.5;
+ #ifdef FG_LAYER
+ // 分层介质按像素固定样点偏移，抑制低角度条带，跳帧时图样保持稳定。
+ offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+ #endif
  for(int i=0;i<steps;i++){
-   vec3 p=origin+ray*(first+(float(i)+.5)*stride);
+   #ifdef FG_LAYER
+   if(trans<.003)break;
+   #endif
+   vec3 p=origin+ray*(first+(float(i)+offset)*stride);
    float absorb=exp(-extinction*density(p)*stride);
    if(absorb<1.)sum+=trans*(1.-absorb)*illumination(p);
    trans*=absorb;
@@ -127,7 +154,22 @@ export function createMediumKit(T: any, resolve?: TokenResolver, retain?: (resou
     )
       fail('invalid bounds, light or integration options')
 
+    const { layer } = spec
+    if (
+      layer !== undefined &&
+      (!layer ||
+        !unit(layer.thickness) ||
+        Math.fround(layer.thickness) <= 0 ||
+        !unit(layer.variation) ||
+        !unit(layer.detail) ||
+        !gpuNumber(layer.shadowDistance) ||
+        Math.fround(layer.shadowDistance) <= 0)
+    )
+      fail('invalid density layer')
     const uniforms = {
+      ...(layer
+        ? { layer: { value: new T.Vector4(layer.thickness, layer.variation, layer.detail, layer.shadowDistance) } }
+        : {}),
       densityField: { value: field.texture },
       opaqueDepth: { value: null as any },
       toWorld: { value: new T.Matrix4() },
@@ -150,6 +192,7 @@ export function createMediumKit(T: any, resolve?: TokenResolver, retain?: (resou
     const material = new T.ShaderMaterial({
       vertexShader,
       fragmentShader,
+      defines: layer ? { FG_LAYER: 1 } : {},
       uniforms,
       transparent: true,
       premultipliedAlpha: true,

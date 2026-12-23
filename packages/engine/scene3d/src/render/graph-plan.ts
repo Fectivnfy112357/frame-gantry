@@ -1,3 +1,4 @@
+import type { Appearance } from '../materials/appearance.ts'
 import { cameraPlanes } from '../camera/depth.ts'
 
 type Input = { pass: string; channel: 'color' | 'depth' | 'viewProjection' }
@@ -10,7 +11,14 @@ type Source = {
 type Shadow = { kind: 'shadow'; scene: any; camera: any; material?: any }
 type Composite = { kind: 'composite'; front: string; back: string; mode: 'over' | 'depth' }
 export type Pass = { id: string; scale?: number } & (Source | Shadow | Composite)
-export type GraphSpec = { width: number; height: number; maxBytes: number; output: string; passes: readonly Pass[] }
+export type GraphSpec = {
+  width: number
+  height: number
+  maxBytes: number
+  output: string
+  filter?: Appearance
+  passes: readonly Pass[]
+}
 export function invalid(reason: string): never {
   throw Error('E_RENDER_GRAPH: ' + reason)
 }

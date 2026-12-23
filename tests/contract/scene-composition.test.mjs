@@ -101,7 +101,17 @@ function mount(el, ctx) {
       }
     ]
   })
+  const shade = { value: 0 }
   api.renderGraph({
+    filter: {
+      fragment: `
+      uniform float shade;
+      vec4 fgFilter(vec2 uv,vec4 image,vec3 ray,float distanceToSurface){
+        if(shade>0. && distanceToSurface>4. && distanceToSurface<6. && ray.z<-.9)image.rgb*=shade;
+        return image;
+      }`,
+      uniforms: { shade }
+    },
     width: 160,
     height: 120,
     maxBytes: 1300000,
@@ -138,6 +148,7 @@ function mount(el, ctx) {
     ctx.camera.lookAt(0, 0, 0)
     light.position.set(frame === 2 ? -4 : 4, 0, 5)
     light.lookAt(0, 0, 0)
+    shade.value = frame === 7 ? 0.1 : 0
     const a = frame === 3 ? 0.6 : 0
     skin.setPose([
       [0, 0, 0, 1],
@@ -228,6 +239,7 @@ test('组件的阴影、蒙皮、体积和粒子共用实际相机深度，跳�
         fog: compare(4),
         dust: compare(5),
         view: compare(6),
+        filtered: compare(7),
         repeat: compare(1)
       }
     })
@@ -237,6 +249,8 @@ test('组件的阴影、蒙皮、体积和粒子共用实际相机深度，跳�
     assert.ok(result.rgb[0] > result.rgb[2], reason)
     for (const key of ['light', 'flex', 'fog', 'dust', 'view']) assert.ok(result[key].changes > 80, reason)
     for (const key of ['light', 'fog', 'dust']) assert.equal(result[key].center, 0, reason)
+    assert.equal(result.filtered.center, 23 * 15, reason)
+    assert.ok(result.filtered.changes < 8000, reason)
     assert.equal(result.repeat.changes, 0, reason)
   } finally {
     await browser.close()

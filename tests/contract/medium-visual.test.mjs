@@ -92,12 +92,28 @@ test('实体挡板、光线积分、空间材质与错序取样共享噪声纹�
         b.clear().add(medium.mesh)
         return draw(b, camera)
       }
+      // 低矮薄雾的中心仍被近板挡住，上下边界完全消隐。零起伏时可按高度独立复核。
+      const band = api.volume({
+        ...opts,
+        min: [-2, -1, -4],
+        max: [2, 1, -1],
+        layer: { thickness: 0.5, variation: 0, detail: 0, shadowDistance: 0.2 }
+      })
+      const broken = api.volume({
+        ...opts,
+        min: [-2, -1, -4],
+        max: [2, 1, -1],
+        layer: { thickness: 0.5, variation: 1, detail: 1, shadowDistance: 1 }
+      })
+      const low = render(o, band),
+        rolling = render(o, broken)
       const approx = render(o, fog)
       const unlit = render(o, exposed)
       const changed = render(o, fog, 2)
       const repeat = render(o, fog)
       const perspective = render(p, fog)
       const transparent = render(o, clear)
+      const again = render(o, broken)
       p.position.z = -2
       const inside = render(p, fog)
       const farView = new T.PerspectiveCamera(78, 1, 0.01, 1e7)
@@ -130,6 +146,22 @@ test('实体挡板、光线积分、空间材质与错序取样共享噪声纹�
         br = coats([blue, layer]),
         worn = coats([{ ...layer, wear: 1 }]),
         bare = coats([{ ...layer, amount: 0 }])
+      // 图案在球体静止坐标上取色，偏移由世界坐标给出。非零位移时中心让出，原材质释放与此无关。
+      const shift = { value: 0 }
+      board.material = api.layeredSurface({
+        field,
+        base,
+        layers: [layer],
+        pattern: {
+          uniforms: { shift },
+          offset: 'uniform float shift; vec3 fgOffset(){return vec3(shift,0.,0.);}',
+          fragment:
+            'void fgPaint(inout vec3 rgb,inout vec3 n,inout vec3 glow,inout float lit){lit=0.;glow=vec3(0.,fgRest.z,0.);}'
+        }
+      })
+      const green = draw(b, o)
+      shift.value = 1.2
+      const moved = draw(b, o)
       const probe = new T.Mesh(
         new T.PlaneGeometry(2, 2),
         new T.ShaderMaterial({
@@ -141,6 +173,7 @@ test('实体挡板、光线积分、空间材质与错序取样共享噪声纹�
       )
       const sampled = draw(b.clear().add(probe), o)
       const results = {
+        paint: [green[center + 1], moved[center + 1]],
         sampleError: Math.abs(255 * field.sampleAt([-0.23, 0.412, 1.715]) - sampled[0]),
         occluded: approx[center + 3],
         edge: approx[edge + 3],
@@ -151,6 +184,7 @@ test('实体挡板、光线积分、空间材质与错序取样共享噪声纹�
         cutoff: cutoff[center + 3],
         far: far[edge + 3],
         transparent: transparent.some((v) => v !== 0),
+        layer: [low[center + 3], low[edge + 3], low[4 * 3 + 3], diff(low, rolling), diff(rolling, again)],
         changed: diff(approx, changed),
         repeat: diff(approx, repeat),
         blue: rb[center + 2] - br[center + 2],
@@ -165,8 +199,12 @@ test('实体挡板、光线积分、空间材质与错序取样共享噪声纹�
       return results
     })
     assert.deepEqual(errors, [])
+    assert.ok(result.paint[0] > 200 && result.paint[1] === 0)
     assert.ok(result.sampleError <= 2)
     assert.equal(result.occluded, 0)
+    const [hidden, middle, outer, variation, drift] = result.layer
+    assert.deepEqual([hidden, outer, drift], [0, 0, 0])
+    assert.ok(middle > 0 && variation > 0)
     assert.equal(result.perspective, 0)
     assert.ok(result.inside > 0 && result.edge > 0)
     assert.ok(Math.abs(result.cutoff - (1 - Math.exp(-1)) * 255) < 2)

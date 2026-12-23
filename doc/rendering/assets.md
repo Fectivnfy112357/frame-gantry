@@ -75,8 +75,30 @@ api.renderGraph({
 
 [涂层](../../packages/engine/scene3d/src/materials/layered-surface.ts)返回 Three 的 `MeshPhysicalMaterial`。至少一层，按数组顺序覆盖。各层以变形前的局部坐标除以三轴正周期 `period`，再加归一化偏移 `offset`。阈值 `threshold` 是 0 至 1 内严格递增的两个数，控制遮罩平滑过渡。`wear` 以四倍频率的场削弱覆盖，`amount` 控制总覆盖率。底色、金属度和粗糙度共用遮罩。磨损、覆盖率及物理参数均取 0 至 1。无效层或着色器插入点缺失报 `E_LAYERED_SURFACE`。
 
-[体积](../../packages/engine/scene3d/src/environment/medium.ts)在世界坐标 `min` 与 `max` 之间积分。边界和正周期以米计，速度以米每秒计。阈值与涂层相同，控制密度。`extinction` 是每米非负消光系数。`sun` 指向光源，不能为零。`ambient` 为 0 至 1 的环境光占比。视线步数 `steps` 为 1 至 256，自阴影步数 `shadowSteps` 为 0 至 32，取 0 关闭自阴影。每像素最多取样 `steps * (1 + shadowSteps)` 次。仅计算介质自身沿光线的衰减。
+[体积](../../packages/engine/scene3d/src/environment/medium.ts)在世界坐标 `min` 与 `max` 之间积分。边界和正周期以米计，速度以米每秒计。阈值与涂层相同，控制密度。`extinction` 是每米非负消光系数。`sun` 指向光源，不能为零。`ambient` 为 0 至 1 的环境光占比。视线步数 `steps` 为 1 至 256，自阴影步数 `shadowSteps` 为 0 至 32，取 0 关闭自阴影。每像素最多求值 `steps * (1 + shadowSteps)` 次密度。仅计算介质自身沿光线的衰减。
+
+需要边缘渐隐的雾带时，给 `volume` 增加可选的 `layer: { thickness: 0.5, variation: 0.6, detail: 0.8, shadowDistance: 12 }`。高度按世界 Y 轴在盒内归一化。`thickness` 是 (0, 1] 范围内的基础厚度占比，`variation` 控制中心高度随场起伏的幅度，`detail` 控制细节侵蚀，二者均取 0 到 1。`shadowDistance` 为正数，以米限制介质内的采光距离。该模式在上下边界渐隐，采用固定像素偏移，每次密度求值最多读取四次纹理。省略 `layer` 时仍直接对周期场设阈值，按等分中点积分。
 
 每次绘制体积前都要传同一透视或正交视图的普通 WebGL `DepthTexture`，禁用深度比较。深度 1 表示远裁面，镜头在盒内时从近裁面开始。体积输出线性预乘颜色，不写深度。不支持反向深度、对数深度、读写同一深度附件。无效体积、相机或深度输入报 `E_VOLUME`。挂载负责回收资源，也可先对消费者调用 `dispose()`，再释放场。体积不拥有传入的深度纹理。
 
 [返回文档目录](../README.md)
+
+### 给涂层添加自定义图案
+
+`layeredSurface` 可接收 `pattern: {fragment, offset?, uniforms?}`。这里的字符串是可信组件代码中的 GLSL 函数。引擎处理蒙皮、实例、投影和物理光照，图案提供颜色与表面细节。
+
+```js
+const pattern = {
+  uniforms: { stripe: { value: 5 } },
+  fragment: `
+    uniform float stripe;
+    void fgPaint(inout vec3 base, inout vec3 n, inout vec3 glow, inout float visibility) {
+      base *= mix(0.6, 1.0, step(0.0, sin(fgRest.y * stripe)));
+    }
+  `
+}
+```
+
+`fgRest` 是变形前局部坐标，`fgWorld` 和 `fgNormal` 是世界位置与法线，`fgInstance` 是实例或顶点颜色，缺省为白色。图案自行决定如何使用实例颜色。输入为涂层底色、世界法线、零附加辐射与初值为 1 的可见率。引擎对物理光照乘以可见率，再叠加附加辐射。可选 `offset` 定义返回世界坐标偏移的 `vec3 fgOffset()`。它仅改变绘制位置，不更新包围盒、几何查询或默认阴影材质。有自定义图案的材质不能作为已验证的表面查询依据。
+
+每个 uniform 使用 `{ value }` 槽位，通过修改 `value` 更新。图案和[输出滤色](compositing.md#在一个组件内合成多个三维场景)均保留内置绑定与 `fg`、`gl_` 前缀。不要另写 `main`、`#include` 或片段深度。入口或绑定错误报 `E_LAYERED_SURFACE` 或 `E_RENDER_GRAPH`。其余 GLSL 语法与类型仍由浏览器编译验证。

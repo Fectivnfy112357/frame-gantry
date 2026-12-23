@@ -110,7 +110,10 @@ test('跨挂载场、无界消光和退化阈值在分配前拒绝，调用方�
     { shadowSteps: 33 },
     { sun: [0, 0, 0] as const },
     { threshold: [0.5, 0.50000000001] as const },
-    { ambient: 2 }
+    { ambient: 2 },
+    ...[{ thickness: 0 }, { variation: -1 }, { detail: 1.1 }, { shadowDistance: NaN }, { shadowDistance: 0 }].map(
+      (delta) => ({ layer: { thickness: 0.4, variation: 0.7, detail: 0.8, shadowDistance: 2, ...delta } })
+    )
   ]) {
     assert.throws(() => kit.volume({ field, ...fog, ...bad }), /E_VOLUME/)
   }
@@ -182,4 +185,24 @@ test('表面查询仅接受原生涂层，替换回调、复制到别的材质�
   paint.displacementMap = null
   paint.onBeforeCompile = () => {}
   assert.throws(() => validateMaterials(T, [paint]), /E_SURFACE_RECORD/)
+})
+
+test('物理图案拒绝错误函数和覆盖内置绑定，自定义位移不作为表面查询证据', () => {
+  const { kit, field } = mount()
+  const input = { field, base, layers: [layer] }
+  const fragment = 'void fgPaint(inout vec3 c,inout vec3 n,inout vec3 g,inout float l){}'
+  for (const pattern of [
+    { fragment: 'void main(){}' },
+    { fragment, offset: 'void bad(){}' },
+    { fragment, uniforms: { coatField: { value: 1 } } }
+  ]) {
+    assert.throws(() => kit.layeredSurface({ ...input, pattern }), /E_LAYERED_SURFACE/)
+  }
+  const paint = kit.layeredSurface({ ...input, pattern: { fragment, offset: 'vec3 fgOffset(){return vec3(.2);}' } })
+  assert.throws(() => validateMaterials(T, [paint]), /E_SURFACE_RECORD/)
+  const conflict = kit.layeredSurface({ ...input, pattern: { fragment, uniforms: { roughness: { value: 1 } } } })
+  assert.throws(
+    () => conflict.onBeforeCompile({ ...T.ShaderLib.physical, uniforms: { roughness: { value: 0.3 } } }),
+    /uniform collision/
+  )
 })

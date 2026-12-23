@@ -174,3 +174,23 @@ test('阴影和读者故障后恢复宿主状态，可重绘，释放不接管�
   assert.deepEqual(root.children, [scene])
   assert.throws(paint, /inactive/)
 })
+
+test('输出滤色禁止覆盖原始深度和图内纹理，非法函数在挂载前拒绝', () => {
+  const { spec } = setup(),
+    root = new T.Scene()
+  const mount = mountedGraph(
+    T,
+    () => root,
+    () => assert.fail('unexpected resource')
+  )
+  const fragment = 'vec4 fgFilter(vec2 uv,vec4 c,vec3 ray,float d){return c;}'
+  for (const filter of [
+    { fragment: 'void main(){}' },
+    { fragment: fragment.replace('return c;', 'gl_FragDepth=1.;return c;') },
+    { fragment, uniforms: { frontDepth: { value: 1 } } },
+    { fragment, uniforms: { fgPlanes: { value: 1 } } },
+    { fragment, uniforms: { shade: 1 } }
+  ])
+    assert.throws(() => mount({ ...spec, filter: filter as GraphSpec['filter'] }), /E_RENDER_GRAPH/)
+  assert.equal(root.children.length, 0)
+})

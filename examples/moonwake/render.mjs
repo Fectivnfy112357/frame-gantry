@@ -3,7 +3,7 @@ import { renderArtifact, buildHyperframesArgv } from '@framegantry/runtime'
 import { writeFileSync, readFileSync, copyFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { keys, samples, bell, exposures } from './track.mjs'
+import { joints, keys, samples, bell, exposures } from './track.mjs'
 const base = import.meta.dirname,
   toolchainRoot = resolve(base, '../..')
 const fps = 30,
@@ -32,20 +32,22 @@ for (const file of readdirSync(join(base, 'src'))) {
   if (/\.(ts|mjs)$/.test(file)) copyFileSync(path, join(comp, 'src', file))
   else if (/\.(glsl|vert|frag)$/.test(file)) shaders[file] = readFileSync(path, 'utf8')
 }
-for (const [name, o] of Object.entries({ shaders, movement: { keys, samples } }))
+for (const [name, o] of Object.entries({ shaders, movement: { joints, keys, samples } }))
   writeFileSync(join(comp, 'src', name + '.ts'), 'export default ' + JSON.stringify(o))
 const theme = {
   id: 'moonwake',
   primitives: {},
   semantic: {
+    'color.cloud': '#a9d3ff',
+    'color.haze': '#75a0c1',
+    'color.patina': '#a2adb9',
+    'color.frost': '#d1e6f9',
     'color.surface': '#142033',
     'color.accent': '#ff5b1f',
     'color.text': '#f6f6f5',
     'color.muted': '#379bba',
     'material.roughness': '0.34',
     'material.metalness': '0.78',
-    'material.matte': '0.73',
-    'material.dielectric': '0',
     'light.key.intensity': '1.4',
     'light.key.color': '#ffc19c',
     'light.fill.intensity': '0.5',
@@ -60,6 +62,11 @@ const theme = {
     'post.bloom.strength': '0.26',
     'post.grain.amount': '0.0015',
     'post.vignette': '0.37',
+    'sampling.count': '2',
+    'sampling.pixel': '0.36',
+    'sampling.occlusion': '90',
+    'post.occlusion.radius': '0.72',
+    'post.occlusion.strength': '0.8',
     'post.dof.aperture': '0.27',
     'post.dof.focus': '10',
     'post.dof.range': '5'

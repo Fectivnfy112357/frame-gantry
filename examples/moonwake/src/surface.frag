@@ -1,14 +1,16 @@
-in vec3 world,N,local;
-in vec4 info;
+varying vec3 local;
+varying vec4 info;
+uniform sampler2D moonMap;
+uniform mat4 lightVP;
 
 float lamp(vec3 p,vec3 n,vec3 q,float size){
  vec3 l=q-p;float r=dot(l,l);
  return (.12+.88*max(0.,dot(n,normalize(l))))*size/(.29+r);
 }
-vec4 paintSurface(out vec3 albedo,out float shade,out vec3 surfaceNormal){
- vec3 p=world,view=eye-p-vec3(0,heave,0);
+void fgPaint(inout vec3 albedo,inout vec3 surfaceNormal,inout vec3 emission,inout float shade){
+ vec3 p=fgWorld-origin,view=cameraPosition-fgWorld;
  float dep=length(view);
- vec3 v=normalize(view),n=normalize(N);
+ vec3 v=normalize(view),n=surfaceNormal;
  if(dot(n,v)<0.)n=-n;
  int m=int(info.x+.1);
  vec3 base=vec3(.085,.073,.067),glow=vec3(0.);
@@ -45,7 +47,7 @@ vec4 paintSurface(out vec3 albedo,out float shade,out vec3 surfaceNormal){
    if(m==5||m==13){n=normalize(mix(n,vec3(.0,.91,.33),m==13?.48:.2));warm*=.46;}
    spec=.037;
    if(m==11){base*=.76;spec=.94;glow+=vec3(.12,.19,.28)*(.21+.55*d+.37*u);}
-   if(m==5){base*=.92+.19*detail(local*14.);glow+=vec3(.105,.19,.29)*(.32+.64*d+.16*u);}
+   if(m==5){base*=(.85+.25*detail(local*14.))*(.65+.6*d);glow+=vec3(.105,.19,.29)*(.32+.64*d+.16*u);}
    if(m==13){warm+=.22;ao=1.;}
    if(m==14){warm*=.23;ao*=.71;}
    glow+=vec3(.3,.68,1.)*smoothstep(.96,1.,u)*.11;
@@ -53,12 +55,12 @@ vec4 paintSurface(out vec3 albedo,out float shade,out vec3 surfaceNormal){
   if(m==6){
    float pane=sin(2.82*local.x+.92*sin(4.*local.y));
    glow=vec3(1.,.354,.088)*(.59+.26*d+.22*pane+.052*u)*(.94+.07*sin(tm*4.+p.x));
-   if(a.x<7.&&a.z<3.2)glow*=.47+.67*exp(-sq(p.y-2.75));
+   if(a.x<7.&&a.z<3.2)glow*=.38+.59*exp(-sq(p.y-2.75));
    if(a.z>6.||p.y>5.)glow*=3.63;
-   glow*=1.+9.4*smoothstep(130.,450.,dep);
+   glow*=.5+9.4*smoothstep(130.,450.,dep);
    if(a.z<4.&&p.y<5.){
     float shadow=smoothstep(.23,.64,fb(vec3(local.x*.96,local.y*.92,3.12)));
-    glow*=(.47+.72*shadow)*(.8+.25*sin(local.x*3.14));
+    glow*=(.34+.84*shadow)*(.78+.25*sin(local.x*3.14))*(.61+.69*detail(local*1.15));
    }
   }
   if(m==7){
@@ -118,22 +120,16 @@ vec4 paintSurface(out vec3 albedo,out float shade,out vec3 surfaceNormal){
   ao=.96;
  }
  if(m<20){
-  vec3 q=parallelView(p+n*.047);
-  if(max(abs(q.x),abs(q.y))<.997){
-   float lit=0.;
-   for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
-    lit+=smoothstep(-.00042,.00014,texture(moonMap,.5+.5*q.xy+vec2(x,y)*.000312).r-q.z+.00041);
-   }
-   moonshine*=.036+.964*lit/9.;
-   ao*=.61+.39*lit/9.;
-  }
+  float lit=fgShadowVisibility(moonMap,lightVP,fgWorld+n*.047,.0002);
+  moonshine*=.036+.964*lit;
+  ao*=.61+.39*lit;
  }
  float nl=dot(n,moon);
  float edge=pow(1.-sat(dot(v,n)),3.);
- albedo=base*k;
+ albedo*=base*k;
  surfaceNormal=n;
  shade=ao*(.55+.45*moonshine);
- vec3 c=base*(amber*warm*1.74+vec3(.024,.039,.046))+
+ vec3 c=base*(amber*warm*1.52+vec3(.024,.039,.046))+
   vec3(.57,.82,1.)*spec*edge*(.4*ao+moonshine*max(0.,nl))+
   amber*warm*spec*.13+glow;
  if(m<20&&dep>125.){
@@ -151,5 +147,7 @@ vec4 paintSurface(out vec3 albedo,out float shade,out vec3 surfaceNormal){
   c*=mix(.29,1.,smoothstep(20.,39.,contact));
   c+=vec3(.22,.46,.62)*pow(1.-sat(dot(n,v)),5.)*smoothstep(.06,.9,n.y);
  }
- return vec4(c*k,dep);
+ float strength=m<20?.79:.93;
+ shade*=strength;
+ emission=c*k*strength;
 }

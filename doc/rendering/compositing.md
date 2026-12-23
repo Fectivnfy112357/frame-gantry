@@ -36,6 +36,8 @@ el.graph = ctx.scene3d.renderGraph({
 
 每个结点独立使用 `scale` 在 (0, 1] 缩放宽高并向上取整。颜色线性采样，深度最近邻。用 `graph.order` 核对拓扑顺序，`graph.bytes` 为全部 RGBA16F 与深度目标按每像素 12 字节估算的载荷，不含驱动、宿主和源场景资源。必须显式给出正整数宽高和 `maxBytes`。重复标识、缺失引用、环、孤立结点、超预算或递归绘制报 `E_RENDER_GRAPH`。无效裁面报 `E_CAMERA_DEPTH`。资源只在图存活期间借用，提前结束调用 `graph.dispose()`，也可随宿主卸载。完整接法见[展板组件实画测试](../../tests/contract/scene-composition.test.mjs)。
 
+可选的 `filter: { fragment, uniforms? }` 直接作用在图的输出面，不新增目标。组件在 `fragment` 中定义 `vec4 fgFilter(vec2 uv, vec4 rgba, vec3 ray, float distanceToSurface)`，接收归一化画面坐标、线性预乘颜色、当前视图的世界单位射线和沿射线的表面距离。透视距离从相机中心量起，正交距离沿相机前轴量起。远裁面或无表面传 0。返回线性预乘颜色，图继续写入原深度。函数约定与[涂层图案](assets.md#给涂层添加自定义图案)共用。参考[天空与调色](../../examples/moonwake/src/light.frag)。
+
 ## 按源时间绘制弹道粒子
 
 需要逐点对应关系时用[点集](../guides/world.md#在同一机位挂载点集)。需要大量独立的碎屑、雪粉或火星时在 `mount` 创建[实例化粒子](../../packages/engine/scene3d/src/environment/ballistic.ts)。

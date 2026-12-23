@@ -37,10 +37,18 @@ bash examples/moonwake/make-film.sh film
 
 | 目标 | 代码与做法 |
 |---|---|
-| 改屋檐、斗拱和台阶 | [场景建模](../../examples/moonwake/src/world.mjs)用 `scene3d.build` 生成基本构件，按屋檐路径调用 `geom.sweep`，用 `geom.align` 定位梁杆、`authoring.solve.stage` 排列构件和生成台阶，再用 `geom.batch` 合批 |
-| 改山体、石块和松林 | `scene3d.buildScene` 返回的 `terrain.heightAt` 提供地表高度，`geom.scatterArea` 按坡面面积分布树木和碎岩。山门旁的近景树保留指定位置 |
-| 调整尾柄发力和两侧胸鳍 | [运动轨道](../../examples/moonwake/track.mjs)用 `rootSampleAt`、`solveLocalPose` 计算九节尾骨和两侧胸鳍的局部变换，[顶点着色器](../../examples/moonwake/src/world.vert)按鲸体位置混合相邻骨骼变换 |
+| 改屋檐、斗拱和台阶 | [场景建模](../../examples/moonwake/src/world.mjs)用 `scene3d.build` 生成基本构件，`geom.parametric` 生成瓦面、雪檐与冰凌，按屋檐路径调用 `geom.sweep`，用 `geom.align` 定位梁杆、`authoring.solve.stage` 排列构件和生成台阶，再用 `geom.batch` 合批 |
+| 改山体、石块和松林 | `geom.parametric` 闭合山崖，`prim.det.rng` 控制造型细节。`scene3d.buildScene` 返回的 `terrain.heightAt` 提供地表高度，`geom.scatterArea` 按坡面面积分布树木和碎岩。山门旁的近景树保留指定位置 |
+| 调整尾柄发力和两侧胸鳍 | [运动轨道](../../examples/moonwake/track.mjs)声明九节脊柱、两侧胸鳍和逐样本局部旋转。[模型](../../examples/moonwake/src/world.mjs)用 `geom.skin` 自动赋权鲸身，分别固定胸鳍和尾叶的附着关节，逐帧调用 `setPose`。核验脚本另用 `solveLocalPose` 检查关节连接 |
 | 调整退镜速度、取景和回环 | [装配入口](../../examples/moonwake/render.mjs)把 `motionSolve` 求得的轨道传给 `shotEffects.views`。第 420 帧由云层完全遮住镜头，此时转到开场前一秒的轨道 |
 | 让呼吸水汽跟随鲸体 | [组件入口](../../examples/moonwake/src/index.ts)用 `world.motion` 登记根运动，逐帧通过 `world.read` 读取位置，用 `geom.attachAt` 把呼吸孔从局部坐标转换到世界坐标 |
-| 调整积雪、云雾和月光 | Three.js 离屏绘制使用[落雪粒子](../../examples/moonwake/src/dust.vert)、[体积云](../../examples/moonwake/src/cloud.frag)和[光照合成](../../examples/moonwake/src/light.frag)。`environment.wind` 控制漂移，`scene3d.finish` 绑定物理材质，着色器补充纹理和灯火。离屏眼距回写到相机深度后，引擎处理景深、泛光、渐晕、颗粒、色调映射和 sRGB 编码 |
+| 调整积雪和雪粉 | [发射器](../../examples/moonwake/src/snow.mjs)使用 `particles`，按距钟响的时间对檐口各段错开发射。浮雪、雪块、粉雾和触地细粒共预留 34,100 个实例。浮雪和檐雪分别采样水平风 |
+| 调整木纹、金属、积雪和鲸皮 | [材质设置](../../examples/moonwake/src/finishes.mjs)用 `layeredSurface` 设置粗糙度、金属度、覆盖与磨损。组件用[局部浮雕](../../examples/moonwake/src/world.vert)和[表面图案](../../examples/moonwake/src/surface.frag)定义檐雪退缩、窗格暖光与鲸腹纹路 |
+| 调整云雾、月光和转场 | [组件入口](../../examples/moonwake/src/index.ts)用 `noise3d` 和 `volume` 定义起伏的云海与低雾。[画面滤色](../../examples/moonwake/src/light.frag)控制月面、呼吸水汽和遮镜的云幕 |
 | 修改钟声与配乐 | [声音合成](../../examples/moonwake/score.py)从 `take.json` 读取运动轨道里的敲钟时刻，合成钟声、风雪、琴弦、鲸歌和混响。[包络求值](../../examples/moonwake/envelope.mjs)逐样本调用 `envelopeAt`，`postprocess` 用 `audioTracks` 混合七条分轨并封装音画 |
+
+## 核对引擎和组件的分工
+
+`renderGraph` 从月光阴影开始，把光源矩阵和深度传给实体，再按该次视图的实体深度截断半分辨率体积。合成保留实体深度。两次空间采样各自处理遮蔽、景深和浮雪遮挡，随后引擎完成泛光、渐晕、颗粒和颜色输出。云幕完全闭合时隐藏背后的实体，防止切镜时旧深度留下格栅轮廓。
+
+造型函数、材质图案和镜头轨道由示例提供。图案的局部位移只用于外观，月光的默认深度材质使用未加浮雕的实体轮廓。关节核验对照运动轨道与观察机位，不包含图案偏移。修改通用能力时参阅[场景合成](../rendering/compositing.md#在一个组件内合成多个三维场景)、[非均匀体积与涂层](../rendering/assets.md#让体积和涂层共用三维噪声)和[逐样本景深](../rendering/camera-sampling.md#空间采样与景深)。

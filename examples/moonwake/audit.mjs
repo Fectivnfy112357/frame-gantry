@@ -1,8 +1,10 @@
 import { queryWorld } from '@framegantry/runtime'
+import { rootSampleAt, solveLocalPose } from '@framegantry/scene3d'
+import * as T from 'three'
 import { Matrix4, Vector3 } from 'three'
 import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { samples as path, keys, exposures } from './track.mjs'
+import { samples as path, joints, keys, exposures } from './track.mjs'
 const root = process.argv[2]
 if (!root) throw Error('请提供含 receipt.json 的整片目录')
 const { runId, frames } = JSON.parse(readFileSync(root + '/receipt.json', 'utf8'))
@@ -40,13 +42,31 @@ const records = samples.map(({ frame, states, reads, absoluteSample }, i) => {
   const origin = new Vector3(...state.position)
   const center = new Vector3(m.pan, m.look, 0).add(origin).applyMatrix4(vp)
   assert.ok(Math.hypot(center.x, center.y) < 1e-5)
-  const bones = m.bones.map((a) => new Matrix4().fromArray(a))
-  const point = (k, x, y, z) => new Vector3(x, y, z).applyMatrix4(bones[k])
-  for (let j = 1; j < 9; j++) {
-    const args = [21 * j, -89, 0]
-    assert.ok(point(j - 1, ...args).distanceTo(point(j, ...args)) < 0.0001)
-  }
-  const tail = point(8, 168, -89, 0).add(origin)
+  const zero = [0, 0, 0]
+  const rootPose = rootSampleAt(
+    'whale',
+    m.time,
+    () => ({ position: state.position, velocity: [-24, 0, 0] }),
+    [0, 0, 0, 1]
+  )
+  const bones = joints.map(({ id, parent, position }, k) => ({
+    id,
+    parent: parent ?? null,
+    localPosition: new Vector3(...position)
+      .sub(new Vector3(...(joints.find((j) => j.id === parent)?.position ?? zero)))
+      .toArray(),
+    localRotation: m.rotations[k],
+    localVelocity: zero,
+    angularVelocity: zero
+  }))
+  const witnesses = bones.slice(1, 9).flatMap(({ id, parent, localPosition }) => [
+    { id: id + '-prev', joint: parent, localPosition, localVelocity: zero },
+    { id: id + '-current', joint: id, localPosition: zero, localVelocity: zero }
+  ])
+  const { endpoints } = solveLocalPose(T, rootPose, zero, bones, witnesses)
+  const points = endpoints.map((e) => new Vector3(...e.worldPoint))
+  for (let n = 0; n < points.length; n += 2) assert.ok(points[n].distanceTo(points[n + 1]) < 0.0001)
+  const tail = points.at(-1)
   const pixel = tail.clone().applyMatrix4(vp)
   return {
     frame,

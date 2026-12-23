@@ -1,10 +1,9 @@
-export function build(ctx) {
+export function build(ctx, joints) {
   const T = ctx.three,
     stage = ctx.authoring.solve.stage
   const { sin, cos, PI, sqrt, max, min, pow, abs, exp, floor } = Math,
     tau = PI * 2
-  let seed = 1234
-  const r = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
+  const r = ctx.prim.det.rng(1234, 'construction').next,
     rand = () => r() - 0.5
   const V = (...p) => new T.Vector3(...p),
     smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
@@ -79,6 +78,7 @@ export function build(ctx) {
   const { geom } = ctx.scene3d
   const scene = new T.Scene(),
     body = new T.Group(),
+    skins = [],
     batches = []
   ctx.scene.add(scene)
   scene.add(body)
@@ -127,20 +127,30 @@ export function build(ctx) {
     add('beam', m, x, y, z, w, h, d, c, new T.Quaternion().setFromAxisAngle(V(0, 0, 1), rot))
   }
   function grid(nx, ny, fn, m, b = 1) {
-    let g = new T.BufferGeometry(),
-      arr = [],
-      ix = []
-    for (let j = 0; j <= ny; j++)
-      for (let i = 0; i <= nx; i++) {
-        const k = j * (nx + 1) + i
-        arr.push(...fn(i / nx, j / ny, i, j))
-        if (i * j) ix.push(k - nx - 2, k - nx - 1, k, k - nx - 2, k, k - 1)
-      }
-    g.setAttribute('position', new T.Float32BufferAttribute(arr, 3))
-    g.setIndex(ix)
-    g.computeVertexNormals()
-    if (m !== undefined) add(g, m, 0, 0, 0, 1, 1, 1, b)
-    return g
+    const { geometry } = geom.parametric({
+      segments: [nx, ny],
+      wrapU: m === ice || m === rock,
+      wrapV: m === 20 || m === 26 || m === 27,
+      position: fn
+    })
+    if (m === undefined) return geometry
+    if (m < 20) {
+      add(geometry, m, 0, 0, 0, 1, 1, 1, b)
+      return
+    }
+    // 吻端到尾柄由引擎沿最近脊柱段连续赋权。胸鳍和尾叶各自刚性附着。
+    const fin = m === 26,
+      tail = m === 27
+    const chain = fin ? joints : joints.slice(0, 9)
+    const rig = geom.skin({
+      geometry,
+      parent: body,
+      material: stockMaterial,
+      joints: chain,
+      ...(fin || tail ? { weights: ([, , z]) => [[tail ? 'spine8' : z < 0 ? 'port' : 'starboard', 1]] } : {})
+    })
+    skins.push((rotations) => rig.setPose(rotations.slice(0, chain.length)))
+    batches.push({ mesh: rig.mesh, m, fallback: new T.Color(b, 0, 0) })
   }
   const wood = 1,
     red = 2,
@@ -796,5 +806,12 @@ export function build(ctx) {
     )
   }
   next('end')
-  return { scene, body, batches }
+  return {
+    scene,
+    body,
+    batches,
+    pose(rotations) {
+      for (const apply of skins) apply(rotations)
+    }
+  }
 }

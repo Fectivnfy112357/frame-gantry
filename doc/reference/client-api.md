@@ -157,11 +157,13 @@ console.log(paths.get('marker'))
 | 目标 | 入口与用法 |
 | --- | --- |
 | 回折曲面、关节赋权与变形 | [geom.parametric、geom.skin](../guides/world.md#用参数曲面和骨架控制同一张网格) |
-| 共用三维场、体积、物理涂层 | [noise3d、volume、layeredSurface](../rendering/assets.md#让体积和涂层共用三维噪声) |
-| 阴影、深度、分辨率不同的图层 | [renderGraph、depth](../rendering/compositing.md#在一个组件内合成多个三维场景) |
+| 共用三维场、分层体积、物理涂层与图案 | [noise3d、volume、layeredSurface](../rendering/assets.md#让体积和涂层共用三维噪声) |
+| 阴影、深度、多分辨率图层与输出滤色 | [renderGraph、depth](../rendering/compositing.md#在一个组件内合成多个三维场景) |
 | 独立碎屑、反弹与首次碰撞飞溅 | [particles](../rendering/compositing.md#按源时间绘制弹道粒子) |
 
 [空间采样与景深](../rendering/camera-sampling.md#空间采样与景深)由主题和机位配置。已捕获样本的[离线曝光积分](../rendering/compositing.md#快门曝光与显示参考)从 Node 包 `@framegantry/runtime` 取 `resolveExposurePixels`。
+
+[雪寺与鲸](../guides/moonwake.md#核对引擎和组件的分工)给出曲面、骨架、涂层图案、分层雾和滤色共同使用的完整接法。
 
 以下片段放进异步 Three 挂载函数。要求组件消耗 `color.accent`、`material.roughness`、`material.metalness`，主题提供颜色和数值字符串，并已配置相机及光照。把这一段接入[三维示例](../guides/world-example.mjs)时，把第一个 `mount(el, ctx)` 改为 `async mount(el, ctx)`，给清单的 `themeTokens.consumes` 增加两个 `material.*` 键，再替换从创建 `block` 到赋值 `el.block` 的三行，保留原有投影与运动。
 
