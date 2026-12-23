@@ -18,7 +18,7 @@ const root = resolve(process.argv[2]),
   out = join(root, 'release')
 const load = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'))
 const receipt = load(assembled ? 'assembly.json' : 'receipt.json'),
-  { times, path } = load('flight.json')
+  { times, path, shot } = load('flight.json')
 const names = readdirSync(framesDir)
   .filter((x) => x.endsWith('.png'))
   .sort()
@@ -32,14 +32,20 @@ if (
   throw Error('expected full sequence')
 const log = readFileSync(join(root, assembled ? 'views.log' : 'capture/hyperframes.log'), 'utf8')
 const views = new Map()
+const tracePrefix = '[Browser] estuary:pathTrace '
+let traces = 0
 for (const line of log.split('\n')) {
+  if (line.startsWith(tracePrefix)) {
+    if (line.trimEnd() !== tracePrefix + JSON.stringify(shot)) throw Error('inconsistent path trace evidence')
+    traces++
+  }
   const key = '__renderSdk:adopted-view '
   if (!line.includes(key)) continue
   const view = JSON.parse(line.split(key)[1])
   views.set(view.frame, view)
 }
-if (views.size !== n || !log.includes('__renderSdk:msaa {"instance":"city","samples":4}'))
-  throw Error('missing camera or MSAA evidence')
+if (views.size !== n || traces < (assembled ? receipt.segments.length : 1))
+  throw Error('missing camera or path trace evidence')
 const route = path.map((p, i) => {
   const view = views.get(i)
   const [x, y, z] = view.matrix.slice(12, 15)
@@ -118,6 +124,7 @@ const details = {
   segments: receipt.segments,
   frames,
   views: views.size,
+  shot,
   distance,
   lowest: Math.min(...route.map((p) => p.y)),
   highest: Math.max(...route.map((p) => p.y)),

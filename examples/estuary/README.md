@@ -4,15 +4,29 @@
 
 [霓虹港客户端](make-film.mjs)用一个连续镜头从楼顶俯冲至雨后街道，穿过高架，再拉升飞出环形船坞。影片长 22 秒，航线约 3.33 公里。城区覆盖 6.25 × 8 公里，含港池。3,120 个主建筑地块中有 2,340 个地标地块和 780 个普通地块。这个比例按地块计数，画面里的可见面积会随视角变化。
 
+## 查看进城镜头
+
+![进城航线上的玻璃幕墙、跨楼高架和远处船坞](estuary.png)
+
+[查看第 0 帧原图](estuary.png)。该图使用 1920 × 1080 像素，每像素 192 个样本，最多 5 次反弹，启用空间降噪。这是引擎画布输出，未经过影片调色。
+
 ## 先看三张原帧
 
-按[客户端 API 调用手册](../../doc/reference/client-api.md#可直接运行的客户端)安装工作区依赖。在可运行硬件 WebGL 的图形会话下，从仓库根执行以下命令。示例使用 Python 3、NumPy 和 Pillow，要求图形设备支持 4 倍 MSAA。
+按[客户端 API 调用手册](../../doc/reference/client-api.md#可直接运行的客户端)安装工作区依赖。在可运行硬件 WebGL 的图形会话下，从仓库根执行以下命令。示例使用 Python 3、NumPy 和 Pillow，需要能运行 WebGL 2 浮点渲染的 Chromium。
 
 ```bash
 node examples/estuary/make-film.mjs preview
 ```
 
-脚本每次新建一个 `out/estuary-*` 工作目录，生成贴图后按整片时钟取帧。打开终端最后打印的预览目录，查看 `0.png` 的天际线、`548.png` 的街面倒影和 `1317.png` 的港口。这三张 2048 × 1152 的图还没有经过成片调色与缩放。
+脚本每次新建一个 `out/estuary-*` 工作目录，生成贴图后按整片时钟取帧。打开终端最后打印的预览目录，查看 `0.png` 的天际线、`548.png` 的街面倒影和 `1317.png` 的港口。默认每张 960 × 540 像素，每像素 24 个样本，最多 4 次反弹，适合检查构图。低采样下玻璃和湿路可能有噪点。
+
+复现上图并查看街面、穿环镜头时，运行以下命令。
+
+```bash
+node examples/estuary/make-film.mjs preview --width 1920 --samples 192 --bounces 5 --frames 0,548,1090
+```
+
+宽度须为 16 的正整数倍，高度按 16:9 计算。绝对帧号范围为 0 到 1319，可乱序或重复。按 `--frames 548,549,548` 取样时，第三张图保存为 `548-2.png`，可与第一张逐像素比较。预览会检查实际采纳的相机位置、光追参数和画布尺寸。
 
 灯牌使用 Noto Sans CJK Black 和 DejaVu Sans Bold。[贴图脚本](surfaces.py)在 Linux 上读取上述字体，Windows 上查找微软雅黑或黑体与 Arial，macOS 上查找苹方与 Arial。字体安装在其他位置时，用 `ESTUARY_CJK_FONT` 和 `ESTUARY_LATIN_FONT` 指定文件。字体集合可用 `ESTUARY_CJK_INDEX` 选择字形，默认 NotoSansCJK 的 TTC 取索引 2，其他文件取 0。
 
@@ -24,7 +38,7 @@ node examples/estuary/make-film.mjs preview
 node examples/estuary/make-film.mjs film
 ```
 
-脚本按绝对帧号分四段捕获，相邻两段重叠 8 帧。[分段合并脚本](assemble.py)核对输入、运行记录和重叠区像素。同一通道的 8 位色值相差超过 1 时停止。这个判据只用于本例。
+正式捕获按 2048 × 1152 像素、每像素 24 个样本、最多 4 次反弹逐帧积分。脚本按绝对帧号分四段捕获，相邻两段重叠 8 帧。[分段合并脚本](assemble.py)核对输入、每段光追参数、运行记录和重叠区像素。同一通道的 8 位色值相差超过 1 时停止。这个判据只用于本例。
 
 成功后在工作目录的 `assembly-*/release/` 中查看以下文件。
 
@@ -39,7 +53,8 @@ node examples/estuary/make-film.mjs film
 | 目标 | 客户端实现 |
 |---|---|
 | 调整建筑密度和地标外形 | [地块分配](src/districts.mjs)与[塔楼生成](src/towers.ts)控制布局、建筑轮廓、灯带和巨幕 |
-| 修改近景模型 | [街道和交通](src/blocks.ts)用 `ctx.scene3d.geom.solid` 生成带倒角的剖面，按街区批量实例化重复构件 |
-| 修改湿路、港池和灯光 | [组件入口](src/index.ts)登记平面反射和抗锯齿，[自定义着色器](src/light.ts)采样当前机位的反射和表面纹理 |
+| 修改近景模型 | [办公楼](src/offices.mjs)分开布置外层玻璃、楼板和室内灯光。[街道和交通](src/blocks.ts)与[高架](src/viaduct.mjs)共用 `ctx.scene3d.geom.solid` 剖面和 `ctx.scene3d.structure` 实例 |
+| 调整表面反射 | [材质](src/materials.mjs)定义玻璃、金属、车漆和灯牌。[滨水区](src/waterfront.mjs)用 `weatheredSurface` 生成湿路，用参数曲面模拟港池波浪 |
+| 修改天空与光追 | [组件入口](src/index.ts)挂载场景。[环境光和渲染图](src/light.ts)用 `environment.sky` 照明，`renderGraph` 的 `pathTrace` 通道计算反射，按首表面深度添加远雾 |
 | 修改飞行节奏和声音 | [航线](src/flight.mjs)生成机位与目标点，[装配脚本](render.mjs)提交相机轨道，[声音脚本](sound.py)按轨迹计算过桥时刻 |
 | 修改交付物 | [调色](grade.mjs)、[封装](deliver.mjs)、[航线图](chart.mjs)和[成片检查](check_film.py)共用这次装配的结果 |

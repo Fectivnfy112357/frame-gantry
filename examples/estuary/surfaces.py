@@ -128,24 +128,42 @@ def noise(n):
 a,b,c,d,e,f,g=[noise(2**k) for k in [3,4,5,6,8,9,10]]
 field=np.stack([a+.65*b+.4*c+.25*d+.14*e, .65*d+.5*e+.5*f+.32*g,g],-1)
 Image.fromarray(np.clip(128+42*field,0,255).astype('uint8')).save(out/'aggregate.png')
-# 玻璃幕墙的室内照度、分隔、窗帘、灯带和楼层检修带。
-sheet=Image.new('RGB',(2048,2048),(5,8,11))
-draw=ImageDraw.Draw(sheet)
-for y in range(0,2048,64):
-    density=rng.uniform(.07,.85)
-    for x in range(0,2048,32):
-        col=rng.choice([[168,232,255],[255,175,93],[63,145,179],[245,232,219],[92,213,220]],axis=0)
-        strength=rng.uniform(.16,.85)**1.9 if rng.random()<density else rng.uniform(.009,.062)
+# 暮色中的幕墙。以整间办公室为单位安排开灯范围，避免远处每扇窗变成独立的亮点。
+sheet = Image.new('RGB', (2048, 2048), (16, 23, 31))
+draw = ImageDraw.Draw(sheet)
+for level in range(32):
+    y = level * 64
+    lobby = level in (3, 14, 21, 30)
+    x = 0
+    while x < sheet.width:
+        end = min(sheet.width, x + int(rng.integers(6, 17)) * 32)
+        if sheet.width - end < 6 * 32:
+            end = sheet.width
+        occupied = lobby or rng.random() < .19
+        tone = np.array((133, 105, 78) if occupied else (30, 43, 56))
+        tone = tone * rng.uniform(.65, 1.04) if occupied else tone * rng.uniform(.86, 1.08)
         def shade(k):
-            return tuple(np.clip(k*col*strength,0,255).astype(int))
-        draw.rectangle((x+1,y+2,x+30,y+49),fill=shade(1))
-        draw.rectangle((x+2,y+5,x+29,y+8),fill=shade(1.9))
-        if rng.random()<.44:
-            for j in range(10,43,4):
-                draw.line((x,y+j,x+30,y+j),fill=shade(.42))
-        for _ in range(4):
-            p=x+rng.integers(2,23)
-            draw.rectangle((p,y+rng.integers(29,49),p+6,y+49),fill=shade(.2))
-        draw.line((x+16,y+2,x+16,y+48),fill=(7,10,12))
-        draw.line((x,y+52,x+31,y+52),fill=(57,62,69))
+            return tuple(np.clip(k * tone, 0, 255).astype(int))
+
+        # 从亮天花向室内后墙衰减。灯槽与窗帘跨越多个玻璃分格。
+        for j in range(2, 51):
+            draw.line((x, y+j, end-1, y+j), fill=shade(.58 + .55 * (1-j/51)**2))
+        if occupied:
+            draw.rectangle((x+9, y+6, end-10, y+9), fill=shade(1.54))
+            draw.rectangle((x+23, y+36, end-23, y+39), fill=shade(.34))
+            for u in range(x+32, end-32, 56):
+                draw.rectangle((u, y+28, u+17, y+36), fill=shade(.25))
+        if rng.random() < .46:
+            edge = x + int(rng.integers(2, 5)) * 32
+            drop = int(rng.integers(16, 34))
+            draw.rectangle((x, y+2, edge-1, y+drop), fill=shade(.79))
+            for j in range(5, drop, 4):
+                draw.line((x, y+j, edge-1, y+j), fill=shade(.58))
+        x = end
+    draw.line((0, y+51, sheet.width, y+51), fill=(42, 52, 61), width=2)
+    if lobby:
+        draw.line((0, y+54, sheet.width, y+54), fill=(145, 107, 71), width=3)
+# 竖向压条跨层连续，保持楼板与立面的水平暗缝。
+for x in range(0, sheet.width, 32):
+    draw.line((x, 0, x, sheet.height), fill=(13, 20, 28), width=2 if x % 128 == 0 else 1)
 sheet.save(out/'glass.png')

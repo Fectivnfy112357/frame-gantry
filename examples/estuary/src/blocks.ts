@@ -1,5 +1,5 @@
+import { viaduct } from './viaduct.mjs'
 import { towers } from './towers.ts'
-import { glowMaterial } from './light.ts'
 const steel = [0.32, 0.37, 0.43],
   iron = [0.105, 0.138, 0.19],
   silver = [0.63, 0.7, 0.76],
@@ -9,10 +9,11 @@ const steel = [0.32, 0.37, 0.43],
   white = [2.4, 2.67, 2.75],
   pink = [2.35, 0.048, 0.41]
 const pi = Math.PI
-// 按街区批量实例化，近处的倒角和管线保留真实几何。
-export function build(ctx, material) {
-  const { three: T, scene } = ctx
-  let seed = 13623
+// 静态街区与活动车队共用原型，每组运动只改父节点的绝对变换。
+export function build(ctx, scene, surface) {
+  const T = ctx.three
+  // 街道与交通从各自装配起点取样，楼群增减构件不会改变沿街店名和车流位置。
+  let seed = 1698920899
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const pick = (xs) => xs[Math.floor(r() * xs.length)]
   const shapes = {
@@ -22,14 +23,8 @@ export function build(ctx, material) {
     ring: new T.TorusGeometry(1, 0.034, 10, 120),
     wire: new T.TorusGeometry(1, 0.004, 6, 128)
   }
+  const distantTube = new T.CylinderGeometry(0.5, 0.5, 1, 8)
   const stock = ctx.material('color.surface')
-  shapes.glow = shapes.face
-  shapes.shadow = shapes.face
-  const shadow = material.clone()
-  shadow.transparent = true
-  shadow.depthWrite = false
-  const scatter = glowMaterial(T)
-  const glare = (x, y, z, w, h, c, amount) => put('glow', x, y, z, w, h, 1, c, 0, 0, 0, 0, amount)
   function profile(id, outer, depth, bevel) {
     const part = ctx.scene3d.geom.solid({
       id,
@@ -37,7 +32,7 @@ export function build(ctx, material) {
       section: { outer, holes: [] },
       totalDepth: depth,
       material: stock,
-      edge: { lateral: bevel, axial: bevel, steps: 3 }
+      edge: bevel ? { lateral: bevel, axial: bevel, steps: 3 } : undefined
     })
     if (part.status !== 'solid') throw Error(id)
     part.object.visible = false
@@ -45,6 +40,24 @@ export function build(ctx, material) {
     g.center()
     shapes[id] = g
   }
+  // 同一条圆角剖面用于玻璃、窗台和檐口。引擎在侧面按弧长分配 U，整圈归一化后跨圆角连续。
+  const section = []
+  for (const [i, [cx, cy]] of [
+    [0.32, 0.32],
+    [-0.32, 0.32],
+    [-0.32, -0.32],
+    [0.32, -0.32]
+  ].entries()) {
+    for (let j = 0; j <= 4; j++) {
+      const angle = ((i + j / 4) * pi) / 2
+      section.push([cx + 0.18 * Math.cos(angle), cy + 0.18 * Math.sin(angle)])
+    }
+  }
+  profile('rounded', section.reverse(), 1)
+  shapes.rounded.rotateX(-pi / 2)
+  const { uv } = shapes.rounded.attributes
+  const perimeter = 4 * 0.64 + 32 * 0.18 * Math.sin(pi / 16)
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / perimeter)
   profile(
     'cladding',
     [
@@ -101,20 +114,18 @@ export function build(ctx, material) {
   )
   const groups = new Map(),
     animation = []
-  const tmp = new T.Object3D()
   let parent = scene
   function put(type, x, y, z, w, h, d, col, k = 0, ry = 0, rz = 0, rx = 0, v = 0) {
-    const key =
-      parent.id + '/' + type + '/' + (parent === scene ? Math.floor(x / 540) + '/' + Math.floor(z / 540) : 'mobile')
-    if (!groups.has(key)) groups.set(key, { type, parent, m: [], c: [], params: [] })
-    const g = groups.get(key)
-    tmp.position.set(x, y, z)
-    tmp.scale.set(w, h, d)
-    tmp.rotation.set(rx, ry, rz, 'YXZ')
-    tmp.updateMatrix()
-    g.m.push(...tmp.matrix.elements)
-    g.c.push(...col)
-    g.params.push(k, v)
+    // 远处圆塔、天线减少环向分段。街口立柱与车轮始终保留完整截面。
+    const farTube = type === 'tube' && parent === scene && (Math.abs(x) > 500 || z < -1250 || z > 3000)
+    const { geometry, material } = surface(type, k, col, v, w, h, d, farTube ? distantTube : shapes[type])
+    // 每个 structure 只放同一几何，材质再由引擎分组，避免生成光追不支持的异构批次。
+    if (!groups.has(parent)) groups.set(parent, new Map())
+    const prototypes = groups.get(parent)
+    if (!prototypes.has(geometry)) prototypes.set(geometry, ctx.scene3d.structure())
+    const part = prototypes.get(geometry).place(geometry, material, [x, y, z])
+    part.scale.set(w, h, d)
+    part.rotation.set(rx, ry, rz, 'YXZ')
   }
   const box = (...a) => put('box', ...a),
     light = (x, y, z, w, h, d, c, ry = 0, rz = 0) => box(x, y, z, w, h, d, c, 2, ry, rz)
@@ -153,41 +164,8 @@ export function build(ctx, material) {
     round(x, y + h * 0.24, z, 2.5, h * 0.48, 2.5, iron)
     light(x, y + h, z, 0.97, 1.35, 0.97, red)
   }
-  towers({ put, wall, box, round, sign, light, antenna, beam, steel, iron, silver, ice, white, gold, red, pink, glare })
-  // 高架磁轨错层横穿建筑，轨侧设备箱、下弦梁和检修灯共用梁轴。
-  for (const [z, y, angle] of [
-    [2417, 212, -0.22],
-    [2120, 156, 0.29],
-    [1825, 97, -0.24],
-    [1692, 42, 0.32],
-    [789, 91, -0.13],
-    [535, 71, 0.18],
-    [-862, 76, -0.09]
-  ]) {
-    const c = y > 120 ? gold : ice
-    const pos = (a, b, d) => [
-      a * Math.cos(angle) + d * Math.sin(angle),
-      b,
-      z - a * Math.sin(angle) + d * Math.cos(angle)
-    ]
-    box(...pos(0, y, 0), 650, 3.8, 10, steel, 0, angle)
-    for (const s of [-1, 1]) {
-      box(...pos(0, y + 2, s * 4.66), 650, 2, 1.28, iron, 0, angle)
-      light(...pos(0, y + 0.48, s * 5.44), 650, 0.19, 0.17, c, angle)
-      box(...pos(0, y - 2, s * 2.97), 650, 2.5, 1.33, iron, 0, angle)
-    }
-    for (let k = -25; k <= 25; k++) {
-      const u = k * 12
-      box(...pos(u, y - 3, 0), 0.62, 1.44, 9.2, steel, 0, angle)
-      box(...pos(u, y, 5.28), 3, 3.7, 1.58, iron, 0, angle)
-      light(...pos(u, y + 0.25, 6.11), 1.6, 0.64, 0.15, k % 4 ? red : white, angle)
-      if (k % 6 === 0) glare(...pos(u, y + 0.25, 6.31), 6, 5, red, 0.58)
-      if (Math.abs(k) % 9 === 4) {
-        box(...pos(u, y * 0.5, 0), 6, y, 6, steel, 0, angle)
-        for (const s of [-1, 1]) beam(pos(u, y - 24, 0), pos(u + s * 19, y - 2, 0), 2.5, iron)
-      }
-    }
-  }
+  towers({ put, box, round, sign, light, antenna, steel, iron, silver, ice, white, gold, red, pink })
+  viaduct({ box, beam, light, put, steel, iron, silver, gold, ice })
   // 码头双塔、悬空环形船坞和支撑桁架
   function halo(z, y, radius, col) {
     for (const k of [-1, 1]) {
@@ -240,11 +218,65 @@ export function build(ctx, material) {
       if (j % 5 === 4) continue
       const h = 25 + 46 * r()
       const hue = pick([gold, ice, pink, red])
-      wall(s * 27, h / 2, z, 20, h, 38, steel)
+      // 沿街裙楼从店招以上向后收进，留出连续的弧形幕墙和深檐。
+      const setback = (j + s) % 3 === 0
+      const glaze = setback ? [0.32, 0.42, 0.51] : [0.21, 0.35, 0.43]
+      put('rounded', s * 27, h / 2, z, 20, h, 38, glaze, 6)
+      put('rounded', s * 27, h / 2, z, 18.6, h, 36.6, glaze, 7, 0, 0, 0, r())
+      const storeys = Math.floor((h - 12) / 4.25)
+      const pitch = (h - 12) / storeys
+      for (let floor = 0; floor <= storeys; floor++) {
+        const y = 12 + floor * pitch
+        const cornice = floor === storeys || floor % 4 === 0
+        put(
+          'rounded',
+          s * 27,
+          y,
+          z,
+          cornice ? 21.08 : 20.43,
+          cornice ? 0.47 : 0.18,
+          cornice ? 38.91 : 38.31,
+          cornice ? steel : iron,
+          0
+        )
+        if (cornice)
+          put('rounded', s * 27, y - 0.24, z, 20.99, 0.064, 38.82, setback ? [0.98, 0.54, 0.24] : [0.28, 0.64, 0.86], 2)
+      }
+      for (let line = -4; line <= 4; line++) {
+        const spine = line % 3 === 0
+        box(
+          s * 16.94,
+          (h + 12) / 2,
+          z + line * 3,
+          spine ? 0.37 : 0.165,
+          h - 12,
+          spine ? 0.23 : 0.076,
+          spine ? silver : iron
+        )
+      }
       box(s * 17, 6, z, 1.5, 12, 38, iron)
       for (let n = 0; n < 5; n++) {
         const v = z + 7.45 * (n - 2)
         wall(s * 16.1, 3.1, v, 0.6, 5.4, 7, iron)
+        // 门楣下方的陈列窗有独立玻璃与暖色照明。竖框留出灯箱的安装宽度。
+        if (n % 2 === 0) {
+          const side = (-s * pi) / 2
+          const lit = (j + n + s) % 3 !== 0
+          for (const span of [-1, 1]) {
+            const at = v + span * 1.88
+            box(s * 15.73, 2.56, at, 0.08, 3.84, 2.94, lit ? [0.29, 0.174, 0.084] : iron, lit ? 2 : 0)
+            if (lit) {
+              for (let k = -1; k <= 1; k++) {
+                box(s * 15.55, 1.53, at + k * 0.78, 0.22, 0.74, 0.56, steel)
+                box(s * 15.54, 1.95, at + k * 0.78, 0.21, 0.12, 0.59, silver)
+              }
+            }
+            if (lit) light(s * 15.665, 4.23, at, 0.055, 0.098, 2.81, gold)
+            for (const level of [1.12, 3.54]) box(s * 15.54, level, at, 0.29, 0.067, 2.96, steel)
+            put('face', s * 15.365, 2.56, at, 2.94, 3.78, 1, iron, 4, side)
+            box(s * 15.36, 2.56, at + span * 1.5, 0.088, 3.82, 0.083, steel)
+          }
+        }
         box(s * 15.6, 3.35, v, 0.66, 6.7, 0.41, silver, 4)
         light(s * 15.69, 4.9, v, 0.34, 0.143, 6.74, hue)
         if (n % 2) {
@@ -268,8 +300,6 @@ export function build(ctx, material) {
       const num = Math.floor(r() * 12)
       sign(s * 15.6, h * 0.63, z, 19, Math.min(28, h * 0.58), num, (-s * pi) / 2)
       sign(s * 13.68, 13, z + 11, 4.8, 12, 4 + ((j + (s === 1 ? 4 : 0)) % 8), -s * 0.31)
-      glare(s * 13.28, 13, z + 11.4, 13, 22, hue, 0.116)
-      glare(s * 8.4, 9.41, z, 8, 6, white, 0.19)
       sign(s * 15.47, 3.2, z - 6, 7, 4, Math.floor(r() * 4), (-s * pi) / 2)
       for (let m = 0; m < 9; m++) {
         const v = z + m * 4 - 16
@@ -341,12 +371,14 @@ export function build(ctx, material) {
       for (let i = 0; i < 36; i++) {
         const z = i * 36 + r() * 18,
           x = s * (lane ? 8.77 : 5.18)
-        put('shadow', x, 0.018, z, 3.4, 6.85, 1, iron, 5, 0, 0, -pi / 2)
         const paint = pick(carColors)
         put('chassis', x, 0.66, z, 1, 1, 1, paint, 4)
         put('canopy', x, 1.14, z - 0.13 * s, 1, 1, 1, iron, 4)
         box(x, 1.48, z - 0.12 * s, 1.23, 0.056, 2.6, paint, 4)
         box(x, 0.37, z, 1.96, 0.14, 5.03, iron)
+        box(x, 0.433, z - 2.53 * s, 1.876, 0.031, 0.068, silver, 4)
+        box(x, 0.532, z - 2.582 * s, 0.49, 0.141, 0.022, iron)
+        box(x, 0.706, z - 2.515 * s, 0.188, 0.062, 0.024, silver, 4)
         box(x, 0.54, z - 2.46 * s, 1.63, 0.29, 0.078, iron)
         for (let j = -3; j <= 3; j++) box(x + j * 0.14, 0.55, z - 2.53 * s, 0.056, 0.21, 0.076, steel)
         box(x, 0.96, z + 2.17 * s, 1.92, 0.076, 0.28, iron)
@@ -361,12 +393,14 @@ export function build(ctx, material) {
           }
           box(x + u * 0.88, 0.95, z - 0.94 * s, 0.51, 0.13, 0.3, paint, 4)
           light(x + u * 0.67, 0.78, z + 2.47 * s, 0.57, 0.109, 0.061, red)
-          light(x + u * 0.69, 0.79, z - 2.47 * s, 0.55, 0.13, 0.046, white)
+          box(x + u * 0.678, 0.789, z - 2.47 * s, 0.603, 0.174, 0.078, iron)
+          light(x + u * 0.69, 0.828, z - 2.52 * s, 0.535, 0.045, 0.022, white)
+          light(x + u * 0.628, 0.754, z - 2.519 * s, 0.203, 0.073, 0.025, white)
+          light(x + u * 0.917, 0.753, z - 2.52 * s, 0.064, 0.065, 0.024, gold)
+          box(x + u * 0.91, 0.981, z, 0.034, 0.036, 2.72, silver, 4)
           box(x + u * 0.929, 0.79, z, 0.17, 0.34, 2.08, paint)
           box(x + u * 0.975, 0.44, z, 0.13, 0.12, 2.8, iron)
           box(x + u * 0.87, 1.17, z, 0.075, 0.59, 0.108, steel)
-          glare(x + u * 0.69, 0.79, z - 2.59 * s, 2.73, 1.31, white, 0.53)
-          glare(x + u * 0.69, 0.79, z + 2.58 * s, 1.94, 1.16, red, 0.51)
         }
         light(x, 0.84, z + 2.47 * s, 1.82, 0.058, 0.062, red)
         box(x, 0.59, z + 2.47 * s, 0.5, 0.156, 0.056, silver)
@@ -392,13 +426,7 @@ export function build(ctx, material) {
     animation.push((t) => (row.position.x = (t - 10) * (j % 2 ? 61 : -54)))
     parent = scene
   }
-  for (const { type, parent, m, c, params } of groups.values()) {
-    const g = shapes[type].clone()
-    g.setAttribute('info', new T.InstancedBufferAttribute(new Float32Array(params), 2))
-    const mesh = new T.InstancedMesh(g, type === 'glow' ? scatter : type === 'shadow' ? shadow : material, c.length / 3)
-    mesh.instanceMatrix.array.set(m)
-    mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(c), 3)
-    parent.add(mesh)
-  }
+  for (const [root, prototypes] of groups) for (const parts of prototypes.values()) root.add(parts.build())
+  groups.clear()
   return (t) => animation.forEach((update) => update(t))
 }

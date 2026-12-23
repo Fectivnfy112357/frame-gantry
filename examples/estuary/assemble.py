@@ -59,15 +59,17 @@ with (root/'views.log').open('w') as evidence:
             raise ValueError('missing capture receipt')
         if first>start or (index and start-first<2) or first+n<=start:
             raise ValueError('gap or missing overlap')
-        if '__renderSdk:msaa {"instance":"city","samples":4}' not in log:
-            raise ValueError('expected 4x MSAA')
+        # 核对当前分段实际挂载的光追参数。保留原始浏览器记录供封装时复查。
+        prefix = '[Browser] estuary:pathTrace '
+        traces = [line for line in log.splitlines() if line.startswith(prefix)]
+        if not traces or any(json.loads(line[len(prefix):]) != path['shot'] for line in traces):
+            raise ValueError('missing or inconsistent path trace evidence')
+        print(traces[0],file=evidence)
         views = {}
         for line in log.splitlines():
             if '__renderSdk:adopted-view ' in line:
                 view = json.loads(line.split('__renderSdk:adopted-view ')[1])
                 views[view['frame']] = line
-            if '__renderSdk:msaa ' in line:
-                print(line,file=evidence)
         records.append(dict(source=source.name,runId=run,first=first,usedFrom=start,last=first+n-1))
         for frame in range(first,first+n):
             src = directory/f'frame_{frame-first+offset:06d}.png'
