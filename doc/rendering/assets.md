@@ -103,7 +103,7 @@ const pattern = {
 
 ## 烘焙可平铺的风化材质
 
-在 Three 组件挂载时用 [weatheredSurface](../../packages/engine/scene3d/src/materials/weathered-surface.ts) 将周期场烘焙为标准 `MeshPhysicalMaterial`。光栅与路径追踪可共用同一材质。几何需要正常展开的主 UV，每个顶点两项坐标。下例为金属外壳添加露底磨痕和浅色粉尘，使用前声明并配置三个颜色令牌。
+在 Three 组件挂载时用 [weatheredSurface](../../packages/engine/scene3d/src/materials/weathered-surface.ts) 将周期场烘焙为标准 `MeshPhysicalMaterial`。光栅与混合光追可共用同一材质。几何需要正常展开的主 UV，每个顶点两项坐标。下例为金属外壳添加露底磨痕和浅色粉尘，使用前声明并配置三个颜色令牌。
 
 ```js
 const field = ctx.scene3d.noise3d({ seed: 37, size: 48, cells: 3, octaves: 4, gain: 0.6 })
@@ -129,7 +129,7 @@ field.dispose() // 仅在没有其他场读取者时提前释放
 
 可选的 `wet` 为凹处和压痕添加水膜。三项均取 0 至 1。`amount` 控制从干燥到全覆盖的填充程度，`roughness` 是全覆盖区的水膜粗糙度，边缘更粗糙，`darkening` 控制底色变暗的最大比例。湿润处的微观法线趋于平坦。起伏来自纹理，不改变几何，也不会自动推断网格的朝向或接触位置。
 
-每份干燥材质持有三张可周期平铺的 RGBA16F 贴图。颜色图存线性 RGB，物理参数图的红、绿、蓝通道分别存高度、粗糙度和金属度，法线图由跨边界的高度差生成。`wet.amount` 大于 0 时额外分配一张贴图，红、绿通道分别供 `clearcoatMap` 和 `clearcoatRoughnessMap` 读取。基础级每张占 `8 * size ** 2` 字节，光栅另生成 mip。路径追踪的 `maxTextures` 为每份独立材质预留三层或四层，图集按 `textureSize` 重采样为 RGBA8，不能保证与光栅逐像素一致。
+每份干燥材质持有三张可周期平铺的 RGBA16F 贴图。颜色图存线性 RGB，物理参数图的红、绿、蓝通道分别存高度、粗糙度和金属度，法线图由跨边界的高度差生成。`wet.amount` 大于 0 时额外分配一张贴图，红、绿通道分别供 `clearcoatMap` 和 `clearcoatRoughnessMap` 读取。基础级每张占 `8 * size ** 2` 字节，光栅另生成 mip。
 
 可在同次挂载内将材质直接用于多个网格。烘焙完成后不再读取输入场。不要替换或单独释放贴图，停用所有读取者后可调用材质的 `dispose()`，或交由挂载回收。已失效或其他挂载创建的场报 `E_NOISE_3D`。参数不合法、颜色令牌无效、缺失主 UV 或材质贴图失效报 `E_WEATHERED_SURFACE`。
 

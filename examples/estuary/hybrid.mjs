@@ -104,7 +104,7 @@ async function draw(entry, stream, frames, shot, path, preview) {
 
 export async function renderHybrid(work, frames) {
   const root = join(work, 'preview')
-  const shot = { width: 1920, height: 1080, hybrid: true }
+  const shot = { width: 1920, height: 1080 }
   const movie = frames === undefined ? join(work, 'Neon-Estuary-hybrid.mp4') : null
   frames ??= Array.from({ length: fps * seconds }, (_, i) => i)
   if (!frames.length || frames.some((f) => !Number.isInteger(f) || f < 0 || f >= fps * seconds))

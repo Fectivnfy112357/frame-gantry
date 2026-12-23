@@ -9,7 +9,7 @@ import { dusk, cityGraph } from './light.ts'
 export default {
   async mount(el, ctx) {
     const T = ctx.three
-    // 摄影机约束由宿主求解。只有独立场景内的可见网格进入光追加速结构。
+    // 摄影机约束由宿主求解。只有静态不透明街区进入反射索引。
     el.aim = new T.Group()
     ctx.scene.add(el.aim)
     ctx.scene3d.bindings.point('course', el.aim)
@@ -18,11 +18,11 @@ export default {
     const glass = await ctx.texture(ctx.asset('glass.png'), 'albedo')
     const ads = await ctx.texture(ctx.asset('district.png'), 'albedo')
     for (const tex of [field, glass]) tex.wrapS = tex.wrapT = T.RepeatWrapping
-    el.animate = build(ctx, scene, citySurfaces(ctx, { field, glass, ads }, shot.hybrid), shot.hybrid)
-    el.waves = waterfront(ctx, scene, shot.hybrid)
-    dusk(ctx, scene, shot.hybrid)
+    el.animate = build(ctx, scene, citySurfaces(ctx, { field, glass, ads }))
+    el.waves = waterfront(ctx, scene)
+    dusk(ctx, scene)
     el.graph = cityGraph(ctx, scene, shot)
-    console.log((shot.hybrid ? 'estuary:hybrid ' : 'estuary:pathTrace ') + JSON.stringify(shot))
+    console.log('estuary:hybrid ' + JSON.stringify(shot))
   },
   drawAt({ el, clock }) {
     const t = times[clock.localFrame]

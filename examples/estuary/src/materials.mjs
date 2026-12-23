@@ -34,7 +34,7 @@ function bucket(n) {
   return Math.max(1, Math.round(2 ** (Math.round(2 * Math.log2(n)) / 2)))
 }
 
-export function citySurfaces(ctx, { field, glass, ads }, hybrid = false) {
+export function citySurfaces(ctx, { field, glass, ads }) {
   const T = ctx.three
   const variants = new WeakMap()
   const materials = new Map()
@@ -47,7 +47,7 @@ export function citySurfaces(ctx, { field, glass, ads }, hybrid = false) {
   function finish(kind, col, power) {
     const color = new T.Color(...col)
     // 不透明的室内层先绘制。单面玻璃混合室内颜色后写入深度，反射射线从玻璃表面出发。
-    if (hybrid && (kind === 'glazing' || kind === 'canopy')) {
+    if (kind === 'glazing' || kind === 'canopy') {
       const office = kind === 'glazing'
       const pane = new T.MeshPhysicalMaterial({
         color: office ? 0x7899b1 : 0x577489,
@@ -80,17 +80,6 @@ export function citySurfaces(ctx, { field, glass, ads }, hybrid = false) {
           emissive: color,
           emissiveIntensity: 1.34
         })
-      case 'glazing':
-        return new T.MeshPhysicalMaterial({
-          color: 0xd3e2ed,
-          metalness: 0.22,
-          roughness: 0.027,
-          transmission: 0.81,
-          thickness: 0,
-          ior: 1.52,
-          clearcoat: 0.93,
-          clearcoatRoughness: 0.035
-        })
       case 'office':
         return new T.MeshStandardMaterial({
           color: 0x262833,
@@ -111,16 +100,6 @@ export function citySurfaces(ctx, { field, glass, ads }, hybrid = false) {
           emissiveMap: glass,
           emissiveIntensity: 0.89
         })
-      case 'canopy':
-        return new T.MeshPhysicalMaterial({
-          color: 0x809ba7,
-          roughness: 0.064,
-          transmission: 0.69,
-          thickness: 0.02,
-          ior: 1.5,
-          clearcoat: 0.7,
-          clearcoatRoughness: 0.06
-        })
       case 'paint': {
         const paint = new T.MeshPhysicalMaterial({
           color,
@@ -129,7 +108,7 @@ export function citySurfaces(ctx, { field, glass, ads }, hybrid = false) {
           clearcoat: 1,
           clearcoatRoughness: 0.09
         })
-        if (hybrid) paint.userData.rayStrength = 0.19
+        paint.userData.rayStrength = 0.19
         return paint
       }
       case 'alloy':

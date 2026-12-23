@@ -164,25 +164,23 @@ export function twilight(ctx, scene, mode) {
   const sun = new T.DirectionalLight(0xffe9cd, 2.81)
   scene.environmentIntensity = 0.945
   sun.position.fromArray(sunDirection).multiplyScalar(60)
-  if (mode !== 'trace') {
-    // 正交投影覆盖桥面、近景车道和两侧楼梯。同一帧的像素扰动共用这张灯光深度图。
-    sun.castShadow = true
-    sun.shadow.autoUpdate = false
-    sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(sun.shadow.camera, { left: -37, right: 37, top: 37, bottom: -37, near: 1, far: 150 })
-    sun.shadow.camera.updateProjectionMatrix()
-    sun.shadow.normalBias = 0.027
-    sun.shadow.bias = -0.00004
-    sun.shadow.radius = 2.1
-    if (mode === 'raster') {
-      sun.intensity = 4.1
-      scene.environmentIntensity = 0.57
-    } else {
-      sun.color.set(0xfff5ec)
-      sun.position.set(-35, 46, 28)
-      sun.intensity = 4.5
-      scene.environmentIntensity = 0.6
-    }
+  // 正交投影覆盖桥面、近景车道和两侧楼梯。同一帧的像素扰动共用这张灯光深度图。
+  sun.castShadow = true
+  sun.shadow.autoUpdate = false
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -37, right: 37, top: 37, bottom: -37, near: 1, far: 150 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias = 0.027
+  sun.shadow.bias = -0.00004
+  sun.shadow.radius = 2.1
+  if (mode !== 'clay') {
+    sun.intensity = 4.1
+    scene.environmentIntensity = 0.57
+  } else {
+    sun.color.set(0xfff5ec)
+    sun.position.set(-35, 46, 28)
+    sun.intensity = 4.5
+    scene.environmentIntensity = 0.6
   }
   scene.add(sun)
   return sun

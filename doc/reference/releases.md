@@ -2,7 +2,7 @@
 
 ## 当前引擎工作区
 
-三维渲染图的 `scene` 结点增加可选的[射线反射](../rendering/compositing.md#给光栅场景添加射线反射)，复用编译选项 `pathTracing`。未配置时维持原绘制路径，装配和计划格式保持原版本。
+三维渲染图的 `scene` 结点增加可选的[射线反射](../rendering/compositing.md#给光栅场景添加射线反射)，编译时启用 rayReflections。移除旧物理积分通道和采样、反弹、降噪参数，调用方改用场景结点配置静态反射源和接收面，装配和计划格式保持原版本。
 
 当前调用方式以[客户端 API 手册](client-api.md)为准。新增[产品片客户端示例](../../examples/veyra/README.md)，展示实体造型、物理材质、镜头轨道、灯光、分段恢复与批量曝光。`shotEffects` 与 `world` 均通过编译第二参传入，不写入装配 JSON。
 

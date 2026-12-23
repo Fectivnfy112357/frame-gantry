@@ -87,7 +87,7 @@ test('反射与光栅共享深度目标，编译后不受数组改写影响，�
 test('接收面跟随世界变换，要求透视视图和写深度，释放时保留借入的几何与贴图', () => {
   const { scene, mirror, rays, blocks } = layout()
   const api = { ...T, ...bvh }
-  assert.throws(() => rayReflections(T, scene, rays), /pathTracing/)
+  assert.throws(() => rayReflections(T, scene, rays), /rayReflections/)
   let disposed = false
   for (const obj of [mirror.geometry, blocks.geometry, blocks.material.emissiveMap!])
     obj.addEventListener('dispose', () => {

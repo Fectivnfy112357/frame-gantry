@@ -687,8 +687,8 @@ export function throwAssemblyFaults(faults: AssemblyFault[]): never {
 }
 
 export interface AssemblyCompileOptions {
-  /** 仅为请求物理积分的工程打包路径追踪模块。 */
-  pathTracing?: boolean
+  /** 仅为启用射线反射的工程打包 BVH 模块。 */
+  rayReflections?: boolean
   shotEffects?: ShotEffects
   world?: WorldDefinition
   /** One offline, explicitly planar local footage layer; not persisted into Assembly JSON. */
@@ -1035,7 +1035,7 @@ export async function compileAssembly(
       quality,
       outDir: opts.outDir,
       repoRoot: opts.root,
-      pathTracing: opts.pathTracing,
+      rayReflections: opts.rayReflections,
       toolchainRoot,
       componentDirs: resolved.componentDirs,
       theme,

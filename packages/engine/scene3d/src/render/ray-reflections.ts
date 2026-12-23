@@ -1,3 +1,4 @@
+import { checkWeatheredSurface } from '../materials/weathered-surface.ts'
 import { invalid, type RayReflections } from './graph-plan.ts'
 
 // 拷贝世界坐标和索引。BVH 排序只修改自己的索引，命中后仍能按原顶点插值 UV。
@@ -31,6 +32,7 @@ export function reflectionGeometry(T: any, spec: RayReflections) {
       m.instanceColor
     )
       invalid('expected complete static triangle meshes')
+    checkWeatheredSurface(mat, g)
     indices += count * n
     vertices += count * p.count
     if (
@@ -172,7 +174,7 @@ function reflectionShader(glsl: any, count: number) {
 
 // 镜面接收网格借用主场景的几何。深度测试保留前方遮挡，未命中时保留原有环境光。
 export function rayReflections(T: any, scene: any, spec: RayReflections) {
-  if (!T.MeshBVHUniformStruct || !T.BVHShaderGLSL) invalid('compile with pathTracing enabled for ray reflections')
+  if (!T.MeshBVHUniformStruct || !T.BVHShaderGLSL) invalid('compile with rayReflections enabled')
   const { geometry, uvs, surface, maps } = reflectionGeometry(T, spec)
   const layer = new T.Scene()
   const tree = new T.MeshBVHUniformStruct(),
@@ -249,7 +251,8 @@ export function rayReflections(T: any, scene: any, spec: RayReflections) {
     return {
       dispose,
       draw(renderer: any, camera: any) {
-        if (!camera.isPerspectiveCamera) invalid('ray reflections require perspective projection')
+        if (!camera.isPerspectiveCamera || camera.isArrayCamera)
+          invalid('ray reflections require perspective projection')
         for (const f of update) f()
         renderer.render(layer, camera)
       }

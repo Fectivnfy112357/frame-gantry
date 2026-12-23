@@ -1,5 +1,4 @@
 import { compileAssembly } from '@framegantry/compiler'
-import { renderArtifact, buildHyperframesArgv } from '@framegantry/runtime'
 import { writeFileSync, readFileSync, cpSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -115,55 +114,14 @@ export async function compileFlight(work, root, shot, frames) {
     ordinary = sites.filter((site) => site.kind === 'block').length
   if (sites.length !== 3120 || ordinary * 4 !== sites.length) throw Error('unexpected district mix')
   save(join(root, 'districts.json'), { width: 6250, length: 8000, landmarks: sites.length - ordinary, ordinary, sites })
-  const { artifact, plan } = await compileAssembly(doc, {
+  const { artifact } = await compileAssembly(doc, {
     root,
     toolchainRoot,
     outDir,
     theme,
     themeId: theme.id,
     shotEffects,
-    pathTracing: true
+    rayReflections: true
   })
-  return { artifact, plan, outDir, path }
-}
-
-if (import.meta.main) {
-  const [work, from, to] = process.argv.slice(2)
-  const start = Number(from)
-  const end = Number(to)
-  if (!work || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end >= seconds * fps)
-    throw Error('用法：node examples/estuary/render.mjs 工作目录 起始帧 结束帧（含）')
-
-  const shot = { width: 2048, height: 1152, samples: 24, bounces: 4 }
-  const { width, height } = shot
-  const root = resolve(work, `frames-${start}-${end}`)
-  const { artifact, plan, outDir } = await compileFlight(work, root, shot)
-  const cfg = { workers: 1, envDrift: false }
-  const buildArgv = (range) =>
-    buildHyperframesArgv({
-      ...cfg,
-      compositionFile: artifact.entry,
-      outDir: join(outDir, 'frames'),
-      compositionWidth: width,
-      compositionHeight: height,
-      fps,
-      range
-    })
-  const count = end - start + 1
-  const result = await renderArtifact(artifact, plan, {
-    segments: [{ index: 0, start, end, frames: count }],
-    ...cfg,
-    root: toolchainRoot,
-    outDir,
-    argv: buildArgv(),
-    buildArgv,
-    selfCompare: false,
-    // 积分以绝对帧为单位独立执行，分段长度决定整段耗时上限。
-    stallGapMs: 600000,
-    totalTimeoutMs: 600000 + count * 120000
-  })
-  const frames = result.first.frames
-  if (!result.runId || frames.count !== count || frames.naming.gaps.length) throw Error('incomplete flight')
-  save(join(root, 'receipt.json'), { runId: result.runId, frames, start, end, encodeSpec: plan.encodeSpec })
-  console.log(result.runId, frames.count)
+  return { artifact, path }
 }

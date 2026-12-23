@@ -1,5 +1,5 @@
 // 天空同时参与环境照明和车漆、立面、港池的反射。日盘能量由方向光单独提供。
-export function dusk(ctx, scene, hybrid = false) {
+export function dusk(ctx, scene) {
   const T = ctx.three
   const { texture, sunDirection } = ctx.scene3d.environment.sky({
     width: 2048,
@@ -19,8 +19,8 @@ export function dusk(ctx, scene, hybrid = false) {
     }
   })
   scene.background = scene.environment = texture
-  scene.environmentIntensity = hybrid ? 0.69 : 0.98
-  const sun = new T.DirectionalLight(0xffc79a, hybrid ? 1.91 : 3.2)
+  scene.environmentIntensity = 0.69
+  const sun = new T.DirectionalLight(0xffc79a, 1.91)
   sun.position.fromArray(sunDirection).multiplyScalar(300)
   scene.add(sun)
 
@@ -101,34 +101,19 @@ function hybridPass(scene) {
   }
 }
 export function cityGraph(ctx, scene, shot) {
-  const { width, height, samples, bounces } = shot
+  const { width, height } = shot
   return ctx.scene3d.renderGraph({
     width,
     height,
     output: 'estuary',
     maxBytes: 512 * 1024 * 1024,
-    passes: shot.hybrid
-      ? [hybridPass(scene)]
-      : [
-          {
-            id: 'estuary',
-            kind: 'pathTrace',
-            scene,
-            samples,
-            bounces,
-            seed: 8173,
-            maxTriangles: 1230000,
-            maxTextures: 8,
-            textureSize: 2048,
-            denoise: { threshold: 0.135, outlierRatio: 1.72 }
-          }
-        ],
-    highlights: { threshold: 1.04, shoulder: 3.1, scatter: shot.hybrid ? 0.23 : 0.13, radius: shot.hybrid ? 5.2 : 3.2 },
+    passes: [hybridPass(scene)],
+    highlights: { threshold: 1.04, shoulder: 3.1, scatter: 0.23, radius: 5.2 },
     filter: {
-      // 两种模式共用空气透视。混合模式还按首表面深度处理遮蔽和湿路高光。
+      // 按首表面深度处理遮蔽和湿路高光，再根据距离叠加薄雾。
       fragment: `
         vec4 fgFilter(vec2 uv,vec4 rgba,vec3 ray,float distanceToSurface){
-          ${shot.hybrid ? cover : ''}
+          ${cover}
           float path=max(0.,distanceToSurface-120.);
           float haze=1.-exp(-path*(.00016+.00043*smoothstep(250.,2800.,path)));
           float rim=pow(max(0.,dot(ray,normalize(vec3(.919,.276,.281)))),10.);

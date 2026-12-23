@@ -116,8 +116,7 @@ export function install(
     recordRay?: (record: WorldRayRecord, sample?: object, verify?: () => void) => void,
     readSupport?: Parameters<typeof mountedSupport>[1]['readSupport'],
     readDraft?: () => unknown,
-    finishes?: Pick<Parameters<typeof mountedFinish>[1], 'finishTexture' | 'registerFinish'>,
-    checkPathTracing?: () => void
+    finishes?: Pick<Parameters<typeof mountedFinish>[1], 'finishTexture' | 'registerFinish'>
   ) {
     const modelApi = createModelDoc({
       THREE,
@@ -313,7 +312,7 @@ export function install(
       finish: mountedFinish(THREE, { ...finishes, resolveToken, readScene, retainResource }),
       ...createStaging(THREE, geom.batch),
       ...createMediumKit(THREE, resolveToken, retainResource),
-      renderGraph: mountedGraph(THREE, readScene, retainResource, checkPathTracing),
+      renderGraph: mountedGraph(THREE, readScene, retainResource),
       depth: cameraDepth,
       particles: mountedParticles(THREE, readScene, retainResource),
       field: mountedFields(THREE, retainResource),
@@ -558,7 +557,6 @@ export function install(
       ) => number | null
       prepared?: ScenePreparedSource
       retainResource?: (resource: { dispose(): void }) => void
-      checkPathTracing?: () => void
       instanceClock?: DomainClock
       recordRay?: (record: WorldRayRecord, sample?: object, verify?: () => void) => void
       readSupport?: Parameters<typeof mountedSupport>[1]['readSupport']
@@ -589,8 +587,7 @@ export function install(
       hooks?.recordRay,
       hooks?.readSupport,
       hooks?.readDraft,
-      { finishTexture: hooks?.finishTexture, registerFinish: hooks?.registerFinish },
-      hooks?.checkPathTracing
+      { finishTexture: hooks?.finishTexture, registerFinish: hooks?.registerFinish }
     )
     if (!hooks || typeof hooks.onDegraded !== 'function') return api
     const note = hooks.onDegraded

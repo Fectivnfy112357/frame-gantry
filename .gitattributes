@@ -17,3 +17,4 @@
 *.gltf binary
 *.bin binary
 *.hdr binary
+examples/estuary/Neon-Estuary-hybrid.mp4 filter=lfs diff=lfs merge=lfs -text

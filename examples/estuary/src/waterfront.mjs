@@ -60,7 +60,7 @@ function markings(ctx, scene) {
 }
 
 // 两列不同方向的长波叠加。每次直接由绝对秒数求水面高度，跳帧不推进模拟。
-function basin(ctx, scene, hybrid) {
+function basin(ctx, scene) {
   const T = ctx.three
   const geometry = ctx.scene3d.geom.parametric({
     segments: [112, 144],
@@ -74,7 +74,7 @@ function basin(ctx, scene, hybrid) {
     clearcoat: 0.86,
     clearcoatRoughness: 0.052
   })
-  if (hybrid) water.userData.rayStrength = 0.65
+  water.userData.rayStrength = 0.65
   scene.add(new T.Mesh(geometry, water))
   const { position } = geometry.attributes
   return (seconds) => {
@@ -91,7 +91,7 @@ function basin(ctx, scene, hybrid) {
   }
 }
 
-export function waterfront(ctx, scene, hybrid = false) {
+export function waterfront(ctx, scene) {
   const T = ctx.three
   function deck(x, y, z, width, length, material) {
     const mesh = new T.Mesh(new T.PlaneGeometry(width, length), material)
@@ -107,8 +107,8 @@ export function waterfront(ctx, scene, hybrid = false) {
     deck(s * 1568, 0, 2125, 3114, 3750, quay)
   }
   const road = wetRoad(ctx)
-  if (hybrid) road.userData.rayStrength = 0.49
+  road.userData.rayStrength = 0.49
   deck(0, 0, 2125, 22, 3750, road)
   markings(ctx, scene)
-  return basin(ctx, scene, hybrid)
+  return basin(ctx, scene)
 }
