@@ -44,7 +44,8 @@ export async function verifyDelivery(
   const { delivery, fps, outFile, framesDir, encodeSpec, target } = request
   const { runId, deliveryId, frameHashes, audioWindow } = delivery
   const dir = mkdtempSync(join(dirname(outFile), 'verification-'))
-  const tmp = mkdtempSync(join(dir, 'scratch-'))
+  // 交付目录已含两个完整摘要。让重编码暂存与核验证据并列，避免 Windows 下再叠一层长路径。
+  const tmp = mkdtempSync(join(dirname(outFile), 'scratch-'))
   const identity = { runId, deliveryId, receiptDigest: digestOf(receipt) }
   const verdicts: DeliveryChecks['verdicts'] = []
   const checked = async (rule: string, fn: () => unknown) => {
