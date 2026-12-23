@@ -244,7 +244,8 @@ test('UT-ASSET-06 compilePlan 落盘资产、写实际清单，并把映射与�
     }
   )
   assert.equal(artifact.assetFiles.length, 1)
-  assert.ok(artifact.assetFiles[0]!.diskPath.endsWith('assets/shot.assets/assets/model.glb'))
+  assert.equal(artifact.assetFiles[0]!.diskPath, join(outDir, 'assets/shot.assets/assets/model.glb'))
+  assert.equal(readFileSync(artifact.assetFiles[0]!.diskPath, 'utf8'), 'MODEL')
   const html = readFileSync(artifact.entry, 'utf8')
   assert.ok(html.includes('__renderSdkAssets["shot.assets#assets/model.glb"]'))
   assert.ok(html.includes('rel="preload" href="./assets/shot.assets/assets/model.glb"'))

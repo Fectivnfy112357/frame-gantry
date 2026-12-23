@@ -121,7 +121,8 @@ async function fixture(mode) {
       envDrift: false,
       selfCompare: false,
       buildArgv,
-      totalTimeoutMs: 20000,
+      // 多次启动浏览器的分层和曝光捕获共享整个任务的默认时限。
+      totalTimeoutMs: options.layerCapture || options.exposure ? undefined : 20000,
       segments: [{ index: 0, start, end: 3, frames: 4 - start }],
       ...options
     })
@@ -146,6 +147,7 @@ test('同步与延迟挂载在真实首帧及非零段首完成，两条标尺�
   assert.throws(() => checkPixels(reference, [1, 0, 2, 3]))
   const { artifact, plan, render } = await fixture('delayed')
   const probe = await probePage({ indexHtml: artifact.entry, readinessTimeoutMs: 5000, families: [] })
+  assert.equal(probe.readyPromises.length, 1)
   assert.equal(probe.readyPromises[0].resolved, true)
   const { first: stage } = await render(2)
   checkPixels(stage, [2, 3])

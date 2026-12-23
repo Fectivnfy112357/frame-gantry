@@ -1,6 +1,6 @@
 import { publicationIssue } from './matrix.ts'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { sha256Hex } from '@framegantry/schema'
 import type { ComponentManifest } from '@framegantry/schema'
 import { isRegisteredFinding, lintThemeSources } from '@framegantry/compiler'
@@ -39,7 +39,9 @@ function scanLibrary(root: string) {
     for (const f of files) {
       out.push({
         // 证据必须指得到磁盘上的文件：用仓库相对的真实路径（含分组目录 components/<group>/<name>/src/...）。
-        file: relative(root, join(c.dir, 'src', f.rel)),
+        file: relative(root, join(c.dir, 'src', f.rel))
+          .split(sep)
+          .join('/'),
         source: f.text,
         consumes: m.themeTokens.consumes,
         optional: m.themeTokens.optional ?? [],

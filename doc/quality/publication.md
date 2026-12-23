@@ -26,7 +26,7 @@
 
 依据为执行和主题对照、主题覆盖、入库报告、主题源码检查。
 
-[G29](../../packages/engine/gates/src/publish/theme-isolation.ts) 从组件和样式的主题使用、本次执行摘要及实际换主题的像素对照判断隔离；主题声明不是读取证明。
+[G29](../../packages/engine/gates/src/publish/theme-isolation.ts) 从组件和样式的主题使用、本次执行摘要及实际换主题的像素对照判断隔离。主题声明本身无法证明执行时读取了主题。证据和豁免登记统一使用仓库相对路径，目录分隔符为 `/`，例如 `components/layouts/badge/src/index.ts`。
 
 ## 契约版本
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import {
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -8,6 +9,7 @@ import {
   readdirSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -166,11 +168,37 @@ test('blocked view and track writes are independent from the healthy physical ca
       const outside = join(out, 'foreign-' + foreign)
       writeFileSync(outside, healthy[foreign]!)
       for (const file of files) rmSync(file)
-      symlinkSync(files[cycle]!, files[cycle]!)
-      symlinkSync(outside, files[foreign]!)
-      assert.deepEqual(store.before(owner, 2), [], 'do not read even a valid outside cache via a symlink')
+      const self = files[cycle]!
+      const external = files[foreign]!
+      let junctions = false
+      try {
+        symlinkSync(self, self, 'file')
+      } catch (error) {
+        if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error
+        // Windows 未授予文件符号链接权限时，用目录联接验证循环和外部路径隔离。
+        symlinkSync(self, self, 'junction')
+        junctions = true
+      }
+      symlinkSync(junctions ? dirname(outside) : outside, external, junctions ? 'junction' : 'file')
+      assert.ok(files.every((file) => lstatSync(file).isSymbolicLink()))
+      assert.deepEqual(store.before(owner, 2), [], 'never follow links to recover a view')
+      if (junctions) {
+        // 文件不能原子替换目录联接。验证写入受阻时状态仍完整，再用硬链接验证替换不写穿。
+        assert.doesNotThrow(() => store.seal(owner, proof, 'blocked by junctions'))
+        assert.deepEqual(readFileSync(world), bytes)
+        assert.deepEqual(readFileSync(outside), healthy[foreign])
+        for (const file of files) unlinkSync(file)
+        // 物理胶囊内容不是合法的派生记录，必须替换目录项，且不得改动原内容。
+        linkSync(world, external)
+        assert.equal(lstatSync(world).nlink, 2)
+      }
       assert.doesNotThrow(() => store.seal(owner, proof, 'replace links without following them'))
+      assert.equal(lstatSync(world).nlink, 1)
       assert.ok(files.every((file) => lstatSync(file).isFile()))
+      assert.deepEqual(
+        files.map((file) => readFileSync(file)),
+        healthy
+      )
       assert.deepEqual(readFileSync(outside), healthy[foreign])
       assert.deepEqual(readFileSync(world), bytes)
     }

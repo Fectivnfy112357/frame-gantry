@@ -15,6 +15,12 @@
 
 `npm test` 和 `npm run test:contract` 通过[测试调度脚本](../../scripts/testing/engine-tests.mjs)分两批运行。普通测试沿用 Node 默认并发。共享工具链渲染锁的 HyperFrames 捕获用例，以及调用 `doc.character` 和 `doc.camera` 逐帧求解器的测试按文件串行运行。前者会把等待渲染锁的时间计入捕获超时，后者的 [4 毫秒墙钟预算](../../packages/engine/authoring/src/levels.ts)包含进程被抢占的时间。两批各自输出统计，任一失败则命令失败。用 `npm test -- --list` 或 `npm run test:contract -- --list` 仅查看分组。新增间接调用入口时，同步核对其调度归属。
 
+### Windows 实机验证
+
+[捕获会话测试](../../tests/contract/capture-session.test.mjs)的分层与曝光渲染需要多次启动浏览器，整次渲染共用引擎默认总时限。普通捕获保留 20 秒上限。排查超时时，先看各次捕获的日志和启动耗时。
+
+[缓存隔离测试](../../tests/contract/vehicle-continuation.test.ts)先尝试创建文件符号链接。仅当 Windows 拒绝创建时，改用目录联接检查循环路径和外部路径，再用硬链接确认替换缓存不会改写物理状态。此分支没有覆盖文件符号链接指向有效外部缓存的情形。可在允许创建文件符号链接的环境运行同一用例补充覆盖。[文件系统错误测试](../../tests/unit/runtime/watchdog-narrow.test.ts)在 Windows 上使用只读探针文件触发真实写入错误。
+
 ## 如何写回归
 
 以能复现实际故障的最小调用为起点，保留会被误伤的合法对照。断言错误类型、失败对象和可定位的证据。构造检查上下文时使用真实工作目录，不能把路径错误误认为业务规则生效。

@@ -883,15 +883,14 @@ test('完整不透明 Three 场景提供可见性，实际标注与遮挡像素�
       ])
     )
     assert.equal(ready, true, diagnostics.join('\n'))
-    const capture = await page.createCDPSession()
     const sample = async (seconds) => {
       const label = await page.evaluate((t) => {
         window.__timelines.pool.time(t)
         const el = document.querySelector('[data-instance="label"] > div')
         return { text: el.textContent, shown: el.style.display !== 'none', box: el.getBoundingClientRect().toJSON() }
       }, seconds)
-      const screenshot = await capture.send('Page.captureScreenshot', { format: 'png', fromSurface: false })
-      const png = PNG.sync.read(Buffer.from(screenshot.data, 'base64'))
+      const png = PNG.sync.read(Buffer.from(await page.screenshot()))
+      assert.deepEqual([png.width, png.height], [480, 270])
       const pixel = (x, y) => Array.from(png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 3))
       const marker = label.shown && pixel(Math.floor(label.box.left + 2), Math.floor(label.box.top + 2))
       return { label, pixel: pixel(240, 135), marker }

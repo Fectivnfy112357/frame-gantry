@@ -108,5 +108,5 @@ test('UT-EV-01 fingerprint 字段集合只增：快照的每个字段都还在�
 })
 
 test('UT-EV-01b 契约快照路径按契约名派生（不靠人工传路径）', () => {
-  assert.equal(contractSnapshotPath('/repo', 'plan'), '/repo/packages/engine/schema/contracts/plan.json')
+  assert.equal(contractSnapshotPath(root, 'plan'), join(root, 'packages/engine/schema/contracts/plan.json'))
 })

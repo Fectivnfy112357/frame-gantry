@@ -445,10 +445,10 @@ export async function probeFonts(families: string[]): Promise<ProbeReport['fonts
 
 export async function probePage(opts: ProbeOptions): Promise<ProbeReport> {
   const { browser, chromeVersion } = await launchProbe(opts)
-  const served = await serveWorkDir(opts.indexHtml.replace(/[^/]*$/, '') || '.', opts.indexHtml)
+  const served = await serveWorkDir(dirname(opts.indexHtml), opts.indexHtml)
   try {
     const page = await browser.newPage()
-    const url = served.url + '/' + basename(opts.indexHtml)
+    const url = served.url + '/' + encodeURIComponent(basename(opts.indexHtml))
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.readinessTimeoutMs }).catch(() => undefined)
     const result = await page.evaluate(
       async (timeoutMs: number, needWebgl2: boolean) => {

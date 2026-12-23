@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, rmSync, chmodSync, statSync } from 'node:fs'
+import { mkdirSync, rmSync, chmodSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMissingPathError, measureGranularityNs, watchFrames } from '@framegantry/runtime/watchdog'
@@ -40,14 +40,18 @@ test('UT-WD-03 非 ENOENT 的 fs 错误不得被吞（否则磁盘故障只剩 s
     t.skip('root 无视目录权限，无法构造 EACCES')
     return
   }
-  chmodSync(dir, 0o500)
+  // Windows 目录的只读位不阻止创建文件，改为禁止覆写已有的探针文件。
+  const windows = process.platform === 'win32'
+  const target = windows ? join(dir, '.mtime-probe') : dir
+  if (windows) writeFileSync(target, 'readonly')
+  chmodSync(target, windows ? 0o400 : 0o500)
   try {
     assert.throws(
       () => measureGranularityNs(dir),
-      (err: NodeJS.ErrnoException) => err.code === 'EACCES'
+      (err: NodeJS.ErrnoException) => err.code === 'EACCES' || (windows && err.code === 'EPERM')
     )
   } finally {
-    chmodSync(dir, 0o700)
+    chmodSync(target, windows ? 0o600 : 0o700)
     rmSync(dir, { recursive: true, force: true })
   }
 })
