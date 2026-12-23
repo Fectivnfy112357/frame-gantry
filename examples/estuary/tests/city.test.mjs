@@ -9,6 +9,8 @@ import { glazedFloors } from '../src/offices.mjs'
 import { waterfront } from '../src/waterfront.mjs'
 import { cityGraph } from '../src/light.ts'
 import { previewOptions } from '../preview.mjs'
+import { draftPlan } from '../draft.mjs'
+import { draftGrade, film } from '../grade.mjs'
 
 function context(t) {
   const host = new THREE.Scene()
@@ -38,6 +40,25 @@ test('预览按请求顺序保留重复帧，拒绝越界帧和无效的光追�
     ['--samples', '1.1']
   ])
     assert.throws(() => previewOptions(args))
+})
+
+test('快速影片改变并行度后仍按原航线等间隔取满 22 秒，不漏帧、不重复', () => {
+  const expected = Array.from({ length: 330 }, (_, i) => i * 4)
+  assert.equal(draftPlan([]).length, 3)
+  for (const workers of [1, 2, 3]) {
+    const plan = draftPlan(['--workers', String(workers)])
+    assert.equal(plan.length, workers)
+    assert.deepEqual(
+      plan.flat().sort((a, b) => a - b),
+      expected
+    )
+    for (const list of plan) assert.ok(list.every((frame, i) => i === 0 || frame - list[i - 1] === workers * 4))
+  }
+  for (const value of ['0', '1.5', '4', '']) assert.throws(() => draftPlan(['--workers', value]))
+  assert.match(draftGrade(960, 540), /scale=960:540/)
+  assert.doesNotMatch(draftGrade(960, 540), /1920:1080/)
+  assert.match(film, /scale=1920:1080/)
+  assert.doesNotMatch(film, /removegrain/)
 })
 
 test('同一图集的广告牌分别采样对应的画面，玻璃幕墙与车窗保持不同的光学响应', (t) => {

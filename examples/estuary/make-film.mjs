@@ -2,15 +2,19 @@ import { mkdtempSync, mkdirSync, accessSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { filmDirectory, run } from '../../scripts/example-runner.mjs'
 
-if (process.argv[2] === 'preview') {
+const mode = process.argv[2]
+if (mode === 'preview' || mode === 'draft') {
   const { previewOptions, renderPreview } = await import('./preview.mjs')
-  const { shot, frames } = previewOptions(process.argv.slice(3))
+  const args = process.argv.slice(3)
+  const { draftPlan, renderDraft } = await import('./draft.mjs')
+  const plan = mode === 'draft' ? draftPlan(args) : previewOptions(args)
   const out = resolve(import.meta.dirname, '../../out')
   mkdirSync(out, { recursive: true })
   const work = mkdtempSync(join(out, 'estuary-'))
   console.log('工作目录', work)
   run('examples/estuary/surfaces.py', [work])
-  await renderPreview(work, shot, frames)
+  if (mode === 'draft') await renderDraft(work, plan)
+  else await renderPreview(work, plan.shot, plan.frames)
 } else {
   const { work } = filmDirectory('estuary')
   run('examples/estuary/surfaces.py', [work])

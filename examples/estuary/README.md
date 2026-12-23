@@ -30,6 +30,18 @@ node examples/estuary/make-film.mjs preview --width 1920 --samples 192 --bounces
 
 灯牌使用 Noto Sans CJK Black 和 DejaVu Sans Bold。[贴图脚本](surfaces.py)在 Linux 上读取上述字体，Windows 上查找微软雅黑或黑体与 Arial，macOS 上查找苹方与 Arial。字体安装在其他位置时，用 `ESTUARY_CJK_FONT` 和 `ESTUARY_LATIN_FONT` 指定文件。字体集合可用 `ESTUARY_CJK_INDEX` 选择字形，默认 NotoSansCJK 的 TTC 取索引 2，其他文件取 0。
 
+## 快速预览完整航线
+
+在具备上述预览环境、FFmpeg 和 ffprobe 的电脑上，从仓库根运行以下命令。
+
+```bash
+node examples/estuary/make-film.mjs draft
+```
+
+在工作目录中打开 `Neon-Estuary-draft.mp4`。影片保留完整 22 秒和立体声。每隔 4 个原始帧取一次机位，共 330 帧，按 15 fps 编码。预览采用 960 × 540、每像素 8 个样本、最多 4 次反弹，调色前抑制孤立亮点。快速飞行时运动较跳跃，玻璃和湿路仍有噪点。
+
+[快速影片脚本](draft.mjs)默认交错分配给 3 个浏览器，场景准备可以和其他帧的光追重叠。每个浏览器都需要一份场景与显存。资源有限时可在命令末尾加 `--workers 1` 或 `--workers 2`。输出按原始帧号确定顺序，保留原声轨时钟。脚本检查机位、光追参数、解码帧数、帧率、时长、画幅和音轨。正式影片的分段校验另由下方命令执行。
+
 ## 生成影片和航线图
 
 完整渲染还需要 FFmpeg、ffprobe 和支持硬链接的本地文件系统。原帧、捕获档案和编码结果需要数 GB 磁盘空间。

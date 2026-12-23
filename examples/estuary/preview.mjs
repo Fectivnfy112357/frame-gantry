@@ -33,8 +33,7 @@ export function previewOptions(args) {
   return { shot: { width, height, samples, bounces }, frames }
 }
 
-export async function renderPreview(work, shot, frames) {
-  const root = join(work, 'preview')
+export async function renderPreview(work, shot, frames, { root = join(work, 'preview'), output } = {}) {
   const { artifact, path } = await compileFlight(work, root, shot, frames)
   const { width, height } = shot
   const browser = await puppeteer.launch({
@@ -95,7 +94,7 @@ export async function renderPreview(work, shot, frames) {
       if (view?.frame !== frame || !(Math.hypot(view.matrix[12] - x, view.matrix[13] - y, view.matrix[14] - z) <= 1e-5))
         throw Error('view diverged at ' + frame)
       if (!index) console.log(device, trace)
-      const file = join(root, seen.has(frame) ? frame + '-' + index + '.png' : frame + '.png')
+      const file = output ? output(frame) : join(root, seen.has(frame) ? frame + '-' + index + '.png' : frame + '.png')
       seen.add(frame)
       writeFileSync(file, Buffer.from(png.split(',')[1], 'base64'))
       console.log(file)
