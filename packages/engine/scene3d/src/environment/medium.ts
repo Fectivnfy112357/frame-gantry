@@ -2,6 +2,7 @@ import { fieldRegistry, type NoiseField, type Point3 } from './periodic-noise.ts
 import { cameraDepth, cameraPlanes } from '../camera/depth.ts'
 import { fieldInput, gpuNumber, unit, type TokenResolver } from '../materials/field-input.ts'
 import { makeLayeredSurface, type LayeredSurfaceInput } from '../materials/layered-surface.ts'
+import { makeWeatheredSurface, type WeatheredInput } from '../materials/weathered-surface.ts'
 
 type VolumeInput = {
   field: NoiseField
@@ -281,5 +282,8 @@ export function createMediumKit(T: any, resolve?: TokenResolver, retain?: (resou
   function layeredSurface(input: LayeredSurfaceInput) {
     return own(makeLayeredSurface(T, resolve, input, check))
   }
-  return { noise3d, volume, layeredSurface }
+  function weatheredSurface(input: WeatheredInput) {
+    return own(makeWeatheredSurface(T, resolve, input, check))
+  }
+  return { noise3d, volume, layeredSurface, weatheredSurface }
 }

@@ -1,6 +1,7 @@
 import { appearance } from '../materials/appearance.ts'
 import { cameraDepth, cameraPlanes } from '../camera/depth.ts'
 import { graphPlan, invalid, type GraphSpec } from './graph-plan.ts'
+import { pathIntegrator } from './path-integrator.ts'
 
 type Owner = (resource: { dispose(): void }) => void
 type Image = { color: any; depth: any; viewProjection: any }
@@ -43,11 +44,12 @@ void main(){
 `
 
 // 图内只借用源场景。嵌套渲染时切回原目标即可恢复该目标的视区与裁剪。
-export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner) {
+export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner, checkPathTracing?: () => void) {
   return (spec: GraphSpec) => {
     const root: any = readScene?.()
     if (!root?.isScene || !retain) invalid('no active scene')
     const { order, bytes } = graphPlan(spec)
+    if (order.some(({ pass }) => pass.kind === 'pathTrace')) checkPathTracing?.()
     const filter = spec.filter === undefined ? undefined : appearance(spec.filter, 'fgFilter', invalid)
     function sourceCheck(scene: any) {
       if (!(scene instanceof T.Scene) || scene === root || (scene.parent && (scene.parent !== root || scene.visible)))
@@ -110,6 +112,7 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner) 
     }
     try {
       const draws = order.map(({ pass, width, height }) => {
+        const trace = pass.kind === 'pathTrace' ? own(pathIntegrator(T, pass, width, height)) : undefined
         const depth = new T.DepthTexture(width, height, T.UnsignedIntType)
         depth.minFilter = depth.magFilter = T.NearestFilter
         const target = own(
@@ -149,9 +152,12 @@ export function mountedGraph(T: any, readScene?: () => unknown, retain?: Owner) 
           try {
             scene.visible = true
             if (shadow) scene.overrideMaterial = shadow
-            renderer.setRenderTarget(target)
-            renderer.clear()
-            renderer.render(scene, camera)
+            if (trace) trace.draw(renderer, camera, target)
+            else {
+              renderer.setRenderTarget(target)
+              renderer.clear()
+              renderer.render(scene, camera)
+            }
           } finally {
             scene.overrideMaterial = override
             scene.visible = visible

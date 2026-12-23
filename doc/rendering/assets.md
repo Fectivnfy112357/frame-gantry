@@ -81,8 +81,6 @@ api.renderGraph({
 
 每次绘制体积前都要传同一透视或正交视图的普通 WebGL `DepthTexture`，禁用深度比较。深度 1 表示远裁面，镜头在盒内时从近裁面开始。体积输出线性预乘颜色，不写深度。不支持反向深度、对数深度、读写同一深度附件。无效体积、相机或深度输入报 `E_VOLUME`。挂载负责回收资源，也可先对消费者调用 `dispose()`，再释放场。体积不拥有传入的深度纹理。
 
-[返回文档目录](../README.md)
-
 ### 给涂层添加自定义图案
 
 `layeredSurface` 可接收 `pattern: {fragment, offset?, uniforms?}`。这里的字符串是可信组件代码中的 GLSL 函数。引擎处理蒙皮、实例、投影和物理光照，图案提供颜色与表面细节。
@@ -102,3 +100,28 @@ const pattern = {
 `fgRest` 是变形前局部坐标，`fgWorld` 和 `fgNormal` 是世界位置与法线，`fgInstance` 是实例或顶点颜色，缺省为白色。图案自行决定如何使用实例颜色。输入为涂层底色、世界法线、零附加辐射与初值为 1 的可见率。引擎对物理光照乘以可见率，再叠加附加辐射。可选 `offset` 定义返回世界坐标偏移的 `vec3 fgOffset()`。它仅改变绘制位置，不更新包围盒、几何查询或默认阴影材质。有自定义图案的材质不能作为已验证的表面查询依据。
 
 每个 uniform 使用 `{ value }` 槽位，通过修改 `value` 更新。图案和[输出滤色](compositing.md#在一个组件内合成多个三维场景)均保留内置绑定与 `fg`、`gl_` 前缀。不要另写 `main`、`#include` 或片段深度。入口或绑定错误报 `E_LAYERED_SURFACE` 或 `E_RENDER_GRAPH`。其余 GLSL 语法与类型仍由浏览器编译验证。
+
+## 烘焙可平铺的风化材质
+
+在 Three 组件挂载时用 [weatheredSurface](../../packages/engine/scene3d/src/materials/weathered-surface.ts) 将周期场烘焙为标准 `MeshPhysicalMaterial`。光栅与路径追踪可共用同一材质。几何需要正常展开的主 UV，每个顶点两项坐标。下例为金属外壳添加露底磨痕和浅色粉尘，使用前声明并配置三个颜色令牌。
+
+```js
+const field = ctx.scene3d.noise3d({ seed: 37, size: 48, cells: 3, octaves: 4, gain: 0.6 })
+const enamel = ctx.scene3d.weatheredSurface({
+  field, size: 512, repeat: [2, 1],
+  base: { color: 'color.paint', roughness: 0.52, metalness: 0.1 },
+  wear: { color: 'color.alloy', roughness: 0.23, metalness: 0.85, amount: 0.7 },
+  dust: { color: 'color.dust', roughness: 0.93, metalness: 0, amount: 0.24 },
+  micro: { color: 0.15, roughness: 0.1, normal: 0.35 }
+})
+shell.material = enamel
+field.dispose() // 仅在没有其他场读取者时提前释放
+```
+
+材质的 `size` 是方形贴图的边长，取 16 至 2048 的整数，与场的体素边长相互独立。`repeat` 表示 U、V 两轴的正重复次数，省略时均为 1。其余数值均在 0 至 1 之间。低频场控制起伏，磨损在高处露出 `wear` 层，积尘随后在低处覆盖 `dust` 层。两层的 `amount` 分别控制覆盖强度。这些起伏来自纹理，无法推断实际网格的朝向或接触位置。`micro` 三项分别控制高频颜色变化、粗糙度变化与切线空间法线强度。两层覆盖与三项微表面强度全部归零时得到均匀底材。
+
+每份材质持有三张可周期平铺的 RGBA16F 贴图。颜色图存线性 RGB，物理参数图的红、绿、蓝通道分别存高度、粗糙度和金属度，法线图由跨边界的高度差生成。高度不改变几何。基础级共占 `24 * size ** 2` 字节，光栅另生成 mip。路径追踪的 `maxTextures` 为每份独立材质预留三层，图集按 `textureSize` 重采样为 RGBA8，不能保证与光栅逐像素一致。
+
+可在同次挂载内将材质直接用于多个网格。烘焙完成后不再读取输入场。不要替换或单独释放贴图，停用所有读取者后可调用材质的 `dispose()`，或交由挂载回收。已失效或其他挂载创建的场报 `E_NOISE_3D`。参数不合法、颜色令牌无效、缺失主 UV 或材质贴图失效报 `E_WEATHERED_SURFACE`。
+
+[返回文档目录](../README.md)

@@ -118,6 +118,7 @@ console.log(version, entries.length, gaps, choice.available, choice.missing, cho
 | `toolchainRoot,packagedComponentRoot` | 可选，默认分别为引擎源码根和该根下的 `components`。当前不随引擎附送组件。`allowFixtureRoot` 仅供隔离测试 |
 | `quality` | 省略按空对象解析。实例、像素帧、颜色和音频参数见[项目质量](thresholds.md) |
 | `world,shotEffects` | 分别声明共享源与镜头。只需要其中一项时可单独传入。两者都在编译选项层 |
+| `pathTracing` | 可选布尔值。设为 `true` 时向 Three 工程提供物理积分器。组件在 [renderGraph 中选择 pathTrace](../rendering/compositing.md#用路径追踪绘制物理场景)，其它结点沿用原绘制方式 |
 | `subframe,displayReferenceInstances,instanceShutter` | 子帧页、曝光外绘制的 DOM 实例、独立 DOM 快门缩放，按[合成约束](../rendering/compositing.md)使用 |
 | `mediaLayer,localPreviewInstance` | 单个本地离线视频平面、受支持实例的本地预览。视频平面与本地预览、子帧曝光及非空显示参考列表互斥 |
 
@@ -157,8 +158,9 @@ console.log(paths.get('marker'))
 | 目标 | 入口与用法 |
 | --- | --- |
 | 回折曲面、关节赋权与变形 | [geom.parametric、geom.skin](../guides/world.md#用参数曲面和骨架控制同一张网格) |
-| 共用三维场、分层体积、物理涂层与图案 | [noise3d、volume、layeredSurface](../rendering/assets.md#让体积和涂层共用三维噪声) |
+| 共用三维场、分层体积、物理涂层与图案 | [noise3d、volume、layeredSurface](../rendering/assets.md#让体积和涂层共用三维噪声)，光栅和光追共用 [weatheredSurface](../rendering/assets.md#烘焙可平铺的风化材质) |
 | 阴影、深度、多分辨率图层与输出滤色 | [renderGraph、depth](../rendering/compositing.md#在一个组件内合成多个三维场景) |
+| 物理反弹、反射、透射、光圈与降噪 | [pathTrace](../rendering/compositing.md#用路径追踪绘制物理场景) |
 | 独立碎屑、反弹与首次碰撞飞溅 | [particles](../rendering/compositing.md#按源时间绘制弹道粒子) |
 
 [空间采样与景深](../rendering/camera-sampling.md#空间采样与景深)由主题和机位配置。已捕获样本的[离线曝光积分](../rendering/compositing.md#快门曝光与显示参考)从 Node 包 `@framegantry/runtime` 取 `resolveExposurePixels`。

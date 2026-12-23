@@ -1,0 +1,50 @@
+# 渲染黄昏天桥
+
+[返回文档目录](../README.md)
+
+[天桥客户端](../../examples/skybridge/render.mjs)用同一台透视相机观察双拱天桥、六条机动车道、行人和玻璃幕墙。桥梁、车流、建筑、植被、材质和全景光照都在代码中生成。示例读取真实浏览器中的引擎画布，输出 PNG，适合比较三维成像与跳帧取样。
+
+## 从同一个机位看三种输出
+
+按[客户端手册](../reference/client-api.md#可直接运行的客户端)安装工作区依赖，确认 Chromium 可用。从仓库根目录依次执行以下命令。默认输出 640 × 360 像素。
+
+```bash
+node examples/skybridge/render.mjs --mode clay
+node examples/skybridge/render.mjs --mode raster
+node examples/skybridge/render.mjs --mode trace --samples 8 --bounces 4
+```
+
+每次运行都会创建独立的 `out/skybridge-模式-随机后缀/`。终端打印图形设备和 PNG 的完整路径。目录内的 `input.json` 保存装配、主题、采样参数和请求顺序，`components/` 保存可重编的源文件和本次生成的 `shot.mjs`。输出序号从 0 开始，单帧默认写入 `0-frame-0.png`。
+
+| 模式 | 可以检查什么 |
+|---|---|
+| `clay` | 用中性白和灰色粗糙材质检查桥面净空、楼梯落点和车体比例。玻璃、桥牌和连接件分配不同灰度，玻璃在这里也变为不透明白模 |
+| `raster` | 恢复原有材质，用方向光阴影快速查看构图、路面细节与车辆位置 |
+| `trace` | 编译时开启 `pathTracing`，用 [renderGraph](../rendering/compositing.md) 的 `pathTrace` 通道采样。比较桥下和车辆接地处的阴影、玻璃栏板后方的景物与幕墙反射 |
+
+白模和光栅都有独立的主光与环境光强度，白模还改变入射角以突出轮廓。两者每帧共用一张 2048 × 2048 的方向光阴影图，通过宿主[空间采样与遮蔽](../rendering/camera-sampling.md#空间光源和遮蔽)用八个子视图平滑吊索并计算接触遮蔽。两张 RGBA16F 暂存图共占每像素 16 字节，示例单独为它们预留 256 MiB 上限。追踪模式沿用原有灯光和路径积分，不启用上述光栅阴影或遮蔽采样。
+
+## 调整样本和绝对帧
+
+```bash
+node examples/skybridge/render.mjs --mode trace --width 800 --height 450 --samples 20 --bounces 4
+node examples/skybridge/render.mjs --mode trace --width 800 --height 450 --samples 20 --bounces 4 --raw
+node examples/skybridge/render.mjs --mode raster --frames 0,24,0
+```
+
+- `--width`、`--height` 分别指定画布宽高。相机保持垂直视角，建议按 16∶9 同比调整。
+- `--samples` 是每像素路径样本数，`--bounces` 控制反弹次数，均为正整数，仅在追踪时生效。默认启用空间降噪。`--raw` 只关闭降噪，仍执行远景薄雾和宿主色调映射。对比时注意窄吊索和车窗边缘，低采样可能产生亮点，较强降噪会抹平暗部细节。
+- `--frames` 按请求顺序读取绝对帧，范围为 0 到 95，帧率为 24。上述第三条命令依次写入 `0-frame-0.png`、`1-frame-24.png`、`2-frame-0.png`。同一环境下比较首尾两张，再观察中间一张的车流位移。可以将模式改为 `trace` 复查追踪时的跳帧行为。
+
+路径追踪需要 WebGL 2、浮点颜色附件和浮点混合。分辨率、样本数及反弹次数都会影响耗时。优先单独运行较小画面，确认设备与可用资源。若报 `E_RENDER_GRAPH`，检查错误中的设备能力、材质或资源预算。若出现 `WebGL frame unavailable`，核对错误码、上下文是否失效和实际画布尺寸。图像预算不包含全部 BVH 构建与驱动内存。示例在追踪失败时退出，不会用光栅结果代替。
+
+## 复用场景部件
+
+[挂载入口](../../examples/skybridge/src/index.ts)构建独立场景，向引擎提交通道、资源上限和镜头。相机对焦距离为 43 米，光追使用七叶片光圈。三种模式共用首表面深度驱动的远景薄雾。这里的薄雾是输出滤色，玻璃仍计入首表面深度。
+
+| 文件 | 造型与运动 |
+|---|---|
+| [桥梁和行人](../../examples/skybridge/src/bridge.mjs) | 用 `geom.sweep` 沿拱肋路径拉伸截面，膜顶和卷边共用母线。用 `structure` 放置阶梯、扶手和吊索，按局部肩胯坐标调整行人步幅与背包 |
+| [街区与绿化](../../examples/skybridge/src/district.mjs) | 圆角楼板、竖梃、阳台、亮窗和内饰沿楼层展开。用 [参数曲面](world.md#用参数曲面和骨架控制同一张网格)生成树冠、连续绿篱与独立叶片 |
+| [车流](../../examples/skybridge/src/traffic.mjs) | 客户端给定车身截面、车道位置和速度。每次绘制按项目秒读取 `geom.route`，用返回的位置、切向和弧长同步车身与车轮。行人保持固定姿态 |
+| [装配与照明](../../examples/skybridge/src/workshop.mjs) | 按几何原型分组后交给引擎实例化。用 `noise3d` 和 `weatheredSurface` 生成路面与石材，用线性全景图和方向光同时照明两条渲染路径 |

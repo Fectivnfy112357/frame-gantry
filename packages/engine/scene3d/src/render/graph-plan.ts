@@ -8,9 +8,22 @@ type Source = {
   reads?: Record<string, Input>
   prepare?: (view: { camera: any; inputs: Readonly<Record<string, any>> }) => void
 }
+export type PathTrace = {
+  kind: 'pathTrace'
+  scene: any
+  samples: number
+  bounces: number
+  maxBatchWork?: number
+  seed: number
+  maxTriangles: number
+  textureSize: number
+  maxTextures: number
+  denoise?: boolean | { threshold: number; outlierRatio: number }
+  lens?: { focusDistance: number; apertureMm: number; blades: number }
+}
 type Shadow = { kind: 'shadow'; scene: any; camera: any; material?: any }
 type Composite = { kind: 'composite'; front: string; back: string; mode: 'over' | 'depth' }
-export type Pass = { id: string; scale?: number } & (Source | Shadow | Composite)
+export type Pass = { id: string; scale?: number } & (Source | Shadow | Composite | PathTrace)
 export type GraphSpec = {
   width: number
   height: number
@@ -47,6 +60,49 @@ export function graphPlan(spec: GraphSpec) {
     const dependencies = new Set<string>()
     const pass = { ...source }
     switch (pass.kind) {
+      case 'pathTrace': {
+        const { samples, bounces, seed, maxTriangles, textureSize, maxTextures, lens } = pass
+        if (
+          !pass.scene?.isScene ||
+          ![samples, bounces, maxTriangles, textureSize, maxTextures].every(positive) ||
+          !Number.isSafeInteger(seed) ||
+          seed < 0 ||
+          seed + samples > 0x7fffffff ||
+          bounces > 0x7fffffff ||
+          'reads' in pass ||
+          'prepare' in pass
+        )
+          invalid('invalid path sampling at ' + pass.id)
+        if (pass.maxBatchWork !== undefined && (!positive(pass.maxBatchWork) || pass.maxBatchWork < 2 * bounces))
+          invalid('batch must fit a pixel including transmission at ' + pass.id)
+        const scalar = (n: number) => Number.isFinite(n) && Number.isFinite(Math.fround(n)) && Math.fround(n) > 0
+        const filter = pass.denoise
+        if (filter !== undefined && typeof filter !== 'boolean') {
+          if (
+            !filter ||
+            !scalar(filter.threshold) ||
+            !scalar(filter.outlierRatio) ||
+            Math.fround(filter.outlierRatio) <= 1
+          )
+            invalid('invalid denoiser at ' + pass.id)
+          pass.denoise = { ...filter }
+        }
+        if (lens !== undefined) {
+          if (
+            !lens ||
+            ![lens.focusDistance, lens.apertureMm].every(scalar) ||
+            !Number.isSafeInteger(lens.blades) ||
+            lens.blades > 0x7fffffff ||
+            (lens.blades !== 0 && lens.blades < 3)
+          )
+            invalid('invalid path lens at ' + pass.id)
+          pass.lens = { ...lens }
+        }
+        // RGBA32F 积分、RGBA8 材质图集。几何、BVH 与驱动内部存储独立于图像预算。
+        bytes += width * height * (filter ? 24 : 16) + textureSize ** 2 * maxTextures * 4
+        if (!positive(bytes) || bytes > spec.maxBytes) invalid('image budget exceeded at ' + pass.id)
+        break
+      }
       case 'scene': {
         if (!pass.scene?.isScene || (pass.prepare !== undefined && typeof pass.prepare !== 'function'))
           invalid('invalid scene at ' + pass.id)
