@@ -32,7 +32,7 @@ export const toolchainVersionsGate: Gate = {
     // (1) 出片浏览器版本
     const capturePath = findCaptureBrowser(
       process.env as Record<string, string | undefined>,
-      process.env.HOME ?? '/root'
+      process.env.HOME ?? process.env.USERPROFILE
     )
     if (!capturePath) {
       out.push(

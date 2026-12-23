@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { compileAssembly } from '@framegantry/compiler'
-import { findCaptureBrowser } from '@framegantry/runtime'
+import { EXPECTED_GL_FLAGS, findCaptureBrowser } from '@framegantry/runtime'
 import puppeteer from 'puppeteer-core'
 
 const { values } = parseArgs({
@@ -127,8 +127,7 @@ const browser = await puppeteer.launch({
   args: [
     '--disable-dev-shm-usage',
     '--allow-file-access-from-files',
-    '--use-gl=angle',
-    '--use-angle=gl-egl',
+    ...EXPECTED_GL_FLAGS,
     '--enable-gpu',
     '--ignore-gpu-blocklist'
   ]

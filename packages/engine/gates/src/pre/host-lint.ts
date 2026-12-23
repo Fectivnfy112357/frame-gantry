@@ -20,10 +20,10 @@ export function runLint(
   repoRoot: string,
   workDir: string
 ): { ok: boolean; errorCount: number; warningCount: number; findings: LintFindingShape[]; version: string } {
-  const bin = join(repoRoot, 'node_modules/.bin/hyperframes')
+  const bin = join(repoRoot, 'node_modules/hyperframes/bin/hyperframes.mjs')
   // lint 在有 error 时以非 0 退出，但 --json 仍会写出完整报告：必须按 stdout 解析，
   // 不能把「退出码非 0」当成「工具不可用」（否则 宿主静态检查 会永久 not-implemented）。
-  const res = spawnSync(bin, ['lint', workDir, '--json'], { encoding: 'utf8', timeout: 120000 })
+  const res = spawnSync(process.execPath, [bin, 'lint', workDir, '--json'], { encoding: 'utf8', timeout: 120000 })
   const json = res.stdout ?? ''
   if (!json.trim()) throw new Error('hyperframes lint produced no JSON: ' + String(res.stderr).slice(0, 200))
   const parsed = JSON.parse(json) as {

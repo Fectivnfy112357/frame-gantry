@@ -8,35 +8,25 @@
 
 ## 复现
 
-从已安装工作区依赖的仓库根目录运行。渲染使用 Node 26、HyperFrames 的浏览器及硬件 WebGL、FFmpeg 8 与 ffprobe。系统字体为 Liberation Sans 和 Noto Sans CJK SC。配乐和检查使用 Python 3 和 NumPy。批处理脚本需要 Bash、awk、sed、GNU time。请在不含空格的工作路径下、同一文件系统内运行，准备足够空间保存源帧、子样本、运行档案与编码结果。
+从已安装工作区依赖的仓库根目录运行。渲染使用 Node 26、HyperFrames 的浏览器及硬件 WebGL、FFmpeg 8 与 ffprobe。系统字体为 Liberation Sans 和 Noto Sans CJK SC。配乐和检查使用 Python 3 和 NumPy。先运行 `node install.mjs --examples`，准备足够空间保存源帧、子样本、运行档案与编码结果。
 
-```bash
-# 在独立输出目录内生成配乐和画面
-mkdir -p out
-work=$(mktemp -d out/veyra-XXXXXX)
-cp -R examples/veyra/. "$work/"
-cd "$work"
-python3 sound.py
-
-# 低分辨率查看分镜
-node --experimental-strip-types direct.mjs boards 960
-
-# 生成主序列，自动补拍旋钮特写并输出两个版本
-node --experimental-strip-types direct.mjs film 3200 film > master.log 2>&1
-main=$(sed -n 's/^ROOT //p' master.log)
-test -f "$main/receipt.json" && bash publish-local.sh "$main"
+```sh
+node examples/veyra/publish-local.mjs preview
+node examples/veyra/publish-local.mjs film
 ```
 
-成功后在当前目录查看 `VEYRA-PULSE-01-Engine.mp4`、`VEYRA-PULSE-01-Engine-3200.mp4` 和 `capture-report.json`。分别检查 `hd-check.log` 与 `native-check.log`。捕获目录中的 `input.json`、`receipt.json` 与 `picture/` 保存输入、运行编号和档案。查询时用 `picture` 作 `outDir`。
+两次执行分别创建独立的 `out/veyra-*` 工作目录。成功后在 film 的工作目录查看 `VEYRA-PULSE-01-Engine.mp4`、`VEYRA-PULSE-01-Engine-3200.mp4` 和 `capture-report.json`。分别检查 `hd-check.log` 与 `native-check.log`。捕获目录中的 `input.json`、`receipt.json` 与 `picture/` 保存输入、运行编号和档案。查询时用 `picture` 作 `outDir`。
 
 ## 中断后从哪里继续
 
+以下命令在对应工作目录运行。把 main 和 motion 替换为日志中 ROOT 后的完整目录路径。
+
 | 已有结果 | 执行方式 |
 |---|---|
-| 主序列的部分分段 | 从 `master.log` 读取原 `ROOT` 为 `main`。保持输入不变，用 `node --experimental-strip-types direct.mjs film 3200 film "$(basename "$main")"` 重编并验证七段完成记录 |
+| 主序列的部分分段 | 从 `master.log` 读取原 `ROOT` 为 `main`。保持输入不变，用 `node --experimental-strip-types direct.mjs film 3200 film "film-xxxxxx"` 重编并验证七段完成记录 |
 | 旋钮采样的部分分段 | `node shutter.mjs 3200 samples-xxxxxx`，最后一个参数换为原采样目录名。采样序列共三段 |
-| 两次捕获均完成 | `motion` 指向已有 `plans.json`、`receipt.json` 的采样目录。运行 `bash publish-local.sh "$main" "$motion"` 跳过捕获 |
-| 只改配乐 | 用 `python3 sound.py` 重建 `pulse.wav`，从 `edit.log` 取 `ROOT`，按 [publish-local.sh](publish-local.sh) 的后半段重新执行两种尺寸的封装、解码和审计 |
+| 两次捕获均完成 | `motion` 指向已有 `plans.json`、`receipt.json` 的采样目录。运行 `node publish-local.mjs "main" "motion"` 跳过捕获 |
+| 只改配乐 | 用 `python3 sound.py` 重建 `pulse.wav`，从 `edit.log` 取 `ROOT`，按 [publish-local.mjs](publish-local.mjs) 的后半段重新执行两种尺寸的封装、解码和审计 |
 
 旋钮特写中侧面铭牌在构图外，客户端会剔除它的透明绘制。以下命令单独验证原生曝光路径，仅覆盖绝对帧 72、73、74。
 

@@ -1,3 +1,5 @@
+import { Browser, computeExecutablePath, detectBrowserPlatform } from '@puppeteer/browsers'
+import { homedir } from 'node:os'
 import { logRecords } from './log-records.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
@@ -7,8 +9,12 @@ import { LOCKED_VERSIONS, resolveBrowserPath } from './chrome-lock.ts'
 import type { BrowserPathVar } from './chrome-lock.ts'
 import { classifyCaptureMode } from './argv.ts'
 
-// 本地宿主在 Linux 上用 ANGLE GL-EGL；实际设备另从绘制上下文确认。
-export const EXPECTED_GL_FLAGS = ['--use-gl=angle', '--use-angle=gl-egl'] as const
+// 与锁定的 HyperFrames 硬件模式一致，实际设备仍按浏览器日志核验。
+export function graphicsFlags(platform: NodeJS.Platform) {
+  const angle = platform === 'win32' ? 'd3d11' : platform === 'darwin' ? 'metal' : 'gl-egl'
+  return ['--use-gl=angle', '--use-angle=' + angle] as const
+}
+export const EXPECTED_GL_FLAGS = graphicsFlags(process.platform)
 
 export interface GraphicsObservation {
   instance: string
@@ -53,23 +59,30 @@ export function graphicsIssue(
   return null
 }
 
-/** 〔实测 2026-12-08〕hyperframes 0.10.17 用自带 chrome-headless-shell 抓像素；
- *  /usr/bin/google-chrome 是系统 Chrome。这两个版本不同，可复现口径必须锁「捕获浏览器」。 */
 export const CAPTURE_BROWSER = {
-  version: '158.0.8127.88',
-  glob: '~/.cache/hyperframes/chrome/chrome-headless-shell/*/chrome-headless-shell-linux64/chrome-headless-shell'
+  version: LOCKED_VERSIONS.chrome,
+  glob: '~/.cache/hyperframes/chrome/chrome-headless-shell/*/chrome-headless-shell-*/chrome-headless-shell*'
 } as const
 
-export function findCaptureBrowser(env: Record<string, string | undefined>, home: string): string | null {
+export function findCaptureBrowser(
+  env: Record<string, string | undefined>,
+  home = homedir(),
+  platform = detectBrowserPlatform()
+): string | null {
   const override = resolveBrowserPath(env).path
   if (override) return resolve(override)
-  const base = join(home, '.cache/hyperframes/chrome/chrome-headless-shell')
-  if (!existsSync(base)) return null
-  const dirs = readdirSync(base).sort(
-    (a, b) => Number(b.endsWith(CAPTURE_BROWSER.version)) - Number(a.endsWith(CAPTURE_BROWSER.version))
-  )
-  for (const dir of dirs) {
-    const bin = join(base, dir, 'chrome-headless-shell-linux64/chrome-headless-shell')
+  const cacheDir = join(home, '.cache/hyperframes/chrome')
+  const browser = Browser.CHROMEHEADLESSSHELL
+  const base = join(cacheDir, browser)
+  if (!platform || !existsSync(base)) return null
+  const prefix = platform + '-'
+  const builds = readdirSync(base)
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => name.slice(prefix.length))
+  // 保留其他版本供环境检查报告版本漂移。
+  for (const buildId of new Set([CAPTURE_BROWSER.version, ...builds])) {
+    if (!/^\d+\.\d+\.\d+\.\d+$/.test(buildId)) continue
+    const bin = computeExecutablePath({ browser, cacheDir, platform, buildId })
     if (existsSync(bin)) return bin
   }
   return null
@@ -156,7 +169,7 @@ export function resolveBrowserExecutable(env: Record<string, string | undefined>
   varName: BrowserPathVar
 } {
   const { varName } = resolveBrowserPath(env)
-  return { path: findCaptureBrowser(env, env.HOME ?? '/root') ?? '', varName }
+  return { path: findCaptureBrowser(env, env.HOME ?? env.USERPROFILE) ?? '', varName }
 }
 
 export const HF_EXPECTED_VERSION = LOCKED_VERSIONS.hyperframes

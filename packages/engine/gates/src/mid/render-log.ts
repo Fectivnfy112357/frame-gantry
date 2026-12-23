@@ -55,7 +55,7 @@ export const renderLogGate: Gate = {
     if (ctx.artifact && meta.length) {
       const entry = ctx.artifact.entry
       const sourceOk = existsSync(entry) && sha256Hex(readFileSync(entry)) === ctx.artifact.hostHtmlDigest
-      const bin = join(ctx.toolchainRoot ?? ctx.root, 'node_modules/.bin/hyperframes')
+      const bin = join(ctx.toolchainRoot ?? ctx.root, 'node_modules/hyperframes/bin/hyperframes.mjs')
       const debugRoot = process.env.PRODUCER_RENDERS_DIR
         ? resolve(process.env.PRODUCER_RENDERS_DIR, '..')
         : existsSync(bin)

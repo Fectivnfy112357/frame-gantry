@@ -43,7 +43,7 @@ FrameGantry 的三维场景由 [Three.js 绘制](../packages/engine/scene3d/src/
 
 当前仓库提供引擎源码和可运行的客户端示例。使用时从本地工作区调用 API，自行提供组件、主题和素材。仓库目前不提供独立安装的 SDK、项目命令行工具或内置组件库。
 
-第一次接入，按[客户端 API 调用手册](reference/client-api.md)生成一秒钟的动画。想了解各模块如何协作，阅读[引擎架构设计](architecture/packages.md)。参与开发前请查看[仓库规范](../AGENTS.md)。
+第一次接入，按[安装与首次运行](reference/client-api.md#可直接运行的客户端)准备本机工作区并生成一秒钟的动画。想了解各模块如何协作，阅读[引擎架构设计](architecture/packages.md)。参与开发前请查看[仓库规范](../AGENTS.md)。
 
 ## 我想做什么
 

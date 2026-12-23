@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { mustRun } from './ffmpeg.ts'
+import { escapeFilterPath, mustRun } from './ffmpeg.ts'
 
 /**
  * 全片调色：对**已落盘的整片帧序列**按 .cube 做一次 LUT。
@@ -52,7 +52,7 @@ export function gradeArgs(i: { framesDir: string; outDir: string; fps: number; c
     '-i',
     join(i.framesDir, 'frame_%06d.png'),
     '-vf',
-    'lut3d=' + i.cubeFile,
+    'lut3d=' + escapeFilterPath(i.cubeFile),
     '-pix_fmt',
     'rgb24',
     '-start_number',

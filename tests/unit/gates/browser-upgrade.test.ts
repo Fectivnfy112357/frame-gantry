@@ -1,3 +1,4 @@
+import { EXPECTED_GL_FLAGS } from '@framegantry/runtime'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runGates } from '@framegantry/gates'
@@ -68,7 +69,7 @@ const goodProbe = {
   graphics: [{ instance: 'a', renderer: 'ANGLE Intel Iris Xe', vendor: 'Intel', version: 'WebGL2' }],
   chromeVersion: '160.0.9000.1',
   webglContextCreated: true,
-  chromeFlagsBackend: ['--use-gl=angle', '--use-angle=gl-egl'],
+  chromeFlagsBackend: [...EXPECTED_GL_FLAGS],
   captureModeActual: 'screenshot'
 }
 const goodReport = {

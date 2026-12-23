@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { compileAssembly } from '@framegantry/compiler'
-import { captureIsolatedFocusFrame, findCaptureBrowser } from '@framegantry/runtime'
+import { captureIsolatedFocusFrame, EXPECTED_GL_FLAGS, findCaptureBrowser } from '@framegantry/runtime'
 import { PNG } from 'pngjs'
 import { engineComponentRoot, fixtureManifest, fixtureTheme } from '../helpers/engine-fixtures.ts'
 
@@ -117,7 +117,7 @@ test(
     )
     const browser = await puppeteer.launch({
       executablePath: findCaptureBrowser(process.env, homedir()),
-      args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+      args: ['--no-sandbox', '--allow-file-access-from-files', ...EXPECTED_GL_FLAGS]
     })
     async function open() {
       const page = await browser.newPage()

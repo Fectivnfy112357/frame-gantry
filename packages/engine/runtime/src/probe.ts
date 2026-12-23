@@ -104,10 +104,8 @@ export async function serveWorkDir(root: string, probe?: string): Promise<{ url:
 async function launchProbe(
   opts: Pick<ProbeOptions, 'browserPath' | 'disableWebgl' | 'disableWebgl2'> & { timeoutMs?: number }
 ) {
-  const executablePath =
-    opts.browserPath ??
-    findCaptureBrowser(process.env as Record<string, string | undefined>, process.env.HOME ?? '/root') ??
-    '/usr/bin/google-chrome'
+  const executablePath = opts.browserPath ?? findCaptureBrowser(process.env as Record<string, string | undefined>)
+  if (!executablePath) throw Error('E_BROWSER_MISSING: run node install.mjs')
   const chromeVersion = detectChromeVersion(executablePath)
   const browser = await puppeteer.launch({
     executablePath,

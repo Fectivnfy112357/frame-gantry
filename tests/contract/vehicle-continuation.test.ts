@@ -11,7 +11,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import test from 'node:test'
 import { EMPTY_SOURCE_EVENTS } from '@framegantry/det'
 import { sha256Hex, type BuildArtifact, type RenderPlan } from '@framegantry/schema'
@@ -179,10 +179,7 @@ test('blocked view and track writes are independent from the healthy physical ca
     writeFileSync(files[1]!, 'broken track')
     const broken = lstatSync(files[1]!, { bigint: true })
     const fingerprint = [broken.dev, broken.ino, broken.size, broken.mtimeNs, broken.ctimeNs].join(':')
-    const election = join(
-      dirname(world),
-      '.repair-' + sha256Hex([name.split('/').at(-1)! + '.trace', fingerprint].join(':'))
-    )
+    const election = join(dirname(world), '.repair-' + sha256Hex([basename(name) + '.trace', fingerprint].join(':')))
     writeFileSync(election, 'bad elected stream')
     writeFileSync(files[0]!, JSON.stringify({ body: 'null', digest: sha256Hex('null') }))
     assert.doesNotThrow(() => store.seal(owner, proof, 'publish optional entries independently'))
@@ -273,7 +270,7 @@ test('cold chase recovery decodes each unchanged segment once and falls back pas
     }
     const dir = join(out, '.vehicle-continuation')
     const file = readdirSync(dir, { recursive: true, encoding: 'utf8' }).find(
-      (entry) => entry.split('/').at(-1)?.startsWith('000000000004-') && entry.endsWith('.trace')
+      (entry) => basename(entry).startsWith('000000000004-') && entry.endsWith('.trace')
     )!
     const path = join(dir, file)
     const valid = JSON.parse(JSON.parse(readFileSync(path, 'utf8')).body)

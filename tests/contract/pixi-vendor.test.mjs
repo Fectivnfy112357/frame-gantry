@@ -7,7 +7,7 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { compileAssembly } from '@framegantry/compiler'
-import { findCaptureBrowser } from '@framegantry/runtime'
+import { EXPECTED_GL_FLAGS, findCaptureBrowser } from '@framegantry/runtime'
 import { fixtureTheme, fixtureManifest } from '../helpers/engine-fixtures.ts'
 import { assertPixiPackages } from '../../packages/engine/compiler/src/adapters/pixi.ts'
 
@@ -32,7 +32,7 @@ test('启用 Pixi 的页面实载锁定核心和共用核心的滤镜，DOM 单�
   const project = mkdtempSync(join(base, 'pixi-'))
   const browser = await puppeteer.launch({
     executablePath: findCaptureBrowser(process.env, homedir()),
-    args: ['--no-sandbox', '--allow-file-access-from-files', '--use-gl=angle', '--use-angle=gl-egl']
+    args: ['--no-sandbox', '--allow-file-access-from-files', ...EXPECTED_GL_FLAGS]
   })
   t.after(() => browser.close())
   for (const stage of ['dom', 'pixi']) {

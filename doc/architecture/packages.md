@@ -223,7 +223,7 @@ flowchart LR
 | 任务 | 采用的工具 | 边界 |
 |---|---|---|
 | 协议与构建 | TypeScript、Zod、esbuild | 验证结构并编译引擎和浏览器产物，不代替真实帧测量 |
-| 页面、时间线与捕获 | DOM/CSS/SVG、GSAP、Chrome、HyperFrames | 宿主由明确帧和源秒驱动；HyperFrames 是依赖，不是已移除的 FrameGantry CLI |
+| 页面、时间线与捕获 | DOM/CSS/SVG、GSAP、Chrome、HyperFrames、`@puppeteer/browsers` | 按平台定位锁定的浏览器。宿主由明确帧和源秒驱动，硬件捕获按 Windows D3D11、macOS Metal、Linux GL-EGL 核对实际日志 |
 | 矢量与字形 | fontkit、polygon-clipping、lineclip、浏览器绘制 | [轮廓运算](../authoring/geometry.md)按引擎环方向交付，字形按各自的填充规则计量 |
 | 形状与路径 | d3-polygon、d3-array、d3-contour | [形状准备](../authoring/shape-fields.md)复用单环度量、弧长二分和覆盖率等值线。孔归属、接缝切向、拟合误差和采样坐标由引擎负责 |
 | 光斑与画面统计 | d3-polygon、lineclip、d3-array | [光斑](../../packages/engine/scene3d/src/lighting/daylight.ts)用投影凸包裁到接收面，三角形可见性另行核对。[画面分析](../../packages/engine/postprocess/src/pixel-metrics.ts)只将顺序统计交给选择算法，保留分位插值和时长加权规则 |

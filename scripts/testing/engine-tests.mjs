@@ -5,6 +5,7 @@ import { preProcessFile } from 'typescript'
 
 // 捕获共享 render.lock。角色和摄影机逐帧求解用墙钟计时，抢占也会消耗原有 4 ms 预算。
 // 沿测试目录的静态依赖找到这些调用者，保留产品预算和测试断言。
+process.env.NODE_COMPILE_CACHE ??= resolve('out/.node-cache')
 const files = new Map()
 const portable = (path) => path.split(sep).join('/')
 function needsIsolation(file, includeCapture = file.startsWith('tests/contract/'), ancestors = new Set()) {

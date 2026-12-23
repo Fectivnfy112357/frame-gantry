@@ -60,7 +60,10 @@ test('CT-CLOSURE-01 only-a：闭包只有 1 项，B 组件模块与资产请求�
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
   const port = (server.address() as { port: number }).port
 
-  const browserPath = findCaptureBrowser(process.env as Record<string, string | undefined>, process.env.HOME ?? '/root')
+  const browserPath = findCaptureBrowser(
+    process.env as Record<string, string | undefined>,
+    process.env.HOME ?? process.env.USERPROFILE
+  )
   assert.ok(browserPath, 'capture browser must exist on this machine')
   const browser = await puppeteer.launch({
     executablePath: browserPath!,
